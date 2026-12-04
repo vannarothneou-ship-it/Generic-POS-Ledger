@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSeedDataset } from '../data/seedData';
+import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
 import { LocalStorageRepository } from './repository';
 
 const STORAGE_KEY = 'chnaot_pos_ledger_pro_v1';
+
+function createSnapshot() {
+  return { ...createSeedDataset(), settings: DEFAULT_SETTINGS };
+}
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>();
