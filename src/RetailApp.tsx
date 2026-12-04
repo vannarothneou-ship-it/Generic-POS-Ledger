@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ClipboardList, Package, Plus, ReceiptText, ShoppingCart } from 'lucide-react';
-import { applySale, calculateSale, loadRetailState, seedRetailState, STORAGE_KEY, type CartLine, type Currency, type RetailState } from './retail/model';
+import { Activity, ClipboardList, Package, ReceiptText, ShoppingCart } from 'lucide-react';
+import { applySale, calculateSale, loadRetailState, STORAGE_KEY, type CartLine, type Currency, type RetailState } from './retail/model';
 
 const money = (value: number, currency: Currency) =>
   currency === 'USD' ? `$${(value / 100).toFixed(2)}` : `${value.toLocaleString()} ៛`;
@@ -9,6 +9,7 @@ export default function RetailApp() {
   const [initial] = useState(() => loadRetailState(window.localStorage));
   const [state, setState] = useState<RetailState>(initial.state);
   const [warning, setWarning] = useState<string | null>(initial.warning);
+  const [storageBlocked, setStorageBlocked] = useState(initial.warning !== null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [currency, setCurrency] = useState<Currency>('KHR');
   const [paid, setPaid] = useState('');
@@ -20,13 +21,20 @@ export default function RetailApp() {
   const [productStock, setProductStock] = useState('');
 
   useEffect(() => {
-    if (warning) return;
+    if (storageBlocked) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       setWarning('Could not save changes to this browser. Export or back up your data before closing this page.');
     }
-  }, [state, warning]);
+  }, [state, storageBlocked]);
+
+  function retryStorage() {
+    const result = loadRetailState({ getItem: (key) => window.localStorage.getItem(key) });
+    setState(result.state);
+    setWarning(result.warning);
+    setStorageBlocked(result.warning !== null);
+  }
 
   const cartItems = useMemo(() => cart.map((line) => ({
     ...line,
@@ -94,7 +102,7 @@ export default function RetailApp() {
       </div>
     </header>
     <main className="mx-auto max-w-7xl p-4 sm:p-8">
-      {warning && <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span>{warning}</span><button onClick={() => setWarning(null)} className="font-semibold underline">Dismiss</button></div>}
+      {warning && <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span>{warning}</span><div className="flex shrink-0 gap-3">{storageBlocked && <button onClick={retryStorage} className="font-semibold underline">Retry load</button>}{!storageBlocked && <button onClick={() => setWarning(null)} className="font-semibold underline">Dismiss</button>}</div></div>}
       <nav className="mb-6 flex flex-wrap gap-2">{tabs.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => setTab(id)} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${tab === id ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}><Icon size={16}/>{label}</button>)}</nav>
       {tab === 'checkout' && <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <section><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">Product catalog</h2><span className="text-sm text-slate-500">{state.products.filter(p => p.active && p.currency === currency).length} items</span></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{state.products.filter(p => p.active && p.currency === currency).map(product => <button key={product.id} onClick={() => addToCart(product.id)} disabled={product.stock < 1} className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400 disabled:opacity-50"><div className="flex items-start justify-between"><Package className="text-slate-500" size={20}/><span className="text-xs text-slate-500">{product.stock} in stock</span></div><h3 className="mt-5 font-semibold">{product.name}</h3><p className="mt-1 text-xs text-slate-500">{product.sku}</p><p className="mt-3 text-lg font-bold">{money(product.priceMinor, currency)}</p></button>)}</div></section>
