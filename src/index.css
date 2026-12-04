@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --ui-scale-px: 16px;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Khmer", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans Khmer", ui-monospace, monospace;
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-hairline: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0f172a;
+  --accent-primary-hover: #1e293b;
+  --profit-text: #15803d;
+  --profit-bg: #f0fdf4;
+  --profit-border: #bbf7d0;
+  --loss-text: #b91c1c;
+  --loss-bg: #fef2f2;
+  --loss-border: #fecaca;
+  --warn-text: #b45309;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+}
+
+html {
+  font-size: var(--ui-scale-px);
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+html.high-contrast {
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-hairline: #0f172a;
+  --border-strong: #000000;
+  --text-primary: #000000;
+  --text-secondary: #0f172a;
+  --text-muted: #1e293b;
+  --accent-primary: #000000;
+  --accent-primary-hover: #1e293b;
+  --profit-text: #14532d;
+  --profit-bg: #dcfce7;
+  --profit-border: #14532d;
+  --loss-text: #7f1d1d;
+  --loss-bg: #fee2e2;
+  --loss-border: #7f1d1d;
+  --warn-text: #78350f;
+  --warn-bg: #fef3c7;
+  --warn-border: #78350f;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-digits {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* High contrast structural reinforcement */
+html.high-contrast .ledger-card {
+  border-width: 2px !important;
+  border-color: #000000 !important;
+}
+
+html.high-contrast input,
+html.high-contrast select,
+html.high-contrast textarea {
+  border-width: 2px !important;
+  border-color: #0f172a !important;
+  color: #000000 !important;
+}
+
+/* Print styles for Thermal Receipt / Invoice */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-invoice,
+  #printable-invoice * {
+    visibility: visible;
+  }
+  #printable-invoice {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: 420px;
+    padding: 16px;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
