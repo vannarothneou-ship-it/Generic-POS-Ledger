@@ -1,0 +1,32 @@
+name: Retail POS quality checks
+
+on:
+  push:
+    branches:
+      - "conversion/**"
+  pull_request:
+    branches:
+      - main
+      - "conversion/**"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: TypeScript check
+        run: npm run lint
+      - name: Retail domain tests
+        run: npm test
+      - name: Production build
+        run: npm run build
