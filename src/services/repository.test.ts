@@ -106,10 +106,18 @@ test('loads valid existing data', () => {
 
 test('backfills missing optional fields and settings defaults', () => {
   const storage = new MemoryStorage();
-  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as Record<string, any>;
-  const firstTicket = legacy.tickets.find((ticket: { lines: unknown[] }) => ticket.lines.length > 0);
-  delete firstTicket.lines[0].currency;
-  delete firstTicket.lines[0].originalAmount;
+  type LegacySnapshot = {
+    tickets: Array<{ id: string; lines: Array<Record<string, unknown>> }>;
+    payments?: unknown[];
+    settings: Record<string, unknown>;
+  };
+  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as LegacySnapshot;
+  const firstTicket = legacy.tickets.find((ticket) => ticket.lines.length > 0);
+  assert.ok(firstTicket);
+  const firstLine = firstTicket.lines[0];
+  assert.ok(firstLine);
+  delete firstLine.currency;
+  delete firstLine.originalAmount;
   delete legacy.payments;
   legacy.settings = { hostName: legacy.settings.hostName };
   storage.setItem(STORAGE_KEY, JSON.stringify(legacy));
@@ -119,7 +127,6 @@ test('backfills missing optional fields and settings defaults', () => {
     assert.equal(result.issue, null);
     assert.equal(result.state.payments.length, 0);
     assert.ok(result.state.settings.themeMode);
-    assert.equal(firstTicket.lines[0].currency, undefined);
     const migratedLine = result.state.tickets.find((ticket) => ticket.id === firstTicket.id)?.lines[0];
     assert.equal(migratedLine?.currency, 'KHR');
     assert.ok(typeof migratedLine?.originalAmount === 'number');
@@ -128,10 +135,19 @@ test('backfills missing optional fields and settings defaults', () => {
 
 test('preserves the existing draw-result migration behavior', () => {
   const storage = new MemoryStorage();
-  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as Record<string, any>;
-  const draw = Object.values(legacy.drawResults)[0] as Record<string, any>;
-  draw.posts.HO = { twoDigit: '12', threeDigit: '123' };
-  delete draw.posts.F;
+  type LegacyDraw = {
+    key: string;
+    posts: Record<string, unknown>;
+  };
+  type LegacySnapshot = {
+    drawResults: Record<string, LegacyDraw>;
+  };
+  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as LegacySnapshot;
+  const draw = Object.values(legacy.drawResults)[0];
+  assert.ok(draw);
+  const posts = draw.posts as Record<string, unknown>;
+  posts.HO = { twoDigit: '12', threeDigit: '123' };
+  delete posts.F;
   storage.setItem(STORAGE_KEY, JSON.stringify(legacy));
 
   withStorage(storage, () => {
