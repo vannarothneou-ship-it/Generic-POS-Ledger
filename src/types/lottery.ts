@@ -86,6 +86,7 @@ export interface TicketLine {
   currency: BetCurrency;
   originalAmount: number; // e.g. 2 for 2$, 500 for 500 KHR
   unitBetKHR: number;
+  hasExplicitAmount?: boolean;
   posts: PostId[];
   lineGrossKHR: number;
 }

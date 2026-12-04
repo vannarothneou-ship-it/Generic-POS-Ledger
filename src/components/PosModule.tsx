@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,8 +39,10 @@ import {
 } from '../utils/formatters';
 import {
   formatLinesToShorthand,
+  formatShorthandAmount,
   parseInlineAmount,
   parseShorthandBatch,
+  QuickStakeOption,
   recalcLineSubtotal,
 } from '../utils/parser';
 
@@ -74,10 +76,30 @@ interface PosModuleProps {
   onSaveBuyer: (buyer: BuyerProfile) => void;
 }
 
-const DEFAULT_SAMPLE_INPUT = `123x 200
-34 1000 CD
+const DEFAULT_SAMPLE_INPUT = `542
+456x
+12 1,000 CD
 55 2$ A
-88 500 FABCD`;
+88 10k FABCD`;
+
+const QUICK_KHR_PRESETS: Array<{ label: string; amount: number }> = [
+  { label: '100', amount: 100 },
+  { label: '200', amount: 200 },
+  { label: '300', amount: 300 },
+  { label: '500', amount: 500 },
+  { label: '1,000', amount: 1000 },
+  { label: '2,000', amount: 2000 },
+  { label: '10K', amount: 10000 },
+  { label: '20K', amount: 20000 },
+];
+
+const QUICK_USD_PRESETS: Array<{ label: string; amount: number }> = [
+  { label: '1$', amount: 1 },
+  { label: '2$', amount: 2 },
+  { label: '5$', amount: 5 },
+  { label: '10$', amount: 10 },
+  { label: '20$', amount: 20 },
+];
 
 export const PosModule: React.FC<PosModuleProps> = ({
   selectedDate,
@@ -99,7 +121,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>(buyers[0]?.id ?? '');
   const [selectedPosts, setSelectedPosts] = useState<PostId[]>([...ABCD_POSTS]);
   const [inputCurrency, setInputCurrency] = useState<BetCurrency>('KHR');
+  const [quickStake, setQuickStake] = useState<QuickStakeOption>({
+    currency: 'KHR',
+    originalAmount: 500,
+  });
+  const [quickPriceScope, setQuickPriceScope] = useState<'UNPRICED' | 'ALL'>('UNPRICED');
+  const [customQuickPriceInput, setCustomQuickPriceInput] = useState<string>('');
   const [rawText, setRawText] = useState<string>(DEFAULT_SAMPLE_INPUT);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(
     buyers[0]?.defaultPaymentMode ?? 'CASH'
   );
@@ -139,10 +168,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [prefillDraft, onClearPrefill]);
 
   const parsedBatch = useMemo(() => {
-    return parseShorthandBatch(rawText, selectedPosts, inputCurrency, rate);
-  }, [rawText, selectedPosts, inputCurrency, rate]);
+    return parseShorthandBatch(rawText, selectedPosts, inputCurrency, rate, quickStake);
+  }, [rawText, selectedPosts, inputCurrency, rate, quickStake]);
 
   const activeLines = manualLinesOverride ?? parsedBatch.lines;
+  const unpricedLineCount = useMemo(
+    () => activeLines.filter((l) => l.hasExplicitAmount === false).length,
+    [activeLines]
+  );
 
   const totals = useMemo(() => {
     const totalExpandedEntries = activeLines.reduce(
@@ -224,15 +257,89 @@ export const PosModule: React.FC<PosModuleProps> = ({
     syncLinesAndShorthand(updated);
   };
 
+  const handleShorthandInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const nextVal = e.target.value;
+    const selStart = e.target.selectionStart;
+    const selEnd = e.target.selectionEnd;
+    // Automatically convert "+" right after 2-3 digit numbers or ranges into "x" (e.g. "456+" -> "456x")
+    const transformed = nextVal.replace(/(\d{2,3})\+/g, '$1x');
+
+    setManualLinesOverride(null);
+    setAmountDrafts({});
+    setRawText(transformed);
+
+    if (transformed !== nextVal && selStart !== null && selEnd !== null) {
+      window.requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.setSelectionRange(selStart, selEnd);
+        }
+      });
+    }
+  };
+
+  const handleApplyQuickStake = (next: QuickStakeOption, forceAll: boolean = false) => {
+    setQuickStake(next);
+    setAmountDrafts({});
+    if (forceAll || quickPriceScope === 'ALL') {
+      if (activeLines.length > 0) {
+        const updated = activeLines.map((l) =>
+          recalcLineSubtotal(
+            {
+              ...l,
+              currency: next.currency,
+              originalAmount: next.originalAmount,
+              hasExplicitAmount: true,
+            },
+            rate
+          )
+        );
+        syncLinesAndShorthand(updated);
+      }
+      return;
+    }
+
+    if (manualLinesOverride) {
+      const hasAnyUnpriced = manualLinesOverride.some((l) => l.hasExplicitAmount === false);
+      if (hasAnyUnpriced) {
+        const updated = manualLinesOverride.map((l) =>
+          l.hasExplicitAmount === false
+            ? recalcLineSubtotal(
+                { ...l, currency: next.currency, originalAmount: next.originalAmount },
+                rate
+              )
+            : l
+        );
+        setManualLinesOverride(updated);
+      }
+    }
+  };
+
+  const handleApplyCustomQuickPrice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseInlineAmount(customQuickPriceInput, inputCurrency, rate);
+    if (!parsed) return;
+    handleApplyQuickStake({
+      currency: parsed.currency,
+      originalAmount: parsed.originalAmount,
+    });
+    setCustomQuickPriceInput('');
+  };
+
   const handleStepLineStake = (lineId: string, direction: -1 | 1) => {
     const updated = activeLines.map((l) => {
       if (l.id !== lineId) return l;
       if (l.currency === 'USD') {
         const nextAmt = Math.max(1, Math.round((l.originalAmount + direction * 1) * 100) / 100);
-        return recalcLineSubtotal({ ...l, originalAmount: nextAmt }, rate);
+        return recalcLineSubtotal({ ...l, originalAmount: nextAmt, hasExplicitAmount: true }, rate);
       }
-      const nextAmt = Math.max(100, l.originalAmount + direction * 100);
-      return recalcLineSubtotal({ ...l, originalAmount: nextAmt }, rate);
+      const step =
+        l.originalAmount > 10000 || (l.originalAmount === 10000 && direction > 0)
+          ? 1000
+          : l.originalAmount > 1000 || (l.originalAmount === 1000 && direction > 0)
+          ? 500
+          : 100;
+      const nextAmt = Math.max(100, l.originalAmount + direction * step);
+      return recalcLineSubtotal({ ...l, originalAmount: nextAmt, hasExplicitAmount: true }, rate);
     });
     setAmountDrafts((prev) => {
       const next = { ...prev };
@@ -247,10 +354,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
       if (l.id !== lineId) return l;
       if (l.currency === 'KHR') {
         const usdAmt = Math.max(1, Math.round((l.originalAmount / rate) * 100) / 100);
-        return recalcLineSubtotal({ ...l, currency: 'USD', originalAmount: usdAmt }, rate);
+        return recalcLineSubtotal(
+          { ...l, currency: 'USD', originalAmount: usdAmt, hasExplicitAmount: true },
+          rate
+        );
       }
       const khrAmt = Math.max(100, Math.round((l.originalAmount * rate) / 100) * 100);
-      return recalcLineSubtotal({ ...l, currency: 'KHR', originalAmount: khrAmt }, rate);
+      return recalcLineSubtotal(
+        { ...l, currency: 'KHR', originalAmount: khrAmt, hasExplicitAmount: true },
+        rate
+      );
     });
     setAmountDrafts((prev) => {
       const next = { ...prev };
@@ -263,7 +376,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleInlineAmountChange = (line: TicketLine, value: string) => {
     setAmountDrafts((prev) => ({ ...prev, [line.id]: value }));
 
-    // If user explicitly types "$" (e.g. "2$"), or valid numeric amount, parse immediately
+    // Supports "1,000", "10k", "2$" directly inside card amount field
     const parsed = parseInlineAmount(value, line.currency, rate);
     if (parsed) {
       const updated = activeLines.map((l) =>
@@ -273,6 +386,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 ...l,
                 currency: parsed.currency,
                 originalAmount: parsed.originalAmount,
+                hasExplicitAmount: true,
               },
               rate
             )
@@ -361,7 +475,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (ticket.lines.length > 0) {
       setSelectedPosts([...ticket.lines[0].posts]);
     }
-    const clonedLines = ticket.lines.map((l) => ({ ...l }));
+    const clonedLines = ticket.lines.map((l) => ({ ...l, hasExplicitAmount: true }));
     setManualLinesOverride(clonedLines);
     setAmountDrafts({});
     setRawText(formatLinesToShorthand(clonedLines, ticket.lines[0]?.posts));
@@ -724,24 +838,20 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
 
               <textarea
+                ref={textareaRef}
                 id="shorthand-batch-input"
                 rows={6}
                 value={rawText}
-                onChange={(e) => {
-                  setManualLinesOverride(null);
-                  setAmountDrafts({});
-                  setRawText(e.target.value);
-                }}
-                placeholder={`123x 200\n34 1000 CD\n55 2$ A\n88 500 FABCD`}
+                onChange={handleShorthandInputChange}
+                placeholder={`542\n456+\n12 1,000 CD\n55 2$ A\n88 10k FABCD`}
                 className="font-mono-digits w-full rounded-[12px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-3.5 text-base font-medium leading-relaxed text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:bg-white dark:focus:bg-[#252527] focus:outline-none"
               />
               <div className="mt-1.5 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
-                Supports <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">123x 200</span> (perm),{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">34 1000 CD</span> (specific posts),{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">55 2$ A</span> (USD),{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">20~29 500</span> (range), and{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">F:</span> /{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">CD:</span> headers.
+                Type <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">+</span> for perm (<span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456+</span> → <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456x</span>),{' '}
+                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">1,000</span> or{' '}
+                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">10k</span> for KHR,{' '}
+                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">2$</span> for USD,{' '}
+                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">34 CD</span> for posts, or enter numbers alone and pick a Quick Price.
               </div>
 
               {parsedBatch.errors.length > 0 && !manualLinesOverride && (
@@ -776,8 +886,148 @@ export const PosModule: React.FC<PosModuleProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Interactive Live Ticket Breakdown & Checkout */}
+        {/* Right Column: Quick Price Entry Card + Interactive Live Ticket Breakdown & Checkout */}
         <div className="xl:col-span-7 space-y-5">
+          {/* Quick Price Entry Card */}
+          <div className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-3.5">
+              <div>
+                <h2 className="apple-display text-base font-semibold text-[#1d1d1f] dark:text-white">
+                  {bi('Quick Price Entry', 'ជ្រើសរើសទឹកប្រាក់ចាក់រហ័ស', lang)}
+                </h2>
+                <p className="text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
+                  Active Quick Price:{' '}
+                  <span className="font-mono-digits font-semibold text-[#0066cc] dark:text-[#2997ff]">
+                    {quickStake.currency === 'USD'
+                      ? `${quickStake.originalAmount}$`
+                      : `${quickStake.originalAmount.toLocaleString('en-US')} ៛`}
+                    {quickStake.currency === 'KHR' &&
+                      quickStake.originalAmount >= 10000 &&
+                      quickStake.originalAmount % 1000 === 0 &&
+                      ` (${quickStake.originalAmount / 1000}k)`}
+                  </span>
+                  {unpricedLineCount > 0
+                    ? ` · Auto-applies to ${unpricedLineCount} number-only line${unpricedLineCount > 1 ? 's' : ''}`
+                    : ' · Applies to numbers entered without a price'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuickPriceScope('UNPRICED')}
+                    className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                      quickPriceScope === 'UNPRICED'
+                        ? 'bg-[#0066cc] text-white'
+                        : 'text-[#333333] dark:text-[#cccccc]'
+                    }`}
+                  >
+                    Unpriced Lines
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickPriceScope('ALL')}
+                    className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                      quickPriceScope === 'ALL'
+                        ? 'bg-[#0066cc] text-white'
+                        : 'text-[#333333] dark:text-[#cccccc]'
+                    }`}
+                  >
+                    All Lines
+                  </button>
+                </div>
+
+                {quickPriceScope === 'UNPRICED' && activeLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleApplyQuickStake(quickStake, true)}
+                    className="apple-btn-secondary-pill min-h-[36px] px-3 py-1 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Apply {formatShorthandAmount(quickStake.currency, quickStake.originalAmount)} to All
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3.5 space-y-2.5">
+              {/* KHR Quick Presets */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 min-w-[42px] text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
+                  KHR (៛)
+                </span>
+                {QUICK_KHR_PRESETS.map((preset) => {
+                  const isActive =
+                    quickStake.currency === 'KHR' && quickStake.originalAmount === preset.amount;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        handleApplyQuickStake({ currency: 'KHR', originalAmount: preset.amount })
+                      }
+                      aria-pressed={isActive}
+                      className={`apple-btn-press min-h-[42px] rounded-[10px] border px-3.5 py-1.5 font-mono-digits text-sm font-semibold whitespace-nowrap ${
+                        isActive
+                          ? 'border-[#0066cc] bg-[#0066cc] text-white'
+                          : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* USD Quick Presets + Custom Quick Price */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 min-w-[42px] text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
+                    USD ($)
+                  </span>
+                  {QUICK_USD_PRESETS.map((preset) => {
+                    const isActive =
+                      quickStake.currency === 'USD' && quickStake.originalAmount === preset.amount;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          handleApplyQuickStake({ currency: 'USD', originalAmount: preset.amount })
+                        }
+                        aria-pressed={isActive}
+                        className={`apple-btn-press min-h-[42px] rounded-[10px] border px-3.5 py-1.5 font-mono-digits text-sm font-semibold whitespace-nowrap ${
+                          isActive
+                            ? 'border-emerald-700 bg-emerald-700 text-white'
+                            : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <form onSubmit={handleApplyCustomQuickPrice} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={customQuickPriceInput}
+                    onChange={(e) => setCustomQuickPriceInput(e.target.value)}
+                    placeholder="Other (e.g. 5,000, 15k, 3$)"
+                    aria-label="Custom quick price"
+                    className="font-mono-digits min-h-[42px] w-44 rounded-[10px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="apple-btn-press min-h-[42px] rounded-[10px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#0066cc] dark:text-[#2997ff] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]"
+                  >
+                    Set
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+
           <div className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-3.5">
               <div>
@@ -795,7 +1045,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
             {activeLines.length === 0 ? (
               <div className="py-12 text-center text-sm text-[#7a7a7a] dark:text-[#cccccc]">
-                Enter numbers on the left (for example: <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">123x 200</span> or <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">55 2$ A</span>) to preview expanded combinations and totals.
+                Enter numbers on the left (for example: <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">542</span>, <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456+</span>, or <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">55 2$ A</span>) to preview expanded combinations and totals.
               </div>
             ) : (
               <div className="mt-4 divide-y divide-[#f0f0f0] dark:divide-[#3a3a3d]">
@@ -806,7 +1056,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     amountDrafts[line.id] ??
                     (line.currency === 'USD'
                       ? `${line.originalAmount}$`
-                      : String(line.originalAmount));
+                      : line.originalAmount.toLocaleString('en-US'));
 
                   return (
                     <div key={line.id} className="py-4 first:pt-0 space-y-3">
@@ -828,6 +1078,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                 ? line.posts.map(formatPostBadge).join(', ')
                                 : 'None'}
                               )
+                              {line.hasExplicitAmount === false ? ' · Quick price' : ''}
                             </span>
                           </div>
 

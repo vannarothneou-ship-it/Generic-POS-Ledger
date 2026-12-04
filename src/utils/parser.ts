@@ -95,6 +95,22 @@ export function parsePostHeader(rawLine: string): PostId[] | null {
   return parsePostTokens(trimmed);
 }
 
+export interface QuickStakeOption {
+  currency: BetCurrency;
+  originalAmount: number;
+}
+
+export function formatShorthandAmount(currency: BetCurrency, originalAmount: number): string {
+  if (currency === 'USD') {
+    return `${originalAmount}$`;
+  }
+  const rounded = Math.round(originalAmount);
+  if (rounded >= 10000 && rounded % 1000 === 0) {
+    return `${rounded / 1000}k`;
+  }
+  return rounded.toLocaleString('en-US');
+}
+
 export function parseInlineAmount(
   token: string,
   defaultCurrency: BetCurrency,
@@ -105,10 +121,11 @@ export function parseInlineAmount(
 
   const hasDollar = trimmed.includes('$') || /usd/i.test(trimmed);
   const hasRiel = trimmed.includes('៛') || /khr/i.test(trimmed);
+  const hasK = /k$/i.test(trimmed.replace(/[$៛,\s]/g, ''));
 
   const currency: BetCurrency = hasDollar
     ? 'USD'
-    : hasRiel
+    : hasRiel || hasK
     ? 'KHR'
     : defaultCurrency;
 
@@ -136,7 +153,7 @@ export function parseInlineAmount(
 }
 
 function isNumberExprToken(tok: string): boolean {
-  return /^(\d{2,3})([xX*])?$/.test(tok) || /^(\d{2,3})[~-](\d{2,3})([xX*])?$/.test(tok);
+  return /^(\d{2,3})([xX*+])?$/.test(tok) || /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/.test(tok);
 }
 
 export function parseSingleBetLine(
@@ -144,7 +161,8 @@ export function parseSingleBetLine(
   defaultPosts: PostId[],
   defaultCurrency: BetCurrency = 'KHR',
   exchangeRate: number = 4000,
-  idPrefix: string = 'line'
+  idPrefix: string = 'line',
+  defaultQuickStake?: QuickStakeOption
 ): { line?: TicketLine; error?: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) return { error: 'Empty line' };
@@ -152,7 +170,7 @@ export function parseSingleBetLine(
   let activePosts = [...defaultPosts];
   let expr = trimmed;
 
-  // 1) Support colon prefix e.g. "CD: 34 1000" or "F: 55 2$"
+  // 1) Support colon prefix e.g. "CD: 34 1,000" or "F: 55 2$" or "CD: 542"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx);
@@ -165,44 +183,115 @@ export function parseSingleBetLine(
 
   // Tokenize remaining expression
   const tokens = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
-  if (tokens.length < 2) {
-    return { error: 'Format: <number> <amount> [posts] (e.g. 123x 200 or 34 1000 CD or 55 2$ A)' };
+  if (tokens.length === 0) {
+    return { error: 'Format: <number> [amount] [posts] (e.g. 456+, 542 1,000, or 55 2$ A)' };
   }
 
-  // Detect layout:
-  // A) [Number] [Amount] [Optional Posts...]
-  // B) [Optional Posts...] [Number] [Amount]
-  let numberToken = '';
-  let amountToken = '';
-  let postTokensList: string[] = [];
+  const fallbackStake: QuickStakeOption = defaultQuickStake ?? {
+    currency: defaultCurrency,
+    originalAmount: defaultCurrency === 'USD' ? 1 : 500,
+  };
 
+  type ResolvedRest =
+    | {
+        ok: true;
+        amount: { currency: BetCurrency; originalAmount: number; unitBetKHR: number };
+        hasExplicitAmount: boolean;
+        overridePosts?: PostId[];
+        postTokensList: string[];
+      }
+    | { ok: false; error: string };
+
+  const resolveRestTokens = (rest: string[]): ResolvedRest => {
+    const fallbackUnitKHR =
+      fallbackStake.currency === 'USD'
+        ? Math.round(fallbackStake.originalAmount * exchangeRate)
+        : Math.round(fallbackStake.originalAmount);
+    const fallbackResolved = {
+      currency: fallbackStake.currency,
+      originalAmount: fallbackStake.originalAmount,
+      unitBetKHR: fallbackUnitKHR,
+    };
+
+    if (rest.length === 0) {
+      return {
+        ok: true,
+        amount: fallbackResolved,
+        hasExplicitAmount: false,
+        postTokensList: [],
+      };
+    }
+
+    const maybeAmount = parseInlineAmount(rest[0], defaultCurrency, exchangeRate);
+    if (maybeAmount) {
+      return {
+        ok: true,
+        amount: maybeAmount,
+        hasExplicitAmount: true,
+        postTokensList: rest.slice(1),
+      };
+    }
+
+    // No amount on this line, check if rest is post tokens (e.g. "542 CD")
+    const restAsPosts = parsePostTokens(rest.join(' '));
+    if (restAsPosts) {
+      return {
+        ok: true,
+        amount: fallbackResolved,
+        hasExplicitAmount: false,
+        overridePosts: restAsPosts,
+        postTokensList: [],
+      };
+    }
+
+    return {
+      ok: false,
+      error: `Invalid bet amount "${rest[0]}" (use 1,000, 10k, 2$, or leave blank for Quick Price)`,
+    };
+  };
+
+  let numberToken = '';
+  let resolvedResult: ResolvedRest;
+
+  // Detect layout:
+  // A) [Number] [Optional Amount] [Optional Posts...]
+  // B) [Optional Posts...] [Number] [Optional Amount] [Optional Posts...]
   if (isNumberExprToken(tokens[0])) {
     numberToken = tokens[0];
-    amountToken = tokens[1];
-    postTokensList = tokens.slice(2);
+    resolvedResult = resolveRestTokens(tokens.slice(1));
   } else {
-    // Look for the first token that is a number expression
     const numIdx = tokens.findIndex((t) => isNumberExprToken(t));
-    if (numIdx > 0 && numIdx + 1 < tokens.length) {
+    if (numIdx > 0) {
       const prefixPosts = parsePostTokens(tokens.slice(0, numIdx).join(' '));
       if (!prefixPosts) {
         return { error: `Unrecognized post selector "${tokens.slice(0, numIdx).join(' ')}"` };
       }
       activePosts = prefixPosts;
       numberToken = tokens[numIdx];
-      amountToken = tokens[numIdx + 1];
-      postTokensList = tokens.slice(numIdx + 2);
+      resolvedResult = resolveRestTokens(tokens.slice(numIdx + 1));
     } else {
       return {
-        error: `Invalid number "${tokens[0]}". Use 2 or 3 digits (e.g. 34, 12x, 123x, 20~29).`,
+        error: `Invalid number "${tokens[0]}". Use 2 or 3 digits (e.g. 542, 456x, 456+, 20~29).`,
       };
     }
   }
 
-  if (postTokensList.length > 0) {
-    const inlinePosts = parsePostTokens(postTokensList.join(' '));
+  if (!resolvedResult.ok) {
+    return { error: resolvedResult.error };
+  }
+
+  const parsedAmount = resolvedResult.amount;
+  const hasExplicitAmount = resolvedResult.hasExplicitAmount;
+  if (resolvedResult.overridePosts) {
+    activePosts = resolvedResult.overridePosts;
+  }
+
+  if (resolvedResult.postTokensList.length > 0) {
+    const inlinePosts = parsePostTokens(resolvedResult.postTokensList.join(' '));
     if (!inlinePosts) {
-      return { error: `Invalid posts "${postTokensList.join(' ')}". Use F, A, B, C, D, CD, or FABCD.` };
+      return {
+        error: `Invalid posts "${resolvedResult.postTokensList.join(' ')}". Use F, A, B, C, D, CD, or FABCD.`,
+      };
     }
     activePosts = inlinePosts;
   }
@@ -211,13 +300,8 @@ export function parseSingleBetLine(
     return { error: 'Select at least 1 post (F, A, B, C, or D).' };
   }
 
-  const parsedAmount = parseInlineAmount(amountToken, defaultCurrency, exchangeRate);
-  if (!parsedAmount) {
-    return { error: `Invalid bet amount "${amountToken}"` };
-  }
-
-  // Case 1: Range syntax e.g. 20~29 or 00~09 or 100~105
-  const rangeMatch = numberToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*])?$/);
+  // Case 1: Range syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
+  const rangeMatch = numberToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
   if (rangeMatch) {
     const startStr = rangeMatch[1];
     const endStr = rangeMatch[2];
@@ -266,16 +350,17 @@ export function parseSingleBetLine(
         currency: parsedAmount.currency,
         originalAmount: parsedAmount.originalAmount,
         unitBetKHR: parsedAmount.unitBetKHR,
+        hasExplicitAmount,
         posts: activePosts,
         lineGrossKHR,
       },
     };
   }
 
-  // Case 2: Single number or permutation e.g. 123x, 123*, 333, 12x, 34
-  const singleMatch = numberToken.match(/^(\d{2,3})([xX*])?$/);
+  // Case 2: Single number or permutation e.g. 123x, 456+, 123*, 333, 12x, 34
+  const singleMatch = numberToken.match(/^(\d{2,3})([xX*+])?$/);
   if (!singleMatch) {
-    return { error: `Invalid number "${numberToken}". Use 2 or 3 digits (e.g. 34, 12x, 123x, 20~29).` };
+    return { error: `Invalid number "${numberToken}". Use 2 or 3 digits (e.g. 542, 456x, 456+, 20~29).` };
   }
 
   const baseDigits = singleMatch[1];
@@ -296,6 +381,7 @@ export function parseSingleBetLine(
       currency: parsedAmount.currency,
       originalAmount: parsedAmount.originalAmount,
       unitBetKHR: parsedAmount.unitBetKHR,
+      hasExplicitAmount,
       posts: activePosts,
       lineGrossKHR,
     },
@@ -306,7 +392,8 @@ export function parseShorthandBatch(
   rawText: string,
   selectedPosts: PostId[],
   defaultCurrency: BetCurrency = 'KHR',
-  exchangeRate: number = 4000
+  exchangeRate: number = 4000,
+  defaultQuickStake?: QuickStakeOption
 ): {
   lines: TicketLine[];
   results: ParsedLineResult[];
@@ -339,7 +426,8 @@ export function parseShorthandBatch(
       currentPosts,
       defaultCurrency,
       exchangeRate,
-      `ln_${idx + 1}`
+      `ln_${idx + 1}`,
+      defaultQuickStake
     );
 
     const res: ParsedLineResult = {
@@ -377,9 +465,14 @@ export function formatLinesToShorthand(lines: TicketLine[], defaultPosts?: PostI
   const defaultKey = defaultPosts ? ALL_POSTS.filter((p) => defaultPosts.includes(p)).join('') : '';
   return lines
     .map((l) => {
-      const amtStr = l.currency === 'USD' ? `${l.originalAmount}$` : `${l.originalAmount}`;
       const linePostsKey = ALL_POSTS.filter((p) => l.posts.includes(p)).join('');
       const includePosts = !defaultPosts || linePostsKey !== defaultKey;
+      if (l.hasExplicitAmount === false) {
+        return includePosts && linePostsKey
+          ? `${l.normalizedCode} ${linePostsKey}`
+          : l.normalizedCode;
+      }
+      const amtStr = formatShorthandAmount(l.currency, l.originalAmount);
       return includePosts && linePostsKey
         ? `${l.normalizedCode} ${amtStr} ${linePostsKey}`
         : `${l.normalizedCode} ${amtStr}`;
