@@ -38,7 +38,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   return (
     <section
       aria-label="Session and Cutoff Controls"
-      className="ledger-card rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
+      className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* Date & Session Switcher */}
@@ -46,9 +46,9 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           <div className="flex items-center gap-2">
             <label
               htmlFor="session-date-picker"
-              className="flex items-center gap-1.5 text-sm font-semibold text-slate-700"
+              className="flex items-center gap-1.5 text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
             >
-              <Calendar className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              <Calendar className="h-4 w-4 text-[#7a7a7a] dark:text-[#cccccc]" aria-hidden="true" />
               <span>{bi('Date', 'កាលបរិច្ឆេទ', languageMode)}</span>
             </label>
             <input
@@ -56,14 +56,14 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              className="min-h-[44px] rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Draw Session Selector"
-            className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1"
+            className="flex flex-wrap items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1"
           >
             {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
               const sCfg = SESSION_CONFIGS[sId];
@@ -73,13 +73,20 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                   key={sId}
                   type="button"
                   onClick={() => onChangeSession(sId)}
-                  className={`min-h-[44px] rounded-md px-3.5 py-2 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`apple-btn-press min-h-[42px] rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'text-slate-700 hover:bg-white hover:text-slate-900'
+                      ? 'bg-[#0066cc] text-white'
+                      : 'text-[#333333] dark:text-[#cccccc] hover:bg-white dark:hover:bg-[#272729] hover:text-[#1d1d1f] dark:hover:text-white'
                   }`}
                 >
-                  {sCfg.drawTimeLabel} · {languageMode === 'EN' ? (sId === 'PM_1630' ? 'Afternoon' : 'Evening') : sId === 'PM_1630' ? 'ពេលរសៀល' : 'ពេលយប់'}
+                  {sCfg.drawTimeLabel} ·{' '}
+                  {languageMode === 'EN'
+                    ? sId === 'PM_1630'
+                      ? 'Afternoon'
+                      : 'Evening'
+                    : sId === 'PM_1630'
+                    ? 'ពេលរសៀល'
+                    : 'ពេលយប់'}
                 </button>
               );
             })}
@@ -88,16 +95,16 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
 
         {/* Cutoff Countdown, Lock Status & Host Override */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-sm text-slate-700">
-            <Clock className="h-4 w-4 text-slate-500 shrink-0" aria-hidden="true" />
-            <span className="font-mono font-medium tabular-nums">{cutoff.countdownText}</span>
+          <div className="flex items-center gap-2 text-sm text-[#333333] dark:text-[#cccccc]">
+            <Clock className="h-4 w-4 text-[#7a7a7a] dark:text-[#cccccc] shrink-0" aria-hidden="true" />
+            <span className="font-mono font-semibold tabular-nums">{cutoff.countdownText}</span>
           </div>
 
           <div
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-2 text-sm font-bold whitespace-nowrap ${
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold whitespace-nowrap ${
               effectiveOpen
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : 'border-red-300 bg-red-50 text-red-800'
+                ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
+                : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200'
             }`}
           >
             {effectiveOpen ? (
@@ -118,10 +125,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             type="button"
             onClick={onToggleHostOverride}
             aria-pressed={hostOverrideCutoff}
-            className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`apple-btn-press min-h-[44px] inline-flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 ${
               hostOverrideCutoff
-                ? 'border-amber-400 bg-amber-50 text-amber-900'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200'
+                : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
             }`}
           >
             <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -134,7 +141,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
       </div>
 
       {/* Quiet unboxed session metadata strip */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-2.5 text-xs font-medium text-slate-600">
+      <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#f0f0f0] dark:border-[#3a3a3d] pt-2.5 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
         <span>{cfg.sourceName}</span>
         <span aria-hidden="true">·</span>
         <span>
@@ -145,7 +152,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           {bi('Draw', 'ចេញលទ្ធផល', languageMode)} {cfg.drawTimeLabel}
         </span>
         <span aria-hidden="true">·</span>
-        <span className="tabular-nums font-semibold text-slate-800">
+        <span className="tabular-nums font-semibold text-[#1d1d1f] dark:text-white">
           {activeTicketCount} {bi('Active Tickets', 'សន្លឹកសកម្ម', languageMode)}
         </span>
       </div>

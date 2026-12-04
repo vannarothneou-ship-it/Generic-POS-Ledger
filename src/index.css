@@ -1,28 +1,47 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --ui-scale-px: 16px;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Khmer", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", "Noto Sans Khmer", ui-monospace, monospace;
-  --bg-canvas: #f8fafc;
+
+  /* Apple Design System Tokens (Light) */
+  --apple-primary: #0066cc;
+  --apple-primary-hover: #0055b3;
+  --apple-primary-focus: #0071e3;
+  --apple-primary-on-dark: #2997ff;
+  --apple-ink: #1d1d1f;
+  --apple-ink-muted-80: #333333;
+  --apple-ink-muted-48: #7a7a7a;
+  --apple-canvas: #ffffff;
+  --apple-parchment: #f5f5f7;
+  --apple-pearl: #fafafc;
+  --apple-hairline: #e0e0e0;
+  --apple-divider-soft: #f0f0f0;
+
+  /* Semantic aliases */
+  --bg-canvas: #f5f5f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent-primary: #0f172a;
-  --accent-primary-hover: #1e293b;
-  --profit-text: #15803d;
-  --profit-bg: #f0fdf4;
-  --profit-border: #bbf7d0;
-  --loss-text: #b91c1c;
-  --loss-bg: #fef2f2;
-  --loss-border: #fecaca;
-  --warn-text: #b45309;
-  --warn-bg: #fffbeb;
-  --warn-border: #fde68a;
+  --bg-subtle: #fafafc;
+  --border-hairline: #e0e0e0;
+  --border-strong: #d2d2d7;
+  --text-primary: #1d1d1f;
+  --text-secondary: #333333;
+  --text-muted: #7a7a7a;
+  --accent-primary: #0066cc;
+}
+
+html.dark {
+  --bg-canvas: #1d1d1f;
+  --bg-surface: #272729;
+  --bg-subtle: #2a2a2c;
+  --border-hairline: #3a3a3d;
+  --border-strong: #4a4a4f;
+  --text-primary: #ffffff;
+  --text-secondary: #e5e5ea;
+  --text-muted: #cccccc;
+  --accent-primary: #2997ff;
 }
 
 html {
@@ -31,35 +50,94 @@ html {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html.high-contrast {
   --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --border-hairline: #0f172a;
+  --bg-subtle: #f5f5f7;
+  --border-hairline: #1d1d1f;
   --border-strong: #000000;
   --text-primary: #000000;
-  --text-secondary: #0f172a;
-  --text-muted: #1e293b;
-  --accent-primary: #000000;
-  --accent-primary-hover: #1e293b;
-  --profit-text: #14532d;
-  --profit-bg: #dcfce7;
-  --profit-border: #14532d;
-  --loss-text: #7f1d1d;
-  --loss-bg: #fee2e2;
-  --loss-border: #7f1d1d;
-  --warn-text: #78350f;
-  --warn-bg: #fef3c7;
-  --warn-border: #78350f;
+  --text-secondary: #1d1d1f;
+  --text-muted: #333333;
+}
+
+html.dark.high-contrast {
+  --bg-canvas: #000000;
+  --bg-surface: #1d1d1f;
+  --bg-subtle: #272729;
+  --border-hairline: #f5f5f7;
+  --border-strong: #ffffff;
+  --text-primary: #ffffff;
+  --text-secondary: #f5f5f7;
+  --text-muted: #e5e5ea;
 }
 
 body {
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+  line-height: 1.47;
+  letter-spacing: -0.012em;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Apple tight display cadence */
+.apple-display {
+  letter-spacing: -0.022em;
+  line-height: 1.15;
+}
+
+/* Apple design.md primary pill CTA & micro-interaction */
+.apple-btn-primary {
+  background-color: #0066cc;
+  color: #ffffff;
+  border-radius: 9999px;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+.apple-btn-primary:hover:not(:disabled) {
+  background-color: #0055b3;
+}
+.apple-btn-primary:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.apple-btn-primary:focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 2px;
+}
+
+.apple-btn-secondary-pill {
+  background-color: transparent;
+  color: #0066cc;
+  border: 1px solid #0066cc;
+  border-radius: 9999px;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+.apple-btn-secondary-pill:hover:not(:disabled) {
+  background-color: rgba(0, 102, 204, 0.06);
+}
+.apple-btn-secondary-pill:active:not(:disabled) {
+  transform: scale(0.95);
+}
+html.dark .apple-btn-secondary-pill {
+  color: #2997ff;
+  border-color: #2997ff;
+}
+html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
+  background-color: rgba(41, 151, 255, 0.1);
+}
+
+.apple-btn-press {
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+.apple-btn-press:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.apple-btn-press:focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 2px;
 }
 
 .font-mono,
@@ -72,18 +150,35 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Flat Apple utility card with 1px hairline border */
+.ledger-card {
+  background-color: var(--bg-surface);
+  border-color: var(--border-hairline);
+}
+
 /* High contrast structural reinforcement */
 html.high-contrast .ledger-card {
   border-width: 2px !important;
   border-color: #000000 !important;
 }
 
+html.dark.high-contrast .ledger-card {
+  border-width: 2px !important;
+  border-color: #ffffff !important;
+}
+
 html.high-contrast input,
 html.high-contrast select,
 html.high-contrast textarea {
   border-width: 2px !important;
-  border-color: #0f172a !important;
-  color: #000000 !important;
+  border-color: #1d1d1f !important;
+}
+
+html.dark.high-contrast input,
+html.dark.high-contrast select,
+html.dark.high-contrast textarea {
+  border-width: 2px !important;
+  border-color: #ffffff !important;
 }
 
 /* Print styles for Thermal Receipt / Invoice */

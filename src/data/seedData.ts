@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxAcceptableSessionLossKHR: 400_000,
   displayScale: '100',
   highContrast: false,
+  themeMode: 'light',
   currencyDisplay: 'BOTH',
   languageMode: 'BILINGUAL',
   hostOverrideCutoff: true,
@@ -97,6 +98,19 @@ function buildTicket(params: {
 export function createSeedBuyers(): BuyerProfile[] {
   const now = new Date().toISOString();
   return [
+    {
+      id: 'b_walkin',
+      name: 'Walk-in Cash · អតិថិជនទូទៅ (0%)',
+      role: 'WALK_IN',
+      discountPercent: 0,
+      multiplier2D: 80,
+      multiplier3D: 700,
+      defaultPaymentMode: 'CASH',
+      allowCreditOverflow: false,
+      sessionBudgetLimitKHR: null,
+      notes: 'Default walk-in cash customer (no discount)',
+      createdAt: now,
+    },
     {
       id: 'b_sokha',
       name: 'Sokha · សុខា (Agent 20%)',
@@ -309,7 +323,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 155,
       entries: [
         { raw: '24x 500', posts: ABCD_POSTS },
-        { raw: '88 1000', posts: ['HO', 'A'] },
+        { raw: '88 1000', posts: ['F', 'A'] },
       ],
     }),
     buildTicket({
@@ -345,7 +359,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 130,
       entries: [
         { raw: '789x 400', posts: ALL_POSTS },
-        { raw: '89 3000', posts: ['HO', 'A', 'B'] },
+        { raw: '89 3000', posts: ['F', 'A', 'B'] },
       ],
     }),
     buildTicket({
@@ -405,7 +419,7 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 75,
       entries: [
-        { raw: '00~09 1000', posts: ['HO', 'A'] },
+        { raw: '00~09 1000', posts: ['F', 'A'] },
         { raw: '666 1000', posts: ABCD_POSTS },
       ],
     }),
@@ -443,7 +457,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 32,
       entries: [
         { raw: '77 1500', posts: ABCD_POSTS },
-        { raw: '777 500', posts: ['HO', 'A'] },
+        { raw: '777 500', posts: ['F', 'A'] },
       ],
     }),
     buildTicket({
@@ -494,7 +508,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 70,
       entries: [
         { raw: '28x 1500', posts: ABCD_POSTS },
-        { raw: '228x 500', posts: ['HO', 'A', 'B'] },
+        { raw: '228x 500', posts: ['F', 'A', 'B'] },
       ],
     }),
     buildTicket({
@@ -553,7 +567,7 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 20,
       entries: [
-        { raw: '86 1500', posts: ['HO', 'A', 'B'] },
+        { raw: '86 1500', posts: ['F', 'A', 'B'] },
         { raw: '52x 1000', posts: ALL_POSTS },
       ],
     }),
@@ -566,7 +580,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 12,
       entries: [
         { raw: '18 2000', posts: ABCD_POSTS },
-        { raw: '81 1500', posts: ['HO', 'A'] },
+        { raw: '81 1500', posts: ['F', 'A'] },
       ],
     }),
     buildTicket({
@@ -583,26 +597,42 @@ export function createSeedDataset(): {
     }),
   ];
 
-  // ================= HISTORICAL 14 DAYS SETTLED DATA FOR ANALYTICS CHARTS =================
+  // ================= HISTORICAL 30 DAYS SETTLED DATA FOR ANALYTICS CHARTS =================
   const drawResults: Record<string, DrawResultRecord> = {};
   const histPatterns = [
-    { pmStake: 1800, evStake: 1500, pmWin2D: '34', evWin2D: '86', pmHit: false, evHit: false },
-    { pmStake: 2200, evStake: 1900, pmWin2D: '68', evWin2D: '12', pmHit: true, evHit: false },
-    { pmStake: 1600, evStake: 2100, pmWin2D: '99', evWin2D: '45', pmHit: false, evHit: true },
-    { pmStake: 2500, evStake: 2300, pmWin2D: '15', evWin2D: '77', pmHit: false, evHit: false },
-    { pmStake: 2000, evStake: 1750, pmWin2D: '47', evWin2D: '91', pmHit: true, evHit: false },
-    { pmStake: 2700, evStake: 2400, pmWin2D: '88', evWin2D: '18', pmHit: false, evHit: false },
-    { pmStake: 2400, evStake: 2000, pmWin2D: '58', evWin2D: '64', pmHit: false, evHit: true },
-    { pmStake: 1950, evStake: 1800, pmWin2D: '19', evWin2D: '28', pmHit: false, evHit: false },
-    { pmStake: 2300, evStake: 2150, pmWin2D: '38', evWin2D: '52', pmHit: true, evHit: false },
-    { pmStake: 2100, evStake: 1900, pmWin2D: '79', evWin2D: '35', pmHit: false, evHit: false },
-    { pmStake: 2600, evStake: 2250, pmWin2D: '12', evWin2D: '81', pmHit: false, evHit: false },
-    { pmStake: 2800, evStake: 2500, pmWin2D: '89', evWin2D: '16', pmHit: false, evHit: true },
-    { pmStake: 2350, evStake: 2100, pmWin2D: '24', evWin2D: '40', pmHit: false, evHit: false },
-    { pmStake: 2900, evStake: 2650, pmWin2D: '68', evWin2D: '86', pmHit: true, evHit: false },
+    { pmStake: 1800, evStake: 1500, pmHit: false, evHit: false },
+    { pmStake: 2200, evStake: 1900, pmHit: true, evHit: false },
+    { pmStake: 1600, evStake: 2100, pmHit: false, evHit: true },
+    { pmStake: 2500, evStake: 2300, pmHit: false, evHit: false },
+    { pmStake: 2000, evStake: 1750, pmHit: true, evHit: false },
+    { pmStake: 2700, evStake: 2400, pmHit: false, evHit: false },
+    { pmStake: 2400, evStake: 2000, pmHit: false, evHit: true },
+    { pmStake: 1950, evStake: 1800, pmHit: false, evHit: false },
+    { pmStake: 2300, evStake: 2150, pmHit: true, evHit: false },
+    { pmStake: 2100, evStake: 1900, pmHit: false, evHit: false },
+    { pmStake: 2600, evStake: 2250, pmHit: false, evHit: false },
+    { pmStake: 2800, evStake: 2500, pmHit: false, evHit: true },
+    { pmStake: 2350, evStake: 2100, pmHit: false, evHit: false },
+    { pmStake: 2900, evStake: 2650, pmHit: true, evHit: false },
+    { pmStake: 2050, evStake: 1850, pmHit: false, evHit: false },
+    { pmStake: 2450, evStake: 2200, pmHit: false, evHit: false },
+    { pmStake: 1900, evStake: 1700, pmHit: true, evHit: false },
+    { pmStake: 3100, evStake: 2700, pmHit: false, evHit: false },
+    { pmStake: 2250, evStake: 2050, pmHit: false, evHit: true },
+    { pmStake: 2550, evStake: 2350, pmHit: false, evHit: false },
+    { pmStake: 2150, evStake: 1950, pmHit: false, evHit: false },
+    { pmStake: 2750, evStake: 2450, pmHit: true, evHit: false },
+    { pmStake: 1850, evStake: 1650, pmHit: false, evHit: false },
+    { pmStake: 2650, evStake: 2300, pmHit: false, evHit: true },
+    { pmStake: 2950, evStake: 2550, pmHit: false, evHit: false },
+    { pmStake: 2000, evStake: 1900, pmHit: false, evHit: false },
+    { pmStake: 2400, evStake: 2150, pmHit: true, evHit: false },
+    { pmStake: 2850, evStake: 2500, pmHit: false, evHit: false },
+    { pmStake: 2200, evStake: 2000, pmHit: false, evHit: false },
+    { pmStake: 3000, evStake: 2600, pmHit: false, evHit: true },
   ];
 
-  for (let d = 1; d <= 14; d++) {
+  for (let d = 1; d <= 30; d++) {
     const dateISO = offsetDateISO(today, -d);
     const pat = histPatterns[(d - 1) % histPatterns.length];
 
@@ -628,7 +658,7 @@ export function createSeedDataset(): {
         paymentMode: 'CASH',
         entries: [
           { raw: `20~29 ${Math.round(pat.pmStake / 3)}`, posts: ABCD_POSTS },
-          { raw: `58x ${pat.pmStake}`, posts: ['HO', 'A', 'B'] },
+          { raw: `58x ${pat.pmStake}`, posts: ['F', 'A', 'B'] },
         ],
       })
     );
@@ -668,7 +698,7 @@ export function createSeedDataset(): {
       sourceLabel: 'Settled Archive · XSMN',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
-        HO: { twoDigit: pat.pmHit ? '68' : '07', threeDigit: '407' },
+        F: { twoDigit: pat.pmHit ? '68' : '07', threeDigit: '407' },
         A: { twoDigit: '51', threeDigit: '951' },
         B: { twoDigit: '93', threeDigit: '193' },
         C: { twoDigit: pat.pmHit ? '34' : '42', threeDigit: '642' },
@@ -684,7 +714,7 @@ export function createSeedDataset(): {
       sourceLabel: 'Settled Archive · XSMB',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
-        HO: { twoDigit: '05', threeDigit: '305' },
+        F: { twoDigit: '05', threeDigit: '305' },
         A: { twoDigit: pat.evHit ? '86' : '61', threeDigit: '761' },
         B: { twoDigit: '73', threeDigit: '273' },
         C: { twoDigit: '90', threeDigit: '490' },

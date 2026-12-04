@@ -10,7 +10,7 @@ import {
 } from '../types/lottery';
 
 const POST_INDEX: Record<PostId, number> = {
-  HO: 0,
+  F: 0,
   A: 1,
   B: 2,
   C: 3,

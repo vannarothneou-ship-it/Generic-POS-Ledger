@@ -4,7 +4,6 @@ import {
   DrawPostMap,
   DrawResultRecord,
   LedgerPayment,
-  PostId,
   SessionId,
   SessionSummaryMetrics,
   Ticket,
@@ -14,7 +13,7 @@ import {
 
 export function createEmptyDrawPostMap(): DrawPostMap {
   return {
-    HO: { twoDigit: '', threeDigit: '' },
+    F: { twoDigit: '', threeDigit: '' },
     A: { twoDigit: '', threeDigit: '' },
     B: { twoDigit: '', threeDigit: '' },
     C: { twoDigit: '', threeDigit: '' },
@@ -117,48 +116,40 @@ export function settleSession(
   };
 }
 
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createSeededRng(seedStr: string): () => number {
+  let state = hashSeed(seedStr) || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Deterministic simulated feed keyed strictly by (date, session).
+ * Clicking "Fetch Sample Results" multiple times for the same date & session
+ * always yields the exact same draw numbers so results do not jump randomly.
+ */
 export function generateSimulatedLiveDraw(
   date: string,
-  session: SessionId,
-  sessionTickets: Ticket[] = []
+  session: SessionId
 ): DrawResultRecord {
   const posts = createEmptyDrawPostMap();
-
-  // Pick realistic numbers; occasionally pick 1-2 numbers from active tickets so live testing shows hits!
-  const activeNums2D: Array<{ post: PostId; num: string }> = [];
-  const activeNums3D: Array<{ post: PostId; num: string }> = [];
-
-  for (const t of sessionTickets) {
-    if (t.status !== 'ACTIVE') continue;
-    for (const l of t.lines) {
-      for (const p of l.posts) {
-        for (const n of l.expandedNumbers) {
-          if (l.betType === '2D') activeNums2D.push({ post: p, num: n });
-          else activeNums3D.push({ post: p, num: n });
-        }
-      }
-    }
-  }
-
-  // Seed up to 1 2D hit and 1 3D hit on random posts if active tickets exist, otherwise pure random
-  const chosen2D =
-    activeNums2D.length > 0
-      ? activeNums2D[Math.floor(Math.random() * activeNums2D.length)]
-      : null;
-  const chosen3D =
-    activeNums3D.length > 0
-      ? activeNums3D[Math.floor(Math.random() * activeNums3D.length)]
-      : null;
+  const rng = createSeededRng(`CHNAOT_DEMO_DRAW_${date}_${session}`);
 
   for (const post of ALL_POSTS) {
-    const r2 =
-      chosen2D && chosen2D.post === post
-        ? chosen2D.num
-        : String(Math.floor(Math.random() * 100)).padStart(2, '0');
-    const r3 =
-      chosen3D && chosen3D.post === post
-        ? chosen3D.num
-        : String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+    const r2 = String(Math.floor(rng() * 100)).padStart(2, '0');
+    const r3 = String(Math.floor(rng() * 1000)).padStart(3, '0');
 
     posts[post] = {
       twoDigit: r2,
@@ -174,8 +165,8 @@ export function generateSimulatedLiveDraw(
     status: 'DRAFT',
     sourceLabel:
       session === 'PM_1630'
-        ? 'Live Feed · XSMN Southern Draw (Draft)'
-        : 'Live Feed · XSMB Northern Draw (Draft)',
+        ? 'Demo Sample Feed · XSMN (Verify Official)'
+        : 'Demo Sample Feed · XSMB (Verify Official)',
     fetchedAt: new Date().toISOString(),
   };
 }

@@ -8,7 +8,13 @@ import {
   PostId,
   Ticket,
 } from '../types/lottery';
-import { bi, formatKHR, formatPostBadge, formatUSD } from '../utils/formatters';
+import {
+  bi,
+  formatBetTypeLabel,
+  formatKHR,
+  formatPostBadge,
+  formatUSD,
+} from '../utils/formatters';
 import { computeSessionExposure, getPostExposureTotals } from '../utils/riskEngine';
 
 interface ExposureModuleProps {
@@ -53,13 +59,13 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Controls & Threshold Config */}
-      <section className="ledger-card rounded-xl border border-slate-200 bg-white p-5">
+      <section className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
               {bi('Number Exposure & Risk Monitor', 'ត្រួតពិនិត្យហានិភ័យលេខ (កាន់លេខ / កាត់លេខ)', lang)}
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#7a7a7a] dark:text-[#cccccc]">
               Sorted by highest potential payout liability per post across active tickets.
             </p>
           </div>
@@ -68,7 +74,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <div>
               <label
                 htmlFor="risk-threshold-input"
-                className="mb-1 block text-xs font-semibold text-slate-700"
+                className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]"
               >
                 {bi('Risk Alert Threshold (KHR)', 'កម្រិតព្រមានហានិភ័យ (រៀល)', lang)}
               </label>
@@ -82,7 +88,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v >= 0) onUpdateThreshold(v);
                 }}
-                className="min-h-[44px] w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono-digits text-sm font-bold text-slate-900"
+                className="min-h-[44px] w-44 rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 font-mono-digits text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
               />
             </div>
 
@@ -90,16 +96,14 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               type="button"
               onClick={() => setOnlyHighRisk((v) => !v)}
               aria-pressed={onlyHighRisk}
-              className={`mt-5 min-h-[44px] inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors ${
+              className={`apple-btn-press mt-5 min-h-[44px] inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                 onlyHighRisk
-                  ? 'border-red-400 bg-red-50 text-red-900'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/60 text-red-900 dark:text-red-200'
+                  : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
               }`}
             >
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>
-                High Risk Only ({highRiskCount})
-              </span>
+              <span>High Risk Only ({highRiskCount})</span>
             </button>
           </div>
         </div>
@@ -114,16 +118,16 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 key={post}
                 type="button"
                 onClick={() => setPostFilter(isSelected ? 'ALL' : post)}
-                className={`rounded-xl border p-3.5 text-left transition-colors ${
+                className={`apple-btn-press rounded-[14px] border p-3.5 text-left ${
                   isSelected
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100'
+                    ? 'border-[#0066cc] bg-[#0066cc] text-white'
+                    : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#ebebef] dark:hover:bg-[#3a3a3d]'
                 }`}
               >
                 <div className="text-xs font-semibold opacity-80">
                   {POST_LABELS[post].en}
                 </div>
-                <div className="mt-1 font-mono-digits text-base font-bold">
+                <div className="mt-1 font-mono-digits text-base font-semibold">
                   {formatKHR(pStat.maxPayoutKHR)}
                 </div>
                 <div className="mt-0.5 text-xs opacity-75 tabular-nums">
@@ -136,17 +140,17 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
       </section>
 
       {/* Filters & Exposure Table */}
-      <section className="ledger-card rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <section className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+            <div className="flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1">
               <button
                 type="button"
                 onClick={() => setPostFilter('ALL')}
-                className={`min-h-[40px] rounded-md px-3 py-1.5 text-xs font-semibold ${
+                className={`apple-btn-press min-h-[38px] rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                   postFilter === 'ALL'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600'
+                    ? 'bg-[#0066cc] text-white'
+                    : 'text-[#333333] dark:text-[#cccccc]'
                 }`}
               >
                 All Posts
@@ -156,10 +160,10 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   key={p}
                   type="button"
                   onClick={() => setPostFilter(p)}
-                  className={`min-h-[40px] rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  className={`apple-btn-press min-h-[38px] rounded-full px-3 py-1.5 text-xs font-semibold ${
                     postFilter === p
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600'
+                      ? 'bg-[#0066cc] text-white'
+                      : 'text-[#333333] dark:text-[#cccccc]'
                   }`}
                 >
                   {formatPostBadge(p)}
@@ -167,32 +171,32 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+            <div className="flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1">
               {(['ALL', '2D', '3D'] as const).map((tp) => (
                 <button
                   key={tp}
                   type="button"
                   onClick={() => setTypeFilter(tp)}
-                  className={`min-h-[40px] rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  className={`apple-btn-press min-h-[38px] rounded-full px-3 py-1.5 text-xs font-semibold ${
                     typeFilter === tp
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600'
+                      ? 'bg-[#0066cc] text-white'
+                      : 'text-[#333333] dark:text-[#cccccc]'
                   }`}
                 >
-                  {tp === 'ALL' ? '2D + 3D' : tp}
+                  {tp === 'ALL' ? '2 លេខ + 3 លេខ' : formatBetTypeLabel(tp)}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]" />
             <input
               type="text"
               value={searchNum}
               onChange={(e) => setSearchNum(e.target.value)}
               placeholder="Filter number (e.g. 68)..."
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 font-mono-digits text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="min-h-[44px] rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] pl-10 pr-4 py-2 font-mono-digits text-sm text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
             />
           </div>
         </div>
@@ -200,7 +204,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
+              <tr className="border-b border-[#e0e0e0] dark:border-[#3a3a3d] text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
                 <th className="py-3 pr-3">Number</th>
                 <th className="py-3 pr-3">Post</th>
                 <th className="py-3 pr-3">Type</th>
@@ -210,10 +214,10 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 <th className="py-3 text-right">Risk Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#f0f0f0] dark:divide-[#3a3a3d]">
               {filteredExposures.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-[#7a7a7a] dark:text-[#cccccc]">
                     No number exposure entries match your filters.
                   </td>
                 </tr>
@@ -222,46 +226,50 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   <tr
                     key={entry.key}
                     className={
-                      entry.exceedsThreshold ? 'bg-red-50/70' : 'hover:bg-slate-50'
+                      entry.exceedsThreshold
+                        ? 'bg-red-50/70 dark:bg-red-950/30'
+                        : 'hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]'
                     }
                   >
                     <td className="py-2.5 pr-3">
-                      <span className="font-mono-digits inline-block rounded-md border border-slate-300 bg-white px-2.5 py-1 text-base font-bold tracking-wider text-slate-900">
+                      <span className="font-mono-digits inline-block rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#1d1d1f] px-2.5 py-1 text-base font-semibold tracking-wider text-[#1d1d1f] dark:text-white">
                         {entry.number}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-bold text-slate-800">
+                    <td className="py-2.5 pr-3 font-semibold text-[#1d1d1f] dark:text-white">
                       {formatPostBadge(entry.post)}
                     </td>
-                    <td className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
-                      {entry.betType}
+                    <td className="py-2.5 pr-3 text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
+                      {formatBetTypeLabel(entry.betType)}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits text-slate-700">
+                    <td className="py-2.5 pr-3 text-right font-mono-digits text-[#333333] dark:text-[#cccccc]">
                       {entry.ticketCount}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits font-semibold text-slate-900">
+                    <td className="py-2.5 pr-3 text-right font-mono-digits font-semibold text-[#1d1d1f] dark:text-white">
                       {formatKHR(entry.totalUnitStakeKHR)}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono-digits">
                       <div
-                        className={`font-bold ${
-                          entry.exceedsThreshold ? 'text-red-800' : 'text-slate-900'
+                        className={`font-semibold ${
+                          entry.exceedsThreshold
+                            ? 'text-red-800 dark:text-red-300'
+                            : 'text-[#1d1d1f] dark:text-white'
                         }`}
                       >
                         {formatKHR(entry.potentialPayoutKHR)}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-[#7a7a7a] dark:text-[#cccccc]">
                         {formatUSD(entry.potentialPayoutKHR, rate)}
                       </div>
                     </td>
                     <td className="py-2.5 text-right">
                       {entry.exceedsThreshold ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-red-800">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-800 dark:text-red-300">
                           <AlertTriangle className="h-3.5 w-3.5" />
                           EXCEEDS CAP
                         </span>
                       ) : (
-                        <span className="text-xs font-semibold text-emerald-700">
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                           Nominal
                         </span>
                       )}
@@ -272,7 +280,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             </tbody>
           </table>
           {filteredExposures.length > 80 && (
-            <div className="mt-3 text-center text-xs text-slate-500">
+            <div className="mt-3 text-center text-xs text-[#7a7a7a] dark:text-[#cccccc]">
               Showing top 80 of {filteredExposures.length} active number combinations sorted by highest payout liability.
             </div>
           )}

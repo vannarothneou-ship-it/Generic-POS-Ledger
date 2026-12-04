@@ -6,8 +6,10 @@ import {
   Eye,
   Grid,
   Menu,
+  Moon,
   Receipt,
   Settings,
+  Sun,
   Trophy,
   X,
 } from 'lucide-react';
@@ -61,7 +63,7 @@ export default function App() {
     repository.saveState(appState);
   }, [appState]);
 
-  // Apply Display Scale & High Contrast on <html>
+  // Apply Display Scale, Theme Mode (Light/Dark), and High Contrast on <html>
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--ui-scale-px', getDisplayScalePx(settings.displayScale));
@@ -70,7 +72,12 @@ export default function App() {
     } else {
       root.classList.remove('high-contrast');
     }
-  }, [settings.displayScale, settings.highContrast]);
+    if (settings.themeMode === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [settings.displayScale, settings.highContrast, settings.themeMode]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setAppState((prev) => ({
@@ -245,7 +252,6 @@ export default function App() {
   }, []);
 
   const handleRolloverToEvening = useCallback((ws: TicketSettlement) => {
-    // Prepare a clean evening bet prefill sized near a fraction of afternoon winnings
     const suggestedUnit = Math.max(
       500,
       Math.min(5000, Math.floor(ws.netPayoutDueKHR / 16 / 100) * 100)
@@ -322,20 +328,22 @@ export default function App() {
     { id: 'settings', labelEn: 'Buyers & Settings', labelKm: 'អតិថិជន & កំណត់', icon: Settings },
   ];
 
+  const isDark = settings.themeMode === 'dark';
+
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#f5f5f7] dark:bg-[#1d1d1f] text-[#1d1d1f] dark:text-white flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-5">
-          <div className="text-lg font-bold tracking-tight text-slate-900">
+      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-[#e0e0e0] dark:border-[#333336] bg-white dark:bg-[#000000]">
+        <div className="border-b border-[#f0f0f0] dark:border-[#272729] px-5 py-5">
+          <div className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
             Chnaot POS &amp; Ledger Pro
           </div>
-          <div className="mt-0.5 text-xs font-medium text-slate-500">
+          <div className="mt-0.5 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
             {settings.hostName}
           </div>
         </div>
 
-        <nav aria-label="Primary Navigation" className="flex-1 space-y-1.5 p-3">
+        <nav aria-label="Primary Navigation" className="flex-1 space-y-1 p-3">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeModule === item.id;
@@ -344,10 +352,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveModule(item.id)}
-                className={`min-h-[48px] w-full flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
+                className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#0066cc] text-white'
+                    : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#272729] hover:text-[#1d1d1f] dark:hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -355,8 +363,8 @@ export default function App() {
                   <div className="truncate">{item.labelEn}</div>
                   {settings.languageMode !== 'EN' && (
                     <div
-                      className={`truncate text-[11px] ${
-                        active ? 'text-slate-300' : 'text-slate-500'
+                      className={`truncate text-[11px] font-normal ${
+                        active ? 'text-white/85' : 'text-[#7a7a7a] dark:text-[#999999]'
                       }`}
                     >
                       {item.labelKm}
@@ -368,8 +376,8 @@ export default function App() {
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 text-xs text-slate-600 space-y-1">
-          <div className="font-semibold text-slate-800">Exchange Rate</div>
+        <div className="border-t border-[#f0f0f0] dark:border-[#272729] p-4 text-xs text-[#7a7a7a] dark:text-[#cccccc] space-y-1">
+          <div className="font-semibold text-[#1d1d1f] dark:text-white">Exchange Rate</div>
           <div className="font-mono-digits">
             1 USD = {settings.exchangeRateKHRPerUSD.toLocaleString()} KHR
           </div>
@@ -380,19 +388,19 @@ export default function App() {
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/50"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4">
-              <span className="text-base font-bold text-slate-900">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#000000] border-r border-[#e0e0e0] dark:border-[#333336]">
+            <div className="flex items-center justify-between border-b border-[#f0f0f0] dark:border-[#272729] px-4 py-4">
+              <span className="apple-display text-base font-semibold text-[#1d1d1f] dark:text-white">
                 Chnaot POS &amp; Ledger Pro
               </span>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation menu"
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600"
+                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#272729] text-[#1d1d1f] dark:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -409,14 +417,14 @@ export default function App() {
                       setActiveModule(item.id);
                       setMobileNavOpen(false);
                     }}
-                    className={`min-h-[48px] w-full flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold ${
-                      active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                    className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold ${
+                      active
+                        ? 'bg-[#0066cc] text-white'
+                        : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#272729]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span>
-                      {bi(item.labelEn, item.labelKm, settings.languageMode)}
-                    </span>
+                    <span>{bi(item.labelEn, item.labelKm, settings.languageMode)}</span>
                   </button>
                 );
               })}
@@ -427,23 +435,23 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Utility Header with Display Size & High-Contrast Controls */}
-        <header className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Frosted Apple Sub-Nav Utility Header */}
+        <header className="sticky top-0 z-30 border-b border-[#e0e0e0] dark:border-[#38383c] bg-[#f5f5f7]/85 dark:bg-[#1d1d1f]/85 backdrop-blur-md px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800"
+                className="apple-btn-press lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-white"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
+                <h1 className="apple-display text-lg sm:text-xl font-semibold text-[#1d1d1f] dark:text-white truncate">
                   {navItems.find((n) => n.id === activeModule)?.labelEn}
                   {settings.languageMode !== 'EN' && (
-                    <span className="ml-2 font-normal text-slate-500">
+                    <span className="ml-2 font-normal text-[#7a7a7a] dark:text-[#cccccc]">
                       · {navItems.find((n) => n.id === activeModule)?.labelKm}
                     </span>
                   )}
@@ -451,23 +459,37 @@ export default function App() {
               </div>
             </div>
 
-            {/* Global Senior Display Scale & High Contrast Switchers */}
+            {/* Global Light/Dark Toggle, Display Scale & High Contrast Switchers */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}
+                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-pressed={isDark}
+                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-[#2997ff] hover:bg-[#fafafc] dark:hover:bg-[#2a2a2c] shrink-0"
+              >
+                {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              </button>
+
               <div
                 role="group"
                 aria-label="Display Size Switcher"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1"
+                className="inline-flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-1"
               >
-                <Eye className="ml-1.5 mr-0.5 h-4 w-4 text-slate-600 hidden sm:block" aria-hidden="true" />
+                <Eye
+                  className="ml-2 mr-0.5 h-4 w-4 text-[#7a7a7a] dark:text-[#cccccc] hidden sm:block"
+                  aria-hidden="true"
+                />
                 {(['100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
                   <button
                     key={sc}
                     type="button"
                     onClick={() => updateSettings({ displayScale: sc })}
-                    className={`min-h-[38px] rounded-md px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                    className={`apple-btn-press min-h-[36px] rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
                       settings.displayScale === sc
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-700 hover:bg-white'
+                        ? 'bg-[#0066cc] text-white'
+                        : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]'
                     }`}
                   >
                     {sc}%
@@ -479,10 +501,10 @@ export default function App() {
                 type="button"
                 onClick={() => updateSettings({ highContrast: !settings.highContrast })}
                 aria-pressed={settings.highContrast}
-                className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`apple-btn-press min-h-[44px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
                   settings.highContrast
-                    ? 'border-black bg-black text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                    ? 'border-[#1d1d1f] dark:border-white bg-[#1d1d1f] dark:bg-white text-white dark:text-[#1d1d1f]'
+                    : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#333333] dark:text-[#cccccc] hover:bg-[#fafafc] dark:hover:bg-[#2a2a2c]'
                 }`}
               >
                 <Contrast className="h-4 w-4 shrink-0" />
@@ -494,7 +516,6 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 sm:p-6">
-          {/* Show Session & Cutoff Header Bar on operational modules */}
           {activeModule !== 'settings' && activeModule !== 'cashflow' && (
             <SessionHeaderBar
               selectedDate={selectedDate}
@@ -511,10 +532,10 @@ export default function App() {
           )}
 
           {activeModule === 'cashflow' && (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-4">
               <label
                 htmlFor="cashflow-date-picker"
-                className="text-sm font-semibold text-slate-700"
+                className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
               >
                 {bi('Ledger Date', 'កាលបរិច្ឆេទរបាយការណ៍', settings.languageMode)}
               </label>
@@ -523,7 +544,7 @@ export default function App() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 tabular-nums"
+                className="min-h-[44px] rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
               />
             </div>
           )}
@@ -541,6 +562,7 @@ export default function App() {
               onSaveTicket={handleSaveTicket}
               onVoidTicket={handleVoidTicket}
               onViewInvoice={setInvoiceTicket}
+              onSaveBuyer={handleSaveBuyer}
             />
           )}
 

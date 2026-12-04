@@ -1,6 +1,7 @@
 import {
   ABCD_POSTS,
   ALL_POSTS,
+  BetCurrency,
   BetType,
   ParsedLineResult,
   PostId,
@@ -30,34 +31,46 @@ export function getUniquePermutations(digits: string): string[] {
   return Array.from(results);
 }
 
-export function parsePostHeader(rawLine: string): PostId[] | null {
-  const cleaned = rawLine.trim().replace(/[:=]/g, '').toUpperCase();
+/**
+ * Parses post tokens such as "F", "A", "CD", "FABCD", "ABCD", "F A B", "ALL5".
+ * Recognizes 'F' (case-insensitive) as the first post (and gracefully maps legacy HO/ហូ to F).
+ */
+export function parsePostTokens(rawToken: string): PostId[] | null {
+  const cleaned = rawToken
+    .trim()
+    .replace(/[:=]/g, '')
+    .replace(/ហូ/g, ' F ')
+    .toUpperCase();
   if (!cleaned) return null;
 
-  // Check if line contains digits (if it has 2-3 digit bet numbers, it's not a pure post header)
-  if (/\d{2,3}/.test(cleaned) && !/ALL\s*5/.test(cleaned)) {
-    return null;
-  }
-
-  if (cleaned === 'ALL' || cleaned === 'ALL5' || cleaned === 'ALL 5' || cleaned === '5P') {
+  if (
+    cleaned === 'ALL' ||
+    cleaned === 'ALL5' ||
+    cleaned === 'ALL 5' ||
+    cleaned === '5P' ||
+    cleaned === 'FABCD'
+  ) {
     return [...ALL_POSTS];
   }
   if (cleaned === 'ABCD') {
     return [...ABCD_POSTS];
   }
-  if (cleaned === 'HO' || cleaned === 'ហូ') {
-    return ['HO'];
+  if (cleaned === 'HO' || cleaned === 'F') {
+    return ['F'];
   }
 
-  // Parse combinations like "HO A B", "ABC", "A,B,C", "ហូABCD"
-  let working = rawLine.trim().replace(/[:=]/g, '').replace(/ហូ/g, ' HO ').toUpperCase();
-  const tokens = working.split(/[\s,+/]+/).filter(Boolean);
+  // Must not look like a bet number (e.g. 2+ consecutive digits)
+  if (/\d{2,}/.test(cleaned)) {
+    return null;
+  }
+
+  const tokens = cleaned.split(/[\s,+/]+/).filter(Boolean);
   const found: PostId[] = [];
 
   for (const tok of tokens) {
-    if (tok === 'HO') {
-      if (!found.includes('HO')) found.push('HO');
-    } else if (/^[ABCD]+$/.test(tok)) {
+    if (tok === 'HO' || tok === 'F') {
+      if (!found.includes('F')) found.push('F');
+    } else if (/^[FABCD]+$/.test(tok)) {
       for (const ch of tok) {
         const p = ch as PostId;
         if (!found.includes(p)) found.push(p);
@@ -67,72 +80,143 @@ export function parsePostHeader(rawLine: string): PostId[] | null {
     }
   }
 
-  return found.length > 0 ? found : null;
+  // Sort canonically in F, A, B, C, D order
+  if (found.length === 0) return null;
+  return ALL_POSTS.filter((p) => found.includes(p));
 }
 
-function parseAmountToken(token: string, inputCurrency: 'KHR' | 'USD', rate: number): number | null {
-  const cleaned = token.trim().toLowerCase().replace(/[,៛$]/g, '');
-  if (!cleaned) return null;
+export function parsePostHeader(rawLine: string): PostId[] | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return null;
+  // A header line has no bet number (no 2+ digit sequence unless "ALL 5")
+  if (/\d{2,}/.test(trimmed) && !/ALL\s*5/i.test(trimmed)) {
+    return null;
+  }
+  return parsePostTokens(trimmed);
+}
+
+export function parseInlineAmount(
+  token: string,
+  defaultCurrency: BetCurrency,
+  rate: number
+): { currency: BetCurrency; originalAmount: number; unitBetKHR: number } | null {
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+
+  const hasDollar = trimmed.includes('$') || /usd/i.test(trimmed);
+  const hasRiel = trimmed.includes('៛') || /khr/i.test(trimmed);
+
+  const currency: BetCurrency = hasDollar
+    ? 'USD'
+    : hasRiel
+    ? 'KHR'
+    : defaultCurrency;
+
+  const numericStr = trimmed
+    .toLowerCase()
+    .replace(/[$៛,\s]|usd|khr/g, '');
+  if (!numericStr) return null;
 
   let value = Number.NaN;
-  if (cleaned.endsWith('k')) {
-    const num = Number(cleaned.slice(0, -1));
+  if (numericStr.endsWith('k')) {
+    const num = Number(numericStr.slice(0, -1));
     if (!Number.isNaN(num)) value = num * 1000;
   } else {
-    value = Number(cleaned);
+    value = Number(numericStr);
   }
 
   if (!Number.isFinite(value) || value <= 0) return null;
 
-  if (inputCurrency === 'USD') {
-    return Math.round(value * rate);
-  }
-  return Math.round(value);
+  const originalAmount =
+    currency === 'USD' ? Math.round(value * 100) / 100 : Math.round(value);
+  const unitBetKHR =
+    currency === 'USD' ? Math.round(originalAmount * rate) : Math.round(originalAmount);
+
+  return { currency, originalAmount, unitBetKHR };
+}
+
+function isNumberExprToken(tok: string): boolean {
+  return /^(\d{2,3})([xX*])?$/.test(tok) || /^(\d{2,3})[~-](\d{2,3})([xX*])?$/.test(tok);
 }
 
 export function parseSingleBetLine(
   rawLine: string,
   defaultPosts: PostId[],
-  inputCurrency: 'KHR' | 'USD' = 'KHR',
+  defaultCurrency: BetCurrency = 'KHR',
   exchangeRate: number = 4000,
   idPrefix: string = 'line'
 ): { line?: TicketLine; error?: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) return { error: 'Empty line' };
 
-  // Support optional inline post prefix e.g. "ABCD: 123x 200" or "HO 34 1000"
   let activePosts = [...defaultPosts];
   let expr = trimmed;
 
+  // 1) Support colon prefix e.g. "CD: 34 1000" or "F: 55 2$"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx);
-    const headerPosts = parsePostHeader(maybeHeader);
+    const headerPosts = parsePostTokens(maybeHeader);
     if (headerPosts) {
       activePosts = headerPosts;
       expr = trimmed.slice(colonIdx + 1).trim();
     }
   }
 
+  // Tokenize remaining expression
+  const tokens = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) {
+    return { error: 'Format: <number> <amount> [posts] (e.g. 123x 200 or 34 1000 CD or 55 2$ A)' };
+  }
+
+  // Detect layout:
+  // A) [Number] [Amount] [Optional Posts...]
+  // B) [Optional Posts...] [Number] [Amount]
+  let numberToken = '';
+  let amountToken = '';
+  let postTokensList: string[] = [];
+
+  if (isNumberExprToken(tokens[0])) {
+    numberToken = tokens[0];
+    amountToken = tokens[1];
+    postTokensList = tokens.slice(2);
+  } else {
+    // Look for the first token that is a number expression
+    const numIdx = tokens.findIndex((t) => isNumberExprToken(t));
+    if (numIdx > 0 && numIdx + 1 < tokens.length) {
+      const prefixPosts = parsePostTokens(tokens.slice(0, numIdx).join(' '));
+      if (!prefixPosts) {
+        return { error: `Unrecognized post selector "${tokens.slice(0, numIdx).join(' ')}"` };
+      }
+      activePosts = prefixPosts;
+      numberToken = tokens[numIdx];
+      amountToken = tokens[numIdx + 1];
+      postTokensList = tokens.slice(numIdx + 2);
+    } else {
+      return {
+        error: `Invalid number "${tokens[0]}". Use 2 or 3 digits (e.g. 34, 12x, 123x, 20~29).`,
+      };
+    }
+  }
+
+  if (postTokensList.length > 0) {
+    const inlinePosts = parsePostTokens(postTokensList.join(' '));
+    if (!inlinePosts) {
+      return { error: `Invalid posts "${postTokensList.join(' ')}". Use F, A, B, C, D, CD, or FABCD.` };
+    }
+    activePosts = inlinePosts;
+  }
+
   if (activePosts.length === 0) {
-    return { error: 'Select at least 1 post (ហូ, A, B, C, or D).' };
+    return { error: 'Select at least 1 post (F, A, B, C, or D).' };
   }
 
-  // Normalize separators (=, @, whitespace)
-  const parts = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) {
-    return { error: 'Format: <number> <amount> (e.g. 123x 200 or 20~29 500)' };
+  const parsedAmount = parseInlineAmount(amountToken, defaultCurrency, exchangeRate);
+  if (!parsedAmount) {
+    return { error: `Invalid bet amount "${amountToken}"` };
   }
 
-  const numberToken = parts[0];
-  const amountToken = parts.slice(1).join('');
-
-  const unitBetKHR = parseAmountToken(amountToken, inputCurrency, exchangeRate);
-  if (unitBetKHR === null || unitBetKHR <= 0) {
-    return { error: `Invalid bet amount "${parts.slice(1).join(' ')}"` };
-  }
-
-  // Case 1: Range syntax e.g. 20~29 or 00~09 or 100~105 or 20-29
+  // Case 1: Range syntax e.g. 20~29 or 00~09 or 100~105
   const rangeMatch = numberToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*])?$/);
   if (rangeMatch) {
     const startStr = rangeMatch[1];
@@ -168,7 +252,7 @@ export function parseSingleBetLine(
 
     const expandedNumbers = Array.from(expandedSet);
     const betType: BetType = digitLen === 3 ? '3D' : '2D';
-    const lineGrossKHR = expandedNumbers.length * unitBetKHR * activePosts.length;
+    const lineGrossKHR = expandedNumbers.length * parsedAmount.unitBetKHR * activePosts.length;
 
     return {
       line: {
@@ -179,7 +263,9 @@ export function parseSingleBetLine(
         isPermutation: hasPerm,
         isRange: true,
         expandedNumbers,
-        unitBetKHR,
+        currency: parsedAmount.currency,
+        originalAmount: parsedAmount.originalAmount,
+        unitBetKHR: parsedAmount.unitBetKHR,
         posts: activePosts,
         lineGrossKHR,
       },
@@ -196,7 +282,7 @@ export function parseSingleBetLine(
   const isPerm = Boolean(singleMatch[2]);
   const betType: BetType = baseDigits.length === 3 ? '3D' : '2D';
   const expandedNumbers = isPerm ? getUniquePermutations(baseDigits) : [baseDigits];
-  const lineGrossKHR = expandedNumbers.length * unitBetKHR * activePosts.length;
+  const lineGrossKHR = expandedNumbers.length * parsedAmount.unitBetKHR * activePosts.length;
 
   return {
     line: {
@@ -207,7 +293,9 @@ export function parseSingleBetLine(
       isPermutation: isPerm,
       isRange: false,
       expandedNumbers,
-      unitBetKHR,
+      currency: parsedAmount.currency,
+      originalAmount: parsedAmount.originalAmount,
+      unitBetKHR: parsedAmount.unitBetKHR,
       posts: activePosts,
       lineGrossKHR,
     },
@@ -217,7 +305,7 @@ export function parseSingleBetLine(
 export function parseShorthandBatch(
   rawText: string,
   selectedPosts: PostId[],
-  inputCurrency: 'KHR' | 'USD' = 'KHR',
+  defaultCurrency: BetCurrency = 'KHR',
   exchangeRate: number = 4000
 ): {
   lines: TicketLine[];
@@ -249,7 +337,7 @@ export function parseShorthandBatch(
     const parsed = parseSingleBetLine(
       trimmed,
       currentPosts,
-      inputCurrency,
+      defaultCurrency,
       exchangeRate,
       `ln_${idx + 1}`
     );
@@ -273,13 +361,28 @@ export function parseShorthandBatch(
   return { lines, results, errors };
 }
 
-export function recalcLineSubtotal(line: TicketLine): TicketLine {
+export function recalcLineSubtotal(line: TicketLine, exchangeRate: number = 4000): TicketLine {
+  const unitBetKHR =
+    line.currency === 'USD'
+      ? Math.round(line.originalAmount * exchangeRate)
+      : Math.round(line.originalAmount);
   return {
     ...line,
-    lineGrossKHR: line.expandedNumbers.length * line.unitBetKHR * line.posts.length,
+    unitBetKHR,
+    lineGrossKHR: line.expandedNumbers.length * unitBetKHR * line.posts.length,
   };
 }
 
-export function formatLinesToShorthand(lines: TicketLine[]): string {
-  return lines.map((l) => `${l.normalizedCode} ${l.unitBetKHR}`).join('\n');
+export function formatLinesToShorthand(lines: TicketLine[], defaultPosts?: PostId[]): string {
+  const defaultKey = defaultPosts ? ALL_POSTS.filter((p) => defaultPosts.includes(p)).join('') : '';
+  return lines
+    .map((l) => {
+      const amtStr = l.currency === 'USD' ? `${l.originalAmount}$` : `${l.originalAmount}`;
+      const linePostsKey = ALL_POSTS.filter((p) => l.posts.includes(p)).join('');
+      const includePosts = !defaultPosts || linePostsKey !== defaultKey;
+      return includePosts && linePostsKey
+        ? `${l.normalizedCode} ${amtStr} ${linePostsKey}`
+        : `${l.normalizedCode} ${amtStr}`;
+    })
+    .join('\n');
 }

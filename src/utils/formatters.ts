@@ -98,7 +98,11 @@ export function formatSessionText(session: SessionId, lang: LanguageMode): strin
 }
 
 export function formatPostBadge(post: PostId): string {
-  return post === 'HO' ? 'ហូ' : post;
+  return post;
+}
+
+export function formatBetTypeLabel(betType: '2D' | '3D'): string {
+  return betType === '2D' ? '2 លេខ' : '3 លេខ';
 }
 
 export function bi(en: string, km: string, lang: LanguageMode): string {
