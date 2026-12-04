@@ -87,7 +87,7 @@ test('reports quota errors as failed saves', () => {
   storage.writeError = new DOMException('Storage full', 'QuotaExceededError');
 
   withStorage(storage, () => {
-    const result = new LocalStorageRepository().saveState(createSeedDataset());
+    const result = new LocalStorageRepository().saveState(createSnapshot());
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.equal(result.issue.code, 'STORAGE_QUOTA_EXCEEDED');
@@ -97,7 +97,7 @@ test('reports quota errors as failed saves', () => {
 
 test('loads valid existing data', () => {
   const storage = new MemoryStorage();
-  const seed = createSeedDataset();
+  const seed = createSnapshot();
   storage.setItem(STORAGE_KEY, JSON.stringify(seed));
 
   withStorage(storage, () => {
@@ -115,7 +115,7 @@ test('backfills missing optional fields and settings defaults', () => {
     payments?: unknown[];
     settings: Record<string, unknown>;
   };
-  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as LegacySnapshot;
+  const legacy = JSON.parse(JSON.stringify(createSnapshot())) as LegacySnapshot;
   const firstTicket = legacy.tickets.find((ticket) => ticket.lines.length > 0);
   assert.ok(firstTicket);
   const firstLine = firstTicket.lines[0];
@@ -146,7 +146,7 @@ test('preserves the existing draw-result migration behavior', () => {
   type LegacySnapshot = {
     drawResults: Record<string, LegacyDraw>;
   };
-  const legacy = JSON.parse(JSON.stringify(createSeedDataset())) as LegacySnapshot;
+  const legacy = JSON.parse(JSON.stringify(createSnapshot())) as LegacySnapshot;
   const draw = Object.values(legacy.drawResults)[0];
   assert.ok(draw);
   const posts = draw.posts as Record<string, unknown>;
@@ -165,7 +165,7 @@ test('preserves the existing draw-result migration behavior', () => {
 test('can load stored data after browser storage becomes available again', () => {
   const storage = new MemoryStorage();
   storage.readable = false;
-  const seed = createSeedDataset();
+  const seed = createSnapshot();
 
   withStorage(storage, () => {
     const repository = new LocalStorageRepository();
