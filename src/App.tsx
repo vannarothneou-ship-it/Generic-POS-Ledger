@@ -21,7 +21,7 @@ import { PosModule } from './components/PosModule';
 import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
-import { AppStateSnapshot, repository } from './services/repository';
+import { AppStateSnapshot, PersistenceIssue, repository } from './services/repository';
 import {
   ABCD_POSTS,
   AppSettings,
@@ -42,7 +42,12 @@ import { getDrawKey } from './utils/settlementEngine';
 type NavModule = 'pos' | 'exposure' | 'simulator' | 'settlement' | 'cashflow' | 'settings';
 
 export default function App() {
-  const [appState, setAppState] = useState<AppStateSnapshot>(() => repository.loadState());
+  const [initialLoad] = useState(() => repository.loadState());
+  const [appState, setAppState] = useState<AppStateSnapshot>(initialLoad.state);
+  const [persistenceIssue, setPersistenceIssue] = useState<PersistenceIssue | null>(
+    initialLoad.issue
+  );
+  const [persistenceBlocked, setPersistenceBlocked] = useState(initialLoad.issue !== null);
   const [activeModule, setActiveModule] = useState<NavModule>('pos');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
   const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
@@ -58,10 +63,21 @@ export default function App() {
 
   const { buyers, tickets, drawResults, payments, settings } = appState;
 
-  // Persist all state changes
+  // Persist state only after a successful initial load. A failed load must never
+  // cause fallback data to overwrite unreadable or temporarily inaccessible data.
   useEffect(() => {
-    repository.saveState(appState);
-  }, [appState]);
+    if (persistenceBlocked) return;
+
+    const result = repository.saveState(appState);
+    setPersistenceIssue(result.ok ? null : result.issue);
+  }, [appState, persistenceBlocked]);
+
+  const handleRetryStorageLoad = useCallback(() => {
+    const result = repository.loadState();
+    setAppState(result.state);
+    setPersistenceIssue(result.issue);
+    setPersistenceBlocked(result.issue !== null);
+  }, []);
 
   // Apply Display Scale, Theme Mode (Light/Dark), and High Contrast on <html>
   useEffect(() => {
@@ -309,10 +325,13 @@ export default function App() {
   }, []);
 
   const handleResetDemoData = useCallback(() => {
+    // Do not allow the demo reset to overwrite data when the initial read failed.
+    if (persistenceBlocked) return;
+
     const fresh = repository.resetToDemo();
     setAppState(fresh);
     setSelectedDate(getTodayISO());
-  }, []);
+  }, [persistenceBlocked]);
 
   const navItems: Array<{
     id: NavModule;
@@ -516,6 +535,36 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 sm:p-6">
+          {persistenceIssue && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-amber-500/50 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">
+                  {bi('Storage warning', 'ការព្រមានអំពីការផ្ទុកទិន្នន័យ', settings.languageMode)}
+                </div>
+                <p className="mt-0.5">
+                  {settings.languageMode === 'KM'
+                    ? persistenceIssue.messageKm
+                    : settings.languageMode === 'EN'
+                      ? persistenceIssue.message
+                      : `${persistenceIssue.message} · ${persistenceIssue.messageKm}`}
+                </p>
+              </div>
+              {persistenceBlocked && (
+                <button
+                  type="button"
+                  onClick={handleRetryStorageLoad}
+                  className="min-h-[40px] shrink-0 rounded-[9px] border border-amber-700/40 px-3 py-2 text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                >
+                  {bi('Retry reading saved data', 'ព្យាយាមអានទិន្នន័យម្ដងទៀត', settings.languageMode)}
+                </button>
+              )}
+            </div>
+          )}
+
           {activeModule !== 'settings' && activeModule !== 'cashflow' && (
             <SessionHeaderBar
               selectedDate={selectedDate}
