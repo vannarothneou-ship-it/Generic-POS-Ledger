@@ -823,7 +823,7 @@ export function computeCustomerLedgerSummaries(
           payment.direction === 'COLLECT_CREDIT' &&
           (!payment.allocations || payment.allocations.length === 0)
       )
-      .reduce((sum, payment) => sum + payment.amountKHR, 0);
+      .reduce((sum, payment) => addKHR(sum, payment.amountKHR), 0);
     const settlementsPaidKHR = bPayments
       .filter((p) => p.direction === 'PAY_SETTLEMENT')
       .reduce((sum, p) => addKHR(sum, Math.abs(p.amountKHR)), 0);
