@@ -813,7 +813,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         <input
                           type="text"
                           value={reverseReasonInput}
-                          onChange={(e) => setReverseReasonInput(e.target.value)}
+                          onChange={(e) => {
+                            setReverseReasonInput(e.target.value);
+                            setReverseError(null);
+                          }}
+                          required
+                          maxLength={240}
                           placeholder="Enter reversal reason..."
                           className="h-8 flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#12151A] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
                         />
@@ -830,7 +835,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                             try {
                               onReversePayment(
                                 payment.id,
-                                reverseReasonInput.trim() || 'Operator ledger correction'
+                                reverseReasonInput.trim()
                               );
                               setReversePromptId(null);
                               setReverseError(null);
@@ -842,7 +847,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                               );
                             }
                           }}
-                          className="h-8 rounded-[5px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c]"
+                          disabled={!reverseReasonInput.trim()}
+                          className="h-8 rounded-[5px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Confirm Reversal
                         </button>
@@ -870,7 +876,9 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         >
           <div className="w-full max-w-md rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
             <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              Record Ledger Settlement · {activeModalBuyerSummary.buyer.name}
+              {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
+                ? 'Collect Customer Credit'
+                : 'Pay Customer Settlement'} · {activeModalBuyerSummary.buyer.name}
             </h3>
             <p className="mt-1 text-xs text-[#6b7280] dark:text-[#7D8590] tabular-nums">
               {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
@@ -1015,7 +1023,9 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 disabled={!activeModalAmountValid}
                 className="apple-btn-primary h-9 px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Record Settlement
+                {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
+                  ? 'Record Collection'
+                  : 'Record Settlement Payment'}
               </button>
             </div>
           </div>
