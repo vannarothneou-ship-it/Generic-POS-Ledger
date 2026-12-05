@@ -748,7 +748,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       : 0;
 
   return (
-    <div className="space-y-4">
+    <div className="pos-workspace space-y-4">
       {draftNotice && (
         <div role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
           {draftNotice}
@@ -1220,6 +1220,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 value={rawText}
                 onChange={handleShorthandInputChange}
                 onKeyDown={handleShorthandKeyDown}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                aria-describedby="pos-shortcut-hint"
                 placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
                 className="font-mono-digits block w-full rounded-t-[6px] rounded-b-none border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3 text-base font-medium leading-relaxed text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:bg-white dark:focus:bg-[#171B22] focus:outline-none"
               />
@@ -1245,7 +1247,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     </button>
                   ))}
                 </div>
-                <span className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
+                <span id="pos-shortcut-hint" className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
                   / or * → x · Ctrl/⌘ + Enter → issue
                 </span>
               </div>
