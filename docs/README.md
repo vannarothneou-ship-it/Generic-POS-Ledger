@@ -42,3 +42,5 @@ production-readiness caveats.
 - [Phase 4I — read-only POS ↔ cloud ledger source coverage](./PHASE_04I_READONLY_LEDGER_COVERAGE.md)
 
 - [Phase 4J — journal source identity RLS tests](./PHASE_04J_JOURNAL_RLS_TESTS.md)
+
+- [Phase 5C — retail domain foundation](./PHASE_05C_RETAIL_DOMAIN_FOUNDATION.md) — isolated retail types, validators, integer-minor-unit calculations, and migration boundaries.
