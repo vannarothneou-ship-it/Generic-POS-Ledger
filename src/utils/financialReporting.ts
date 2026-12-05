@@ -1,4 +1,5 @@
 import { LedgerPayment, Ticket } from '../types/lottery';
+import { addKHR, subtractKHR } from './money';
 
 export interface DailyFinancialSummary {
   date: string;
@@ -68,11 +69,11 @@ export function buildFinancialReport(
     if (ticket.status !== 'ACTIVE' || ticket.date < fromDate || ticket.date > toDate) continue;
     const day = dayMap.get(ticket.date);
     if (!day) continue;
-    day.grossSalesKHR += ticket.grossTotalKHR;
-    day.discountsKHR += ticket.discountAmountKHR;
-    day.netSalesKHR += ticket.netTotalKHR;
-    if (ticket.paymentMode === 'CASH') day.cashSalesKHR += ticket.netTotalKHR;
-    else day.creditSalesKHR += ticket.netTotalKHR;
+    day.grossSalesKHR = addKHR(day.grossSalesKHR, ticket.grossTotalKHR);
+    day.discountsKHR = addKHR(day.discountsKHR, ticket.discountAmountKHR);
+    day.netSalesKHR = addKHR(day.netSalesKHR, ticket.netTotalKHR);
+    if (ticket.paymentMode === 'CASH') day.cashSalesKHR = addKHR(day.cashSalesKHR, ticket.netTotalKHR);
+    else day.creditSalesKHR = addKHR(day.creditSalesKHR, ticket.netTotalKHR);
   }
 
   const reversedPaymentIds = new Set(
@@ -87,20 +88,20 @@ export function buildFinancialReport(
     const day = dayMap.get(payment.date);
     if (!day) continue;
     if (payment.direction === 'COLLECT_CREDIT') {
-      day.customerCollectionsKHR += payment.amountKHR;
+      day.customerCollectionsKHR = addKHR(day.customerCollectionsKHR, payment.amountKHR);
     } else if (payment.direction === 'PAY_WINNINGS') {
-      day.payoutsPaidKHR += Math.abs(payment.amountKHR);
+      day.payoutsPaidKHR = addKHR(day.payoutsPaidKHR, Math.abs(payment.amountKHR));
     }
   }
 
   const days = [...dayMap.values()].map((day) => {
-    const cashInflowsKHR = day.cashSalesKHR + day.customerCollectionsKHR;
+    const cashInflowsKHR = addKHR(day.cashSalesKHR, day.customerCollectionsKHR);
     const cashOutflowsKHR = day.payoutsPaidKHR;
     return {
       ...day,
       cashInflowsKHR,
       cashOutflowsKHR,
-      netCashMovementKHR: cashInflowsKHR - cashOutflowsKHR,
+      netCashMovementKHR: subtractKHR(cashInflowsKHR, cashOutflowsKHR),
     };
   });
 
@@ -117,7 +118,7 @@ export function buildFinancialReport(
     'netCashMovementKHR',
   ];
   const totals = Object.fromEntries(
-    keys.map((key) => [key, days.reduce((sum, day) => sum + day[key], 0)])
+    keys.map((key) => [key, days.reduce((sum, day) => addKHR(sum, day[key]), 0)])
   ) as Omit<DailyFinancialSummary, 'date'>;
 
   return {
@@ -125,7 +126,7 @@ export function buildFinancialReport(
     toDate,
     openingCashKHR: openingCashKHR ?? null,
     closingCashEstimateKHR:
-      openingCashKHR === undefined ? null : openingCashKHR + totals.netCashMovementKHR,
+      openingCashKHR === undefined ? null : addKHR(openingCashKHR, totals.netCashMovementKHR),
     totals,
     days,
   };
