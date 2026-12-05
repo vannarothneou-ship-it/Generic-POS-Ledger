@@ -299,8 +299,10 @@ test('Repository: Web Locks serialize concurrent tab writes before revision chec
 
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let lockTail: Promise<void> = Promise.resolve();
+  let lockCalls = 0;
   const locks = {
-    request: async (_name: string, callback: () => Promise<void>) => {
+    request: async (_name: string, callback: () => Promise<unknown>) => {
+      lockCalls += 1;
       const previous = lockTail;
       let release!: () => void;
       lockTail = new Promise<void>((resolve) => { release = resolve; });
@@ -341,6 +343,10 @@ test('Repository: Web Locks serialize concurrent tab writes before revision chec
     assert.equal(rejected.reason.operation, 'conflict');
     assert.ok(['First tab', 'Second tab'].includes(JSON.parse(behavior.value!).settings.hostName));
     assert.equal(JSON.parse(behavior.value!)._revision, 2);
+
+    await firstTab.resetToDemo();
+    assert.equal(lockCalls, 3, 'both saves and the explicit reset use the same lock');
+    assert.equal(JSON.parse(behavior.value!)._revision, 3);
   } finally {
     if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');
