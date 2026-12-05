@@ -58,10 +58,19 @@ posting guard.
 
 ## Not yet production-ready
 
-Before connecting the POS, add and execute database integration tests for:
-concurrent posting and retries, rollback on every insert failure, cross-entity
-access, account deactivation, USD/KHR conversion and rounding, reversal equality,
+Phase 13B adds controlled entity and account provisioning, serialized
+idempotency checks, per-line KHR conversion validation from KHR or USD source
+minor units, and exact one-time reversal validation. USD cents are converted
+using `round(cents * rate / 100, 0)` to whole KHR at the journal-line boundary.
+The supplied rate, source, and timestamp are retained with each USD line.
+
+The pgTAP suite in `supabase/tests/ledger_posting_hardening.test.sql` covers
+entity-owner provisioning, balanced KHR posting, idempotent retries, valid and
+invalid USD conversion, exact reversal, duplicate reversal rejection, and the
+absence of direct authenticated journal-header writes. Run it with `supabase test db`
+against a disposable local Supabase stack; it has not yet been executed in this
+repository workflow. Additional integration tests remain required for true
+concurrent sessions, rollback injection, cross-entity RLS, account deactivation,
 allocation over-application, and backup/restore. Confirm the business's chart of
 accounts, revenue/settlement recognition, tax treatment, FX policy, and opening
-balances with an accountant. Add controlled entity/account provisioning and
-reversal/allocation RPCs. Do not grant service-role credentials to a browser client.
+balances with an accountant. Do not grant service-role credentials to a browser client.
