@@ -28,6 +28,7 @@ try {
   await page.getByRole('button', { name: '125%', exact: true }).click();
   await page.getByRole('button', { name: /Contrast/ }).click();
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await page.getByRole('dialog', { name: 'Primary Navigation' }).waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Close navigation menu' }).click();
