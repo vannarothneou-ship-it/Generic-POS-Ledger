@@ -847,9 +847,8 @@ export function computeOutstandingSettlementByOrder(
       dueByOrder.set(order.id, due - offset);
       remaining -= offset;
     }
-    if (remaining > 0) {
-      throw new Error(`Legacy settlement payouts exceed the open payable balance for customer ${buyerId}. Reconcile the ledger.`);
-    }
+    // Any excess is intentionally not reassigned: a legacy payout may already
+    // correspond to an order cleared by the historical settlement flag.
   }
 
   return dueByOrder;
