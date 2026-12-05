@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(13);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -193,6 +193,13 @@ select is(
    where entity_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
   0,
   'authenticated entity member cannot read journal headers from another entity'
+);
+reset role;
+
+set local role authenticated;
+select ok(
+  not has_table_privilege('anon', 'public.ledger_journal_entries', 'SELECT'),
+  'anonymous clients cannot read journal source identities'
 );
 reset role;
 
