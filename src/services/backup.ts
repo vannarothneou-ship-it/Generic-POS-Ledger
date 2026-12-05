@@ -73,6 +73,9 @@ function isOrderLine(value: unknown): value is OrderLine {
     typeof value.originalAmount === 'number' &&
     Number.isFinite(value.originalAmount) &&
     value.originalAmount >= 0 &&
+    (value.exchangeRateKHRPerUSD === undefined ||
+      (typeof value.exchangeRateKHRPerUSD === 'number' &&
+        Number.isFinite(value.exchangeRateKHRPerUSD) && value.exchangeRateKHRPerUSD > 0)) &&
     typeof value.unitRateKHR === 'number' &&
     Number.isFinite(value.unitRateKHR) &&
     value.unitRateKHR >= 0 &&
