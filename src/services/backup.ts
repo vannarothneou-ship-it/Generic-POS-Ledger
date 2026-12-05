@@ -234,7 +234,8 @@ function getSnapshotValidationIssue(value: unknown): string | null {
       if (
         payment.allocations.some((allocation) => {
           const linkedOrder = (value.orders as unknown[]).find(
-            (order: unknown) => isRecord(order) && order.id === allocation.orderId
+            (order: unknown): order is Record<string, unknown> =>
+              isRecord(order) && order.id === allocation.orderId
           );
           return !linkedOrder || linkedOrder.buyerId !== payment.buyerId;
         })
