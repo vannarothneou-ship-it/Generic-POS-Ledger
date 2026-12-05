@@ -8,10 +8,30 @@ export class OrderFinancialGuardError extends Error {
 }
 
 export function hasOrderFinancialActivity(order: BatchOrder, payments: LedgerPayment[]): boolean {
+  // Invalid balances must fail closed: do not permit edits or voids against
+  // records whose financial state cannot be trusted.
+  if (
+    !Number.isSafeInteger(order.netTotalKHR) ||
+    order.netTotalKHR < 0 ||
+    !Number.isSafeInteger(order.paidAmountKHR) ||
+    order.paidAmountKHR < 0 ||
+    order.paidAmountKHR > order.netTotalKHR
+  ) {
+    return true;
+  }
+
+  const reversedPaymentIds = new Set(
+    payments
+      .filter((payment) => payment.direction === 'REVERSAL' && payment.reversalOfPaymentId)
+      .map((payment) => payment.reversalOfPaymentId as string)
+  );
+
   return (
     order.paidAmountKHR > 0 ||
     Boolean(order.settlementCleared || order.settlementClearedAt) ||
     payments.some((payment) =>
+      payment.direction === 'COLLECT_CREDIT' &&
+      !reversedPaymentIds.has(payment.id) &&
       payment.allocations?.some((allocation) => allocation.orderId === order.id)
     )
   );
