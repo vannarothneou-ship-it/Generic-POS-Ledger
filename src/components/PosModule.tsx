@@ -120,8 +120,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [manualLinesOverride, setManualLinesOverride] = useState<OrderLine[] | null>(null);
   const [expandedLineIds, setExpandedLineIds] = useState<Record<string, boolean>>({});
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
-  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(() => new Set());
-  const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
   const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string>('');
   const lastRestoredScope = useRef<string | null>(null);
@@ -263,6 +261,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [rawText, selectedPosts, inputCurrency, rate, targetMode]);
 
   const activeLines = manualLinesOverride ?? parsedBatch.lines;
+  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(() => new Set());
+  const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
+  useEffect(() => {
+    const activeIds = new Set(activeLines.map((line) => line.id));
+    setSelectedLineIds((previous) => {
+      const next = new Set([...previous].filter((id) => activeIds.has(id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [activeLines]);
   const selectedLineCount = activeLines.filter((line) => selectedLineIds.has(line.id)).length;
   const allActiveLinesSelected = activeLines.length > 0 && selectedLineCount === activeLines.length;
 
