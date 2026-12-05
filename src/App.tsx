@@ -24,7 +24,7 @@ import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, repository } from './services/repository';
-import { calculateDiscountKHR, sumKHR } from './utils/money';
+import { validateTicketDraft } from './utils/transactionValidation';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -157,25 +157,31 @@ export default function App() {
       editReason?: string;
       rolloverFromTicketId?: string;
     }): Ticket => {
-      const nowISO = new Date().toISOString();
-      const totalExpandedEntries = params.lines.reduce(
-        (s, l) =>
-          s +
-          l.expandedNumbers.length *
-            (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
-        0
-      );
-      const grossTotalKHR = sumKHR(params.lines.map((line) => line.lineGrossKHR));
-      const discountAmountKHR = calculateDiscountKHR(
-        grossTotalKHR,
-        params.buyer.discountPercent
-      );
-      const netTotalKHR = grossTotalKHR - discountAmountKHR;
-      const paidAmountKHR = params.paymentMode === 'CASH' ? netTotalKHR : 0;
+      const existing = params.editingTicketId
+        ? tickets.find((ticket) => ticket.id === params.editingTicketId)
+        : undefined;
+      if (params.editingTicketId && !existing) {
+        throw new Error('This ticket no longer exists. Refresh the ticket list before editing.');
+      }
 
-      if (params.editingTicketId) {
-        const existing = tickets.find((t) => t.id === params.editingTicketId);
-        if (existing) {
+      const totals = validateTicketDraft({
+        buyer: params.buyer,
+        paymentMode: params.paymentMode,
+        lines: params.lines,
+        existingTicket: existing,
+        rolloverFromTicketId: params.rolloverFromTicketId,
+        tickets,
+      });
+      const nowISO = new Date().toISOString();
+      const {
+        totalExpandedEntries,
+        grossTotalKHR,
+        discountAmountKHR,
+        netTotalKHR,
+        paidAmountKHR,
+      } = totals;
+
+      if (params.editingTicketId && existing) {
           const updatedTicket: Ticket = {
             ...existing,
             buyerId: params.buyer.id,
@@ -183,7 +189,7 @@ export default function App() {
             discountPercent: params.buyer.discountPercent,
             multiplier2D: params.buyer.multiplier2D,
             multiplier3D: params.buyer.multiplier3D,
-            paymentMode: params.paymentMode,
+            paymentMode: paidAmountKHR >= netTotalKHR ? 'CASH' : 'CREDIT',
             lines: params.lines,
             totalExpandedEntries,
             grossTotalKHR,
@@ -210,7 +216,6 @@ export default function App() {
             tickets: prev.tickets.map((t) => (t.id === updatedTicket.id ? updatedTicket : t)),
           }));
           return updatedTicket;
-        }
       }
 
       // Generate session-tagged ID (#PM-0001 or #EV-0001)
