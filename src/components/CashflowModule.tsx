@@ -797,7 +797,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                             setReverseReasonInput('');
                             setReverseError(null);
                           }}
-                          className="apple-btn-press inline-flex h-8 items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5]"
+                          className="apple-btn-press inline-flex h-8 min-h-[44px] items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] sm:min-h-0"
                           aria-label={`Reverse payment ${payment.id}`}
                         >
                           <RotateCcw className="h-3 w-3" />
@@ -823,12 +823,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           required
                           maxLength={240}
                           placeholder="Enter reversal reason..."
-                          className="h-8 flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#12151A] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
+                          className="h-8 min-h-[44px] flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#12151A] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none sm:min-h-0"
                         />
                         <button
                           type="button"
                           onClick={() => setReversePromptId(null)}
-                          className="h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                          className="h-8 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] sm:min-h-0"
                         >
                           Cancel
                         </button>
@@ -851,7 +851,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                             }
                           }}
                           disabled={!reverseReasonInput.trim()}
-                          className="h-8 rounded-[5px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-8 min-h-[44px] rounded-[5px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
                         >
                           Confirm Reversal
                         </button>
