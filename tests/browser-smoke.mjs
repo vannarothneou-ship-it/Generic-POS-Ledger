@@ -185,6 +185,21 @@ try {
       /Recovered a checkout whose previous save could not be confirmed/,
       { exact: false }
     ).waitFor({ state: 'visible', timeout: 15000 });
+    const recoveredMarker = await recoveryPage.evaluate(() => {
+      const key = Object.keys(localStorage).find((candidate) => candidate.startsWith('generic_pos_checkout_draft_v1:'));
+      if (!key) return null;
+      return JSON.parse(localStorage.getItem(key) ?? 'null');
+    });
+    assert.equal(
+      recoveredMarker?.submittedOrderId,
+      submittedMarker.submittedOrderId,
+      'autosaving the recovered draft must preserve its uncertain-submission marker'
+    );
+    assert.equal(
+      recoveredMarker?.submittedOrderCreatedAt,
+      submittedMarker.submittedOrderCreatedAt,
+      'the marker creation timestamp must remain paired with its order ID'
+    );
     assert.equal(
       await recoveryPage.evaluate((id) => {
         const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
