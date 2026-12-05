@@ -72,8 +72,10 @@ test('Repository: initializes demo state only when no saved value exists', () =>
   assert.ok(Array.isArray(loaded.orders));
   assert.ok(loaded.settings);
   assert.ok(behavior.value, 'initial state should be persisted');
-  // JSON storage omits optional properties whose value is undefined.
-  assert.deepEqual(JSON.parse(behavior.value!), JSON.parse(JSON.stringify(loaded)));
+  // The persisted envelope also carries a private revision counter.
+  const persisted = JSON.parse(behavior.value!);
+  delete persisted._revision;
+  assert.deepEqual(persisted, JSON.parse(JSON.stringify(loaded)));
 });
 
 test('Repository: saves and reloads the existing snapshot', () => {
