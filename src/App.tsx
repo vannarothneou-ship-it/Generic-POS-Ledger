@@ -245,7 +245,10 @@ export default function App() {
 
       if (params.editingOrderId) {
         const existing = orders.find((o) => o.id === params.editingOrderId);
-        if (existing) {
+        if (!existing) {
+          throw new Error('The order being edited could not be found. No new order was created.');
+        }
+        {
           assertOrderCanBeEdited(existing, payments, params.buyer.id);
           const updatedOrder: BatchOrder = {
             ...existing,
