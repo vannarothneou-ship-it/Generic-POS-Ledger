@@ -9,6 +9,7 @@ export interface CheckoutDraft {
   rawText: string;
   paymentMode: PaymentMode;
   savedAt: string;
+  rolloverFromOrderId?: string;
   submittedOrderId?: string;
   submittedOrderCreatedAt?: string;
 }
@@ -39,6 +40,7 @@ export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
     (value.paymentMode === 'CASH' || value.paymentMode === 'CREDIT') &&
     typeof value.savedAt === 'string' &&
     Number.isFinite(Date.parse(value.savedAt)) &&
+    (value.rolloverFromOrderId === undefined || typeof value.rolloverFromOrderId === 'string') &&
     (value.submittedOrderId === undefined || typeof value.submittedOrderId === 'string') &&
     (value.submittedOrderCreatedAt === undefined || (typeof value.submittedOrderCreatedAt === 'string' && Number.isFinite(Date.parse(value.submittedOrderCreatedAt))))
   );
