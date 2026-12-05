@@ -224,3 +224,46 @@ html.dark.high-contrast textarea {
     display: none !important;
   }
 }
+
+
+/* Application-shell accessibility refinements (navigation and utility controls only). */
+aside nav button:focus-visible,
+header button:focus-visible,
+aside > div button:focus-visible {
+  outline: 2px solid #c9a96e;
+  outline-offset: 3px;
+}
+
+html.high-contrast aside nav button:focus-visible,
+html.high-contrast header button:focus-visible,
+html.high-contrast aside > div button:focus-visible {
+  outline-color: #000000;
+  outline-width: 3px;
+}
+
+html.dark.high-contrast aside nav button:focus-visible,
+html.dark.high-contrast header button:focus-visible,
+html.dark.high-contrast aside > div button:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* Respect operating-system reduced-motion preferences without changing app behavior. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  aside nav button:focus-visible,
+  header button:focus-visible,
+  aside > div button:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}
