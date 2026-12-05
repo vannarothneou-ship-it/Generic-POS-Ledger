@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Database, Download, Moon, RotateCcw, Sun, UserPlus } from 'lucide-react';
+import { Database, Download, Moon, RotateCcw, Sun, Upload, UserPlus } from 'lucide-react';
 import {
   AppSettings,
   BuyerProfile,
@@ -18,6 +18,7 @@ interface BuyersSettingsModuleProps {
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onResetDemoData: () => void;
   onExportBackup: () => void;
+  onImportBackup: (raw: string) => Promise<void>;
 }
 
 export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
@@ -27,6 +28,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   onUpdateSettings,
   onResetDemoData,
   onExportBackup,
+  onImportBackup,
 }) => {
   const lang = settings.languageMode;
 
@@ -34,6 +36,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   const [editingBuyer, setEditingBuyer] = useState<BuyerProfile | null>(null);
   const [showSchema, setShowSchema] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
 
   const openNewBuyer = () => {
     setEditingBuyer(null);
@@ -347,6 +351,45 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <label
+              htmlFor="backup-restore-file"
+              className={`apple-btn-secondary-pill h-9 inline-flex cursor-pointer items-center gap-1.5 px-3.5 text-xs font-semibold ${restoreBusy ? 'pointer-events-none opacity-50' : ''}`}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{restoreBusy ? 'Restoring…' : 'Restore Backup'}</span>
+            </label>
+            <input
+              id="backup-restore-file"
+              type="file"
+              accept=".json,application/json"
+              disabled={restoreBusy}
+              className="sr-only"
+              onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (!file) return;
+                setRestoreMessage(null);
+                if (file.size > 25 * 1024 * 1024) {
+                  setRestoreMessage('Backup file is larger than the 25 MB safety limit.');
+                  return;
+                }
+                if (!window.confirm('Restore this backup? This replaces the current customers, orders, payments, settings, and reference data. Export your current data first if you may need it.')) {
+                  return;
+                }
+                setRestoreBusy(true);
+                try {
+                  const raw = await file.text();
+                  await onImportBackup(raw);
+                  setRestoreMessage(`Backup restored successfully from ${file.name}.`);
+                } catch (error) {
+                  setRestoreMessage(
+                    error instanceof Error ? error.message : 'Backup could not be restored. Existing data was not intentionally replaced.'
+                  );
+                } finally {
+                  setRestoreBusy(false);
+                }
+              }}
+            />
             <button
               type="button"
               onClick={onExportBackup}
@@ -355,6 +398,15 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <Download className="h-3.5 w-3.5" />
               <span>Export Data Backup</span>
             </button>
+            {restoreMessage && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="w-full text-xs text-[#374151] dark:text-[#D1D5DB]"
+              >
+                {restoreMessage}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => setShowSchema((s) => !s)}
