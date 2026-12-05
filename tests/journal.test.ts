@@ -50,6 +50,62 @@ test('journal: rejects mixed currencies, non-positive values, and fractional min
   }
 });
 
+
+test('journal: validates USD cents against an exact decimal FX snapshot and KHR carrying amount', () => {
+  const usdLines = [
+    {
+      id: 'usd-debit', accountId: 'cash-usd', side: 'DEBIT' as const,
+      amountMinor: 100, currency: 'USD' as const, functionalAmountKHR: 4000,
+      fxRateKhrPerUSD: '4000.00000000', fxRateSource: 'approved-rate-sheet',
+      fxRateAt: '2026-12-05T10:00:00.000Z',
+    },
+    {
+      id: 'usd-credit', accountId: 'sales-usd', side: 'CREDIT' as const,
+      amountMinor: 100, currency: 'USD' as const, functionalAmountKHR: 4000,
+      fxRateKhrPerUSD: '4000.00000000', fxRateSource: 'approved-rate-sheet',
+      fxRateAt: '2026-12-05T10:00:00.000Z',
+    },
+  ];
+  assert.doesNotThrow(() => validateJournalEntry(entry({ currency: 'USD', lines: usdLines })));
+
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: usdLines.map((line) => ({ ...line, functionalAmountKHR: 3999 })),
+  })), /FX snapshot result/);
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: usdLines.map(({ fxRateSource: _source, ...line }) => line),
+  })), /FX rate source is required/);
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: usdLines.map((line) => ({ ...line, fxRateKhrPerUSD: '4e3' })),
+  })), /positive decimal string/);
+});
+
+test('journal: rounds USD cents to whole riel using integer half-up arithmetic', () => {
+  const line = {
+    id: 'usd-round', accountId: 'cash-usd', side: 'DEBIT' as const,
+    amountMinor: 1, currency: 'USD' as const, functionalAmountKHR: 41,
+    fxRateKhrPerUSD: '4050', fxRateSource: 'rate-source',
+    fxRateAt: '2026-12-05T10:00:00.000Z',
+  };
+  const balancing = { ...line, id: 'usd-round-credit', accountId: 'sales-usd', side: 'CREDIT' as const };
+  assert.doesNotThrow(() => validateJournalEntry(entry({ currency: 'USD', lines: [line, balancing] })));
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: [line, { ...balancing, functionalAmountKHR: 40 }],
+  })), /FX snapshot result \(41\)/);
+});
+
+test('journal: KHR source lines reject FX metadata and mismatched carrying amounts', () => {
+  assert.throws(() => validateJournalEntry(entry({
+    lines: entry().lines.map((line) => ({ ...line, fxRateSource: 'not-applicable' })),
+  })), /KHR source lines must not carry FX evidence/);
+  assert.throws(() => validateJournalEntry(entry({
+    lines: entry().lines.map((line) => ({ ...line, functionalAmountKHR: line.amountMinor - 1 })),
+  })), /must equal the whole-riel source amount/);
+});
+
 test('journal: rejects duplicate line IDs and unsafe aggregate totals', () => {
   assert.throws(() => validateJournalEntry(entry({
     lines: [entry().lines[0], { ...entry().lines[1], id: 'line-1' }],
