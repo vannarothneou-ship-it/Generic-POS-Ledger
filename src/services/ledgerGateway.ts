@@ -53,9 +53,11 @@ interface LocalLedgerEnvelope {
   entries: StoredLedgerEntry[];
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function requireEntityId(entityId: string): void {
-  if (typeof entityId !== 'string' || entityId.trim().length === 0) {
-    throw new LedgerGatewayError('A ledger entity ID is required.');
+  if (!UUID_PATTERN.test(entityId)) {
+    throw new LedgerGatewayError('A valid ledger entity UUID is required.');
   }
 }
 
@@ -160,23 +162,38 @@ export class SupabaseLedgerGateway implements LedgerGateway {
     requireEntityId(entityId);
     validateJournalEntry(entry);
 
-    if (entry.currency !== 'KHR' || entry.lines.some((line) => line.currency !== 'KHR')) {
-      throw new LedgerGatewayError(
-        'Supabase posting currently accepts KHR-functional entries only. USD source postings require explicit FX rate, source, timestamp, and KHR carrying amounts.'
-      );
-    }
     if (entry.id.length > 64) {
       throw new LedgerGatewayError('Journal entry ID must be 64 characters or fewer for the database entry number.');
     }
+    if (entry.sourceType.length > 64 || entry.sourceId.length > 160 ||
+        entry.idempotencyKey.length > 160 || entry.payloadHash.length > 256) {
+      throw new LedgerGatewayError('Journal identity fields exceed the database length limits.');
+    }
+    if (entry.reversalOfEntryId && !UUID_PATTERN.test(entry.reversalOfEntryId)) {
+      throw new LedgerGatewayError('Supabase reversal target must be a journal UUID.');
+    }
 
-    const lines = entry.lines.map((line) => ({
-      account_id: line.accountId,
-      debit_khr: line.side === 'DEBIT' ? line.amountMinor : 0,
-      credit_khr: line.side === 'CREDIT' ? line.amountMinor : 0,
-      source_currency: 'KHR',
-      source_amount_minor: line.amountMinor,
-      memo: line.description ?? '',
-    }));
+    const lines = entry.lines.map((line) => {
+      if (!UUID_PATTERN.test(line.accountId)) {
+        throw new LedgerGatewayError('Supabase journal account IDs must be UUIDs.');
+      }
+      const functionalAmountKHR = line.functionalAmountKHR ?? line.amountMinor;
+      const base = {
+        account_id: line.accountId,
+        debit_khr: line.side === 'DEBIT' ? functionalAmountKHR : 0,
+        credit_khr: line.side === 'CREDIT' ? functionalAmountKHR : 0,
+        source_currency: line.currency,
+        source_amount_minor: line.amountMinor,
+        memo: line.description ?? '',
+      };
+      if (line.currency === 'KHR') return base;
+      return {
+        ...base,
+        fx_rate_khr_per_usd: line.fxRateKhrPerUSD,
+        fx_rate_source: line.fxRateSource,
+        fx_rate_at: line.fxRateAt,
+      };
+    });
 
     const { data, error } = await this.client.rpc('ledger_post_journal', {
       p_entity_id: entityId,
