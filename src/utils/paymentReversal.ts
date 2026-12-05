@@ -29,10 +29,15 @@ export function reverseCreditCollection(
     throw new PaymentReversalError('A reason is required to reverse a payment.');
   }
 
-  const original = payments.find((payment) => payment.id === paymentId);
-  if (!original) {
-    throw new PaymentReversalError('The selected payment could not be found.');
+  const matchingPayments = payments.filter((payment) => payment.id === paymentId);
+  if (matchingPayments.length !== 1) {
+    throw new PaymentReversalError(
+      matchingPayments.length === 0
+        ? 'The selected payment could not be found.'
+        : 'The selected payment ID is duplicated. Reconcile payment history before reversing it.'
+    );
   }
+  const original = matchingPayments[0];
   if (original.direction !== 'COLLECT_CREDIT') {
     throw new PaymentReversalError('Only customer credit collections can be reversed here.');
   }
@@ -41,36 +46,65 @@ export function reverseCreditCollection(
       'This legacy collection has no order allocation. It must be reconciled manually before correction.'
     );
   }
+  if (!Number.isSafeInteger(original.amountKHR) || original.amountKHR <= 0) {
+    throw new PaymentReversalError('The original payment amount is invalid.');
+  }
   if (payments.some((payment) => payment.reversalOfPaymentId === original.id)) {
     throw new PaymentReversalError('This payment has already been reversed.');
   }
 
+  const reversalId = `reversal_${original.id}`;
+  if (payments.some((payment) => payment.id === reversalId)) {
+    throw new PaymentReversalError(
+      'A payment already uses the reversal event ID. Reconcile payment history before reversing it.'
+    );
+  }
+
   const allocationTotals = new Map<string, number>();
+  let allocatedTotal = 0;
   for (const allocation of original.allocations) {
     if (!allocation.orderId || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
       throw new PaymentReversalError('The original payment contains an invalid allocation.');
     }
-    allocationTotals.set(
-      allocation.orderId,
-      (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR
+    const nextOrderTotal = (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR;
+    allocatedTotal += allocation.amountKHR;
+    if (!Number.isSafeInteger(nextOrderTotal) || !Number.isSafeInteger(allocatedTotal)) {
+      throw new PaymentReversalError('The original payment allocations exceed the supported amount.');
+    }
+    allocationTotals.set(allocation.orderId, nextOrderTotal);
+  }
+  if (allocatedTotal !== original.amountKHR) {
+    throw new PaymentReversalError(
+      'The original payment amount does not match its allocations. Reconcile it before reversing.'
     );
   }
 
-  const orderById = new Map(orders.map((order) => [order.id, order]));
+  const orderById = new Map<string, BatchOrder>();
+  for (const order of orders) {
+    if (!order.id || orderById.has(order.id)) {
+      throw new PaymentReversalError('Order IDs are missing or duplicated. Reconcile orders before reversing.');
+    }
+    orderById.set(order.id, order);
+  }
+
   for (const [orderId, amountKHR] of allocationTotals) {
     const order = orderById.get(orderId);
     if (!order || order.buyerId !== original.buyerId) {
       throw new PaymentReversalError('A linked order is missing or belongs to another customer.');
     }
-    if (!Number.isSafeInteger(order.paidAmountKHR) || order.paidAmountKHR < amountKHR) {
+    if (
+      !Number.isSafeInteger(order.paidAmountKHR) ||
+      order.paidAmountKHR < amountKHR ||
+      order.paidAmountKHR > order.netTotalKHR
+    ) {
       throw new PaymentReversalError(
-        'The order payment balance has changed. Reconcile the order before reversing this collection.'
+        'The order payment balance has changed or is invalid. Reconcile the order before reversing this collection.'
       );
     }
   }
 
   const reversal: LedgerPayment = {
-    id: `reversal_${original.id}`,
+    id: reversalId,
     date: now.slice(0, 10),
     buyerId: original.buyerId,
     buyerName: original.buyerName,
