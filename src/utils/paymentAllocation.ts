@@ -86,7 +86,6 @@ export function allocateCreditPayment(
     return {
       ...ticket,
       paidAmountKHR: ticket.paidAmountKHR + allocation,
-      paymentMode: ticket.paidAmountKHR + allocation >= ticket.netTotalKHR ? 'CASH' as const : 'CREDIT' as const,
       updatedAt: new Date().toISOString(),
     };
   });
