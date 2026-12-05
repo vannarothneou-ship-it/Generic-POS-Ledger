@@ -2,6 +2,7 @@
 -- Requires the Supabase local database and pgTAP extension.
 begin;
 
+create extension if not exists pgtap with schema extensions;
 select plan(8);
 
 insert into auth.users (
