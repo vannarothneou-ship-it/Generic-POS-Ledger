@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(14);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -174,7 +174,47 @@ select throws_ok($$
   ) from test_ledger_ids t
 $$, '23505', 'Journal entry has already been reversed', 'a journal can be reversed only once');
 
+-- Verify that the journal-header source identity read used by the browser
+-- coverage panel is visible only inside the authenticated member's entity.
+set local role authenticated;
+select is(
+  (select count(*)::int
+   from (
+     select source_type, source_id
+     from public.ledger_journal_entries
+     where entity_id = (select entity_id from test_ledger_ids)
+   ) visible_source_identities),
+  3,
+  'authenticated entity member can read source identities for own journal headers'
+);
+select is(
+  (select count(*)::int
+   from public.ledger_journal_entries
+   where entity_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+  0,
+  'authenticated entity member cannot read journal headers from another entity'
+);
+reset role;
+
+set local role authenticated;
+select ok(
+  not has_table_privilege('anon', 'public.ledger_journal_entries', 'SELECT'),
+  'anonymous clients cannot read journal source identities'
+);
+reset role;
+
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+set local role authenticated;
+select is(
+  (select count(*)::int
+   from public.ledger_journal_entries
+   where entity_id = (select entity_id from test_ledger_ids)),
+  3,
+  'operator member can read source identities but has no posting permission'
+);
+reset role;
+
+
 
 select throws_ok($$
   select public.ledger_post_journal(

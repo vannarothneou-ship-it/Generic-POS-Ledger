@@ -40,3 +40,5 @@ production-readiness caveats.
 - [Phase 4H — read-only POS source inventory and coverage preflight](./PHASE_04H_POS_SOURCE_INVENTORY.md)
 
 - [Phase 4I — read-only POS ↔ cloud ledger source coverage](./PHASE_04I_READONLY_LEDGER_COVERAGE.md)
+
+- [Phase 4J — journal source identity RLS tests](./PHASE_04J_JOURNAL_RLS_TESTS.md)

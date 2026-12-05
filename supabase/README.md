@@ -75,7 +75,10 @@ invalid USD conversion, exact reversal, duplicate reversal rejection, and the
 absence of direct authenticated journal-header writes. Run it with
 `supabase test db --local` against a disposable local Supabase stack. Additional
 integration tests remain required for true concurrent sessions, rollback
-injection, cross-entity RLS, account deactivation, allocation over-application,
-and backup/restore. Confirm the business's chart of accounts, revenue/settlement
+injection beyond the existing transaction-level cases, account deactivation,
+allocation over-application, and backup/restore. The suite also verifies that
+an authenticated member can read source identities from their own journal
+headers, cannot read another entity's journal headers, an OPERATOR member has
+read-only header access, and the anon role has no journal-header SELECT grant. Confirm the business's chart of accounts, revenue/settlement
 recognition, tax treatment, FX policy, and opening balances with an accountant.
 Do not grant service-role credentials to a browser client.
