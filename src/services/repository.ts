@@ -9,6 +9,7 @@ import {
   WindowReferenceRecord,
 } from '../types/pos';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
+import { parseBackup } from './backup';
 
 export interface AppStateSnapshot {
   buyers: BuyerProfile[];
@@ -22,6 +23,7 @@ export interface StorageRepository {
   loadState(): AppStateSnapshot;
   saveState(state: AppStateSnapshot): Promise<void>;
   resetToDemo(): Promise<AppStateSnapshot>;
+  restoreBackup(raw: string): Promise<AppStateSnapshot>;
 }
 
 export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write' | 'conflict';
@@ -291,6 +293,85 @@ export class LocalStorageRepository implements StorageRepository {
     } else {
       await write();
     }
+  }
+
+  async restoreBackup(raw: string): Promise<AppStateSnapshot> {
+    const restore = async (): Promise<AppStateSnapshot> => {
+      // Validate the complete backup before reading or mutating current storage.
+      let snapshot: AppStateSnapshot;
+      try {
+        snapshot = parseBackup(raw).snapshot;
+      } catch (error) {
+        throw new RepositoryStorageError(
+          'validate',
+          error instanceof Error
+            ? `Backup was rejected: ${error.message}`
+            : 'Backup was rejected because its structure is invalid.',
+          error
+        );
+      }
+
+      let currentRaw: string | null;
+      try {
+        currentRaw = localStorage.getItem(STORAGE_KEY);
+      } catch (error) {
+        throw new RepositoryStorageError(
+          'read',
+          'Unable to inspect current storage. The backup was not restored and existing data was not replaced.',
+          error
+        );
+      }
+
+      // Restore is an explicit recovery action: malformed current data may be
+      // replaced, but a readable revision is always advanced to invalidate stale tabs.
+      let nextRevision = 1;
+      if (currentRaw !== null) {
+        try {
+          const current: unknown = JSON.parse(currentRaw);
+          if (isRecord(current)) {
+            const revision = current._revision;
+            if (
+              Number.isSafeInteger(revision) &&
+              (revision as number) >= 0
+            ) {
+              if ((revision as number) >= Number.MAX_SAFE_INTEGER) {
+                throw new RepositoryStorageError(
+                  'validate',
+                  'Saved data revision has reached its safe limit. Export and reconcile storage before restoring.'
+                );
+              }
+              nextRevision = (revision as number) + 1;
+            }
+          }
+        } catch (error) {
+          if (error instanceof RepositoryStorageError) throw error;
+          // Explicit restore is also the recovery path for malformed local JSON.
+        }
+      }
+
+      try {
+        // A single localStorage key replacement is the commit point. setItem
+        // either succeeds as one value or throws without partially changing it.
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ ...snapshot, _revision: nextRevision })
+        );
+        this.lastRevision = nextRevision;
+      } catch (error) {
+        throw new RepositoryStorageError(
+          'write',
+          'Backup validation passed, but storage could not commit the restore. Existing saved data was not confirmed as replaced.',
+          error
+        );
+      }
+
+      return snapshot;
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return navigator.locks.request(STORAGE_WRITE_LOCK, restore);
+    }
+    return restore();
   }
 
   async resetToDemo(): Promise<AppStateSnapshot> {
