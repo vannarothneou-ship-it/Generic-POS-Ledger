@@ -607,6 +607,7 @@ export function parseSingleOrderLine(
       expandedNumbers,
       currency: parsedAmount.currency,
       originalAmount: parsedAmount.originalAmount,
+      exchangeRateKHRPerUSD: parsedAmount.currency === 'USD' ? exchangeRate : undefined,
       unitRateKHR: parsedAmount.unitRateKHR,
       hasExplicitAmount,
       rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
