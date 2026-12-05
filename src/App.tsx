@@ -438,14 +438,16 @@ export default function App() {
       }
       const nowISO = new Date().toISOString();
       const isCollection = direction === 'COLLECT_CREDIT';
-      const priorUnallocatedCollectionsKHR = appState.payments
-        .filter(
-          (payment) =>
-            payment.buyerId === buyer.id &&
-            payment.direction === 'COLLECT_CREDIT' &&
-            (!payment.allocations || payment.allocations.length === 0)
-        )
-        .reduce((sum, payment) => sum + payment.amountKHR, 0);
+      const priorUnallocatedCollectionsKHR = sumKHR(
+        appState.payments
+          .filter(
+            (payment) =>
+              payment.buyerId === buyer.id &&
+              payment.direction === 'COLLECT_CREDIT' &&
+              (!payment.allocations || payment.allocations.length === 0)
+          )
+          .map((payment) => payment.amountKHR)
+      );
       const allocationResult = isCollection
         ? allocateCreditPayment(
             appState.orders,
@@ -480,14 +482,16 @@ export default function App() {
 
   const handleReversePayment = useCallback(
     (paymentId: string, reason: string) => {
-      const result = reverseCreditCollection(appState.payments, appState.orders, paymentId, reason);
-      setAppState({
-        ...appState,
-        payments: result.payments,
-        orders: result.orders,
+      setAppState((prev) => {
+        const result = reverseCreditCollection(prev.payments, prev.orders, paymentId, reason);
+        return {
+          ...prev,
+          payments: result.payments,
+          orders: result.orders,
+        };
       });
     },
-    [appState]
+    []
   );
 
   const handleSaveBuyer = useCallback((buyer: BuyerProfile) => {
