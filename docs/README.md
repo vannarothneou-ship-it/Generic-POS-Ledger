@@ -36,3 +36,5 @@ production-readiness caveats.
 - [Phase 4F — Supabase browser client integration](./PHASE_04F_SUPABASE_BROWSER_CLIENT.md)
 
 - [Phase 4G — optional authentication and entity-selection UI](./PHASE_04G_AUTH_ENTITY_UI.md)
+
+- [Phase 4H — read-only POS source inventory and coverage preflight](./PHASE_04H_POS_SOURCE_INVENTORY.md)
