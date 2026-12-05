@@ -41,7 +41,7 @@ test('POS line allocation mode switches retain previous channels and default sta
 
   const channel = toggleLineStandardMode([standard], original.id, ['B', 'D'], 4000)[0];
   assert.equal(channel.allocationMode, 'CHANNEL');
-  assert.deepEqual(channel.posts, ABCD_POSTS);
+  assert.deepEqual(channel.posts, ['B', 'D']);
   assert.equal(channel.standardRegions, undefined);
 });
 
