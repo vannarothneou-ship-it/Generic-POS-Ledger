@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
-  ALL_POSTS,
   AppSettings,
   BatchOrder,
   BuyerProfile,
   LedgerPayment,
   POST_LABELS,
-  PostId,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
@@ -18,6 +16,7 @@ import {
   formatUSD,
   offsetDateISO,
 } from '../utils/formatters';
+import { getCashflowBreakdown } from '../utils/cashflowSelectors';
 import {
   computeCustomerLedgerSummaries,
   computeSessionMetrics,
@@ -151,41 +150,10 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     ...historySeries.map((d) => Math.max(d.totalNet, d.totalSettlement))
   );
 
-  // Breakdown by Channel (ហូ, A, B, C, D, F, S) and Tier (2 លេខ vs 3 លេខ)
-  const breakdown = useMemo(() => {
-    const scopedOrders = orders.filter((o) => {
-      if (o.status !== 'ACTIVE' || o.date !== selectedDate) return false;
-      if (scope === 'PM_1630') return o.session === 'PM_1630';
-      if (scope === 'EV_1830') return o.session === 'EV_1830';
-      return true;
-    });
-
-    const byPost = {} as Record<PostId, number>;
-    for (const p of ALL_POSTS) byPost[p] = 0;
-
-    let standardVolumeKHR = 0;
-    let grossT2 = 0;
-    let grossT3 = 0;
-
-    for (const o of scopedOrders) {
-      for (const l of o.lines) {
-        if (l.skuTier === 'TIER_2') grossT2 += l.lineGrossKHR;
-        else grossT3 += l.lineGrossKHR;
-
-        if (l.allocationMode === 'STANDARD') {
-          standardVolumeKHR += l.lineGrossKHR;
-          continue;
-        }
-
-        const perPostGross = l.expandedNumbers.length * l.unitRateKHR;
-        for (const p of l.posts) {
-          byPost[p] += perPostGross;
-        }
-      }
-    }
-
-    return { byPost, standardVolumeKHR, grossT2, grossT3, total: grossT2 + grossT3 };
-  }, [orders, selectedDate, scope]);
+  const breakdown = useMemo(
+    () => getCashflowBreakdown(orders, selectedDate, scope),
+    [orders, selectedDate, scope]
+  );
 
   const buyerSummaries = useMemo(
     () => computeCustomerLedgerSummaries(buyers, orders, windowResults, payments),
