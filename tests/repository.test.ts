@@ -150,7 +150,10 @@ test('Repository: failed writes are surfaced to the caller', () => {
   installStorage({ value: null, failWrite: true });
 
   assert.throws(
-    () => {\n      const seed = createSeedDataset();\n      new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS });\n    },
+    () => {
+      const seed = createSeedDataset();
+      new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS });
+    },
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
