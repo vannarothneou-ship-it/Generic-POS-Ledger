@@ -10,7 +10,7 @@ function entry(id: string, sourceId: string, sourceType = 'ORDER'): JournalEntry
     effectiveDate: '2026-12-05',
     postedAt: '2026-12-05T10:00:00.000Z',
     currency: 'KHR',
-    sourceType: 'ORDER',
+    sourceType,
     sourceId,
     idempotencyKey: `order:${sourceId}`,
     payloadHash: `hash:${sourceId}`,
@@ -48,7 +48,7 @@ test('posting coverage is stable under input ordering for generated event sets',
   }));
   const journals = sources
     .filter((_, index) => index % 2 === 0)
-    .map((source, index) => entry(`journal-${index.toString().padStart(3, '0')}`, source.sourceId, source.sourceType));
+    .map((source, index) =>\n      entry(`journal-${index.toString().padStart(3, '0')}`, source.sourceId, source.sourceType)\n    );
 
   const forward = reconcilePostingCoverage(sources, journals);
   const reversed = reconcilePostingCoverage([...sources].reverse(), [...journals].reverse());
