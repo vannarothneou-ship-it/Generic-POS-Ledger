@@ -50,6 +50,7 @@ import {
   recalcLineSubtotal,
 } from '../utils/parser';
 import { getDefaultRegionIds } from '../utils/settlementEngine';
+import { checkoutDraftKey, clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from '../services/checkoutDraft';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -119,6 +120,66 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [manualLinesOverride, setManualLinesOverride] = useState<OrderLine[] | null>(null);
   const [expandedLineIds, setExpandedLineIds] = useState<Record<string, boolean>>({});
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+  const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
+  const [draftNotice, setDraftNotice] = useState<string>('');
+  const checkoutScopeKey = checkoutDraftKey(selectedDate, selectedSession);
+
+  // Restore only an unfinished new-order draft. Existing-order edits are
+  // deliberately excluded because their source order may have changed.
+  useEffect(() => {
+    const draft = loadCheckoutDraft(checkoutScopeKey);
+    if (draft) {
+      setSelectedBuyerId(buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
+        ? draft.selectedBuyerId
+        : (buyers[0]?.id ?? ''));
+      setSelectedPosts(draft.selectedPosts);
+      setTargetMode(draft.targetMode);
+      setInputCurrency(draft.inputCurrency);
+      setRawText(draft.rawText);
+      setPaymentMode(draft.paymentMode);
+      setDraftNotice('Recovered an unfinished checkout draft. Review it before saving the order.');
+    } else {
+      setSelectedBuyerId(buyers[0]?.id ?? '');
+      setSelectedPosts([...ABCD_POSTS]);
+      setTargetMode('CHANNEL');
+      setInputCurrency('KHR');
+      setRawText(DEFAULT_SAMPLE_INPUT);
+      setPaymentMode(buyers[0]?.defaultPaymentMode ?? 'CASH');
+      setDraftNotice('');
+    }
+    setRestoredDraftScope(checkoutScopeKey);
+  }, [checkoutScopeKey, buyers]);
+
+  useEffect(() => {
+    if (restoredDraftScope !== checkoutScopeKey || editingOrderId !== null) return;
+    if (!rawText.trim()) {
+      setDraftNotice('');
+      return;
+    }
+    const saved = saveCheckoutDraft(checkoutScopeKey, {
+      version: 1,
+      selectedBuyerId,
+      selectedPosts,
+      targetMode,
+      inputCurrency,
+      rawText,
+      paymentMode,
+      savedAt: new Date().toISOString(),
+    });
+    if (!saved) {
+      setDraftNotice('Checkout draft could not be saved. Do not refresh until your work is saved.');
+    }
+  }, [
+    restoredDraftScope,
+    checkoutScopeKey,
+    editingOrderId,
+    selectedBuyerId,
+    selectedPosts,
+    targetMode,
+    inputCurrency,
+    rawText,
+    paymentMode,
+  ]);
 
   // Searchable Customer / Partner Combobox state
   const [buyerComboOpen, setBuyerComboOpen] = useState<boolean>(false);
@@ -496,6 +557,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
       editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
       rolloverFromOrderId: rolloverSourceId,
     });
+    if (!editingOrderId) clearCheckoutDraft(checkoutScopeKey);
+    setDraftNotice('');
     setEditingOrderId(null);
     setEditReason('');
     setRolloverSourceId(undefined);
@@ -559,6 +622,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   return (
     <div className="space-y-4">
+      {draftNotice && (
+        <div role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          {draftNotice}
+        </div>
+      )}
       {/* Main POS Entry & Live Breakdown Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Left Pane: New Batch Order */}
