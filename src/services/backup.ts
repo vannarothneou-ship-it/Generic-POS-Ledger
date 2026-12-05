@@ -299,7 +299,7 @@ export function parseBackup(raw: string): BackupEnvelope {
   if (
     !isRecord(parsed) ||
     parsed.format !== 'generic-pos-ledger-backup' ||
-    ![1, 2].includes(Number(parsed.version)) ||
+    (parsed.version !== 1 && parsed.version !== 2) ||
     typeof parsed.exportedAt !== 'string' ||
     !Number.isFinite(Date.parse(parsed.exportedAt)) ||
     !isSnapshot(parsed.snapshot)
