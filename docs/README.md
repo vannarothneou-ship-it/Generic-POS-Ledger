@@ -30,3 +30,5 @@ production-readiness caveats.
 - [Phase 4C — authenticated ledger entity access](./PHASE_04C_ENTITY_ACCESS.md)
 
 - [Phase 4D — Supabase authentication session lifecycle](./PHASE_04D_AUTH_SESSION_LIFECYCLE.md)
+
+- [Phase 4E — Supabase browser configuration boundary](./PHASE_04E_SUPABASE_CONFIGURATION.md)
