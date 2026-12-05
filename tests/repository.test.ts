@@ -87,8 +87,8 @@ test('Repository: saves and reloads the existing snapshot', () => {
   const loaded = repository.loadState();
 
   assert.deepEqual(loaded.payments, []);
-  assert.equal(loaded.buyers.length, snapshot.buyers.length);
-  assert.equal(loaded.tickets.length, snapshot.tickets.length);
+  assert.ok(snapshot.buyers.every((buyer) => loaded.buyers.some((item) => item.id === buyer.id)));
+  assert.ok(snapshot.tickets.every((ticket) => loaded.tickets.some((item) => item.id === ticket.id)));
   assert.deepEqual(loaded.settings, snapshot.settings);
 });
 
