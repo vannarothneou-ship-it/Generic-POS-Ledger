@@ -85,59 +85,22 @@ function isOrderLine(value: unknown): value is OrderLine {
   );
 }
 
+function getOrderValidationIssue(value: unknown): string | null {
+  if (!isRecord(value)) return 'not an object';
+  const checks: Array<[string, boolean]> = [
+    ['identity/date/session/customer', isNonEmptyString(value.id) && typeof value.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) && Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) && isNonEmptyString(value.buyerId) && isNonEmptyString(value.buyerName)],
+    ['discount/rates', typeof value.discountPercent === 'number' && Number.isFinite(value.discountPercent) && value.discountPercent >= 0 && value.discountPercent <= 100 && typeof value.rateFactorT2 === 'number' && Number.isFinite(value.rateFactorT2) && value.rateFactorT2 >= 0 && typeof value.rateFactorT3 === 'number' && Number.isFinite(value.rateFactorT3) && value.rateFactorT3 >= 0],
+    ['payment mode/lines', ['CASH', 'CREDIT'].includes(String(value.paymentMode)) && Array.isArray(value.lines)],
+    ['order line records', Array.isArray(value.lines) && value.lines.every(isOrderLine)],
+    ['order totals', isSafeAmount(value.totalExpandedEntries) && isSafeAmount(value.grossTotalKHR) && isSafeAmount(value.discountAmountKHR) && isSafeAmount(value.netTotalKHR) && isSafeAmount(value.paidAmountKHR) && value.discountAmountKHR <= value.grossTotalKHR && value.netTotalKHR === value.grossTotalKHR - value.discountAmountKHR && value.paidAmountKHR <= value.netTotalKHR],
+    ['status/version/revisions', ['ACTIVE', 'VOIDED'].includes(String(value.status)) && Number.isSafeInteger(value.version) && (value.version as number) > 0 && Array.isArray(value.revisions) && value.revisions.every((revision) => isRecord(revision) && Number.isSafeInteger(revision.version) && isDate(revision.editedAt) && isNonEmptyString(revision.reason) && isSafeAmount(revision.previousGrossKHR) && isSafeAmount(revision.newGrossKHR) && isSafeAmount(revision.previousNetKHR) && isSafeAmount(revision.newNetKHR))],
+    ['optional metadata/timestamps', (value.voidReason === undefined || typeof value.voidReason === 'string') && (value.voidedAt === undefined || isDate(value.voidedAt)) && (value.rolloverFromOrderId === undefined || isNonEmptyString(value.rolloverFromOrderId)) && (value.settlementCleared === undefined || typeof value.settlementCleared === 'boolean') && (value.settlementClearedAt === undefined || isDate(value.settlementClearedAt)) && isDate(value.createdAt) && isDate(value.updatedAt)],
+  ];
+  return checks.find(([, valid]) => !valid)?.[0] ?? null;
+}
+
 function isOrder(value: unknown): value is BatchOrder {
-  if (!isRecord(value)) return false;
-  return (
-    isNonEmptyString(value.id) &&
-    typeof value.date === 'string' &&
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
-    Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
-    isNonEmptyString(value.buyerId) &&
-    isNonEmptyString(value.buyerName) &&
-    typeof value.discountPercent === 'number' &&
-    Number.isFinite(value.discountPercent) &&
-    value.discountPercent >= 0 &&
-    value.discountPercent <= 100 &&
-    typeof value.rateFactorT2 === 'number' &&
-    Number.isFinite(value.rateFactorT2) &&
-    value.rateFactorT2 >= 0 &&
-    typeof value.rateFactorT3 === 'number' &&
-    Number.isFinite(value.rateFactorT3) &&
-    value.rateFactorT3 >= 0 &&
-    ['CASH', 'CREDIT'].includes(String(value.paymentMode)) &&
-    Array.isArray(value.lines) &&
-    value.lines.every(isOrderLine) &&
-    isSafeAmount(value.totalExpandedEntries) &&
-    isSafeAmount(value.grossTotalKHR) &&
-    isSafeAmount(value.discountAmountKHR) &&
-    isSafeAmount(value.netTotalKHR) &&
-    isSafeAmount(value.paidAmountKHR) &&
-    value.discountAmountKHR <= value.grossTotalKHR &&
-    value.netTotalKHR === value.grossTotalKHR - value.discountAmountKHR &&
-    value.paidAmountKHR <= value.netTotalKHR &&
-    ['ACTIVE', 'VOIDED'].includes(String(value.status)) &&
-    Number.isSafeInteger(value.version) &&
-    (value.version as number) > 0 &&
-    Array.isArray(value.revisions) &&
-    value.revisions.every(
-      (revision) =>
-        isRecord(revision) &&
-        Number.isSafeInteger(revision.version) &&
-        isDate(revision.editedAt) &&
-        isNonEmptyString(revision.reason) &&
-        isSafeAmount(revision.previousGrossKHR) &&
-        isSafeAmount(revision.newGrossKHR) &&
-        isSafeAmount(revision.previousNetKHR) &&
-        isSafeAmount(revision.newNetKHR)
-    ) &&
-    (value.voidReason === undefined || typeof value.voidReason === 'string') &&
-    (value.voidedAt === undefined || isDate(value.voidedAt)) &&
-    (value.rolloverFromOrderId === undefined || isNonEmptyString(value.rolloverFromOrderId)) &&
-    (value.settlementCleared === undefined || typeof value.settlementCleared === 'boolean') &&
-    (value.settlementClearedAt === undefined || isDate(value.settlementClearedAt)) &&
-    isDate(value.createdAt) &&
-    isDate(value.updatedAt)
-  );
+  return getOrderValidationIssue(value) === null;
 }
 
 function isPayment(value: unknown): value is LedgerPayment {
@@ -224,7 +187,7 @@ function getSnapshotValidationIssue(value: unknown): string | null {
   if (invalidOrderIndex >= 0) {
     const invalidOrder = value.orders[invalidOrderIndex];
     const invalidId = isRecord(invalidOrder) ? String(invalidOrder.id ?? invalidOrderIndex) : String(invalidOrderIndex);
-    return `order record ${invalidId} is invalid`;
+    return `order record ${invalidId} is invalid: ${getOrderValidationIssue(invalidOrder) ?? 'unknown validation failure'}`;
   }
   if (!isRecord(value.windowResults)) return 'window results must be an object';
   if (!Array.isArray(value.payments) || !value.payments.every(isPayment)) return 'payment records are invalid';
