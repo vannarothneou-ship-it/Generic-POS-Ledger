@@ -58,6 +58,9 @@ jobs:
       - name: Apply ledger migration
         run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261205070000_phase_13_khr_ledger_foundation.sql
 
+      - name: Apply Phase 15 ledger controls migration
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261205120000_phase_15_reversals_allocations_reconciliation.sql
+
       - name: Run PostgreSQL integration tests
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_13_ledger_integration.sql
 
