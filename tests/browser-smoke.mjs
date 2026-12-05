@@ -28,7 +28,7 @@ try {
   await page.getByLabel('SKU').fill('SMOKE-001');
   await page.getByLabel('Barcode').fill('990000000001');
   await page.getByLabel('Category').fill('Stationery');
-  await page.getByRole('textbox', { name: 'Unit', exact: true }).fill('pcs');
+  await page.getByLabel('Unit').fill('pcs');
   await page.getByLabel('Unit price (KHR)').fill('5000');
   await page.getByRole('button', { name: 'Save product' }).click();
   await page.getByText('Browser Smoke Notebook', { exact: true }).waitFor({ state: 'visible' });
