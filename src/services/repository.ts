@@ -277,14 +277,31 @@ export class LocalStorageRepository implements StorageRepository {
     // destructive demo reset. It must remain usable even when the old
     // snapshot is malformed or unreadable.
     let nextRevision = 1;
+    let raw: string | null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw !== null) {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      throw new RepositoryStorageError(
+        'write',
+        'Unable to access application storage for the confirmed demo reset.',
+        error
+      );
+    }
+    if (raw !== null) {
+      try {
         const current: unknown = JSON.parse(raw);
-        if (isRecord(current) && Number.isSafeInteger(current._revision) && (current._revision as number) >= 0) {
+        if (
+          isRecord(current) &&
+          Number.isSafeInteger(current._revision) &&
+          (current._revision as number) >= 0
+        ) {
           nextRevision = (current._revision as number) + 1;
         }
+      } catch {
+        // A confirmed reset is the explicit recovery path for malformed JSON.
       }
+    }
+    try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...fresh, _revision: nextRevision }));
       this.lastRevision = nextRevision;
     } catch (error) {
