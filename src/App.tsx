@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -15,6 +15,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { BuyersSettingsModule } from './components/BuyersSettingsModule';
 import { CashflowModule } from './components/CashflowModule';
 import { ExposureModule } from './components/ExposureModule';
@@ -66,6 +67,8 @@ export default function App() {
   const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
   const [invoiceTicket, setInvoiceTicket] = useState<Ticket | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('generic_pos_pro_sidebar_collapsed') === '1';
@@ -105,6 +108,64 @@ export default function App() {
       // Ignore storage failures
     }
   }, [sidebarCollapsed]);
+
+  // Keep keyboard focus inside the mobile navigation drawer and return it to
+  // the opener when the drawer closes. No transaction state is touched.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+
+    const drawer = mobileNavRef.current;
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    mobileNavCloseButtonRef.current?.focus();
+
+    const getFocusableElements = (): HTMLElement[] => {
+      if (!drawer) return [];
+      return Array.from(
+        drawer.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getAttribute('aria-hidden') !== 'true');
+    };
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const focusable = getFocusableElements();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!drawer?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [mobileNavOpen]);
 
   // Apply Display Scale, Theme Mode (Light/Dark), and High Contrast on <html>
   useEffect(() => {
@@ -480,6 +541,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveModule(item.id)}
                 className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
                   active
@@ -518,15 +580,25 @@ export default function App() {
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0d111a] border-r border-[#dce1e8] dark:border-[#2A303C]">
+          <aside
+            id="mobile-nav-dialog"
+            ref={mobileNavRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-nav-title"
+            tabIndex={-1}
+            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0d111a] border-r border-[#dce1e8] dark:border-[#2A303C]"
+          >
             <div className="flex items-center justify-between border-b border-[#edf0f5] dark:border-[#2A303C] px-4 py-4">
-              <span className="apple-display text-base font-semibold text-[#111827] dark:text-white">
+              <h2 id="mobile-nav-title" className="apple-display text-base font-semibold text-[#111827] dark:text-white">
                 Generic-POS-Pro
-              </span>
+              </h2>
               <button
+                ref={mobileNavCloseButtonRef}
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation menu"
@@ -543,6 +615,7 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => {
                       setActiveModule(item.id);
                       setMobileNavOpen(false);
@@ -573,6 +646,8 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open navigation menu"
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-nav-dialog"
                 className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-white"
               >
                 <Menu className="h-5 w-5" />
@@ -636,6 +711,7 @@ export default function App() {
                     key={sc}
                     type="button"
                     onClick={() => updateSettings({ displayScale: sc })}
+                    aria-pressed={settings.displayScale === sc}
                     className={`apple-btn-press min-h-[36px] rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums whitespace-nowrap ${
                       settings.displayScale === sc
                         ? 'bg-[#0066cc] text-white'
@@ -666,6 +742,7 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 sm:p-6">
+          <AppErrorBoundary key={activeModule}>
           {activeModule !== 'settings' && activeModule !== 'cashflow' && (
             <SessionHeaderBar
               selectedDate={selectedDate}
@@ -771,6 +848,7 @@ export default function App() {
               onResetDemoData={handleResetDemoData}
             />
           )}
+          </AppErrorBoundary>
         </main>
       </div>
 

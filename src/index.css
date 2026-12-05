@@ -267,3 +267,22 @@ html.dark.high-contrast aside > div button:focus-visible {
     outline-offset: 3px;
   }
 }
+
+
+/* Consistent keyboard focus for interactive controls across the application shell. */
+:where(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+html.high-contrast :where(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-width: 3px;
+  outline-color: currentColor;
+}
+
+/* Prevent flex/grid children from forcing the application viewport wider. */
+#root,
+#root > * {
+  min-width: 0;
+  max-width: 100%;
+}
