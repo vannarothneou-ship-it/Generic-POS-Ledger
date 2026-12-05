@@ -40,9 +40,11 @@ export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
     (value.paymentMode === 'CASH' || value.paymentMode === 'CREDIT') &&
     typeof value.savedAt === 'string' &&
     Number.isFinite(Date.parse(value.savedAt)) &&
-    (value.rolloverFromOrderId === undefined || typeof value.rolloverFromOrderId === 'string') &&
-    (value.submittedOrderId === undefined || typeof value.submittedOrderId === 'string') &&
-    (value.submittedOrderCreatedAt === undefined || (typeof value.submittedOrderCreatedAt === 'string' && Number.isFinite(Date.parse(value.submittedOrderCreatedAt))))
+    (new Set(value.selectedPosts).size === value.selectedPosts.length) &&
+    (value.rolloverFromOrderId === undefined || (typeof value.rolloverFromOrderId === 'string' && value.rolloverFromOrderId.trim().length > 0)) &&
+    ((value.submittedOrderId === undefined && value.submittedOrderCreatedAt === undefined) ||
+      (typeof value.submittedOrderId === 'string' && value.submittedOrderId.trim().length > 0 &&
+       typeof value.submittedOrderCreatedAt === 'string' && Number.isFinite(Date.parse(value.submittedOrderCreatedAt))))
   );
 }
 
