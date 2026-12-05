@@ -16,7 +16,8 @@ export interface CreditAllocationResult {
 export function allocateCreditPayment(
   tickets: Ticket[],
   buyerId: string,
-  amountKHR: number
+  amountKHR: number,
+  priorUnallocatedCollectionsKHR = 0
 ): CreditAllocationResult {
   if (!buyerId.trim()) {
     throw new PaymentAllocationError('A valid customer is required.');
@@ -38,6 +39,20 @@ export function allocateCreditPayment(
       const createdOrder = a.ticket.createdAt.localeCompare(b.ticket.createdAt);
       return createdOrder !== 0 ? createdOrder : a.ticket.id.localeCompare(b.ticket.id);
     });
+
+  if (!Number.isSafeInteger(priorUnallocatedCollectionsKHR) || priorUnallocatedCollectionsKHR < 0) {
+    throw new PaymentAllocationError('Previously recorded collections are invalid.');
+  }
+
+  // Apply legacy unallocated collections virtually in the same FIFO order so
+  // later allocations do not assign the same outstanding amount twice.
+  let legacyRemaining = priorUnallocatedCollectionsKHR;
+  for (const entry of eligible) {
+    if (legacyRemaining === 0) break;
+    const offset = Math.min(legacyRemaining, entry.outstanding);
+    entry.outstanding -= offset;
+    legacyRemaining -= offset;
+  }
 
   const totalOutstanding = eligible.reduce((sum, entry) => sum + entry.outstanding, 0);
   if (!Number.isSafeInteger(totalOutstanding)) {
