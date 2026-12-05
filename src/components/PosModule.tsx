@@ -1875,6 +1875,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             type="text"
                             value={voidReasonInput}
                             onChange={(e) => setVoidReasonInput(e.target.value)}
+                            maxLength={240}
+                            aria-label={`Reason for voiding order ${o.id}`}
                             placeholder="Reason for voiding..."
                             className="mt-1.5 h-8 w-full rounded-[6px] border border-[#DC2626]/40 bg-white dark:bg-[#171B22] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
                           />

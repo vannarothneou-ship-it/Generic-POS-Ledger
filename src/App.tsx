@@ -370,7 +370,7 @@ export default function App() {
           ? {
               ...o,
               status: 'VOIDED',
-              voidReason: reason,
+              voidReason: reason.trim(),
               voidedAt: nowISO,
               updatedAt: nowISO,
             }

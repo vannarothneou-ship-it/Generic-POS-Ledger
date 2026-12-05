@@ -94,3 +94,11 @@ test('fails closed when order financial balances are invalid', () => {
   assert.equal(hasOrderFinancialActivity(corrupt, []), true);
   assert.throws(() => assertOrderCanBeEdited(corrupt, [], corrupt.buyerId), /financial activity/);
 });
+
+test('void guard: rejects overlong reasons and accepts a trimmed reason within the limit', () => {
+  assert.throws(
+    () => assertOrderCanBeVoided(baseOrder, [], 'x'.repeat(241)),
+    /240 characters or fewer/
+  );
+  assert.doesNotThrow(() => assertOrderCanBeVoided(baseOrder, [], `  ${'x'.repeat(240)}  `));
+});
