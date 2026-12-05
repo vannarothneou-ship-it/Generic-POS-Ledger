@@ -396,33 +396,29 @@ export default function App() {
 
   const handleMarkSettlementCleared = useCallback((orderId: string) => {
     const order = appState.orders.find((candidate) => candidate.id === orderId);
-    if (!order || order.status !== 'ACTIVE') {
-      throw new Error('The selected active order could not be found.');
-    }
-    if (order.settlementCleared || appState.payments.some((payment) => payment.id === `settlement_${orderId}`)) {
-      throw new Error('This order settlement has already been recorded.');
-    }
+    if (!order || order.status !== 'ACTIVE' || order.settlementCleared) return;
+    if (appState.payments.some((payment) => payment.id === `settlement_${orderId}`)) return;
+
     const outstanding = computeOutstandingSettlementByOrder(
       appState.orders,
       appState.windowResults,
       appState.payments
     ).get(orderId) ?? 0;
-    if (!Number.isSafeInteger(outstanding) || outstanding <= 0) {
-      throw new Error('This order has no remaining confirmed settlement payable amount.');
-    }
-
     const nowISO = new Date().toISOString();
-    const payment: LedgerPayment = {
-      id: `settlement_${orderId}`,
-      date: selectedDate,
-      buyerId: order.buyerId,
-      buyerName: order.buyerName,
-      amountKHR: -outstanding,
-      direction: 'PAY_SETTLEMENT',
-      allocations: [{ orderId, amountKHR: outstanding }],
-      note: 'Settlement marked paid',
-      createdAt: nowISO,
-    };
+    const payment: LedgerPayment | null = outstanding > 0
+      ? {
+          id: `settlement_${orderId}`,
+          date: selectedDate,
+          buyerId: order.buyerId,
+          buyerName: order.buyerName,
+          amountKHR: -outstanding,
+          direction: 'PAY_SETTLEMENT',
+          allocations: [{ orderId, amountKHR: outstanding }],
+          note: 'Settlement marked paid',
+          createdAt: nowISO,
+        }
+      : null;
+
     setAppState({
       ...appState,
       orders: appState.orders.map((candidate) =>
@@ -430,7 +426,7 @@ export default function App() {
           ? { ...candidate, settlementCleared: true, settlementClearedAt: nowISO, updatedAt: nowISO }
           : candidate
       ),
-      payments: [payment, ...appState.payments],
+      payments: payment ? [payment, ...appState.payments] : appState.payments,
     });
   }, [appState, selectedDate]);
 
