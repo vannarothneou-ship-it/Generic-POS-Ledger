@@ -145,6 +145,8 @@ export interface BatchOrder {
   discountPercent: number;
   rateFactorT2: number;
   rateFactorT3: number;
+  /** FX rate used when this order's USD-denominated lines were entered. */
+  exchangeRateKHRPerUSD?: number;
   paymentMode: PaymentMode;
   lines: OrderLine[];
   totalExpandedEntries: number;
