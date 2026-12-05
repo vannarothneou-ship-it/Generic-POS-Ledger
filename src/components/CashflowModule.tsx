@@ -758,15 +758,17 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                        {payment.buyerName} ·{' '}
-                        {reversed
-                          ? 'Reversal'
-                          : payment.direction === 'COLLECT_CREDIT'
-                          ? 'Credit collection'
-                          : payment.direction === 'PAY_SETTLEMENT'
-                          ? 'Settlement payment'
-                          : 'Rollover'}
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                        <span>{payment.buyerName}</span>
+                        <span className={`status-badge ${reversed ? 'status-badge--reversal' : 'status-badge--neutral'}`}>
+                          {reversed
+                            ? 'Reversal'
+                            : payment.direction === 'COLLECT_CREDIT'
+                            ? 'Credit collection'
+                            : payment.direction === 'PAY_SETTLEMENT'
+                            ? 'Settlement payment'
+                            : 'Rollover'}
+                        </span>
                       </div>
                       <div className="mt-0.5 font-mono-digits text-[11px] text-[#6b7280] dark:text-[#7D8590]">
                         {payment.id} · {payment.date} · {payment.note}
