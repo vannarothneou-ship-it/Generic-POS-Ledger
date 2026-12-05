@@ -58,3 +58,24 @@ jobs:
 
       - name: Run PostgreSQL integration tests
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_13_ledger_integration.sql
+
+      - name: Prepare deterministic concurrent posting test
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_setup.sql
+
+      - name: Verify concurrent idempotent posting serializes
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --no-align --tuples-only --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-a.out &
+          pid_a=$!
+          psql --no-align --tuples-only --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-b.out &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+          journal_a="$(tail -n 1 /tmp/ledger-post-a.out)"
+          journal_b="$(tail -n 1 /tmp/ledger-post-b.out)"
+          test -n "$journal_a"
+          test "$journal_a" = "$journal_b"
+          journal_count="$(psql --no-align --tuples-only --set ON_ERROR_STOP=1 --command "select count(*) from public.ledger_journal_entries where entity_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and source_id = 'sale-concurrent' and event_key = 'SALE_POSTED'")"
+          test "$journal_count" = "1"
+          psql --set ON_ERROR_STOP=1 --command "drop trigger test_pause_ledger_insert on public.ledger_journal_entries; drop function public.test_pause_ledger_insert()"
