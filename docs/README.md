@@ -22,3 +22,5 @@ See the [project README](../README.md) for application setup, workflow, and
 operational context. See [the Supabase ledger guide](../supabase/README.md) for
 the isolated database foundation, migration boundary, test commands, and
 production-readiness caveats.
+
+- [Phase 2 persistence decision](./PHASE_02_PERSISTENCE_DECISION.md) — IndexedDB evaluation and storage migration criteria.
