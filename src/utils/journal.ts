@@ -126,16 +126,24 @@ export function validateJournalEntry(entry: JournalEntry): void {
       }
     }
 
+    const functionalAmountKHR = line.functionalAmountKHR ?? line.amountMinor;
     if (line.side === 'DEBIT') {
       debits = addSafe(debits, line.amountMinor, 'Journal debit total');
+      functionalDebitsKHR = addSafe(functionalDebitsKHR, functionalAmountKHR, 'Journal KHR debit total');
     } else if (line.side === 'CREDIT') {
       credits = addSafe(credits, line.amountMinor, 'Journal credit total');
+      functionalCreditsKHR = addSafe(functionalCreditsKHR, functionalAmountKHR, 'Journal KHR credit total');
     } else {
       throw new JournalValidationError('Journal line side must be DEBIT or CREDIT.');
     }
   }
   if (debits !== credits) {
     throw new JournalValidationError(`Journal entry is unbalanced: debits ${debits}, credits ${credits}.`);
+  }
+  if (functionalDebitsKHR !== functionalCreditsKHR) {
+    throw new JournalValidationError(
+      `Journal entry is unbalanced in functional KHR: debits ${functionalDebitsKHR}, credits ${functionalCreditsKHR}.`
+    );
   }
   if (entry.reversalOfEntryId !== undefined) {
     requireText(entry.reversalOfEntryId, 'Reversed journal entry ID');
