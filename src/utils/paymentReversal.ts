@@ -24,9 +24,12 @@ export function reverseCreditCollection(
   reason: string,
   now = new Date().toISOString()
 ): PaymentReversalResult {
-  const normalizedReason = reason.trim();
-  if (!normalizedReason) {
+  if (typeof reason !== 'string' || !reason.trim()) {
     throw new PaymentReversalError('A reason is required to reverse a payment.');
+  }
+  const normalizedReason = reason.trim();
+  if (normalizedReason.length > 240) {
+    throw new PaymentReversalError('The reversal reason must be 240 characters or fewer.');
   }
 
   const matchingPayments = payments.filter((payment) => payment.id === paymentId);
