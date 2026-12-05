@@ -583,3 +583,32 @@ test('Legacy unallocated settlement payouts remain informational until manually 
     undefined
   );
 });
+
+
+test('Settlement payout allocation preserves customer-level credit netting across orders', () => {
+  const first = createSettlementGuardOrder();
+  const second = createSettlementGuardOrder({
+    id: 'PM-GUARD-2',
+    grossTotalKHR: 159_000,
+    netTotalKHR: 159_000,
+  });
+  const posts = Object.fromEntries(
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'HO' ? '68' : '', threeDigit: '' }])
+  ) as WindowReferenceRecord['posts'];
+  const windowResult: WindowReferenceRecord = {
+    key: '2026-12-05_PM_1630',
+    date: '2026-12-05',
+    session: 'PM_1630',
+    posts,
+    status: 'CONFIRMED',
+  };
+  const windows = { [windowResult.key]: windowResult };
+
+  const outstanding = computeOutstandingSettlementByOrder([first, second], windows, []);
+  assert.equal(outstanding.get(first.id) ?? 0, 0);
+  assert.equal(outstanding.get(second.id) ?? 0, 0);
+  assert.throws(
+    () => allocateSettlementPayout([first, second], windows, [], first.buyerId, 1),
+    /exceeds/
+  );
+});
