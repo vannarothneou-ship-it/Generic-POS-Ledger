@@ -76,3 +76,30 @@ test('customer ledger accepts one valid immutable reversal and excludes the orig
   };
   assert.deepEqual(summarize([collection, reversal]), []);
 });
+
+test('customer ledger rejects numeric strings and non-finite payment amounts', () => {
+  assert.throws(
+    () => summarize([{ ...collection, amountKHR: '1000' as unknown as number }]),
+    /safe whole-riel amount/
+  );
+  assert.throws(
+    () => summarize([{ ...collection, amountKHR: Number.POSITIVE_INFINITY }]),
+    /safe whole-riel amount/
+  );
+});
+
+test('customer ledger rejects reversals without a valid operator reason', () => {
+  const reversal: LedgerPayment = {
+    id: 'reversal-invalid-reason',
+    date: '2026-12-05',
+    buyerId: collection.buyerId,
+    buyerName: collection.buyerName,
+    amountKHR: 0,
+    direction: 'REVERSAL',
+    reversalOfPaymentId: collection.id,
+    reversalReason: '   ',
+    note: 'Reversal',
+    createdAt: '2026-12-05T11:00:00.000Z',
+  };
+  assert.throws(() => summarize([collection, reversal]), /valid reason/);
+});
