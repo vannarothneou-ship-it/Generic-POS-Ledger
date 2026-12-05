@@ -24,6 +24,11 @@
   --focus-ring: #0066cc;
   --radius-control: 5px;
   --radius-panel: 6px;
+  --type-xs: 0.6875rem;
+  --type-sm: 0.75rem;
+  --type-body: 0.8125rem;
+  --type-section: 0.9375rem;
+  --type-display: 1.5rem;
   --status-success-bg: #e8f3ee;
   --status-success-fg: #176b4a;
   --status-success-border: #b8d8c7;
