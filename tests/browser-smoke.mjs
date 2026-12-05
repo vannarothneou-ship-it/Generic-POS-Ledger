@@ -58,6 +58,12 @@ try {
   assert.equal(quotaResult.retained, 'previous-value', 'failed write must not replace prior value');
 
   // Exercise a real POS checkout and verify the committed order survives reload.
+  await page.waitForFunction(() => {
+    const raw = localStorage.getItem('generic_pos_pro_v2');
+    if (!raw) return false;
+    const snapshot = JSON.parse(raw);
+    return Array.isArray(snapshot.orders);
+  }, null, { timeout: 15000 });
   const initialOrderCount = await page.evaluate(() => {
     const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
     return Array.isArray(snapshot.orders) ? snapshot.orders.length : 0;
@@ -138,6 +144,12 @@ try {
       /Recovered a checkout whose previous save could not be confirmed/,
       { exact: false }
     ).waitFor({ state: 'visible', timeout: 15000 });
+    await recoveryPage.waitForFunction((previousSavedAt) => {
+      const key = Object.keys(localStorage).find((candidate) => candidate.startsWith('generic_pos_checkout_draft_v1:'));
+      if (!key) return false;
+      const marker = JSON.parse(localStorage.getItem(key) ?? 'null');
+      return Boolean(marker && marker.savedAt !== previousSavedAt);
+    }, submittedMarker.savedAt, { timeout: 15000 });
     const recoveredMarker = await recoveryPage.evaluate(() => {
       const key = Object.keys(localStorage).find((candidate) => candidate.startsWith('generic_pos_checkout_draft_v1:'));
       if (!key) return null;
