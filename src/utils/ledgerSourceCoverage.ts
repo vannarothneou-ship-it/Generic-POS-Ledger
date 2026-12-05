@@ -4,7 +4,6 @@ export interface SourceIdentityCoverage {
   missingInLedger: SourceEventReference[];
   orphanedInLedger: SourceEventReference[];
   duplicateLocalSources: SourceEventReference[];
-  duplicateLedgerSources: SourceEventReference[];
 }
 
 function keyOf(source: SourceEventReference): string {
@@ -34,8 +33,9 @@ export function compareSourceIdentityCoverage(
   for (const source of ledgerSources) {
     const key = keyOf(source);
     const current = ledgerCounts.get(key);
-    if (current) current.count += 1;
-    else ledgerCounts.set(key, { source, count: 1 });
+    // Multiple journal events can legitimately share a source record identity
+    // (for example, an original event and a reversal). Count the source once.
+    if (!current) ledgerCounts.set(key, { source, count: 1 });
   }
 
   const missingInLedger: SourceEventReference[] = [];
@@ -46,16 +46,13 @@ export function compareSourceIdentityCoverage(
   }
 
   const orphanedInLedger: SourceEventReference[] = [];
-  const duplicateLedgerSources: SourceEventReference[] = [];
   for (const [key, value] of ledgerCounts) {
     if (!localCounts.has(key)) orphanedInLedger.push(value.source);
-    if (value.count > 1) duplicateLedgerSources.push(value.source);
   }
 
   return {
     missingInLedger: sortSources(missingInLedger),
     orphanedInLedger: sortSources(orphanedInLedger),
     duplicateLocalSources: sortSources(duplicateLocalSources),
-    duplicateLedgerSources: sortSources(duplicateLedgerSources),
   };
 }
