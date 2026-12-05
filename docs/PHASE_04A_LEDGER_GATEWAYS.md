@@ -60,7 +60,7 @@ shadow reconciliation are complete.
 
 ## Next gates
 
-- Define the canonical KHR journal-line model, including immutable FX evidence.
+- Add an authenticated Supabase client/session and entity selection without\n  exposing service-role credentials in the browser.
 - Add an authenticated Supabase client/session and entity selection without
   exposing service-role credentials in the browser.
 - Obtain approval for chart-of-account and source-event recognition mappings.
