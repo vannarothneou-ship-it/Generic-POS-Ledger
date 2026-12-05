@@ -1,17 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   createMyLedgerEntity,
   listMyLedgerEntities,
+  listMyLedgerSourceReferences,
   type LedgerEntitySummary,
 } from '../services/ledgerEntityAccess.ts';
 import {
   supabaseBrowserRuntime,
 } from '../services/supabaseBrowser.ts';
 import type { LedgerAuthState } from '../services/ledgerAuth.ts';
-import type { LanguageMode } from '../types/pos.ts';
+import type { BatchOrder, LanguageMode, LedgerPayment } from '../types/pos.ts';
+import { collectPosSourceInventory } from '../utils/posLedgerSourceInventory.ts';
+import { compareSourceIdentityCoverage, type SourceIdentityCoverage } from '../utils/ledgerSourceCoverage.ts';
 
 interface LedgerAccessPanelProps {
   languageMode: LanguageMode;
+  orders: BatchOrder[];
+  payments: LedgerPayment[];
 }
 
 const SIGNED_OUT: LedgerAuthState = {
@@ -34,7 +39,7 @@ function bi(en: string, km: string, mode: LanguageMode): string {
   return en;
 }
 
-export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
+export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAccessPanelProps) {
   const runtime = supabaseBrowserRuntime;
   const configured = runtime.configured;
   const authController = configured ? runtime.authController : null;
@@ -51,6 +56,12 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const localInventory = useMemo(() => collectPosSourceInventory({ orders, payments }), [orders, payments]);
+  const [coverage, setCoverage] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'error';
+    result: SourceIdentityCoverage | null;
+    error: string | null;
+  }>({ status: 'idle', result: null, error: null });
 
   useEffect(() => {
     if (!authController) return;
@@ -91,6 +102,45 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
       active = false;
     };
   }, [entityAccessClient, authState.status, authState.status === 'signed_in' ? authState.user.id : '']);
+
+  useEffect(() => {
+    const userId = authState.status === 'signed_in' ? authState.user.id : '';
+    const selectedEntityIsVerified = entities.some((entity) => entity.id === selectedEntityId);
+    if (!entityAccessClient || !userId || !selectedEntityId || !selectedEntityIsVerified) {
+      setCoverage({ status: 'idle', result: null, error: null });
+      return;
+    }
+
+    let active = true;
+    setCoverage({ status: 'loading', result: null, error: null });
+    void listMyLedgerSourceReferences(entityAccessClient, selectedEntityId)
+      .then((ledgerSources) => {
+        if (!active) return;
+        setCoverage({
+          status: 'ready',
+          result: compareSourceIdentityCoverage(localInventory.references, ledgerSources),
+          error: null,
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setCoverage({
+          status: 'error',
+          result: null,
+          error: cause instanceof Error ? cause.message : 'Unable to load ledger source coverage.',
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    entityAccessClient,
+    authState.status,
+    authState.status === 'signed_in' ? authState.user.id : '',
+    entities,
+    selectedEntityId,
+    localInventory,
+  ]);
 
   if (!configured) {
     return (
@@ -259,6 +309,38 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
               <span className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">New entities use KHR as their functional currency.</span>
             </form>
           </div>
+          {selectedEntityId && coverage.status !== 'idle' && (
+            <section className="rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] p-3 dark:border-[#2A303C] dark:bg-[#171B22]" aria-labelledby="ledger-coverage-title">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="ledger-coverage-title" className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                  {bi('POS ↔ ledger source coverage', 'ការផ្គូផ្គងប្រភព POS ↔ Ledger', languageMode)}
+                </h3>
+                <span className="text-[10px] font-medium text-[#6b7280] dark:text-[#7D8590]">Read only</span>
+              </div>
+              {coverage.status === 'loading' && (
+                <p role="status" className="mt-2 text-xs text-[#6b7280] dark:text-[#7D8590]">Checking source identities…</p>
+              )}
+              {coverage.status === 'error' && (
+                <p role="alert" className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{coverage.error}</p>
+              )}
+              {coverage.status === 'ready' && coverage.result && (
+                <>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Local records</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{localInventory.orderCount + localInventory.paymentCount}</div></div>
+                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Missing in ledger</div><div className="text-lg font-semibold tabular-nums text-[#875a13] dark:text-[#fbbf24]">{coverage.result.missingInLedger.length}</div></div>
+                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Orphaned in ledger</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.orphanedInLedger.length}</div></div>
+                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Duplicate identities</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length + coverage.result.duplicateLedgerSources.length}</div></div>
+                  </div>
+                  {localInventory.invalidRecords.length > 0 && (
+                    <p className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{localInventory.invalidRecords.length} local records have missing or invalid IDs.</p>
+                  )}
+                  <p className="mt-2 text-[10px] leading-relaxed text-[#6b7280] dark:text-[#7D8590]">
+                    Identity coverage only—not balance reconciliation or proof of correct accounting. Missing identities are not auto-posted. No amounts or account mappings are read.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
           {loadingEntities && <p role="status" className="text-xs text-[#6b7280] dark:text-[#7D8590]">Loading your memberships…</p>}
           {entities.length > 0 && selectedEntityId && (
             <p className="text-[11px] text-[#176b4a] dark:text-[#6ee7b7]">
