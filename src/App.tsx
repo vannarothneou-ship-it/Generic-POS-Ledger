@@ -17,9 +17,11 @@ import {
   X,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { InvoiceModal } from './components/InvoiceModal';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 
+const InvoiceModal = lazy(() =>
+  import('./components/InvoiceModal').then((module) => ({ default: module.InvoiceModal }))
+);
 const PosModule = lazy(() =>
   import('./components/PosModule').then((module) => ({ default: module.PosModule }))
 );
@@ -1070,13 +1072,17 @@ export default function App() {
       </div>
 
       {/* Invoice / Thermal Receipt Modal */}
-      <InvoiceModal
-        order={invoiceOrder}
-        hostName={settings.hostName}
-        exchangeRate={settings.exchangeRateKHRPerUSD}
-        currencyDisplay={settings.currencyDisplay}
-        onClose={() => setInvoiceOrder(null)}
-      />
+      {invoiceOrder && (
+        <Suspense fallback={null}>
+          <InvoiceModal
+            order={invoiceOrder}
+            hostName={settings.hostName}
+            exchangeRate={settings.exchangeRateKHRPerUSD}
+            currencyDisplay={settings.currencyDisplay}
+            onClose={() => setInvoiceOrder(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
