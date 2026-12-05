@@ -287,6 +287,7 @@ set search_path = pg_catalog, public
 as $$
 declare
   v_actor uuid := auth.uid();
+  v_member_role text;
   v_existing_fingerprint text;
   v_existing_journal_id uuid;
   v_journal_id uuid;
@@ -309,12 +310,11 @@ begin
   if v_actor is null then
     raise exception 'Authentication required';
   end if;
-  if not exists (
-    select 1 from public.ledger_entity_memberships m
-    where m.entity_id = p_entity_id
-      and m.user_id = v_actor
-      and m.member_role in ('OWNER', 'ACCOUNTANT')
-  ) then
+  select member_role into v_member_role
+    from public.ledger_entity_memberships
+    where entity_id = p_entity_id and user_id = v_actor
+    for share;
+  if not found or v_member_role not in ('OWNER', 'ACCOUNTANT') then
     raise exception 'Insufficient ledger permission';
   end if;
   if p_posting_date is null
@@ -383,7 +383,8 @@ begin
     select is_active, currency_policy
       into v_account_active, v_account_policy
       from public.ledger_accounts
-      where id = v_account_id and entity_id = p_entity_id;
+      where id = v_account_id and entity_id = p_entity_id
+      for share;
 
     if not found or not v_account_active then
       raise exception 'Line % references a missing or inactive account', v_line_number;
