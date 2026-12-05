@@ -107,7 +107,20 @@ begin
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       date '2026-12-05', 'POS_SALE', 'sale-001', 'SALE_POSTED',
       'idem-001', 'different-fingerprint', 'Changed retry',
-      '[]'::jsonb
+      jsonb_build_array(
+        jsonb_build_object(
+          'account_id', '10000000-0000-4000-8000-000000000001',
+          'debit_khr', 40000, 'credit_khr', 0,
+          'source_currency', 'USD', 'source_amount_minor', 1000,
+          'fx_rate_khr_per_usd', 4000, 'fx_rate_source', 'test-fixture',
+          'fx_rate_at', '2026-12-05T00:00:00Z'
+        ),
+        jsonb_build_object(
+          'account_id', '20000000-0000-4000-8000-000000000002',
+          'debit_khr', 0, 'credit_khr', 40000,
+          'source_currency', 'KHR', 'source_amount_minor', 40000
+        )
+      )
     );
   exception when others then
     v_failed := true;
@@ -120,7 +133,20 @@ begin
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       date '2026-12-05', 'POS_SALE', 'sale-001', 'SALE_POSTED',
       'idem-duplicate-source', 'fingerprint-duplicate-source', 'Duplicate source',
-      '[]'::jsonb
+      jsonb_build_array(
+        jsonb_build_object(
+          'account_id', '10000000-0000-4000-8000-000000000001',
+          'debit_khr', 40000, 'credit_khr', 0,
+          'source_currency', 'USD', 'source_amount_minor', 1000,
+          'fx_rate_khr_per_usd', 4000, 'fx_rate_source', 'test-fixture',
+          'fx_rate_at', '2026-12-05T00:00:00Z'
+        ),
+        jsonb_build_object(
+          'account_id', '20000000-0000-4000-8000-000000000002',
+          'debit_khr', 0, 'credit_khr', 40000,
+          'source_currency', 'KHR', 'source_amount_minor', 40000
+        )
+      )
     );
   exception when others then
     v_failed := true;
