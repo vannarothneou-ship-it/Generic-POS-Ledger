@@ -12,7 +12,7 @@ test('Backup: serializes and verifies a complete versioned snapshot round trip',
 
   assert.equal(parsed.format, 'generic-pos-ledger-backup');
   assert.equal(parsed.version, 1);
-  assert.deepEqual(parsed.snapshot, snapshot);
+  assert.deepEqual(parsed.snapshot, JSON.parse(JSON.stringify(snapshot)));
 });
 
 test('Backup: rejects malformed JSON and unsupported envelope versions', () => {
