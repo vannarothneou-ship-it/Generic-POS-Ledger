@@ -130,6 +130,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setIsSubmitting(false);
   };
   const lastRestoredScope = useRef<string | null>(null);
+  const pendingSubmissionRef = useRef<{
+    scopeKey: string;
+    submittedOrderId: string;
+    submittedOrderCreatedAt: string;
+  } | null>(null);
   const checkoutScopeKey = checkoutDraftKey(selectedDate, selectedSession);
 
   // Restore only an unfinished new-order draft. Existing-order edits are
@@ -138,9 +143,23 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (lastRestoredScope.current === checkoutScopeKey) return;
     lastRestoredScope.current = checkoutScopeKey;
     let draft = loadCheckoutDraft(checkoutScopeKey);
-    if (draft?.submittedOrderId && sessionOrders.some((order) => order.id === draft?.submittedOrderId && order.createdAt === draft?.submittedOrderCreatedAt)) {
-      clearCheckoutDraft(checkoutScopeKey);
-      draft = null;
+    pendingSubmissionRef.current = null;
+    if (draft?.submittedOrderId && draft.submittedOrderCreatedAt) {
+      const recoveredOrderExists = sessionOrders.some(
+        (order) => order.id === draft?.submittedOrderId && order.createdAt === draft?.submittedOrderCreatedAt
+      );
+      if (recoveredOrderExists) {
+        clearCheckoutDraft(checkoutScopeKey);
+        draft = null;
+      } else {
+        // Preserve the uncertain submission marker while the recovered draft
+        // is autosaved. Removing it could make an ambiguous checkout look new.
+        pendingSubmissionRef.current = {
+          scopeKey: checkoutScopeKey,
+          submittedOrderId: draft.submittedOrderId,
+          submittedOrderCreatedAt: draft.submittedOrderCreatedAt,
+        };
+      }
     }
     if (draft) {
       setSelectedBuyerId(buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
@@ -180,6 +199,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
       paymentMode,
       rolloverFromOrderId: rolloverSourceId,
       savedAt: new Date().toISOString(),
+      ...(pendingSubmissionRef.current?.scopeKey === checkoutScopeKey
+        ? {
+            submittedOrderId: pendingSubmissionRef.current.submittedOrderId,
+            submittedOrderCreatedAt: pendingSubmissionRef.current.submittedOrderCreatedAt,
+          }
+        : {}),
     });
     if (!saved) {
       setDraftNotice('Checkout draft could not be saved. Do not refresh until your work is saved.');
@@ -650,6 +675,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
         submittedOrderId: saved.id,
         submittedOrderCreatedAt: saved.createdAt,
       });
+      pendingSubmissionRef.current = {
+        scopeKey: checkoutScopeKey,
+        submittedOrderId: saved.id,
+        submittedOrderCreatedAt: saved.createdAt,
+      };
       setDraftNotice(recoveryMarkerSaved
         ? ''
         : 'Order submitted, but its recovery marker could not be saved. Verify the order ledger before retrying.');
