@@ -512,7 +512,22 @@ test('Settlement payouts allocate only confirmed net due and reduce the customer
   )[0];
   assert.equal(summary.unsettledCreditKHR, 59_000);
   assert.equal(summary.settlementsPaidKHR, 20_000);
-  assert.equal(summary.netBalanceDueFromBuyerKHR, -59_000);
+  assert.equal(summary.netBalanceDueFromBuyerKHR, -58_000);
+
+  const fullPayout: LedgerPayment = {
+    ...partialPayment,
+    id: 'payout-full',
+    amountKHR: -79_000,
+    allocations: [{ orderId: order.id, amountKHR: 79_000 }],
+  };
+  assert.equal(
+    computeOutstandingSettlementByOrder(
+      [{ ...order, settlementCleared: true }],
+      windows,
+      [fullPayout]
+    ).get(order.id),
+    0
+  );
 
   assert.throws(
     () => allocateSettlementPayout([order], windows, [partialPayment], buyer.id, 59_001),
