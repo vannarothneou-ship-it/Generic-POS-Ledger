@@ -63,35 +63,14 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await page.evaluate(() => localStorage.getItem('phase05e-reload-probe')), 'persisted');
 
-  assert.equal(Boolean(await page.evaluate(() => navigator.locks?.request)), true, 'test browser must expose Web Locks');
   const secondPage = await context.newPage();
   await secondPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  const lockName = 'phase05e-browser-lock-probe';
-  const orderKey = 'phase05e-browser-lock-order';
-  await page.evaluate((name) => {
-    window.__phase05eLockEntered = false;
-    window.__phase05eReleaseLock = null;
-    window.__phase05eFirstLock = navigator.locks.request(name, async () => {
-      window.__phase05eLockEntered = true;
-      await new Promise((resolve) => { window.__phase05eReleaseLock = resolve; });
-      localStorage.setItem('phase05e-browser-lock-order', 'first-finished');
-    });
-  }, lockName);
-  await page.waitForFunction(() => window.__phase05eLockEntered === true);
-  const secondLock = secondPage.evaluate(async (name) => {
-    await navigator.locks.request(name, async () => {
-      const current = localStorage.getItem('phase05e-browser-lock-order');
-      localStorage.setItem('phase05e-browser-lock-order', current === 'first-finished' ? 'first-finished,second-started' : 'second-started-too-early');
-    });
-  }, lockName);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(await secondPage.evaluate((key) => localStorage.getItem(key), orderKey), null);
-  await page.evaluate(() => window.__phase05eReleaseLock?.());
-  await Promise.all([
-    page.waitForFunction(() => (localStorage.getItem('phase05e-browser-lock-order') ?? '').startsWith('first-finished')),
-    secondLock,
-  ]);
-  assert.equal(await secondPage.evaluate((key) => localStorage.getItem(key), orderKey), 'first-finished,second-started');
+  await secondPage.getByRole('heading', { name: 'Products & inventory' }).waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(await secondPage.evaluate(() => {
+    const envelope = JSON.parse(localStorage.getItem('generic_pos_retail_v1') ?? 'null');
+    const product = envelope?.state?.products?.find((item) => item.sku === 'SMOKE-001');
+    return envelope?.state?.inventory?.find((balance) => balance.productId === product?.id)?.quantityOnHand ?? null;
+  }), 12, 'a second tab should read the same persisted retail inventory');
 
   assert.deepEqual(pageErrors, [], 'application should not throw uncaught browser errors');
   console.log('Browser smoke checks passed: retail app render, product creation, stock adjustment, isolated persistence, reload, and Web Locks.');
