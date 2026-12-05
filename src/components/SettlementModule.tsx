@@ -26,6 +26,7 @@ import {
   WindowReferenceRecord,
 } from '../types/pos';
 import { bi, formatKHR, formatMoney, formatPostBadge, formatUSD } from '../utils/formatters';
+import { hasRegionReferenceData, resolveEffectivePosts } from '../utils/settlementSelectors';
 import {
   computeCustomerSettlementPreviews,
   createEmptyRegions,
@@ -95,31 +96,22 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     setHighlightedStdNum(null);
   }, [windowResult, selectedDate, selectedSession]);
 
-  const hasAnyRegionData = useMemo(() => {
-    return regionIds.some((rid) => {
-      const col = regionsForm[rid];
-      if (!col) return false;
-      return Object.values(col.tiers).some((arr) =>
-        arr?.some((v) => v.replace(/\D/g, '').length >= 2)
-      );
-    });
-  }, [regionIds, regionsForm]);
+  const hasAnyRegionData = useMemo(
+    () => hasRegionReferenceData(regionIds, regionsForm),
+    [regionIds, regionsForm]
+  );
 
-  const effectivePosts: ChannelMatrixMap = useMemo(() => {
-    if (hasAnyRegionData) {
-      return derivePostsFromRegions(regionsForm, selectedSession, postOverrides);
-    }
-    if (legacyPostsFallback) {
-      const merged = { ...legacyPostsFallback };
-      for (const p of ALL_POSTS) {
-        if (postOverrides[p]) {
-          merged[p] = postOverrides[p]!;
-        }
-      }
-      return merged;
-    }
-    return derivePostsFromRegions(regionsForm, selectedSession, postOverrides);
-  }, [hasAnyRegionData, regionsForm, selectedSession, postOverrides, legacyPostsFallback]);
+  const effectivePosts: ChannelMatrixMap = useMemo(
+    () =>
+      resolveEffectivePosts(
+        hasAnyRegionData,
+        regionsForm,
+        selectedSession,
+        postOverrides,
+        legacyPostsFallback
+      ),
+    [hasAnyRegionData, regionsForm, selectedSession, postOverrides, legacyPostsFallback]
+  );
 
   const activeOrders = useMemo(
     () => sessionOrders.filter((o) => o.status === 'ACTIVE'),
