@@ -84,6 +84,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const [stdRegionFilter, setStdRegionFilter] = useState<RegionId | 'ALL'>('ALL');
   const [highlightedStdNum, setHighlightedStdNum] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>('GRID');
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const cellRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -379,7 +380,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             {(isConfirmed || isDraft || hasAnyDigitsEntered) && (
               <button
                 type="button"
-                onClick={handleResetToUnentered}
+                onClick={() => setShowResetConfirm(true)}
                 className="apple-btn-press h-9 inline-flex items-center gap-1 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -1004,6 +1005,49 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           )}
         </section>
       </div>
+      {showResetConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="settlement-reset-title"
+          aria-describedby="settlement-reset-description"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setShowResetConfirm(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-[6px] border border-[#DC2626]/45 bg-white p-4 shadow-xl dark:border-[#DC2626]/60 dark:bg-[#12151A]">
+            <h3 id="settlement-reset-title" className="text-sm font-semibold text-[#DC2626] dark:text-[#F87171]">
+              Clear reference data?
+            </h3>
+            <p id="settlement-reset-description" className="mt-2 text-sm text-[#374151] dark:text-[#D1D5DB]">
+              This resets the current session's reference codes and changes its status to Unentered.
+              It does not delete orders or payment records. You will need to enter and confirm the
+              reference data again before relying on the settlement preview.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShowResetConfirm(false)}
+                className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-xs font-semibold text-[#374151] dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#D1D5DB]"
+              >
+                Keep data
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleResetToUnentered();
+                  setShowResetConfirm(false);
+                }}
+                className="apple-btn-press h-9 rounded-[6px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c]"
+              >
+                Clear reference data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

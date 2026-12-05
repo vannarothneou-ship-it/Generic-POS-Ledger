@@ -420,44 +420,50 @@ export default function App() {
       direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT',
       note: string
     ) => {
-      setAppState((prev) => {
-        const nowISO = new Date().toISOString();
-        const isCollection = direction === 'COLLECT_CREDIT';
-        const priorUnallocatedCollectionsKHR = prev.payments
-          .filter(
-            (payment) =>
-              payment.buyerId === buyer.id &&
-              payment.direction === 'COLLECT_CREDIT' &&
-              (!payment.allocations || payment.allocations.length === 0)
+      // Validate and allocate synchronously so the CashflowModule can display
+      // allocator errors inline instead of throwing from a deferred state updater.
+      if (!buyer?.id?.trim()) {
+        throw new Error('A valid customer is required.');
+      }
+      if (!Number.isSafeInteger(amountKHR) || amountKHR <= 0) {
+        throw new Error('Payment amount must be a positive whole-riel amount.');
+      }
+      const nowISO = new Date().toISOString();
+      const isCollection = direction === 'COLLECT_CREDIT';
+      const priorUnallocatedCollectionsKHR = appState.payments
+        .filter(
+          (payment) =>
+            payment.buyerId === buyer.id &&
+            payment.direction === 'COLLECT_CREDIT' &&
+            (!payment.allocations || payment.allocations.length === 0)
+        )
+        .reduce((sum, payment) => sum + payment.amountKHR, 0);
+      const allocationResult = isCollection
+        ? allocateCreditPayment(
+            appState.orders,
+            buyer.id,
+            amountKHR,
+            priorUnallocatedCollectionsKHR
           )
-          .reduce((sum, payment) => sum + payment.amountKHR, 0);
-        const allocationResult = isCollection
-          ? allocateCreditPayment(
-              prev.orders,
-              buyer.id,
-              amountKHR,
-              priorUnallocatedCollectionsKHR
-            )
-          : null;
-        const payment = {
-          id: `pay_${Date.now()}_${prev.payments.length}`,
-          date: selectedDate,
-          buyerId: buyer.id,
-          buyerName: buyer.name,
-          amountKHR: isCollection ? amountKHR : -amountKHR,
-          direction,
-          ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
-          note,
-          createdAt: nowISO,
-        };
-        return {
-          ...prev,
-          orders: allocationResult ? allocationResult.orders : prev.orders,
-          payments: [payment, ...prev.payments],
-        };
+        : null;
+      const payment = {
+        id: `pay_${Date.now()}_${appState.payments.length}`,
+        date: selectedDate,
+        buyerId: buyer.id,
+        buyerName: buyer.name,
+        amountKHR: isCollection ? amountKHR : -amountKHR,
+        direction,
+        ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
+        note: note.trim() || 'Cash settlement',
+        createdAt: nowISO,
+      };
+      setAppState({
+        ...appState,
+        orders: allocationResult ? allocationResult.orders : appState.orders,
+        payments: [payment, ...appState.payments],
       });
     },
-    [selectedDate]
+    [selectedDate, appState]
   );
 
   const handleReversePayment = useCallback(
