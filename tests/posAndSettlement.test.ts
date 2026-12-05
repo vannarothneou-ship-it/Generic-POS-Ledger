@@ -512,7 +512,7 @@ test('Settlement payouts allocate only confirmed net due and reduce the customer
   )[0];
   assert.equal(summary.unsettledCreditKHR, 59_000);
   assert.equal(summary.settlementsPaidKHR, 20_000);
-  assert.equal(summary.netBalanceDueFromBuyerKHR, -58_000);
+  assert.equal(summary.netBalanceDueFromBuyerKHR, -59_000);
 
   const fullPayout: LedgerPayment = {
     ...partialPayment,
@@ -539,7 +539,7 @@ test('Settlement payouts allocate only confirmed net due and reduce the customer
   );
 });
 
-test('Legacy unallocated settlement payouts offset open liability FIFO without crossing customers', () => {
+test('Legacy unallocated settlement payouts remain informational until manually reconciled', () => {
   const order = createSettlementGuardOrder();
   const buyer: BuyerProfile = {
     id: 'buyer-guard',
@@ -575,7 +575,7 @@ test('Legacy unallocated settlement payouts offset open liability FIFO without c
   };
   assert.equal(
     computeOutstandingSettlementByOrder([order], { [windowResult.key]: windowResult }, [legacyPayout]).get(order.id),
-    70_000
+    79_000
   );
   const clearedOrder = { ...order, settlementCleared: true };
   assert.equal(
