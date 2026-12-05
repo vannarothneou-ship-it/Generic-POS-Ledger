@@ -157,3 +157,57 @@ test('ledger summary: reversal restores customer outstanding credit and excludes
   assert.equal(summary.paymentsCollectedKHR, 0);
   assert.equal(summary.netBalanceDueFromBuyerKHR, 5000);
 });
+
+
+test('payment reversal: rejects allocation totals that do not match the source payment amount', () => {
+  assert.throws(
+    () => reverseCreditCollection(
+      [{ ...collection, amountKHR: 2500 }],
+      [sampleOrder],
+      collection.id,
+      'Mismatch'
+    ),
+    /does not match its allocations/
+  );
+});
+
+test('payment reversal: rejects duplicate payment IDs, duplicate order IDs, and reversal ID collisions', () => {
+  assert.throws(
+    () => reverseCreditCollection([collection, collection], [sampleOrder], collection.id, 'Duplicate payment'),
+    /payment ID is duplicated/
+  );
+  assert.throws(
+    () => reverseCreditCollection(
+      [collection],
+      [sampleOrder, { ...sampleOrder, netTotalKHR: 9000 }],
+      collection.id,
+      'Duplicate order'
+    ),
+    /duplicate order ID/
+  );
+  assert.throws(
+    () => reverseCreditCollection(
+      [collection, { ...collection, id: `reversal_${collection.id}`, direction: 'REVERSAL', allocations: undefined }],
+      [sampleOrder],
+      collection.id,
+      'ID collision'
+    ),
+    /reversal event ID already exists/
+  );
+});
+
+test('payment reversal: rejects invalid source amounts and unsafe allocation totals', () => {
+  assert.throws(
+    () => reverseCreditCollection([{ ...collection, amountKHR: -1 }], [sampleOrder], collection.id, 'Invalid'),
+    /original payment amount is invalid/
+  );
+  assert.throws(
+    () => reverseCreditCollection(
+      [{ ...collection, allocations: [{ orderId: sampleOrder.id, amountKHR: Number.MAX_SAFE_INTEGER }, { orderId: sampleOrder.id, amountKHR: 1 }] }],
+      [{ ...sampleOrder, paidAmountKHR: Number.MAX_SAFE_INTEGER, netTotalKHR: Number.MAX_SAFE_INTEGER }],
+      collection.id,
+      'Overflow'
+    ),
+    /allocations exceed the supported amount/
+  );
+});

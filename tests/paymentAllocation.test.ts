@@ -140,3 +140,45 @@ test('Payment allocation: legacy unallocated collections reserve the oldest orde
   assert.equal(result.orders[0].paidAmountKHR, 3000);
   assert.equal(result.orders[1].paidAmountKHR, 1000);
 });
+
+
+test('Payment allocation: rejects duplicate order IDs before applying ID-based updates', () => {
+  const duplicate = order('PM-0001', 3000, '2026-12-04T09:00:00.000Z');
+  assert.throws(
+    () => allocateCreditPayment([order('PM-0001', 5000, '2026-12-04T08:00:00.000Z'), duplicate], buyer.id, 1000),
+    PaymentAllocationError
+  );
+});
+
+test('Payment allocation: rejects invalid paid balances and unsafe arithmetic', () => {
+  const first = order('PM-0001', 5000, '2026-12-04T08:00:00.000Z');
+  assert.throws(
+    () => allocateCreditPayment([{ ...first, paidAmountKHR: 6000 }], buyer.id, 1000),
+    PaymentAllocationError
+  );
+  const maxFirst = { ...first, id: 'PM-MAX-1', netTotalKHR: Number.MAX_SAFE_INTEGER, paidAmountKHR: 0 };
+  const maxSecond = { ...first, id: 'PM-MAX-2', netTotalKHR: Number.MAX_SAFE_INTEGER, paidAmountKHR: 0 };
+  assert.throws(
+    () => allocateCreditPayment([maxFirst, maxSecond], buyer.id, 1),
+    PaymentAllocationError
+  );
+  assert.throws(
+    () => allocateCreditPayment([first], buyer.id, 1000, 6000),
+    PaymentAllocationError
+  );
+});
+
+test('Payment allocation: rejects a legacy collection balance that exceeds customer debt', () => {
+  const first = order('PM-0001', 5000, '2026-12-04T08:00:00.000Z');
+  assert.throws(
+    () => allocateCreditPayment([first], buyer.id, 1, 6000),
+    /Previously recorded unallocated collections exceed/
+  );
+});
+
+test('Payment allocation: accepts deterministic timestamps and never mutates source orders', () => {
+  const first = order('PM-0001', 5000, '2026-12-04T08:00:00.000Z');
+  const result = allocateCreditPayment([first], buyer.id, 1000, 0, '2026-12-05T12:00:00.000Z');
+  assert.equal(result.orders[0].updatedAt, '2026-12-05T12:00:00.000Z');
+  assert.equal(first.paidAmountKHR, 0);
+});
