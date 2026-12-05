@@ -77,8 +77,7 @@ function isOrderLine(value: unknown): value is OrderLine {
     Number.isFinite(value.unitRateKHR) &&
     value.unitRateKHR >= 0 &&
     Array.isArray(value.posts) &&
-    value.posts.length > 0 &&
-    value.posts.every((post) => ALL_POSTS.includes(post as (typeof ALL_POSTS)[number])) &&
+        value.posts.every((post) => ALL_POSTS.includes(post as (typeof ALL_POSTS)[number])) &&
     (value.standardRegions === undefined ||
       (Array.isArray(value.standardRegions) &&
         value.standardRegions.every((region) => ['S1', 'S2', 'S3'].includes(String(region))))) &&
