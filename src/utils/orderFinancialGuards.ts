@@ -63,6 +63,9 @@ export function assertOrderCanBeVoided(
   if (typeof reason !== 'string' || !reason.trim()) {
     throw new OrderFinancialGuardError('A reason is required to void an order.');
   }
+  if (reason.trim().length > 240) {
+    throw new OrderFinancialGuardError('The void reason must be 240 characters or fewer.');
+  }
   if (order.status !== 'ACTIVE') {
     throw new OrderFinancialGuardError('Only active orders can be voided.');
   }
