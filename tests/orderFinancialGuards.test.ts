@@ -70,3 +70,27 @@ test('blocks voiding settlement-cleared and already-voided orders', () => {
   assert.throws(() => assertOrderCanBeVoided({ ...baseOrder, settlementCleared: true }, [], 'Correction'), /financial activity/);
   assert.throws(() => assertOrderCanBeVoided({ ...baseOrder, status: 'VOIDED' }, [], 'Correction'), /Only active orders/);
 });
+
+
+test('allows edit after a valid full payment reversal restores the order balance', () => {
+  const reversal: LedgerPayment = {
+    id: 'reversal_pay-1',
+    date: '2026-12-05',
+    buyerId: 'buyer-1',
+    buyerName: 'Test Buyer',
+    amountKHR: 0,
+    direction: 'REVERSAL',
+    reversalOfPaymentId: payment.id,
+    reversalReason: 'Recorded against the wrong order',
+    note: 'Reversal of pay-1',
+    createdAt: '2026-12-05T10:00:00.000Z',
+  };
+  assert.equal(hasOrderFinancialActivity(baseOrder, [payment, reversal]), false);
+  assert.doesNotThrow(() => assertOrderCanBeEdited(baseOrder, [payment, reversal], baseOrder.buyerId));
+});
+
+test('fails closed when order financial balances are invalid', () => {
+  const corrupt = { ...baseOrder, paidAmountKHR: Number.NaN };
+  assert.equal(hasOrderFinancialActivity(corrupt, []), true);
+  assert.throws(() => assertOrderCanBeEdited(corrupt, [], corrupt.buyerId), /financial activity/);
+});
