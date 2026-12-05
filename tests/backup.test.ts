@@ -84,7 +84,7 @@ test('Backup: rejects duplicate entity IDs and malformed window reference record
       ...snapshot,
       windowResults: {
         ...snapshot.windowResults,
-        [windowKey]: { ...windowRecord, posts: {} },
+        [windowKey]: { ...windowRecord, posts: {} as typeof windowRecord.posts },
       },
     }),
     /invalid application snapshot/
