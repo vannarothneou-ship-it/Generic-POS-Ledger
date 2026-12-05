@@ -19,7 +19,7 @@ try {
   }
 
   await nav.getByRole('button', { name: /Cashflow & Ledger/ }).click();
-  await page.getByRole('heading', { name: 'Cashflow & Ledger' }).waitFor({ state: 'visible' });
+  await page.locator('main').getByRole('heading', { name: 'Cashflow & Ledger' }).waitFor({ state: 'visible' });
   await page.getByText(/transaction-processing features have not been re-enabled/i).waitFor({ state: 'visible' });
 
   await page.getByRole('button', { name: 'Switch to Dark Mode' }).click();
