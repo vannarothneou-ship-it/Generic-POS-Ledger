@@ -155,7 +155,7 @@ export class LocalStorageRepository implements StorageRepository {
       );
     }
 
-    const storedRevision = isRecord(parsed) ? parsed._revision : undefined;
+    const storedRevision = (parsed as Record<string, unknown>)._revision;
     if (
       storedRevision !== undefined &&
       (!Number.isSafeInteger(storedRevision) || (storedRevision as number) < 0)
