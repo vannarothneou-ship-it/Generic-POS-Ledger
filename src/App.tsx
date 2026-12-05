@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -17,14 +17,29 @@ import {
   X,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { BuyersSettingsModule } from './components/BuyersSettingsModule';
-import { CashflowModule } from './components/CashflowModule';
-import { ExposureModule } from './components/ExposureModule';
-import { InvoiceModal } from './components/InvoiceModal';
-import { PosModule } from './components/PosModule';
-import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
-import { SettlementModule } from './components/SettlementModule';
+
+const InvoiceModal = lazy(() =>
+  import('./components/InvoiceModal').then((module) => ({ default: module.InvoiceModal }))
+);
+const PosModule = lazy(() =>
+  import('./components/PosModule').then((module) => ({ default: module.PosModule }))
+);
+const ExposureModule = lazy(() =>
+  import('./components/ExposureModule').then((module) => ({ default: module.ExposureModule }))
+);
+const RiskSimulatorModule = lazy(() =>
+  import('./components/RiskSimulatorModule').then((module) => ({ default: module.RiskSimulatorModule }))
+);
+const SettlementModule = lazy(() =>
+  import('./components/SettlementModule').then((module) => ({ default: module.SettlementModule }))
+);
+const CashflowModule = lazy(() =>
+  import('./components/CashflowModule').then((module) => ({ default: module.CashflowModule }))
+);
+const BuyersSettingsModule = lazy(() =>
+  import('./components/BuyersSettingsModule').then((module) => ({ default: module.BuyersSettingsModule }))
+);
 import { AppStateSnapshot, RepositoryStorageError, repository, STORAGE_KEY } from './services/repository';
 import { serializeBackup } from './services/backup';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
@@ -933,6 +948,17 @@ export default function App() {
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-4 sm:px-6 sm:py-5">
           <AppErrorBoundary key={activeModule}>
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-6 text-sm text-[#6b7280] dark:border-[#222730] dark:bg-[#12151A] dark:text-[#A1A1AA]"
+                >
+                  Loading module…
+                </div>
+              }
+            >
             {activeModule !== 'settings' && activeModule !== 'cashflow' && (
               <SessionHeaderBar
                 selectedDate={selectedDate}
@@ -1040,18 +1066,23 @@ export default function App() {
                 onImportBackup={handleImportBackup}
               />
             )}
+            </Suspense>
           </AppErrorBoundary>
         </main>
       </div>
 
       {/* Invoice / Thermal Receipt Modal */}
-      <InvoiceModal
-        order={invoiceOrder}
-        hostName={settings.hostName}
-        exchangeRate={settings.exchangeRateKHRPerUSD}
-        currencyDisplay={settings.currencyDisplay}
-        onClose={() => setInvoiceOrder(null)}
-      />
+      {invoiceOrder && (
+        <Suspense fallback={null}>
+          <InvoiceModal
+            order={invoiceOrder}
+            hostName={settings.hostName}
+            exchangeRate={settings.exchangeRateKHRPerUSD}
+            currencyDisplay={settings.currencyDisplay}
+            onClose={() => setInvoiceOrder(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
