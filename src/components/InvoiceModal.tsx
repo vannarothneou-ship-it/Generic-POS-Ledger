@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, Copy, Printer, X } from 'lucide-react';
 import { CurrencyDisplay, SESSION_CONFIGS, Ticket } from '../types/lottery';
 import {
-  formatBetTypeLabel,
   formatDateFriendly,
   formatKHR,
-  formatMoney,
-  formatPostBadge,
   formatTimeShort,
   formatUSD,
 } from '../utils/formatters';
+import {
+  buildGroupedPlainTextReceipt,
+  formatReceiptUnitBet,
+  groupTicketLinesForReceipt,
+} from '../utils/invoiceFormatter';
 
 interface InvoiceModalProps {
   ticket: Ticket | null;
@@ -28,53 +30,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
-  if (!ticket) return null;
+  const sessionCfg = useMemo(
+    () => (ticket ? SESSION_CONFIGS[ticket.session] : null),
+    [ticket]
+  );
 
-  const sessionCfg = SESSION_CONFIGS[ticket.session];
+  const lineGroups = useMemo(
+    () => (ticket ? groupTicketLinesForReceipt(ticket.lines) : []),
+    [ticket]
+  );
 
-  const buildPlainTextReceipt = (): string => {
-    const linesText = ticket.lines
-      .map((l) => {
-        const posts = l.posts.map((p) => p).join('');
-        const unitDisplay =
-          l.currency === 'USD'
-            ? `${l.originalAmount}$`
-            : `${l.unitBetKHR.toLocaleString()} KHR`;
-        return `${l.normalizedCode.padEnd(8)} x${l.expandedNumbers.length} [${posts}] @ ${unitDisplay} = ${l.lineGrossKHR.toLocaleString()} KHR`;
-      })
-      .join('\n');
-
-    return [
-      `================================`,
-      `${hostName}`,
-      `INVOICE #${ticket.id} (v${ticket.version})${ticket.status === 'VOIDED' ? ' [VOIDED]' : ''}`,
-      `Date: ${ticket.date} | ${sessionCfg.drawTimeLabel} (${sessionCfg.kmName})`,
-      `Buyer: ${ticket.buyerName}`,
-      `Multipliers: 2 លេខ ${ticket.multiplier2D}x | 3 លេខ ${ticket.multiplier3D}x`,
-      `--------------------------------`,
-      linesText,
-      `--------------------------------`,
-      `Entries: ${ticket.totalExpandedEntries}`,
-      `Gross:   ${ticket.grossTotalKHR.toLocaleString()} KHR`,
-      ticket.discountPercent > 0
-        ? `Disc (${ticket.discountPercent}%): -${ticket.discountAmountKHR.toLocaleString()} KHR`
-        : null,
-      `NET DUE: ${ticket.netTotalKHR.toLocaleString()} KHR (${formatUSD(ticket.netTotalKHR, exchangeRate)})`,
-      `Status:  ${ticket.status === 'VOIDED' ? 'VOIDED' : ticket.paymentMode === 'CASH' ? 'PAID (CASH)' : 'CREDIT / ជំពាក់'}`,
-      `================================`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-  };
+  if (!ticket || !sessionCfg) return null;
 
   const handleCopyText = async () => {
+    const receiptText = buildGroupedPlainTextReceipt(ticket, hostName, exchangeRate);
     try {
-      await navigator.clipboard.writeText(buildPlainTextReceipt());
+      await navigator.clipboard.writeText(receiptText);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       const ta = document.createElement('textarea');
-      ta.value = buildPlainTextReceipt();
+      ta.value = receiptText;
       document.body.appendChild(ta);
       ta.select();
       document.execCommand('copy');
@@ -88,171 +64,167 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     window.print();
   };
 
+  const formattedCustomer = ticket.buyerName.split('·')[0]?.trim() || ticket.buyerName;
+
+  const grandTotalText =
+    currencyDisplay === 'USD'
+      ? formatUSD(ticket.netTotalKHR, exchangeRate)
+      : currencyDisplay === 'KHR'
+      ? formatKHR(ticket.netTotalKHR)
+      : `${formatKHR(ticket.netTotalKHR)} · ${formatUSD(ticket.netTotalKHR, exchangeRate)}`;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="invoice-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-lg rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729]">
-        {/* Modal Top Controls */}
-        <div className="no-print flex items-center justify-between border-b border-[#f0f0f0] dark:border-[#3a3a3d] px-5 py-3.5">
-          <h2 id="invoice-modal-title" className="apple-display text-base font-semibold text-[#1d1d1f] dark:text-white">
-            Invoice / Thermal Receipt · វិក្កយបត្រ
+      <div className="w-full max-w-md rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29]">
+        {/* Modal Top Bar */}
+        <div className="no-print flex items-center justify-between border-b border-[#edf0f5] dark:border-[#2A303C] px-5 py-3.5">
+          <h2
+            id="invoice-modal-title"
+            className="apple-display text-base font-semibold text-[#111827] dark:text-[#f8fafc]"
+          >
+            Receipt · វិក្កយបត្រ
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close invoice modal"
-            className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#e8e8ed] dark:hover:bg-[#3a3a3d]"
+            className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f4f6f9] dark:bg-[#1f2634] text-[#111827] dark:text-[#f8fafc] hover:bg-[#e5e7eb] dark:hover:bg-[#374151]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Printable Thermal Receipt Body */}
-        <div id="printable-invoice" className="p-6 text-[#1d1d1f] dark:text-white">
-          <div className="border-b-2 border-dashed border-[#d2d2d7] dark:border-[#3a3a3d] pb-4 text-center">
-            <div className="apple-display text-lg font-semibold tracking-tight">{hostName}</div>
-            <div className="mt-1 text-xs font-medium text-[#7a7a7a] dark:text-[#cccccc]">
-              {sessionCfg.enName} · {sessionCfg.kmName}
+        {/* Minimal Thermal Receipt Body */}
+        <div id="printable-invoice" className="p-6 text-[#111827] dark:text-[#f8fafc]">
+          {/* Compact Header */}
+          <div className="pb-4 border-b border-[#dce1e8] dark:border-[#2A303C]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="apple-display font-mono-digits text-lg sm:text-xl font-bold tracking-tight text-[#111827] dark:text-white">
+                Invoice #{ticket.id} · {sessionCfg.drawTimeLabel}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {ticket.version > 1 && (
+                  <span className="rounded-[6px] border border-amber-400/60 bg-amber-500/15 px-2 py-0.5 font-mono-digits text-xs font-bold text-amber-700 dark:text-amber-300">
+                    v{ticket.version}
+                  </span>
+                )}
+                {ticket.status === 'VOIDED' && (
+                  <span className="rounded-[6px] border border-red-400/60 bg-red-500/15 px-2 py-0.5 font-mono-digits text-xs font-bold text-red-700 dark:text-red-300">
+                    VOIDED
+                  </span>
+                )}
+              </div>
             </div>
+            <p className="mt-1 text-sm text-[#6b7280] dark:text-[#94a3b8] km-label">
+              {formattedCustomer} · {formatDateFriendly(ticket.date)}, {formatTimeShort(ticket.createdAt)}
+            </p>
+            {ticket.rolloverFromTicketId && (
+              <p className="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                Rollover from #{ticket.rolloverFromTicketId}
+              </p>
+            )}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-y-1.5 text-sm">
-            <div className="text-[#7a7a7a] dark:text-[#cccccc]">Invoice #</div>
-            <div className="text-right font-mono font-semibold tabular-nums">
-              #{ticket.id} · v{ticket.version}
-              {ticket.status === 'VOIDED' ? ' (VOIDED)' : ''}
-            </div>
+          {/* Post-Grouped Scannable Item List */}
+          <div className="divide-y divide-[#edf0f5] dark:divide-[#2A303C] py-2">
+            {lineGroups.map((group) => (
+              <div key={group.key} className="py-2.5 first:pt-1.5 last:pb-1.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="km-label inline-flex items-center rounded-[6px] bg-[#f4f6f9] dark:bg-[#1f2634] border border-[#dce1e8] dark:border-[#374151] px-2 py-0.5 text-[11px] font-bold tracking-wider uppercase text-[#374151] dark:text-[#cbd5e1]">
+                    {group.headerLabel}
+                  </span>
+                </div>
 
-            <div className="text-[#7a7a7a] dark:text-[#cccccc]">Date / Time</div>
-            <div className="text-right font-mono tabular-nums">
-              {formatDateFriendly(ticket.date)} · {formatTimeShort(ticket.createdAt)}
-            </div>
-
-            <div className="text-[#7a7a7a] dark:text-[#cccccc]">Buyer / អតិថិជន</div>
-            <div className="text-right font-semibold">{ticket.buyerName}</div>
-
-            <div className="text-[#7a7a7a] dark:text-[#cccccc]">Rates (2 លេខ / 3 លេខ)</div>
-            <div className="text-right font-mono tabular-nums">
-              {ticket.multiplier2D}x / {ticket.multiplier3D}x
-            </div>
-          </div>
-
-          {ticket.rolloverFromTicketId && (
-            <div className="mt-2 rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-medium text-[#333333] dark:text-[#cccccc]">
-              Rollover from Afternoon Ticket #{ticket.rolloverFromTicketId}
-            </div>
-          )}
-
-          {/* Itemized Lines */}
-          <div className="mt-4 border-y-2 border-dashed border-[#d2d2d7] dark:border-[#3a3a3d] py-3">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[#e0e0e0] dark:border-[#3a3a3d] text-left text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
-                  <th className="pb-2">Number</th>
-                  <th className="pb-2">Posts</th>
-                  <th className="pb-2 text-right">Bet</th>
-                  <th className="pb-2 text-right">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f0f0] dark:divide-[#3a3a3d]">
-                {ticket.lines.map((line) => (
-                  <tr key={line.id}>
-                    <td className="py-2 pr-2 align-top">
-                      <div className="font-mono font-semibold text-[#1d1d1f] dark:text-white tabular-nums">
-                        {line.normalizedCode}
+                <div className="divide-y divide-[#f4f6f9] dark:divide-[#232936]">
+                  {group.lines.map((line) => (
+                    <div
+                      key={line.id}
+                      className="flex items-baseline justify-between gap-4 py-2"
+                    >
+                      <div className="flex items-baseline gap-1.5 tracking-tight">
+                        <span className="font-code-condensed text-xl sm:text-[1.375rem] font-extrabold text-[#111827] dark:text-white">
+                          {line.normalizedCode}
+                        </span>
+                        {line.expandedNumbers.length > 1 && (
+                          <span className="font-code-condensed text-base font-bold text-[#6b7280] dark:text-[#94a3b8]">
+                            ({line.expandedNumbers.length})
+                          </span>
+                        )}
+                        <span className="font-mono-digits text-sm sm:text-base font-medium text-[#4b5563] dark:text-[#cbd5e1]">
+                          × {formatReceiptUnitBet(line)}
+                        </span>
                       </div>
-                      <div className="text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
-                        {formatBetTypeLabel(line.betType)} · {line.expandedNumbers.length} combo
-                        {line.expandedNumbers.length > 1 ? 's' : ''}
-                      </div>
-                    </td>
-                    <td className="py-2 pr-2 align-top font-semibold text-[#333333] dark:text-[#cccccc]">
-                      {line.posts.map(formatPostBadge).join(', ')}
-                    </td>
-                    <td className="py-2 text-right align-top font-mono tabular-nums">
-                      {line.currency === 'USD'
-                        ? `${line.originalAmount}$`
-                        : formatKHR(line.unitBetKHR)}
-                    </td>
-                    <td className="py-2 text-right align-top font-mono font-semibold tabular-nums">
-                      {formatKHR(line.lineGrossKHR)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+                      <span className="text-right font-mono-digits text-lg sm:text-xl font-bold text-[#111827] dark:text-white whitespace-nowrap">
+                        {formatKHR(line.lineGrossKHR)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
-          {/* Totals */}
-          <div className="mt-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-[#7a7a7a] dark:text-[#cccccc]">
-              <span>Total Entries · ចំនួនលេខសរុប</span>
-              <span className="font-mono font-semibold tabular-nums">
-                {ticket.totalExpandedEntries}
-              </span>
-            </div>
-            <div className="flex justify-between text-[#7a7a7a] dark:text-[#cccccc]">
-              <span>Gross Total · សរុបដើម</span>
-              <span className="font-mono font-semibold tabular-nums">
-                {formatKHR(ticket.grossTotalKHR)}
-              </span>
-            </div>
+          {/* Streamlined Total Footer (TOTAL + Status Badge Left, Grand Total Flush Right) */}
+          <div className="mt-2 border-t border-[#dce1e8] dark:border-[#2A303C] pt-4 space-y-2.5">
             {ticket.discountPercent > 0 && (
-              <div className="flex justify-between text-[#7a7a7a] dark:text-[#cccccc]">
-                <span>Discount · កាត់ទឹក ({ticket.discountPercent}%)</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  -{formatKHR(ticket.discountAmountKHR)}
+              <div className="space-y-1 text-sm text-[#6b7280] dark:text-[#94a3b8] font-mono-digits">
+                <div className="flex justify-between">
+                  <span>Gross · សរុបដើម</span>
+                  <span>{formatKHR(ticket.grossTotalKHR)}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>Discount · កាត់ទឹក ({ticket.discountPercent}%)</span>
+                  <span>-{formatKHR(ticket.discountAmountKHR)}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#6b7280] dark:text-[#94a3b8]">
+                  Total
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-1 font-mono-digits text-[11px] font-bold tracking-wide whitespace-nowrap ${
+                    ticket.status === 'VOIDED'
+                      ? 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                      : ticket.paymentMode === 'CASH'
+                      ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                      : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  {ticket.status === 'VOIDED'
+                    ? 'VOIDED'
+                    : ticket.paymentMode === 'CASH'
+                    ? 'PAID · CASH'
+                    : 'CREDIT · ជំពាក់'}
                 </span>
               </div>
-            )}
-            <div className="flex items-baseline justify-between border-t border-[#e0e0e0] dark:border-[#3a3a3d] pt-2.5 text-base font-semibold text-[#1d1d1f] dark:text-white">
-              <span>Net Payable · សរុបត្រូវបង់</span>
-              <span className="font-mono text-lg tabular-nums">
-                {formatMoney(ticket.netTotalKHR, exchangeRate, currencyDisplay)}
-              </span>
-            </div>
-            {currencyDisplay !== 'BOTH' && (
-              <div className="text-right font-mono text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
-                ≈ {formatUSD(ticket.netTotalKHR, exchangeRate)} · {formatKHR(ticket.netTotalKHR)}
-              </div>
-            )}
-          </div>
 
-          <div className="mt-4 flex items-center justify-between rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-3.5 py-2.5 text-sm font-semibold">
-            <span>Payment Status</span>
-            <span
-              className={
-                ticket.status === 'VOIDED'
-                  ? 'text-red-700 dark:text-red-400'
-                  : ticket.paymentMode === 'CASH'
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-amber-700 dark:text-amber-400'
-              }
-            >
-              {ticket.status === 'VOIDED'
-                ? 'VOIDED · មោឃៈ'
-                : ticket.paymentMode === 'CASH'
-                ? 'PAID (CASH) · បានបង់ប្រាក់'
-                : 'CREDIT · ជំពាក់'}
-            </span>
+              <div className="ml-auto text-right font-mono-digits text-2xl sm:text-[1.625rem] font-bold text-[#111827] dark:text-white leading-tight whitespace-nowrap">
+                {grandTotalText}
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-[#f0f0f0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-5 py-3.5 rounded-b-[18px]">
+        <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-[#edf0f5] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#1f2634] px-5 py-3.5 rounded-b-[18px]">
           <button
             type="button"
             onClick={handleCopyText}
-            className="apple-btn-secondary-pill min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold"
+            className="apple-btn-secondary-pill min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold whitespace-nowrap"
           >
             {copied ? (
               <>
                 <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Copied for Telegram/Messenger</span>
+                <span>Copied Receipt</span>
               </>
             ) : (
               <>
@@ -265,7 +237,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <button
             type="button"
             onClick={handlePrint}
-            className="apple-btn-primary min-h-[44px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold"
+            className="apple-btn-primary min-h-[44px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold whitespace-nowrap"
           >
             <Printer className="h-4 w-4" />
             <span>Print Invoice</span>

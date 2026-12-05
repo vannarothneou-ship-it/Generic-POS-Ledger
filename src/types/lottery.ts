@@ -1,14 +1,15 @@
-export type PostId = 'F' | 'A' | 'B' | 'C' | 'D';
+export type PostId = 'HO' | 'A' | 'B' | 'C' | 'D' | 'F';
 
-export const ALL_POSTS: PostId[] = ['F', 'A', 'B', 'C', 'D'];
+export const ALL_POSTS: PostId[] = ['HO', 'A', 'B', 'C', 'D', 'F'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 
 export const POST_LABELS: Record<PostId, { en: string; km: string; short: string }> = {
-  F: { en: 'Post F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
+  HO: { en: 'Post ហូ (Ho)', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
   A: { en: 'Post A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
   B: { en: 'Post B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
   C: { en: 'Post C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
   D: { en: 'Post D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
+  F: { en: 'Post F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
 };
 
 export type SessionId = 'PM_1630' | 'EV_1830';
@@ -51,10 +52,39 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
 };
 
 export type BetType = '2D' | '3D';
+export type BetMode = 'POST' | 'LO';
 export type BetCurrency = 'KHR' | 'USD';
 export type PaymentMode = 'CASH' | 'CREDIT';
 export type TicketStatus = 'ACTIVE' | 'VOIDED';
 export type ThemeMode = 'light' | 'dark';
+
+export type StationId = 'S1' | 'S2' | 'S3';
+export const ALL_STATIONS: StationId[] = ['S1', 'S2', 'S3'];
+
+export type PrizeTierKey =
+  | 'eighth'
+  | 'seventh'
+  | 'sixth'
+  | 'fifth'
+  | 'fourth'
+  | 'third'
+  | 'second'
+  | 'first'
+  | 'special';
+
+export interface StationDrawColumn {
+  id: StationId;
+  name: string;
+  prizes: Partial<Record<PrizeTierKey, string[]>>;
+}
+
+export interface LoPoolEntry {
+  number: string;
+  betType: BetType;
+  stationId: StationId;
+  hitCount: number;
+  sources: Array<{ tier: PrizeTierKey; index: number; fullPrize: string }>;
+}
 
 export type DisplayScale = '100' | '125' | '150' | '175';
 export type CurrencyDisplay = 'KHR' | 'USD' | 'BOTH';
@@ -80,6 +110,7 @@ export interface TicketLine {
   rawInput: string;
   normalizedCode: string; // e.g., "123x", "333", "20~29"
   betType: BetType;
+  betMode?: BetMode; // default 'POST'
   isPermutation: boolean;
   isRange: boolean;
   expandedNumbers: string[];
@@ -87,7 +118,10 @@ export interface TicketLine {
   originalAmount: number; // e.g. 2 for 2$, 500 for 500 KHR
   unitBetKHR: number;
   hasExplicitAmount?: boolean;
+  betOrigin?: 'EXPLICIT' | 'INHERITED' | 'QUICK_PRICE';
+  channelOrigin?: 'EXPLICIT' | 'STICKY' | 'GLOBAL';
   posts: PostId[];
+  loStations?: StationId[];
   lineGrossKHR: number;
 }
 
@@ -142,6 +176,8 @@ export interface DrawResultRecord {
   date: string;
   session: SessionId;
   posts: DrawPostMap;
+  stations?: Partial<Record<StationId, StationDrawColumn>>;
+  postOverrides?: Partial<Record<PostId, PostDrawNumbers>>;
   status: 'UNENTERED' | 'DRAFT' | 'CONFIRMED';
   sourceLabel?: string;
   fetchedAt?: string;
@@ -231,7 +267,10 @@ export interface HedgeRecommendation {
 export interface TicketHitDetail {
   lineId: string;
   rawInput: string;
+  betMode?: BetMode;
   post: PostId;
+  stationId?: StationId;
+  hitMultiplierCount?: number; // N hits for LO bets
   betType: BetType;
   matchedNumber: string;
   unitBetKHR: number;
@@ -246,6 +285,21 @@ export interface TicketSettlement {
   totalWinningsKHR: number;
   unpaidCostKHR: number;
   netPayoutDueKHR: number; // totalWinnings - unpaidCost (can be negative if credit ticket didn't win enough, or positive if owed to buyer)
+}
+
+export interface BuyerSettlementPreview {
+  buyerId: string;
+  buyerName: string;
+  ticketCount: number;
+  grossCollectedKHR: number;
+  discountKHR: number;
+  netBilledKHR: number;
+  unpaidCreditKHR: number;
+  postWinningsKHR: number;
+  loWinningsKHR: number;
+  totalWinningsKHR: number;
+  /** Positive = Host owes Buyer payout; Negative = Buyer owes Host */
+  netPayableToBuyerKHR: number;
 }
 
 export interface SessionSummaryMetrics {

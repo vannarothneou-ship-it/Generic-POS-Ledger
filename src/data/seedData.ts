@@ -17,7 +17,7 @@ import { parseSingleBetLine } from '../utils/parser';
 import { getDrawKey } from '../utils/settlementEngine';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  hostName: 'Chnaot Central Ledger',
+  hostName: 'Generic-POS-Pro Ledger',
   exchangeRateKHRPerUSD: 4000,
   defaultMultiplier2D: 80,
   defaultMultiplier3D: 700,
@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxAcceptableSessionLossKHR: 400_000,
   displayScale: '100',
   highContrast: false,
-  themeMode: 'light',
+  themeMode: 'dark',
   currencyDisplay: 'BOTH',
   languageMode: 'BILINGUAL',
   hostOverrideCutoff: true,
@@ -55,7 +55,10 @@ function buildTicket(params: {
 }): Ticket {
   const lines = params.entries.map((e) => buildLine(e.raw, e.posts));
   const totalExpandedEntries = lines.reduce(
-    (s, l) => s + l.expandedNumbers.length * l.posts.length,
+    (s, l) =>
+      s +
+      l.expandedNumbers.length *
+        (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
     0
   );
   const grossTotalKHR = lines.reduce((s, l) => s + l.lineGrossKHR, 0);
@@ -286,7 +289,7 @@ export function createSeedDataset(): {
   const today = getTodayISO();
 
   const tickets: Ticket[] = [
-    // ================= TODAY 4:30 PM AFTERNOON SESSION (14 tickets) =================
+    // ================= TODAY 4:30 PM AFTERNOON SESSION (14 orders) =================
     buildTicket({
       id: 'PM-0001',
       date: today,
@@ -295,10 +298,11 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 185,
       entries: [
-        { raw: '123x 200', posts: ABCD_POSTS },
-        { raw: '333 1000', posts: ABCD_POSTS },
-        { raw: '12x 500', posts: ABCD_POSTS },
-        { raw: '34 1000', posts: ABCD_POSTS },
+        { raw: '213x100B', posts: ABCD_POSTS },
+        { raw: '11-500A', posts: ABCD_POSTS },
+        { raw: '888-500BCD', posts: ABCD_POSTS },
+        { raw: '988x200CD', posts: ABCD_POSTS },
+        { raw: '542-200CD', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -309,9 +313,9 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 170,
       entries: [
-        { raw: '68x 1000', posts: ALL_POSTS },
-        { raw: '79 2000', posts: ['A', 'B'] },
-        { raw: '568x 300', posts: ABCD_POSTS },
+        { raw: '68x1000', posts: ALL_POSTS },
+        { raw: '79-2000AB', posts: ['A', 'B'] },
+        { raw: '568x300', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -322,8 +326,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 155,
       entries: [
-        { raw: '24x 500', posts: ABCD_POSTS },
-        { raw: '88 1000', posts: ['F', 'A'] },
+        { raw: '24x500', posts: ABCD_POSTS },
+        { raw: '88-1000HO', posts: ['HO'] },
       ],
     }),
     buildTicket({
@@ -335,14 +339,14 @@ export function createSeedDataset(): {
       version: 2,
       createdAtOffsetMin: 140,
       entries: [
-        { raw: '20~29 500', posts: ABCD_POSTS },
-        { raw: '456x 500', posts: ['A', 'C'] },
+        { raw: '20~29-500', posts: ABCD_POSTS },
+        { raw: '456x500AC', posts: ['A', 'C'] },
       ],
       revisions: [
         {
           version: 1,
           editedAt: new Date(Date.now() - 125 * 60000).toISOString(),
-          reason: 'Buyer increased 456x stake from 200 to 500 KHR',
+          reason: 'Customer increased 456x stake from 200 to 500 KHR',
           previousGrossKHR: 22_400,
           newGrossKHR: 26_000,
           previousNetKHR: 19_040,
@@ -358,8 +362,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 130,
       entries: [
-        { raw: '789x 400', posts: ALL_POSTS },
-        { raw: '89 3000', posts: ['F', 'A', 'B'] },
+        { raw: '789x400', posts: ALL_POSTS },
+        { raw: '89-3000HOAB', posts: ['HO', 'A', 'B'] },
       ],
     }),
     buildTicket({
@@ -370,8 +374,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 118,
       entries: [
-        { raw: '15x 1000', posts: ABCD_POSTS },
-        { raw: '555 500', posts: ABCD_POSTS },
+        { raw: '15x1000', posts: ABCD_POSTS },
+        { raw: '555-500', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -381,10 +385,10 @@ export function createSeedDataset(): {
       buyer: byId.b_rithy,
       paymentMode: 'CASH',
       status: 'VOIDED',
-      voidReason: 'Entered wrong post selection; re-issued on PM-0008',
+      voidReason: 'Entered wrong channel selection; re-issued on PM-0008',
       voidedAt: new Date(Date.now() - 105 * 60000).toISOString(),
       createdAtOffsetMin: 110,
-      entries: [{ raw: '99 5000', posts: ALL_POSTS }],
+      entries: [{ raw: '99-5000', posts: ALL_POSTS }],
     }),
     buildTicket({
       id: 'PM-0008',
@@ -394,8 +398,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 102,
       entries: [
-        { raw: '99 2000', posts: ['A', 'B'] },
-        { raw: '19x 500', posts: ABCD_POSTS },
+        { raw: '99-2000AB', posts: ['A', 'B'] },
+        { raw: '19x500', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -406,9 +410,9 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 90,
       entries: [
-        { raw: '68 2500', posts: ALL_POSTS },
-        { raw: '38x 1000', posts: ABCD_POSTS },
-        { raw: '112x 500', posts: ['A', 'B', 'C'] },
+        { raw: '68-2500', posts: ALL_POSTS },
+        { raw: '38x1000', posts: ABCD_POSTS },
+        { raw: '112x500ABC', posts: ['A', 'B', 'C'] },
       ],
     }),
     buildTicket({
@@ -419,8 +423,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 75,
       entries: [
-        { raw: '00~09 1000', posts: ['F', 'A'] },
-        { raw: '666 1000', posts: ABCD_POSTS },
+        { raw: '00~09-1000FA', posts: ['F', 'A'] },
+        { raw: '666-1000', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -431,8 +435,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 60,
       entries: [
-        { raw: '47x 500', posts: ALL_POSTS },
-        { raw: '247 500', posts: ABCD_POSTS },
+        { raw: '47x500', posts: ALL_POSTS },
+        { raw: '247-500', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -443,9 +447,9 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 48,
       entries: [
-        { raw: '68 2000', posts: ['A', 'B', 'C'] },
-        { raw: '34 1500', posts: ABCD_POSTS },
-        { raw: '234x 300', posts: ALL_POSTS },
+        { raw: '68-2000ABC', posts: ['A', 'B', 'C'] },
+        { raw: '34-1500', posts: ABCD_POSTS },
+        { raw: '234x300', posts: ALL_POSTS },
       ],
     }),
     buildTicket({
@@ -456,8 +460,9 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 32,
       entries: [
-        { raw: '77 1500', posts: ABCD_POSTS },
-        { raw: '777 500', posts: ['F', 'A'] },
+        { raw: '77-1500', posts: ABCD_POSTS },
+        { raw: '777-500FA', posts: ['F', 'A'] },
+        { raw: '55-2$HO', posts: ['HO'] },
       ],
     }),
     buildTicket({
@@ -468,12 +473,13 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 18,
       entries: [
-        { raw: '58x 1000', posts: ALL_POSTS },
-        { raw: '168x 500', posts: ABCD_POSTS },
+        { raw: '58x1000', posts: ALL_POSTS },
+        { raw: '168x500', posts: ABCD_POSTS },
+        { raw: '68-500lo', posts: [] },
       ],
     }),
 
-    // ================= TODAY 6:30 PM EVENING SESSION (10 tickets) =================
+    // ================= TODAY 6:30 PM EVENING SESSION (10 orders) =================
     buildTicket({
       id: 'EV-0001',
       date: today,
@@ -482,9 +488,9 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 95,
       entries: [
-        { raw: '123x 200', posts: ABCD_POSTS },
-        { raw: '86x 1000', posts: ALL_POSTS },
-        { raw: '777 500', posts: ABCD_POSTS },
+        { raw: '123x200', posts: ABCD_POSTS },
+        { raw: '86x1000', posts: ALL_POSTS },
+        { raw: '777-500', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -495,8 +501,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 82,
       entries: [
-        { raw: '40~49 500', posts: ['A', 'B', 'C'] },
-        { raw: '389x 300', posts: ABCD_POSTS },
+        { raw: '40~49-500ABC', posts: ['A', 'B', 'C'] },
+        { raw: '389x300', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -507,8 +513,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 70,
       entries: [
-        { raw: '28x 1500', posts: ABCD_POSTS },
-        { raw: '228x 500', posts: ['F', 'A', 'B'] },
+        { raw: '28x1500', posts: ABCD_POSTS },
+        { raw: '228x500FAB', posts: ['F', 'A', 'B'] },
       ],
     }),
     buildTicket({
@@ -519,8 +525,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 58,
       entries: [
-        { raw: '91x 1000', posts: ALL_POSTS },
-        { raw: '911x 500', posts: ABCD_POSTS },
+        { raw: '91x1000', posts: ALL_POSTS },
+        { raw: '911x500', posts: ABCD_POSTS },
       ],
     }),
     buildTicket({
@@ -531,8 +537,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 44,
       entries: [
-        { raw: '86 2000', posts: ABCD_POSTS },
-        { raw: '64x 1000', posts: ['A', 'B'] },
+        { raw: '86-2000', posts: ABCD_POSTS },
+        { raw: '64x1000AB', posts: ['A', 'B'] },
       ],
     }),
     buildTicket({
@@ -543,8 +549,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 36,
       entries: [
-        { raw: '16x 1000', posts: ALL_POSTS },
-        { raw: '888 1000', posts: ['A', 'B', 'C', 'D'] },
+        { raw: '16x1000', posts: ALL_POSTS },
+        { raw: '888-1000ABCD', posts: ['A', 'B', 'C', 'D'] },
       ],
     }),
     buildTicket({
@@ -555,8 +561,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 28,
       entries: [
-        { raw: '35x 1000', posts: ABCD_POSTS },
-        { raw: '335x 400', posts: ['A', 'B'] },
+        { raw: '35x1000', posts: ABCD_POSTS },
+        { raw: '335x400AB', posts: ['A', 'B'] },
       ],
     }),
     buildTicket({
@@ -567,8 +573,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 20,
       entries: [
-        { raw: '86 1500', posts: ['F', 'A', 'B'] },
-        { raw: '52x 1000', posts: ALL_POSTS },
+        { raw: '86-1500HOAB', posts: ['HO', 'A', 'B'] },
+        { raw: '52x1000', posts: ALL_POSTS },
       ],
     }),
     buildTicket({
@@ -579,8 +585,8 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 12,
       entries: [
-        { raw: '18 2000', posts: ABCD_POSTS },
-        { raw: '81 1500', posts: ['F', 'A'] },
+        { raw: '18-2000', posts: ABCD_POSTS },
+        { raw: '81-1500FA', posts: ['F', 'A'] },
       ],
     }),
     buildTicket({
@@ -591,8 +597,9 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 5,
       entries: [
-        { raw: '70~79 400', posts: ['A', 'B'] },
-        { raw: '108x 200', posts: ABCD_POSTS },
+        { raw: '70~79-400AB', posts: ['A', 'B'] },
+        { raw: '108x200', posts: ABCD_POSTS },
+        { raw: '68-500lo', posts: [] },
       ],
     }),
   ];
@@ -698,11 +705,12 @@ export function createSeedDataset(): {
       sourceLabel: 'Settled Archive · XSMN',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
-        F: { twoDigit: pat.pmHit ? '68' : '07', threeDigit: '407' },
+        HO: { twoDigit: pat.pmHit ? '68' : '07', threeDigit: '407' },
         A: { twoDigit: '51', threeDigit: '951' },
         B: { twoDigit: '93', threeDigit: '193' },
         C: { twoDigit: pat.pmHit ? '34' : '42', threeDigit: '642' },
         D: { twoDigit: '71', threeDigit: '871' },
+        F: { twoDigit: '14', threeDigit: '514' },
       },
     };
 
@@ -714,11 +722,12 @@ export function createSeedDataset(): {
       sourceLabel: 'Settled Archive · XSMB',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
-        F: { twoDigit: '05', threeDigit: '305' },
+        HO: { twoDigit: '05', threeDigit: '305' },
         A: { twoDigit: pat.evHit ? '86' : '61', threeDigit: '761' },
         B: { twoDigit: '73', threeDigit: '273' },
         C: { twoDigit: '90', threeDigit: '490' },
         D: { twoDigit: '11', threeDigit: '511' },
+        F: { twoDigit: '29', threeDigit: '629' },
       },
     };
   }

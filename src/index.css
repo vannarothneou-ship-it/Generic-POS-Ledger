@@ -3,44 +3,46 @@
 
 :root {
   --ui-scale-px: 16px;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-sans: "Inter", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Poppins", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", "Noto Sans Khmer", ui-monospace, monospace;
+  --font-code: "Barlow Condensed", "Inter", "Noto Sans Khmer", sans-serif;
 
-  /* Apple Design System Tokens (Light) */
+  /* Light Ledger Tokens */
   --apple-primary: #0066cc;
   --apple-primary-hover: #0055b3;
   --apple-primary-focus: #0071e3;
   --apple-primary-on-dark: #2997ff;
   --apple-ink: #1d1d1f;
   --apple-ink-muted-80: #333333;
-  --apple-ink-muted-48: #7a7a7a;
+  --apple-ink-muted-48: #6b7280;
   --apple-canvas: #ffffff;
-  --apple-parchment: #f5f5f7;
-  --apple-pearl: #fafafc;
-  --apple-hairline: #e0e0e0;
-  --apple-divider-soft: #f0f0f0;
+  --apple-parchment: #f4f6f9;
+  --apple-pearl: #fafbfc;
+  --apple-hairline: #dce1e8;
+  --apple-divider-soft: #edf0f5;
 
   /* Semantic aliases */
-  --bg-canvas: #f5f5f7;
+  --bg-canvas: #f4f6f9;
   --bg-surface: #ffffff;
-  --bg-subtle: #fafafc;
-  --border-hairline: #e0e0e0;
-  --border-strong: #d2d2d7;
-  --text-primary: #1d1d1f;
-  --text-secondary: #333333;
-  --text-muted: #7a7a7a;
+  --bg-subtle: #fafbfc;
+  --border-hairline: #dce1e8;
+  --border-strong: #c5cdd8;
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6b7280;
   --accent-primary: #0066cc;
 }
 
 html.dark {
-  --bg-canvas: #1d1d1f;
-  --bg-surface: #272729;
-  --bg-subtle: #2a2a2c;
-  --border-hairline: #3a3a3d;
-  --border-strong: #4a4a4f;
-  --text-primary: #ffffff;
-  --text-secondary: #e5e5ea;
-  --text-muted: #cccccc;
+  --bg-canvas: #111620;
+  --bg-surface: #181e29;
+  --bg-subtle: #1f2634;
+  --border-hairline: #2A303C;
+  --border-strong: #374151;
+  --text-primary: #f8fafc;
+  --text-secondary: #e2e8f0;
+  --text-muted: #94a3b8;
   --accent-primary: #2997ff;
 }
 
@@ -66,8 +68,8 @@ html.high-contrast {
 
 html.dark.high-contrast {
   --bg-canvas: #000000;
-  --bg-surface: #1d1d1f;
-  --bg-subtle: #272729;
+  --bg-surface: #12161f;
+  --bg-subtle: #1c222e;
   --border-hairline: #f5f5f7;
   --border-strong: #ffffff;
   --text-primary: #ffffff;
@@ -79,18 +81,23 @@ body {
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  line-height: 1.47;
-  letter-spacing: -0.012em;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  line-height: 1.5;
+  letter-spacing: -0.01em;
 }
 
-/* Apple tight display cadence */
+/* Display & KPI headings use Poppins + Noto Sans Khmer */
 .apple-display {
-  letter-spacing: -0.022em;
-  line-height: 1.15;
+  font-family: var(--font-display);
+  letter-spacing: -0.018em;
+  line-height: 1.25;
 }
 
-/* Apple design.md primary pill CTA & micro-interaction */
+/* Comfortable Khmer script line-height */
+.km-label {
+  line-height: 1.52;
+}
+
+/* Primary & Secondary CTA Controls */
 .apple-btn-primary {
   background-color: #0066cc;
   color: #ffffff;
@@ -101,7 +108,7 @@ body {
   background-color: #0055b3;
 }
 .apple-btn-primary:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 .apple-btn-primary:focus-visible {
   outline: 2px solid #0071e3;
@@ -116,24 +123,24 @@ body {
   transition: background-color 150ms ease, transform 120ms ease;
 }
 .apple-btn-secondary-pill:hover:not(:disabled) {
-  background-color: rgba(0, 102, 204, 0.06);
+  background-color: rgba(0, 102, 204, 0.08);
 }
 .apple-btn-secondary-pill:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 html.dark .apple-btn-secondary-pill {
-  color: #2997ff;
-  border-color: #2997ff;
+  color: #60a5fa;
+  border-color: #3b82f6;
 }
 html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
-  background-color: rgba(41, 151, 255, 0.1);
+  background-color: rgba(59, 130, 246, 0.14);
 }
 
 .apple-btn-press {
   transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
 }
 .apple-btn-press:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 .apple-btn-press:focus-visible {
   outline: 2px solid #0071e3;
@@ -142,12 +149,23 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
 
 .font-mono,
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .font-mono-digits {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.font-code-condensed {
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.02em;
+}
+
+input[type="number"],
+input[inputmode="numeric"] {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Flat Apple utility card with 1px hairline border */

@@ -24,12 +24,12 @@ export interface StorageRepository {
   resetToDemo(): AppStateSnapshot;
 }
 
-const STORAGE_KEY = 'chnaot_pos_ledger_pro_v1';
+const STORAGE_KEY = 'generic_pos_pro_v2';
 
 function migratePostId(p: string): PostId {
-  if (p === 'HO' || p === 'F') return 'F';
-  if (p === 'A' || p === 'B' || p === 'C' || p === 'D') return p;
-  return 'F';
+  if (p === 'HO' || p === 'ហូ') return 'HO';
+  if (p === 'F' || p === 'A' || p === 'B' || p === 'C' || p === 'D') return p;
+  return 'A';
 }
 
 function migrateTickets(tickets: Ticket[]): Ticket[] {
@@ -58,11 +58,12 @@ function migrateDrawResults(
       { twoDigit: string; threeDigit: string }
     >;
     const migratedPosts: DrawPostMap = {
-      F: rawPosts.F ?? rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
+      HO: rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
       A: rawPosts.A ?? { twoDigit: '', threeDigit: '' },
       B: rawPosts.B ?? { twoDigit: '', threeDigit: '' },
       C: rawPosts.C ?? { twoDigit: '', threeDigit: '' },
       D: rawPosts.D ?? { twoDigit: '', threeDigit: '' },
+      F: rawPosts.F ?? { twoDigit: '', threeDigit: '' },
     };
     out[k] = {
       ...rec,

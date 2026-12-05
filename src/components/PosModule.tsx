@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   FileText,
   History,
@@ -18,6 +21,7 @@ import { BuyerEditorModal } from './BuyerEditorModal';
 import {
   ABCD_POSTS,
   ALL_POSTS,
+  ALL_STATIONS,
   AppSettings,
   BetCurrency,
   BuyerProfile,
@@ -25,12 +29,12 @@ import {
   POST_LABELS,
   PostId,
   SessionId,
+  StationId,
   Ticket,
   TicketLine,
 } from '../types/lottery';
 import {
   bi,
-  formatBetTypeLabel,
   formatKHR,
   formatMoney,
   formatPostBadge,
@@ -38,13 +42,13 @@ import {
   formatUSD,
 } from '../utils/formatters';
 import {
+  computeBatchBreakdownTotals,
   formatLinesToShorthand,
-  formatShorthandAmount,
   parseInlineAmount,
   parseShorthandBatch,
-  QuickStakeOption,
   recalcLineSubtotal,
 } from '../utils/parser';
+import { getDefaultStationIds } from '../utils/settlementEngine';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -76,30 +80,11 @@ interface PosModuleProps {
   onSaveBuyer: (buyer: BuyerProfile) => void;
 }
 
-const DEFAULT_SAMPLE_INPUT = `542
-456x
-12 1,000 CD
-55 2$ A
-88 10k FABCD`;
-
-const QUICK_KHR_PRESETS: Array<{ label: string; amount: number }> = [
-  { label: '100', amount: 100 },
-  { label: '200', amount: 200 },
-  { label: '300', amount: 300 },
-  { label: '500', amount: 500 },
-  { label: '1,000', amount: 1000 },
-  { label: '2,000', amount: 2000 },
-  { label: '10K', amount: 10000 },
-  { label: '20K', amount: 20000 },
-];
-
-const QUICK_USD_PRESETS: Array<{ label: string; amount: number }> = [
-  { label: '1$', amount: 1 },
-  { label: '2$', amount: 2 },
-  { label: '5$', amount: 5 },
-  { label: '10$', amount: 10 },
-  { label: '20$', amount: 20 },
-];
+const DEFAULT_SAMPLE_INPUT = `213x100B
+11-500A
+888-500BCD
+988x200CD
+542`;
 
 export const PosModule: React.FC<PosModuleProps> = ({
   selectedDate,
@@ -120,13 +105,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>(buyers[0]?.id ?? '');
   const [selectedPosts, setSelectedPosts] = useState<PostId[]>([...ABCD_POSTS]);
+  const [targetMode, setTargetMode] = useState<'POST' | 'LO'>('POST');
   const [inputCurrency, setInputCurrency] = useState<BetCurrency>('KHR');
-  const [quickStake, setQuickStake] = useState<QuickStakeOption>({
-    currency: 'KHR',
-    originalAmount: 500,
-  });
-  const [quickPriceScope, setQuickPriceScope] = useState<'UNPRICED' | 'ALL'>('UNPRICED');
-  const [customQuickPriceInput, setCustomQuickPriceInput] = useState<string>('');
   const [rawText, setRawText] = useState<string>(DEFAULT_SAMPLE_INPUT);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(
@@ -138,6 +118,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [manualLinesOverride, setManualLinesOverride] = useState<TicketLine[] | null>(null);
   const [expandedLineIds, setExpandedLineIds] = useState<Record<string, boolean>>({});
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+
+  // Searchable Buyer / Agent Combobox state
+  const [buyerComboOpen, setBuyerComboOpen] = useState<boolean>(false);
+  const [buyerQuery, setBuyerQuery] = useState<string>('');
+  const buyerComboRef = useRef<HTMLDivElement | null>(null);
 
   // Ticket ledger filters & void state
   const [ticketFilter, setTicketFilter] = useState<'ALL' | 'ACTIVE' | 'CREDIT' | 'VOIDED'>('ALL');
@@ -153,11 +138,36 @@ export const PosModule: React.FC<PosModuleProps> = ({
     [buyers, selectedBuyerId]
   );
 
-  // Apply external prefill (e.g. Roll Over Winnings from 4:30 PM to 6:30 PM)
+  const filteredBuyers = useMemo(() => {
+    const q = buyerQuery.trim().toLowerCase();
+    if (!q) return buyers;
+    return buyers.filter((b) => {
+      const matchName = b.name.toLowerCase().includes(q);
+      const matchPhone = (b.phone ?? '').toLowerCase().includes(q);
+      const matchCode = b.id.toLowerCase().includes(q) || b.role.toLowerCase().includes(q);
+      return matchName || matchPhone || matchCode;
+    });
+  }, [buyers, buyerQuery]);
+
+  useEffect(() => {
+    if (!buyerComboOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (buyerComboRef.current && !buyerComboRef.current.contains(ev.target as Node)) {
+        setBuyerComboOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [buyerComboOpen]);
+
+  // Apply external prefill (e.g. Roll Over Balance from 4:30 PM to 6:30 PM)
   useEffect(() => {
     if (!prefillDraft) return;
     if (prefillDraft.buyerId) setSelectedBuyerId(prefillDraft.buyerId);
-    if (prefillDraft.posts) setSelectedPosts(prefillDraft.posts);
+    if (prefillDraft.posts) {
+      setTargetMode('POST');
+      setSelectedPosts(prefillDraft.posts);
+    }
     if (prefillDraft.rawText) setRawText(prefillDraft.rawText);
     if (prefillDraft.paymentMode) setPaymentMode(prefillDraft.paymentMode);
     setRolloverSourceId(prefillDraft.rolloverFromTicketId);
@@ -168,25 +178,24 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [prefillDraft, onClearPrefill]);
 
   const parsedBatch = useMemo(() => {
-    return parseShorthandBatch(rawText, selectedPosts, inputCurrency, rate, quickStake);
-  }, [rawText, selectedPosts, inputCurrency, rate, quickStake]);
+    const defaultFallbackStake = {
+      currency: inputCurrency,
+      originalAmount: inputCurrency === 'USD' ? 1 : 500,
+    };
+    return parseShorthandBatch(
+      rawText,
+      selectedPosts,
+      inputCurrency,
+      rate,
+      defaultFallbackStake,
+      targetMode
+    );
+  }, [rawText, selectedPosts, inputCurrency, rate, targetMode]);
 
   const activeLines = manualLinesOverride ?? parsedBatch.lines;
-  const unpricedLineCount = useMemo(
-    () => activeLines.filter((l) => l.hasExplicitAmount === false).length,
-    [activeLines]
-  );
 
   const totals = useMemo(() => {
-    const totalExpandedEntries = activeLines.reduce(
-      (s, l) => s + l.expandedNumbers.length * l.posts.length,
-      0
-    );
-    const grossTotalKHR = activeLines.reduce((s, l) => s + l.lineGrossKHR, 0);
-    const discPct = selectedBuyer?.discountPercent ?? 0;
-    const discountAmountKHR = Math.round((grossTotalKHR * discPct) / 100);
-    const netTotalKHR = grossTotalKHR - discountAmountKHR;
-    return { totalExpandedEntries, grossTotalKHR, discountAmountKHR, netTotalKHR };
+    return computeBatchBreakdownTotals(activeLines, selectedBuyer?.discountPercent ?? 0);
   }, [activeLines, selectedBuyer]);
 
   // Buyer session budget tracking
@@ -231,98 +240,114 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   const handleSelectBuyer = (buyerId: string) => {
     setSelectedBuyerId(buyerId);
+    setBuyerComboOpen(false);
+    setBuyerQuery('');
     const found = buyers.find((b) => b.id === buyerId);
     if (found && !editingTicketId) {
-      setPaymentMode(found.defaultPaymentMode);
+      const autoMode: PaymentMode =
+        found.role === 'WALK_IN'
+          ? 'CASH'
+          : found.role === 'AGENT'
+          ? 'CREDIT'
+          : found.defaultPaymentMode;
+      setPaymentMode(autoMode);
     }
   };
 
   const togglePost = (post: PostId) => {
     setManualLinesOverride(null);
     setAmountDrafts({});
+    setTargetMode('POST');
     setSelectedPosts((prev) =>
       prev.includes(post) ? prev.filter((p) => p !== post) : ALL_POSTS.filter((p) => prev.includes(p) || p === post)
     );
   };
 
+  const insertTokenAtCursor = (snippet: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setManualLinesOverride(null);
+      setAmountDrafts({});
+      setRawText((prev) => `${prev}${snippet}`);
+      return;
+    }
+    const start = el.selectionStart ?? rawText.length;
+    const end = el.selectionEnd ?? rawText.length;
+    const nextVal = rawText.slice(0, start) + snippet + rawText.slice(end);
+    setManualLinesOverride(null);
+    setAmountDrafts({});
+    setRawText(nextVal);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleShorthandKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // External numpad mapping: / and * both insert 'x' for fast permutation entry
+    if (e.key === '/' || e.key === '*') {
+      e.preventDefault();
+      insertTokenAtCursor('x');
+    }
+  };
+
   const handleToggleLinePost = (lineId: string, post: PostId) => {
     const updated = activeLines.map((l) => {
       if (l.id !== lineId) return l;
-      const exists = l.posts.includes(post);
+      const basePosts = l.betMode === 'LO' ? [] : l.posts;
+      const exists = basePosts.includes(post);
       const nextPosts = exists
-        ? l.posts.filter((p) => p !== post)
-        : ALL_POSTS.filter((p) => l.posts.includes(p) || p === post);
-      return recalcLineSubtotal({ ...l, posts: nextPosts }, rate);
+        ? basePosts.filter((p) => p !== post)
+        : ALL_POSTS.filter((p) => basePosts.includes(p) || p === post);
+      return recalcLineSubtotal(
+        { ...l, betMode: 'POST', posts: nextPosts, loStations: undefined },
+        rate
+      );
+    });
+    syncLinesAndShorthand(updated);
+  };
+
+  const handleToggleLineLoMode = (lineId: string) => {
+    const updated = activeLines.map((l) => {
+      if (l.id !== lineId) return l;
+      if (l.betMode === 'LO') {
+        const restoredPosts = l.posts.length > 0 ? l.posts : selectedPosts.length > 0 ? [...selectedPosts] : [...ABCD_POSTS];
+        return recalcLineSubtotal(
+          { ...l, betMode: 'POST', posts: restoredPosts, loStations: undefined },
+          rate
+        );
+      }
+      return recalcLineSubtotal(
+        { ...l, betMode: 'LO', posts: [], loStations: ['S1'] },
+        rate
+      );
+    });
+    syncLinesAndShorthand(updated);
+  };
+
+  const handleToggleLineLoStation = (lineId: string, stationId: StationId) => {
+    const updated = activeLines.map((l) => {
+      if (l.id !== lineId) return l;
+      const current: StationId[] =
+        l.loStations && l.loStations.length > 0 ? l.loStations : ['S1'];
+      const exists = current.includes(stationId);
+      const next = exists
+        ? current.filter((s) => s !== stationId)
+        : ALL_STATIONS.filter((s) => current.includes(s) || s === stationId);
+      if (next.length === 0) return l;
+      return recalcLineSubtotal(
+        { ...l, betMode: 'LO', posts: [], loStations: next },
+        rate
+      );
     });
     syncLinesAndShorthand(updated);
   };
 
   const handleShorthandInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextVal = e.target.value;
-    const selStart = e.target.selectionStart;
-    const selEnd = e.target.selectionEnd;
-    // Automatically convert "+" right after 2-3 digit numbers or ranges into "x" (e.g. "456+" -> "456x")
-    const transformed = nextVal.replace(/(\d{2,3})\+/g, '$1x');
-
     setManualLinesOverride(null);
     setAmountDrafts({});
-    setRawText(transformed);
-
-    if (transformed !== nextVal && selStart !== null && selEnd !== null) {
-      window.requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.setSelectionRange(selStart, selEnd);
-        }
-      });
-    }
-  };
-
-  const handleApplyQuickStake = (next: QuickStakeOption, forceAll: boolean = false) => {
-    setQuickStake(next);
-    setAmountDrafts({});
-    if (forceAll || quickPriceScope === 'ALL') {
-      if (activeLines.length > 0) {
-        const updated = activeLines.map((l) =>
-          recalcLineSubtotal(
-            {
-              ...l,
-              currency: next.currency,
-              originalAmount: next.originalAmount,
-              hasExplicitAmount: true,
-            },
-            rate
-          )
-        );
-        syncLinesAndShorthand(updated);
-      }
-      return;
-    }
-
-    if (manualLinesOverride) {
-      const hasAnyUnpriced = manualLinesOverride.some((l) => l.hasExplicitAmount === false);
-      if (hasAnyUnpriced) {
-        const updated = manualLinesOverride.map((l) =>
-          l.hasExplicitAmount === false
-            ? recalcLineSubtotal(
-                { ...l, currency: next.currency, originalAmount: next.originalAmount },
-                rate
-              )
-            : l
-        );
-        setManualLinesOverride(updated);
-      }
-    }
-  };
-
-  const handleApplyCustomQuickPrice = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = parseInlineAmount(customQuickPriceInput, inputCurrency, rate);
-    if (!parsed) return;
-    handleApplyQuickStake({
-      currency: parsed.currency,
-      originalAmount: parsed.originalAmount,
-    });
-    setCustomQuickPriceInput('');
+    setRawText(e.target.value);
   };
 
   const handleStepLineStake = (lineId: string, direction: -1 | 1) => {
@@ -445,7 +470,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setPaymentMode('CREDIT');
   };
 
-  const hasInvalidEmptyPostsLine = activeLines.some((l) => l.posts.length === 0);
+  const hasInvalidEmptyPostsLine = activeLines.some(
+    (l) => l.betMode !== 'LO' && l.posts.length === 0
+  );
+
+  const sessionStations = useMemo(
+    () => getDefaultStationIds(selectedSession),
+    [selectedSession]
+  );
 
   const handleSaveAndIssue = () => {
     if (!selectedBuyer || activeLines.length === 0 || hasInvalidEmptyPostsLine || isLocked) return;
@@ -472,13 +504,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setPaymentMode(ticket.paymentMode);
     setEditReason('');
     setRolloverSourceId(ticket.rolloverFromTicketId);
-    if (ticket.lines.length > 0) {
-      setSelectedPosts([...ticket.lines[0].posts]);
+    const firstPostLine = ticket.lines.find((l) => l.betMode !== 'LO' && l.posts.length > 0);
+    if (firstPostLine) {
+      setSelectedPosts([...firstPostLine.posts]);
     }
     const clonedLines = ticket.lines.map((l) => ({ ...l, hasExplicitAmount: true }));
     setManualLinesOverride(clonedLines);
     setAmountDrafts({});
-    setRawText(formatLinesToShorthand(clonedLines, ticket.lines[0]?.posts));
+    setRawText(formatLinesToShorthand(clonedLines, firstPostLine?.posts ?? selectedPosts));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -514,19 +547,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Main POS Entry & Live Breakdown Grid */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left Column: Buyer, Posts & Shorthand Batch Input */}
-        <div className="xl:col-span-5 space-y-5">
-          <div className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-3.5">
+      {/* Main POS Entry & Live Breakdown Grid (Tablet & Desktop parity at md+) */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+        {/* Left Column: Customer, Channels & Fast Batch Input */}
+        <div className="md:col-span-5 space-y-5">
+          <div className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#2A303C] pb-3.5">
               <div>
-                <h2 className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
+                <h2 className="apple-display text-lg font-semibold text-[#111827] dark:text-[#f8fafc]">
                   {editingTicketId
-                    ? `${bi('Editing Ticket', 'កែប្រែសន្លឹកឆ្នោត', lang)} #${editingTicketId}`
-                    : bi('New Batch Ticket', 'បញ្ចូលសន្លឹកឆ្នោតថ្មី', lang)}
+                    ? `${bi('Editing Order', 'កែប្រែវិក្កយបត្រ', lang)} #${editingTicketId}`
+                    : bi('New Batch Order', 'បញ្ចូលលេខឆ្នោតថ្មី', lang)}
                 </h2>
-                <p className="text-xs text-[#7a7a7a] dark:text-[#cccccc]">
+                <p className="text-xs text-[#6b7280] dark:text-[#94a3b8]">
                   {selectedDate} · {selectedSession === 'PM_1630' ? '4:30 PM Afternoon' : '6:30 PM Evening'}
                 </p>
               </div>
@@ -534,7 +567,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="apple-btn-press min-h-[44px] inline-flex items-center gap-1.5 rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-xs font-semibold text-[#333333] dark:text-[#cccccc]"
+                  className="apple-btn-press min-h-[44px] inline-flex items-center gap-1.5 rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]"
                 >
                   <RotateCcw className="h-4 w-4" />
                   <span>{bi('Cancel Edit', 'បោះបង់ការកែ', lang)}</span>
@@ -544,8 +577,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
             {rolloverSourceId && (
               <div className="mt-4 flex items-center justify-between rounded-[11px] border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2.5 text-sm font-medium text-emerald-900 dark:text-emerald-200">
-                <span>
-                  {bi('Rolling over winnings from', 'បង្វិលប្រាក់ឈ្នះពីសន្លឹក', lang)} #{rolloverSourceId}
+                <span className="km-label">
+                  {bi('Rolling over balance from', 'បង្វិលសមតុល្យពីវិក្កយបត្រ', lang)} #{rolloverSourceId}
                 </span>
                 <button
                   type="button"
@@ -557,70 +590,159 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
             )}
 
-            {/* Buyer & Payment Mode */}
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Customer / Partner & Payment Mode */}
+            <div className="mt-4 space-y-3.5">
               <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="pos-buyer-select"
-                    className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
-                  >
-                    {bi('Buyer / Agent', 'អតិថិជន / ភ្នាក់ងារ', lang)}
-                  </label>
-                  <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingBuyerProfile(selectedBuyer ?? null);
-                        setBuyerModalOpen(true);
-                      }}
-                      disabled={!selectedBuyer}
-                      title="Edit selected buyer discount, payout rates & budget cap"
-                      className="apple-btn-press min-h-[30px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-2 py-0.5 text-xs font-semibold text-[#0066cc] dark:text-[#2997ff] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingBuyerProfile(null);
-                        setBuyerModalOpen(true);
-                      }}
-                      title="Add a new Buyer or Agent directly from POS"
-                      className="apple-btn-press min-h-[30px] inline-flex items-center gap-1 rounded-full bg-[#0066cc] px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-[#0055b3]"
-                    >
-                      <UserPlus className="h-3 w-3" />
-                      <span>New</span>
-                    </button>
-                  </div>
-                </div>
-                <select
-                  id="pos-buyer-select"
-                  value={selectedBuyer?.id ?? ''}
-                  onChange={(e) => handleSelectBuyer(e.target.value)}
-                  className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                <label
+                  htmlFor="pos-buyer-combobox"
+                  className="mb-1.5 block text-sm font-semibold text-[#374151] dark:text-[#e2e8f0] km-label"
                 >
-                  {buyers.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.discountPercent}% off)
-                    </option>
-                  ))}
-                </select>
+                  {bi('Customer / Partner', 'អតិថិជន / ភ្នាក់ងារ', lang)}
+                </label>
+
+                <div className="flex items-stretch gap-2">
+                  {/* Searchable Buyer / Agent Combobox */}
+                  <div ref={buyerComboRef} className="relative min-w-0 flex-1">
+                    <button
+                      id="pos-buyer-combobox"
+                      type="button"
+                      aria-expanded={buyerComboOpen}
+                      aria-haspopup="listbox"
+                      onClick={() => setBuyerComboOpen((o) => !o)}
+                      className="min-h-[44px] w-full flex items-center justify-between gap-2 rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-left text-sm font-semibold text-[#1d1d1f] dark:text-white hover:border-[#0071e3] focus:border-[#0071e3] focus:outline-none"
+                    >
+                      <span className="min-w-0 flex-1 break-words leading-snug">
+                        {selectedBuyer ? selectedBuyer.name : 'Select Buyer / Agent'}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-[#7a7a7a] dark:text-[#cccccc]" />
+                    </button>
+
+                    {buyerComboOpen && (
+                      <div className="absolute left-0 right-0 z-40 mt-1.5 rounded-[14px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#1d1d1f] shadow-xl overflow-hidden">
+                        <div className="border-b border-[#f0f0f0] dark:border-[#3a3a3d] p-2">
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={buyerQuery}
+                              onChange={(e) => setBuyerQuery(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setBuyerComboOpen(false);
+                                } else if (e.key === 'Enter' && filteredBuyers.length > 0) {
+                                  e.preventDefault();
+                                  handleSelectBuyer(filteredBuyers[0].id);
+                                }
+                              }}
+                              placeholder="Search name, phone, or code..."
+                              className="min-h-[38px] w-full rounded-[9px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] pl-9 pr-3 py-1.5 text-sm text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <ul
+                          role="listbox"
+                          className="max-h-64 overflow-y-auto divide-y divide-[#f0f0f0] dark:divide-[#2d2d30] p-1"
+                        >
+                          {filteredBuyers.length === 0 ? (
+                            <li className="px-3 py-4 text-center text-xs text-[#7a7a7a] dark:text-[#cccccc]">
+                              No matching buyer or agent found
+                            </li>
+                          ) : (
+                            filteredBuyers.map((b) => {
+                              const isSelected = b.id === selectedBuyer?.id;
+                              return (
+                                <li key={b.id}>
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => handleSelectBuyer(b.id)}
+                                    className={`w-full rounded-[9px] px-3 py-2 text-left transition-colors flex items-start justify-between gap-2 ${
+                                      isSelected
+                                        ? 'bg-[#0066cc]/12 dark:bg-[#0066cc]/25 text-[#0066cc] dark:text-[#2997ff]'
+                                        : 'hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-sm font-semibold leading-snug break-words">
+                                        {b.name}
+                                      </div>
+                                      <div className="mt-0.5 font-mono-digits text-[11px] text-[#7a7a7a] dark:text-[#aaaaaa]">
+                                        {b.role === 'AGENT'
+                                          ? 'Agent'
+                                          : b.role === 'VIP'
+                                          ? 'VIP'
+                                          : 'Walk-in'}
+                                        {b.phone ? ` · ${b.phone}` : ''} · Disc {b.discountPercent}%
+                                      </div>
+                                    </div>
+                                    {isSelected && (
+                                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0066cc] dark:text-[#2997ff]" />
+                                    )}
+                                  </button>
+                                </li>
+                              );
+                            })
+                          )}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Flush-right compact Edit & + New icon buttons */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBuyerProfile(selectedBuyer ?? null);
+                      setBuyerModalOpen(true);
+                    }}
+                    disabled={!selectedBuyer}
+                    aria-label="Edit selected buyer"
+                    title="Edit selected buyer"
+                    className="apple-btn-press min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#0066cc] dark:text-[#2997ff] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d] disabled:opacity-50"
+                  >
+                    <Edit3 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBuyerProfile(null);
+                      setBuyerModalOpen(true);
+                    }}
+                    aria-label="Add new buyer"
+                    title="Add new buyer or agent"
+                    className="apple-btn-press min-h-[44px] shrink-0 inline-flex items-center justify-center gap-1 rounded-[11px] bg-[#0066cc] px-3 text-xs font-semibold text-white hover:bg-[#0055b3] whitespace-nowrap"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>New</span>
+                  </button>
+                </div>
+
+                {/* Single compact buyer terms badge row */}
                 {selectedBuyer && (
-                  <div className="mt-1.5 text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
-                    {bi('Disc', 'កាត់ទឹក', lang)}: {selectedBuyer.discountPercent}% · 2 លេខ:{' '}
-                    {selectedBuyer.multiplier2D}x · 3 លេខ: {selectedBuyer.multiplier3D}x
-                    <span className="block text-[11px] opacity-85">
-                      Applies discount, payout rates &amp; credit/budget rules
-                    </span>
+                  <div className="mt-2 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-2.5 py-1 font-mono-digits text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+                    <span>Disc: {selectedBuyer.discountPercent}%</span>
+                    <span aria-hidden="true" className="opacity-40">•</span>
+                    <span>2D: {selectedBuyer.multiplier2D}x</span>
+                    <span aria-hidden="true" className="opacity-40">•</span>
+                    <span>3D: {selectedBuyer.multiplier3D}x</span>
                   </div>
                 )}
               </div>
 
               <div>
-                <span className="mb-1.5 block text-sm font-semibold text-[#333333] dark:text-[#cccccc]">
-                  {bi('Payment Mode', 'ការទូទាត់', lang)}
-                </span>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]">
+                    {bi('Payment Mode', 'ការទូទាត់', lang)}
+                  </span>
+                  {selectedBuyer && (
+                    <span className="text-[11px] font-medium text-[#7a7a7a] dark:text-[#aaaaaa]">
+                      Auto: {selectedBuyer.role === 'WALK_IN' ? 'Cash' : selectedBuyer.role === 'AGENT' ? 'Credit' : selectedBuyer.defaultPaymentMode === 'CASH' ? 'Cash' : 'Credit'}
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1">
                   <button
                     type="button"
@@ -716,72 +838,92 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
             )}
 
-            {/* Target Post Selector */}
+            {/* Target Channels Selector (ហូ, A, B, C, D, F, Lo) */}
             <div className="mt-5">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]">
-                  {bi('Target Posts', 'ជ្រើសរើសប៉ុស្តិ៍', lang)} ({selectedPosts.length}{' '}
-                  {bi('selected', 'ប៉ុស្តិ៍', lang)})
+                <span className="text-sm font-semibold text-[#374151] dark:text-[#e2e8f0] km-label">
+                  {bi('Target Channels', 'ជ្រើសរើសប៉ុស្តិ៍', lang)}{' '}
+                  <span className="font-mono-digits text-xs text-[#6b7280] dark:text-[#94a3b8]">
+                    ({targetMode === 'LO' ? 'ឡូ / Lo' : `${selectedPosts.length} active`})
+                  </span>
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setManualLinesOverride(null);
+                      setTargetMode('POST');
                       setSelectedPosts([...ABCD_POSTS]);
                     }}
-                    className="apple-btn-press min-h-[38px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]"
+                    className="apple-btn-press min-h-[38px] rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-1.5 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#2A303C]"
                   >
-                    ABCD (4)
+                    ABCD
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setManualLinesOverride(null);
+                      setTargetMode('POST');
                       setSelectedPosts([...ALL_POSTS]);
                     }}
-                    className="apple-btn-press min-h-[38px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]"
+                    className="apple-btn-press min-h-[38px] rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-1.5 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#2A303C]"
                   >
-                    All 5 (FABCD)
+                    All (6)
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-7 gap-1.5">
                 {ALL_POSTS.map((post) => {
-                  const active = selectedPosts.includes(post);
+                  const active = targetMode === 'POST' && selectedPosts.includes(post);
                   return (
                     <button
                       key={post}
                       type="button"
                       onClick={() => togglePost(post)}
                       aria-pressed={active}
-                      className={`apple-btn-press min-h-[48px] rounded-[11px] border text-base font-semibold ${
+                      className={`apple-btn-press min-h-[48px] rounded-[11px] border text-base font-semibold whitespace-nowrap ${
                         active
                           ? 'border-[#0066cc] bg-[#0066cc] text-white'
-                          : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
+                          : 'border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#2A303C]'
                       }`}
                     >
                       {POST_LABELS[post].short}
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManualLinesOverride(null);
+                    setAmountDrafts({});
+                    setTargetMode((m) => (m === 'LO' ? 'POST' : 'LO'));
+                  }}
+                  aria-pressed={targetMode === 'LO'}
+                  className={`apple-btn-press min-h-[48px] rounded-[11px] border text-sm font-semibold whitespace-nowrap ${
+                    targetMode === 'LO'
+                      ? 'border-emerald-600 bg-emerald-700 text-white'
+                      : 'border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#2A303C]'
+                  }`}
+                >
+                  Lo
+                </button>
               </div>
             </div>
 
-            {/* Shorthand Multi-Line Textarea */}
+            {/* Shorthand Multi-Line Textarea (iPad & External Numpad Optimized) */}
             <div className="mt-5">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="shorthand-batch-input"
-                  className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
+                  className="text-sm font-semibold text-[#374151] dark:text-[#e2e8f0] km-label"
                 >
-                  {bi('Multi-Line Shorthand Entry', 'បញ្ចូលលេខឆ្នោតជាបណ្តុំ', lang)}
+                  {bi('Batch Shorthand Entry', 'បញ្ចូលលេខជាបណ្តុំ', lang)}
                 </label>
                 <div className="flex items-center gap-2">
                   <div
                     title="Default currency for plain numbers without $"
-                    className="inline-flex rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-0.5 text-xs font-semibold"
+                    className="inline-flex rounded-full border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-0.5 text-xs font-semibold"
                   >
                     <button
                       type="button"
@@ -792,7 +934,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 ${
                         inputCurrency === 'KHR'
                           ? 'bg-[#0066cc] text-white'
-                          : 'text-[#333333] dark:text-[#cccccc]'
+                          : 'text-[#374151] dark:text-[#e2e8f0]'
                       }`}
                     >
                       KHR (៛)
@@ -806,7 +948,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 ${
                         inputCurrency === 'USD'
                           ? 'bg-[#0066cc] text-white'
-                          : 'text-[#333333] dark:text-[#cccccc]'
+                          : 'text-[#374151] dark:text-[#e2e8f0]'
                       }`}
                     >
                       USD ($)
@@ -819,7 +961,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       setAmountDrafts({});
                       setRawText(DEFAULT_SAMPLE_INPUT);
                     }}
-                    className="apple-btn-press min-h-[36px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-2.5 py-1 text-xs font-semibold text-[#0066cc] dark:text-[#2997ff]"
+                    className="apple-btn-press min-h-[36px] rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-2.5 py-1 text-xs font-semibold text-[#0066cc] dark:text-[#60a5fa]"
                   >
                     Sample
                   </button>
@@ -830,7 +972,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       setAmountDrafts({});
                       setRawText('');
                     }}
-                    className="apple-btn-press min-h-[36px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-2.5 py-1 text-xs font-semibold text-[#333333] dark:text-[#cccccc]"
+                    className="apple-btn-press min-h-[36px] rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-2.5 py-1 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]"
                   >
                     Clear
                   </button>
@@ -841,21 +983,69 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 ref={textareaRef}
                 id="shorthand-batch-input"
                 rows={6}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
                 value={rawText}
                 onChange={handleShorthandInputChange}
-                placeholder={`542\n456+\n12 1,000 CD\n55 2$ A\n88 10k FABCD`}
-                className="font-mono-digits w-full rounded-[12px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-3.5 text-base font-medium leading-relaxed text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:bg-white dark:focus:bg-[#252527] focus:outline-none"
+                onKeyDown={handleShorthandKeyDown}
+                placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
+                className="font-mono-digits w-full rounded-[12px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-3.5 text-lg font-medium leading-relaxed text-[#111827] dark:text-white focus:border-[#0071e3] focus:bg-white dark:focus:bg-[#161c28] focus:outline-none"
               />
-              <div className="mt-1.5 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
-                Type <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">+</span> for perm (<span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456+</span> → <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456x</span>),{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">1,000</span> or{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">10k</span> for KHR,{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">2$</span> for USD,{' '}
-                <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">34 CD</span> for posts, or enter numbers alone and pick a Quick Price.
+
+              {/* iPad / External Numpad Quick Helpers */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: '000', insert: '000', hint: 'Fast 000' },
+                    { label: 'x (Perm)', insert: 'x', hint: 'Permute (/ or *)' },
+                    { label: '- (Straight)', insert: '-', hint: 'Code-Amount separator' },
+                    { label: '~ (Range)', insert: '~', hint: 'Range e.g. 20~29-500' },
+                    { label: '$', insert: '$', hint: 'USD stake' },
+                  ].map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      title={btn.hint}
+                      onClick={() => insertTokenAtCursor(btn.insert)}
+                      className="apple-btn-press min-h-[38px] rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-2.5 py-1 font-mono-digits text-xs font-semibold text-[#111827] dark:text-[#e2e8f0] hover:border-[#0066cc]"
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#94a3b8]">
+                  Numpad: / or * → x · - straight · Enter commit
+                </span>
+              </div>
+
+              {/* Live Validation & Sticky Defaults Status Bar */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#1f2634] px-3 py-2 text-xs font-mono-digits">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {activeLines.length} valid line{activeLines.length !== 1 ? 's' : ''}
+                  </span>
+                  {parsedBatch.errors.length > 0 && !manualLinesOverride && (
+                    <span className="font-semibold text-red-700 dark:text-red-400">
+                      {parsedBatch.errors.length} invalid
+                    </span>
+                  )}
+                  <span className="text-[#6b7280] dark:text-[#94a3b8]">
+                    {totals.totalExpandedEntries} entries
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="rounded bg-[#e5e7eb] dark:bg-[#2A303C] px-1.5 py-0.5 font-semibold text-[#374151] dark:text-[#e2e8f0]">
+                    Sticky Ch:{' '}
+                    {parsedBatch.stickyMode === 'LO'
+                      ? 'ឡូ'
+                      : parsedBatch.stickyPosts.map(formatPostBadge).join('') || '—'}
+                  </span>
+                </div>
               </div>
 
               {parsedBatch.errors.length > 0 && !manualLinesOverride && (
-                <div className="mt-3 rounded-[11px] border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 p-3 text-xs text-red-800 dark:text-red-200 space-y-1">
+                <div className="mt-2.5 rounded-[11px] border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 p-3 text-xs text-red-800 dark:text-red-200 space-y-1">
                   {parsedBatch.errors.map((err) => (
                     <div key={err.lineNumber} className="font-medium">
                       Line {err.lineNumber} (“{err.rawLine}”): {err.error}
@@ -886,408 +1076,329 @@ export const PosModule: React.FC<PosModuleProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Quick Price Entry Card + Interactive Live Ticket Breakdown & Checkout */}
-        <div className="xl:col-span-7 space-y-5">
-          {/* Quick Price Entry Card */}
-          <div className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-3.5">
+        {/* Right Column: Interactive Live Ticket Breakdown & Checkout */}
+        <div className="md:col-span-7 space-y-5">
+          <div className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#2A303C] px-5 py-3.5">
               <div>
-                <h2 className="apple-display text-base font-semibold text-[#1d1d1f] dark:text-white">
-                  {bi('Quick Price Entry', 'ជ្រើសរើសទឹកប្រាក់ចាក់រហ័ស', lang)}
+                <h2 className="apple-display text-lg font-semibold text-[#111827] dark:text-[#f8fafc]">
+                  {bi('Live Order Breakdown', 'សង្ខេបលម្អិតបញ្ជីលេខ', lang)}
                 </h2>
-                <p className="text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
-                  Active Quick Price:{' '}
-                  <span className="font-mono-digits font-semibold text-[#0066cc] dark:text-[#2997ff]">
-                    {quickStake.currency === 'USD'
-                      ? `${quickStake.originalAmount}$`
-                      : `${quickStake.originalAmount.toLocaleString('en-US')} ៛`}
-                    {quickStake.currency === 'KHR' &&
-                      quickStake.originalAmount >= 10000 &&
-                      quickStake.originalAmount % 1000 === 0 &&
-                      ` (${quickStake.originalAmount / 1000}k)`}
-                  </span>
-                  {unpricedLineCount > 0
-                    ? ` · Auto-applies to ${unpricedLineCount} number-only line${unpricedLineCount > 1 ? 's' : ''}`
-                    : ' · Applies to numbers entered without a price'}
+                <p className="text-xs text-[#6b7280] dark:text-[#94a3b8] tabular-nums">
+                  {activeLines.length} lines · {totals.totalExpandedEntries} total entries
                 </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setQuickPriceScope('UNPRICED')}
-                    className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                      quickPriceScope === 'UNPRICED'
-                        ? 'bg-[#0066cc] text-white'
-                        : 'text-[#333333] dark:text-[#cccccc]'
-                    }`}
-                  >
-                    Unpriced Lines
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickPriceScope('ALL')}
-                    className={`apple-btn-press min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                      quickPriceScope === 'ALL'
-                        ? 'bg-[#0066cc] text-white'
-                        : 'text-[#333333] dark:text-[#cccccc]'
-                    }`}
-                  >
-                    All Lines
-                  </button>
-                </div>
-
-                {quickPriceScope === 'UNPRICED' && activeLines.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleApplyQuickStake(quickStake, true)}
-                    className="apple-btn-secondary-pill min-h-[36px] px-3 py-1 text-xs font-semibold whitespace-nowrap"
-                  >
-                    Apply {formatShorthandAmount(quickStake.currency, quickStake.originalAmount)} to All
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3.5 space-y-2.5">
-              {/* KHR Quick Presets */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 min-w-[42px] text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
-                  KHR (៛)
-                </span>
-                {QUICK_KHR_PRESETS.map((preset) => {
-                  const isActive =
-                    quickStake.currency === 'KHR' && quickStake.originalAmount === preset.amount;
-                  return (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() =>
-                        handleApplyQuickStake({ currency: 'KHR', originalAmount: preset.amount })
-                      }
-                      aria-pressed={isActive}
-                      className={`apple-btn-press min-h-[42px] rounded-[10px] border px-3.5 py-1.5 font-mono-digits text-sm font-semibold whitespace-nowrap ${
-                        isActive
-                          ? 'border-[#0066cc] bg-[#0066cc] text-white'
-                          : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* USD Quick Presets + Custom Quick Price */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 min-w-[42px] text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
-                    USD ($)
-                  </span>
-                  {QUICK_USD_PRESETS.map((preset) => {
-                    const isActive =
-                      quickStake.currency === 'USD' && quickStake.originalAmount === preset.amount;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() =>
-                          handleApplyQuickStake({ currency: 'USD', originalAmount: preset.amount })
-                        }
-                        aria-pressed={isActive}
-                        className={`apple-btn-press min-h-[42px] rounded-[10px] border px-3.5 py-1.5 font-mono-digits text-sm font-semibold whitespace-nowrap ${
-                          isActive
-                            ? 'border-emerald-700 bg-emerald-700 text-white'
-                            : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form onSubmit={handleApplyCustomQuickPrice} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={customQuickPriceInput}
-                    onChange={(e) => setCustomQuickPriceInput(e.target.value)}
-                    placeholder="Other (e.g. 5,000, 15k, 3$)"
-                    aria-label="Custom quick price"
-                    className="font-mono-digits min-h-[42px] w-44 rounded-[10px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="apple-btn-press min-h-[42px] rounded-[10px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1.5 text-xs font-semibold text-[#0066cc] dark:text-[#2997ff] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]"
-                  >
-                    Set
-                  </button>
-                </form>
-              </div>
-            </div>
-          </div>
-
-          <div className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-3.5">
-              <div>
-                <h2 className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
-                  {bi('Live Ticket Breakdown', 'សង្ខេបលម្អិតសន្លឹកឆ្នោត', lang)}
-                </h2>
-                <p className="text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
-                  {activeLines.length} lines · {totals.totalExpandedEntries} total post entries
-                </p>
-              </div>
-              <div className="text-right font-mono text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
+              <div className="text-right font-mono text-xs text-[#6b7280] dark:text-[#94a3b8] tabular-nums">
                 1 USD = {rate.toLocaleString()} KHR
               </div>
             </div>
 
             {activeLines.length === 0 ? (
-              <div className="py-12 text-center text-sm text-[#7a7a7a] dark:text-[#cccccc]">
-                Enter numbers on the left (for example: <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">542</span>, <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">456+</span>, or <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">55 2$ A</span>) to preview expanded combinations and totals.
+              <div className="px-5 py-12 text-center text-sm text-[#6b7280] dark:text-[#94a3b8]">
+                Enter codes on the left (e.g.{' '}
+                <span className="font-code-condensed text-base font-bold text-[#111827] dark:text-white">213x100B</span>,{' '}
+                <span className="font-code-condensed text-base font-bold text-[#111827] dark:text-white">888-500BCD</span>, or{' '}
+                <span className="font-code-condensed text-base font-bold text-[#111827] dark:text-white">542</span>) to preview rows and totals.
               </div>
             ) : (
-              <div className="mt-4 divide-y divide-[#f0f0f0] dark:divide-[#3a3a3d]">
-                {activeLines.map((line) => {
-                  const isExpandedOpen = Boolean(expandedLineIds[line.id]);
-                  const betLabel = formatBetTypeLabel(line.betType);
-                  const displayAmountValue =
-                    amountDrafts[line.id] ??
-                    (line.currency === 'USD'
-                      ? `${line.originalAmount}$`
-                      : line.originalAmount.toLocaleString('en-US'));
+              <div className="overflow-x-auto px-3 sm:px-4">
+                <table className="w-full min-w-[460px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#dce1e8] dark:border-[#2A303C] text-[11px] font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#94a3b8]">
+                      <th className="py-2.5 pr-2">Code</th>
+                      <th className="py-2.5 px-2">Channels</th>
+                      <th className="py-2.5 px-2">Amount</th>
+                      <th className="py-2.5 pl-2 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf0f5] dark:divide-[#2A303C]">
+                    {activeLines.map((line) => {
+                      const isExpandedOpen = Boolean(expandedLineIds[line.id]);
+                      const isLo = line.betMode === 'LO';
+                      const displayAmountValue =
+                        amountDrafts[line.id] ??
+                        (line.currency === 'USD'
+                          ? `${line.originalAmount}$`
+                          : line.originalAmount.toLocaleString('en-US'));
 
-                  return (
-                    <div key={line.id} className="py-4 first:pt-0 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        {/* Number Badge & Digit Metadata */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono-digits inline-block rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-2.5 py-1 text-base font-semibold text-[#1d1d1f] dark:text-white">
-                              {line.normalizedCode}
-                            </span>
-                            <span
-                              title={`${betLabel} (${line.betType})`}
-                              className="text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]"
-                            >
-                              {betLabel} · {line.expandedNumbers.length} combo
-                              {line.expandedNumbers.length > 1 ? 's' : ''} × {line.posts.length}{' '}
-                              post{line.posts.length !== 1 ? 's' : ''} (
-                              {line.posts.length > 0
-                                ? line.posts.map(formatPostBadge).join(', ')
-                                : 'None'}
-                              )
-                              {line.hasExplicitAmount === false ? ' · Quick price' : ''}
-                            </span>
-                          </div>
+                      return (
+                        <React.Fragment key={line.id}>
+                          <tr className="h-[52px] hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634] transition-colors">
+                            {/* Column 1: Code + [▾ N] Perm Expand + Sticky badges */}
+                            <td className="py-2 pr-2 whitespace-nowrap align-middle">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-code-condensed text-xl sm:text-[1.375rem] font-extrabold text-[#111827] dark:text-white">
+                                  {line.normalizedCode}
+                                </span>
+                                {line.expandedNumbers.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedLineIds((prev) => ({
+                                        ...prev,
+                                        [line.id]: !prev[line.id],
+                                      }))
+                                    }
+                                    aria-expanded={isExpandedOpen}
+                                    title="Expand or collapse combinations"
+                                    className="apple-btn-press inline-flex items-center gap-0.5 rounded-[6px] border border-[#c5cdd8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#111620] px-1.5 py-0.5 font-code-condensed text-sm font-bold text-[#0066cc] dark:text-[#60a5fa]"
+                                  >
+                                    {isExpandedOpen ? (
+                                      <ChevronUp className="h-3 w-3" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3" />
+                                    )}
+                                    <span>{line.expandedNumbers.length}</span>
+                                  </button>
+                                )}
+                                {(line.channelOrigin === 'STICKY' || line.betOrigin === 'INHERITED') && (
+                                  <span
+                                    title={
+                                      [
+                                        line.channelOrigin === 'STICKY' ? 'Inherited sticky channel' : '',
+                                        line.betOrigin === 'INHERITED' ? 'Inherited previous amount' : '',
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')
+                                    }
+                                    className="rounded bg-[#0066cc]/10 dark:bg-[#3b82f6]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#0066cc] dark:text-[#60a5fa]"
+                                  >
+                                    Sticky
+                                  </span>
+                                )}
+                              </div>
+                            </td>
 
-                          {/* Inline Clickable Post Toggles per Card */}
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                            <span className="mr-1 text-xs font-medium text-[#7a7a7a] dark:text-[#cccccc]">
-                              Posts:
-                            </span>
-                            {ALL_POSTS.map((p) => {
-                              const isActive = line.posts.includes(p);
-                              return (
+                            {/* Column 2: 7 Channel Chips [ហូ][A][B][C][D][F] + [Lo] */}
+                            <td className="py-2 px-2 whitespace-nowrap align-middle">
+                              <div className="inline-flex items-center gap-1">
+                                {ALL_POSTS.map((p) => {
+                                  const isActive = !isLo && line.posts.includes(p);
+                                  return (
+                                    <button
+                                      key={p}
+                                      type="button"
+                                      onClick={() => handleToggleLinePost(line.id, p)}
+                                      aria-pressed={isActive}
+                                      title={POST_LABELS[p].en}
+                                      className={`apple-btn-press h-7 min-w-[26px] px-1 inline-flex items-center justify-center rounded-[6px] border text-[11px] font-bold transition-colors ${
+                                        isActive
+                                          ? 'border-[#0066cc] bg-[#0066cc] text-white'
+                                          : 'border-[#c5cdd8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#111620] text-[#4b5563] dark:text-[#94a3b8] hover:border-[#0066cc]'
+                                      }`}
+                                    >
+                                      {POST_LABELS[p].short}
+                                    </button>
+                                  );
+                                })}
+
                                 <button
-                                  key={p}
                                   type="button"
-                                  onClick={() => handleToggleLinePost(line.id, p)}
-                                  aria-pressed={isActive}
-                                  title={`Toggle Post ${p} for ${line.normalizedCode}`}
-                                  className={`apple-btn-press min-h-[36px] min-w-[38px] rounded-full border px-2 py-1 text-xs font-semibold ${
-                                    isActive
-                                      ? 'border-[#0066cc] bg-[#0066cc] text-white'
-                                      : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d]'
+                                  onClick={() => handleToggleLineLoMode(line.id)}
+                                  aria-pressed={isLo}
+                                  title="Toggle ឡូ (Lo) all-prize channel"
+                                  className={`apple-btn-press ml-0.5 h-7 px-1.5 inline-flex items-center justify-center rounded-[6px] border text-[11px] font-bold transition-colors ${
+                                    isLo
+                                      ? 'border-emerald-600 bg-emerald-700 text-white'
+                                      : 'border-[#c5cdd8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#111620] text-[#4b5563] dark:text-[#94a3b8] hover:border-emerald-600'
                                   }`}
                                 >
-                                  {p}
+                                  Lo
                                 </button>
-                              );
-                            })}
-                            {line.posts.length === 0 && (
-                              <span className="ml-1 text-xs font-semibold text-red-700 dark:text-red-400">
-                                Select at least 1 post
-                              </span>
-                            )}
-                          </div>
 
-                          {line.expandedNumbers.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedLineIds((prev) => ({
-                                  ...prev,
-                                  [line.id]: !prev[line.id],
-                                }))
-                              }
-                              className="mt-2 text-xs font-semibold text-[#0066cc] dark:text-[#2997ff] underline"
-                            >
-                              {isExpandedOpen
-                                ? 'Hide numbers'
-                                : `Show ${line.expandedNumbers.length} expanded numbers`}
-                            </button>
-                          )}
+                                {isLo && sessionStations.length > 1 && (
+                                  <div className="ml-1 inline-flex items-center gap-0.5">
+                                    {sessionStations.map((sid) => {
+                                      const sActive = (line.loStations ?? ['S1']).includes(sid);
+                                      return (
+                                        <button
+                                          key={sid}
+                                          type="button"
+                                          onClick={() => handleToggleLineLoStation(line.id, sid)}
+                                          className={`h-7 px-1 rounded-[5px] border font-mono text-[10px] font-bold ${
+                                            sActive
+                                              ? 'border-emerald-500 bg-emerald-900/50 text-emerald-200'
+                                              : 'border-[#374151] text-[#94a3b8]'
+                                          }`}
+                                        >
+                                          {sid}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
 
-                          {isExpandedOpen && (
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {line.expandedNumbers.map((num) => (
-                                <span
-                                  key={num}
-                                  className="font-mono-digits rounded-[6px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] px-2 py-0.5 text-xs font-semibold text-[#1d1d1f] dark:text-white"
+                                {!isLo && line.posts.length === 0 && (
+                                  <span className="ml-1 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                                    Pick ch
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Column 3: Compact - / input / + Stepper + Currency */}
+                            <td className="py-1.5 px-2 whitespace-nowrap align-middle">
+                              <div className="inline-flex h-8 items-center rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#1d1d1f]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStepLineStake(line.id, -1)}
+                                  aria-label={`Decrease stake for ${line.normalizedCode}`}
+                                  className="apple-btn-press h-full w-7 inline-flex items-center justify-center text-[#1d1d1f] dark:text-white hover:bg-[#f0f0f2] dark:hover:bg-[#3a3a3d] rounded-l-[8px]"
                                 >
-                                  {num}
-                                </span>
-                              ))}
-                            </div>
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+
+                                <div className="flex h-full items-center border-x border-[#e0e0e0] dark:border-[#3a3a3d] px-1">
+                                  <input
+                                    type="text"
+                                    aria-label={`Stake amount for ${line.normalizedCode}`}
+                                    value={displayAmountValue}
+                                    onChange={(e) => handleInlineAmountChange(line, e.target.value)}
+                                    onBlur={() => handleInlineAmountBlur(line.id)}
+                                    className="font-mono-digits h-full w-16 bg-transparent px-1 text-center text-xs font-semibold text-[#1d1d1f] dark:text-white focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleLineCurrency(line.id)}
+                                    title="Switch currency KHR / USD"
+                                    className={`apple-btn-press h-5 rounded-[4px] px-1 font-mono text-[11px] font-bold ${
+                                      line.currency === 'USD'
+                                        ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                                        : 'bg-[#e8e8ed] dark:bg-[#3a3a3d] text-[#1d1d1f] dark:text-white'
+                                    }`}
+                                  >
+                                    {line.currency === 'USD' ? '$' : '៛'}
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleStepLineStake(line.id, 1)}
+                                  aria-label={`Increase stake for ${line.normalizedCode}`}
+                                  className="apple-btn-press h-full w-7 inline-flex items-center justify-center text-[#1d1d1f] dark:text-white hover:bg-[#f0f0f2] dark:hover:bg-[#3a3a3d] rounded-r-[8px]"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+
+                            {/* Column 4: Subtotal + Remove */}
+                            <td className="py-2 pl-2 whitespace-nowrap text-right align-middle">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <div className="font-mono-digits text-right leading-tight">
+                                  <div className="text-sm sm:text-base font-bold text-[#111827] dark:text-white">
+                                    {formatKHR(line.lineGrossKHR)}
+                                  </div>
+                                  <div className="text-[11px] text-[#6b7280] dark:text-[#94a3b8]">
+                                    {formatUSD(line.lineGrossKHR, rate)}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteLine(line.id)}
+                                  aria-label={`Remove line ${line.normalizedCode}`}
+                                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center rounded-[8px] text-[#6b7280] dark:text-[#94a3b8] hover:bg-red-50 dark:hover:bg-red-950/60 hover:text-red-700 dark:hover:text-red-300"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {/* Inline Expanded Combinations Sub-row */}
+                          {isExpandedOpen && line.expandedNumbers.length > 1 && (
+                            <tr className="bg-[#f4f6f9] dark:bg-[#111620]">
+                              <td colSpan={4} className="px-2 py-2.5">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {line.expandedNumbers.map((num) => (
+                                    <span
+                                      key={num}
+                                      className="font-code-condensed rounded-[6px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#1f2634] px-2.5 py-0.5 text-base font-bold text-[#111827] dark:text-white"
+                                    >
+                                      {num}
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
                           )}
-                        </div>
-
-                        {/* Currency-Aware Amount Input + Stepper + Line Subtotal */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="inline-flex items-center rounded-[10px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c]">
-                            <button
-                              type="button"
-                              onClick={() => handleStepLineStake(line.id, -1)}
-                              aria-label={`Decrease stake for ${line.normalizedCode} by ${
-                                line.currency === 'USD' ? '$1' : '100 KHR'
-                              }`}
-                              title={line.currency === 'USD' ? '-$1' : '-100 ៛'}
-                              className="apple-btn-press min-h-[44px] min-w-[40px] inline-flex items-center justify-center text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d] rounded-l-[10px]"
-                            >
-                              <Minus className="h-4 w-4" />
-                            </button>
-
-                            <div className="flex items-center border-x border-[#e0e0e0] dark:border-[#3a3a3d] px-1.5">
-                              <input
-                                type="text"
-                                aria-label={`Stake amount for ${line.normalizedCode}`}
-                                value={displayAmountValue}
-                                onChange={(e) => handleInlineAmountChange(line, e.target.value)}
-                                onBlur={() => handleInlineAmountBlur(line.id)}
-                                placeholder={line.currency === 'USD' ? '2$' : '500'}
-                                className="font-mono-digits min-h-[42px] w-20 bg-transparent px-1 text-center text-sm font-semibold text-[#1d1d1f] dark:text-white focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleToggleLineCurrency(line.id)}
-                                title="Click to switch currency between KHR (៛) and USD ($)"
-                                className={`apple-btn-press min-h-[30px] rounded-[6px] px-1.5 py-0.5 font-mono text-xs font-semibold ${
-                                  line.currency === 'USD'
-                                    ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
-                                    : 'bg-[#e8e8ed] dark:bg-[#3a3a3d] text-[#1d1d1f] dark:text-white'
-                                }`}
-                              >
-                                {line.currency === 'USD' ? '$' : '៛'}
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleStepLineStake(line.id, 1)}
-                              aria-label={`Increase stake for ${line.normalizedCode} by ${
-                                line.currency === 'USD' ? '$1' : '100 KHR'
-                              }`}
-                              title={line.currency === 'USD' ? '+$1' : '+100 ៛'}
-                              className="apple-btn-press min-h-[44px] min-w-[40px] inline-flex items-center justify-center text-[#1d1d1f] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-[#3a3a3d] rounded-r-[10px]"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          <div className="min-w-[110px] text-right font-mono-digits">
-                            <div className="text-sm font-semibold text-[#1d1d1f] dark:text-white">
-                              {formatKHR(line.lineGrossKHR)}
-                            </div>
-                            <div className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]">
-                              {formatUSD(line.lineGrossKHR, rate)}
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLine(line.id)}
-                            aria-label={`Remove line ${line.normalizedCode}`}
-                            className="apple-btn-press min-h-[44px] min-w-[40px] inline-flex items-center justify-center rounded-[10px] text-[#7a7a7a] dark:text-[#cccccc] hover:bg-red-50 dark:hover:bg-red-950/60 hover:text-red-700 dark:hover:text-red-300"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
 
-            {/* Financial Totals & Primary CTA */}
-            <div className="mt-5 rounded-[14px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#f5f5f7] dark:bg-[#2a2a2c] p-4 space-y-2">
-              <div className="flex justify-between text-sm text-[#333333] dark:text-[#cccccc]">
-                <span>{bi('Gross Total', 'សរុបដើម', lang)}</span>
-                <span className="font-mono-digits font-semibold text-[#1d1d1f] dark:text-white">
-                  {formatKHR(totals.grossTotalKHR)} · {formatUSD(totals.grossTotalKHR, rate)}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm text-[#333333] dark:text-[#cccccc]">
-                <span>
-                  {bi('Agent Discount', 'កាត់ទឹក', lang)} ({selectedBuyer?.discountPercent ?? 0}%)
-                </span>
-                <span className="font-mono-digits font-semibold text-emerald-700 dark:text-emerald-400">
-                  -{formatKHR(totals.discountAmountKHR)}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-[#e0e0e0] dark:border-[#3a3a3d] pt-2.5">
-                <span className="text-base font-semibold text-[#1d1d1f] dark:text-white">
-                  {bi('Net Payable Grand Total', 'សរុបត្រូវបង់ចុងក្រោយ', lang)}
-                </span>
-                <div className="text-right">
-                  <div className="font-mono-digits text-xl font-semibold text-[#1d1d1f] dark:text-white">
-                    {formatMoney(totals.netTotalKHR, rate, settings.currencyDisplay)}
-                  </div>
-                  {settings.currencyDisplay !== 'BOTH' && (
-                    <div className="font-mono-digits text-xs text-[#7a7a7a] dark:text-[#cccccc]">
-                      {formatUSD(totals.netTotalKHR, rate)} · {formatKHR(totals.netTotalKHR)}
+            {/* Sticky Financial Totals & Primary CTA Footer */}
+            <div className="sticky bottom-0 z-10 mt-auto border-t border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9]/95 dark:bg-[#141923]/95 backdrop-blur-md rounded-b-[18px] p-4 space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-sm text-[#374151] dark:text-[#e2e8f0]">
+                  <span>{bi('Gross Total', 'សរុបដើម', lang)}</span>
+                  <span className="font-mono-digits font-semibold text-[#111827] dark:text-white">
+                    {formatKHR(totals.grossTotalKHR)} · {formatUSD(totals.grossTotalKHR, rate)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm text-[#374151] dark:text-[#e2e8f0]">
+                  <span className="km-label">
+                    {bi('Partner Discount', 'កាត់ទឹក', lang)} ({selectedBuyer?.discountPercent ?? 0}%)
+                  </span>
+                  <span className="font-mono-digits font-semibold text-emerald-700 dark:text-emerald-400">
+                    -{formatKHR(totals.discountAmountKHR)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-[#dce1e8] dark:border-[#2A303C] pt-2.5">
+                  <span className="text-base font-semibold text-[#111827] dark:text-white km-label">
+                    {bi('Net Payable Grand Total', 'សរុបត្រូវបង់ចុងក្រោយ', lang)}
+                  </span>
+                  <div className="text-right">
+                    <div className="apple-display font-mono-digits text-2xl sm:text-[1.75rem] font-bold text-[#111827] dark:text-white">
+                      {formatMoney(totals.netTotalKHR, rate, settings.currencyDisplay)}
                     </div>
-                  )}
+                    {settings.currencyDisplay !== 'BOTH' && (
+                      <div className="font-mono-digits text-xs text-[#6b7280] dark:text-[#94a3b8]">
+                        {formatUSD(totals.netTotalKHR, rate)} · {formatKHR(totals.netTotalKHR)}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {isLocked && (
-              <div className="mt-4 flex items-center gap-2 rounded-[11px] border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 px-3.5 py-2.5 text-sm font-semibold text-red-800 dark:text-red-200">
-                <XCircle className="h-4 w-4 shrink-0" />
+              {isLocked && (
+                <div className="flex items-center gap-2 rounded-[11px] border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-800 dark:text-red-200">
+                  <XCircle className="h-4 w-4 shrink-0" />
+                  <span>
+                    Session is LOCKED past cutoff. Enable Operator Override in the session bar to save or edit orders.
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={isLocked || activeLines.length === 0 || hasInvalidEmptyPostsLine || !selectedBuyer}
+                onClick={handleSaveAndIssue}
+                className="apple-btn-primary min-h-[52px] w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-semibold disabled:cursor-not-allowed disabled:bg-[#d2d2d7] dark:disabled:bg-[#2A303C] disabled:text-[#6b7280] dark:disabled:text-[#94a3b8]"
+              >
+                <Receipt className="h-5 w-5" />
                 <span>
-                  Session is LOCKED past cutoff. Enable Host Override in the session bar to save or edit tickets.
+                  {editingTicketId
+                    ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
+                    : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
                 </span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={isLocked || activeLines.length === 0 || hasInvalidEmptyPostsLine || !selectedBuyer}
-              onClick={handleSaveAndIssue}
-              className="apple-btn-primary mt-4 min-h-[52px] w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-semibold disabled:cursor-not-allowed disabled:bg-[#d2d2d7] dark:disabled:bg-[#3a3a3d] disabled:text-[#7a7a7a] dark:disabled:text-[#999999]"
-            >
-              <Receipt className="h-5 w-5" />
-              <span>
-                {editingTicketId
-                  ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
-                  : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
-              </span>
-            </button>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Session Saved Tickets & Revisions Table */}
-      <section className="ledger-card rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-4">
+      <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#edf0f5] dark:border-[#2A303C] pb-4">
           <div>
-            <h3 className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
-              {bi('Session Tickets & Audit Trail', 'បញ្ជីសន្លឹកឆ្នោត និងប្រវត្តិកែប្រែ', lang)}
+            <h3 className="apple-display text-lg font-semibold text-[#111827] dark:text-white">
+              {bi('Session Orders & Audit Trail', 'បញ្ជីសន្លឹកឆ្នោត និងប្រវត្តិកែប្រែ', lang)}
             </h3>
-            <p className="text-xs text-[#7a7a7a] dark:text-[#cccccc] tabular-nums">
+            <p className="text-xs text-[#6b7280] dark:text-[#94a3b8] tabular-nums">
               {sessionTickets.length} total records in {selectedDate} ·{' '}
               {selectedSession === 'PM_1630' ? '4:30 PM Afternoon' : '6:30 PM Evening'}
             </p>
@@ -1382,13 +1493,21 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       </div>
                     </td>
                     <td className="py-3 pr-3 align-top">
-                      <div className="font-mono-digits text-xs font-medium text-[#333333] dark:text-[#cccccc] space-y-0.5">
+                      <div className="text-xs font-medium text-[#374151] dark:text-[#e2e8f0] space-y-0.5">
                         {t.lines.slice(0, 3).map((l) => (
                           <div key={l.id}>
-                            {l.normalizedCode} ({l.posts.map(formatPostBadge).join('')}) ·{' '}
-                            {l.currency === 'USD'
-                              ? `${l.originalAmount}$`
-                              : l.unitBetKHR.toLocaleString()}
+                            <span className="font-code-condensed text-base font-bold text-[#111827] dark:text-white">
+                              {l.normalizedCode}
+                            </span>{' '}
+                            <span className="font-mono-digits">
+                              ({l.betMode === 'LO'
+                                ? `ឡូ ${l.loStations?.join('') ?? 'S1'}`
+                                : l.posts.map(formatPostBadge).join('')}
+                              ) ·{' '}
+                              {l.currency === 'USD'
+                                ? `${l.originalAmount}$`
+                                : l.unitBetKHR.toLocaleString()}
+                            </span>
                           </div>
                         ))}
                         {t.lines.length > 3 && (

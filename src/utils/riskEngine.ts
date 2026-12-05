@@ -1,31 +1,41 @@
 import {
   ALL_POSTS,
+  BetMode,
   BetType,
   HedgeRecommendation,
   MonteCarloBucket,
   MonteCarloResult,
   NumberExposureEntry,
   PostId,
+  StationId,
   Ticket,
 } from '../types/lottery';
 
 const POST_INDEX: Record<PostId, number> = {
-  F: 0,
+  HO: 0,
   A: 1,
   B: 2,
   C: 3,
   D: 4,
+  F: 5,
 };
+
+export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
+  betMode?: BetMode;
+  stationId?: StationId;
+}
 
 export function computeSessionExposure(
   tickets: Ticket[],
   riskThresholdKHR: number
-): NumberExposureEntry[] {
+): ExtendedNumberExposureEntry[] {
   const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
   const map = new Map<
     string,
     {
       post: PostId;
+      betMode: BetMode;
+      stationId?: StationId;
       betType: BetType;
       number: string;
       totalUnitStakeKHR: number;
@@ -37,6 +47,36 @@ export function computeSessionExposure(
   for (const ticket of activeTickets) {
     for (const line of ticket.lines) {
       const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
+
+      if (line.betMode === 'LO') {
+        const stations: StationId[] =
+          line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
+        for (const sid of stations) {
+          for (const num of line.expandedNumbers) {
+            const key = `LO_${sid}_${line.betType}_${num}`;
+            let entry = map.get(key);
+            if (!entry) {
+              entry = {
+                post: 'HO',
+                betMode: 'LO',
+                stationId: sid,
+                betType: line.betType,
+                number: num,
+                totalUnitStakeKHR: 0,
+                potentialPayoutKHR: 0,
+                ticketIds: new Set<string>(),
+              };
+              map.set(key, entry);
+            }
+            entry.totalUnitStakeKHR += line.unitBetKHR;
+            // Conservative 1-hit liability display for Lo
+            entry.potentialPayoutKHR += line.unitBetKHR * mult;
+            entry.ticketIds.add(ticket.id);
+          }
+        }
+        continue;
+      }
+
       for (const post of line.posts) {
         for (const num of line.expandedNumbers) {
           const key = `${post}_${line.betType}_${num}`;
@@ -44,6 +84,7 @@ export function computeSessionExposure(
           if (!entry) {
             entry = {
               post,
+              betMode: 'POST',
               betType: line.betType,
               number: num,
               totalUnitStakeKHR: 0,
@@ -60,11 +101,13 @@ export function computeSessionExposure(
     }
   }
 
-  const list: NumberExposureEntry[] = [];
+  const list: ExtendedNumberExposureEntry[] = [];
   for (const [key, val] of map.entries()) {
     list.push({
       key,
       post: val.post,
+      betMode: val.betMode,
+      stationId: val.stationId,
       betType: val.betType,
       number: val.number,
       totalUnitStakeKHR: val.totalUnitStakeKHR,
@@ -86,16 +129,47 @@ export function runMonteCarloSimulation(
   const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
   const totalNetCollectedKHR = activeTickets.reduce((acc, t) => acc + t.netTotalKHR, 0);
 
-  // Build flat payout lookup tables: 5 posts x 100 (2D) and 5 posts x 1000 (3D)
-  const payout2D = Array.from({ length: 5 }, () => new Float64Array(100));
-  const payout3D = Array.from({ length: 5 }, () => new Float64Array(1000));
+  const postCount = ALL_POSTS.length; // 6 posts: HO, A, B, C, D, F
+  const payout2D = Array.from({ length: postCount }, () => new Float64Array(100));
+  const payout3D = Array.from({ length: postCount }, () => new Float64Array(1000));
+
+  // Lo lookup per station (S1=0, S2=1, S3=2)
+  const stationIdxMap: Record<StationId, number> = { S1: 0, S2: 1, S3: 2 };
+  const loPayout2D = Array.from({ length: 3 }, () => new Float64Array(100));
+  const loPayout3D = Array.from({ length: 3 }, () => new Float64Array(1000));
+  let hasLo2D = false;
+  let hasLo3D = false;
 
   for (const ticket of activeTickets) {
     for (const line of ticket.lines) {
       const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
       const linePayout = line.unitBetKHR * mult;
+
+      if (line.betMode === 'LO') {
+        const stations: StationId[] =
+          line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
+        for (const sid of stations) {
+          const sIdx = stationIdxMap[sid];
+          if (line.betType === '2D') {
+            hasLo2D = true;
+            for (const num of line.expandedNumbers) {
+              const nIdx = Number.parseInt(num, 10);
+              if (nIdx >= 0 && nIdx < 100) loPayout2D[sIdx][nIdx] += linePayout;
+            }
+          } else {
+            hasLo3D = true;
+            for (const num of line.expandedNumbers) {
+              const nIdx = Number.parseInt(num, 10);
+              if (nIdx >= 0 && nIdx < 1000) loPayout3D[sIdx][nIdx] += linePayout;
+            }
+          }
+        }
+        continue;
+      }
+
       for (const post of line.posts) {
         const pIdx = POST_INDEX[post];
+        if (pIdx === undefined) continue;
         if (line.betType === '2D') {
           for (const num of line.expandedNumbers) {
             const nIdx = Number.parseInt(num, 10);
@@ -121,11 +195,27 @@ export function runMonteCarloSimulation(
 
   for (let i = 0; i < runs; i++) {
     let drawPayout = 0;
-    for (let p = 0; p < 5; p++) {
+    for (let p = 0; p < postCount; p++) {
       const d2 = Math.floor(Math.random() * 100);
       const d3 = Math.floor(Math.random() * 1000);
       drawPayout += payout2D[p][d2] + payout3D[p][d3];
     }
+
+    if (hasLo2D || hasLo3D) {
+      for (let s = 0; s < 3; s++) {
+        if (hasLo2D) {
+          for (let k = 0; k < 18; k++) {
+            drawPayout += loPayout2D[s][Math.floor(Math.random() * 100)];
+          }
+        }
+        if (hasLo3D) {
+          for (let k = 0; k < 17; k++) {
+            drawPayout += loPayout3D[s][Math.floor(Math.random() * 1000)];
+          }
+        }
+      }
+    }
+
     const netProfit = totalNetCollectedKHR - drawPayout;
     profits[i] = netProfit;
     sumProfit += netProfit;
@@ -141,7 +231,6 @@ export function runMonteCarloSimulation(
   const meanProfitKHR = sumProfit / runs;
   const probabilityOfProfitPct = (profitWins / runs) * 100;
 
-  // Build 8 clean outcome buckets spanning worst to best, ensuring 0 break-even separation
   const buckets = buildProfitBuckets(sorted, totalNetCollectedKHR);
   const executedMs = Math.max(1, Math.round(performance.now() - t0));
 
@@ -167,7 +256,6 @@ function buildProfitBuckets(sortedProfits: number[], netCollected: number): Mont
   const minP = sortedProfits[0];
   const maxP = sortedProfits[n - 1];
 
-  // If all outcomes are identical (e.g. no bets)
   if (minP === maxP) {
     return [
       {
@@ -181,7 +269,6 @@ function buildProfitBuckets(sortedProfits: number[], netCollected: number): Mont
     ];
   }
 
-  // Create meaningful thresholds centered around 0
   const maxLoss = Math.min(0, minP);
   const maxGain = Math.max(0, maxP, netCollected);
 
@@ -354,12 +441,27 @@ export function computeAutoHedgeRecommendations(
   return recs;
 }
 
-export function getPostExposureTotals(exposures: NumberExposureEntry[]): Record<PostId, { stakeKHR: number; maxPayoutKHR: number }> {
-  const result = {} as Record<PostId, { stakeKHR: number; maxPayoutKHR: number }>;
+export function getPostExposureTotals(
+  exposures: ExtendedNumberExposureEntry[]
+): Record<PostId, { stakeKHR: number; maxPayoutKHR: number }> & {
+  LO: { stakeKHR: number; maxPayoutKHR: number };
+} {
+  const result = {
+    LO: { stakeKHR: 0, maxPayoutKHR: 0 },
+  } as Record<PostId, { stakeKHR: number; maxPayoutKHR: number }> & {
+    LO: { stakeKHR: number; maxPayoutKHR: number };
+  };
   for (const p of ALL_POSTS) {
     result[p] = { stakeKHR: 0, maxPayoutKHR: 0 };
   }
   for (const e of exposures) {
+    if (e.betMode === 'LO') {
+      result.LO.stakeKHR += e.totalUnitStakeKHR;
+      if (e.potentialPayoutKHR > result.LO.maxPayoutKHR) {
+        result.LO.maxPayoutKHR = e.potentialPayoutKHR;
+      }
+      continue;
+    }
     result[e.post].stakeKHR += e.totalUnitStakeKHR;
     if (e.potentialPayoutKHR > result[e.post].maxPayoutKHR) {
       result[e.post].maxPayoutKHR = e.potentialPayoutKHR;

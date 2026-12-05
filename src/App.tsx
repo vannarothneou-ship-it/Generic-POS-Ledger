@@ -7,6 +7,8 @@ import {
   Grid,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Settings,
   Sun,
@@ -48,6 +50,13 @@ export default function App() {
   const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
   const [invoiceTicket, setInvoiceTicket] = useState<Ticket | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('generic_pos_pro_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [prefillDraft, setPrefillDraft] = useState<{
     buyerId?: string;
     rawText?: string;
@@ -62,6 +71,17 @@ export default function App() {
   useEffect(() => {
     repository.saveState(appState);
   }, [appState]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        'generic_pos_pro_sidebar_collapsed',
+        sidebarCollapsed ? '1' : '0'
+      );
+    } catch {
+      // Ignore storage failures
+    }
+  }, [sidebarCollapsed]);
 
   // Apply Display Scale, Theme Mode (Light/Dark), and High Contrast on <html>
   useEffect(() => {
@@ -118,7 +138,10 @@ export default function App() {
     }): Ticket => {
       const nowISO = new Date().toISOString();
       const totalExpandedEntries = params.lines.reduce(
-        (s, l) => s + l.expandedNumbers.length * l.posts.length,
+        (s, l) =>
+          s +
+          l.expandedNumbers.length *
+            (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
         0
       );
       const grossTotalKHR = params.lines.reduce((s, l) => s + l.lineGrossKHR, 0);
@@ -320,28 +343,40 @@ export default function App() {
     labelKm: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'pos', labelEn: 'POS & Tickets', labelKm: 'លក់ & វិក្កយបត្រ', icon: Receipt },
+    { id: 'pos', labelEn: 'POS & Orders', labelKm: 'លក់ & វិក្កយបត្រ', icon: Receipt },
     { id: 'exposure', labelEn: 'Exposure Monitor', labelKm: 'កាន់លេខ / កាត់លេខ', icon: Grid },
     { id: 'simulator', labelEn: 'Risk Simulator', labelKm: 'វិភាគហានិភ័យ', icon: Activity },
     { id: 'settlement', labelEn: 'Results & Settle', labelKm: 'លទ្ធផល & ទូទាត់', icon: Trophy },
     { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ & ជំពាក់', icon: BarChart3 },
-    { id: 'settings', labelEn: 'Buyers & Settings', labelKm: 'អតិថិជន & កំណត់', icon: Settings },
+    { id: 'settings', labelEn: 'Customers & Settings', labelKm: 'អតិថិជន & កំណត់', icon: Settings },
   ];
 
   const isDark = settings.themeMode === 'dark';
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] dark:bg-[#1d1d1f] text-[#1d1d1f] dark:text-white flex flex-col lg:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-[#e0e0e0] dark:border-[#333336] bg-white dark:bg-[#000000]">
-        <div className="border-b border-[#f0f0f0] dark:border-[#272729] px-5 py-5">
-          <div className="apple-display text-lg font-semibold text-[#1d1d1f] dark:text-white">
-            Chnaot POS &amp; Ledger Pro
+    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#111620] text-[#111827] dark:text-[#f8fafc] flex flex-col md:flex-row">
+      {/* Desktop & Tablet Collapsible Sidebar */}
+      {!sidebarCollapsed && (
+        <aside className="hidden md:flex md:w-56 lg:w-64 md:shrink-0 md:flex-col border-r border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#0d111a]">
+          <div className="flex items-start justify-between gap-2 border-b border-[#edf0f5] dark:border-[#2A303C] px-4 lg:px-5 py-4 lg:py-5">
+            <div className="min-w-0">
+              <div className="apple-display text-base lg:text-lg font-semibold text-[#111827] dark:text-white truncate">
+                Generic-POS-Pro
+              </div>
+              <div className="mt-0.5 text-xs text-[#6b7280] dark:text-[#94a3b8] truncate">
+                {settings.hostName}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Hide left panel"
+              title="Hide left panel"
+              className="apple-btn-press min-h-[38px] min-w-[38px] shrink-0 inline-flex items-center justify-center rounded-[9px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#181e29] text-[#4b5563] dark:text-[#94a3b8] hover:text-[#111827] dark:hover:text-white"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
           </div>
-          <div className="mt-0.5 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
-            {settings.hostName}
-          </div>
-        </div>
 
         <nav aria-label="Primary Navigation" className="flex-1 space-y-1 p-3">
           {navItems.map((item) => {
@@ -355,7 +390,7 @@ export default function App() {
                 className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
                   active
                     ? 'bg-[#0066cc] text-white'
-                    : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#272729] hover:text-[#1d1d1f] dark:hover:text-white'
+                    : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#181e29] hover:text-[#111827] dark:hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -363,8 +398,8 @@ export default function App() {
                   <div className="truncate">{item.labelEn}</div>
                   {settings.languageMode !== 'EN' && (
                     <div
-                      className={`truncate text-[11px] font-normal ${
-                        active ? 'text-white/85' : 'text-[#7a7a7a] dark:text-[#999999]'
+                      className={`km-label truncate text-[11px] font-normal ${
+                        active ? 'text-white/85' : 'text-[#6b7280] dark:text-[#94a3b8]'
                       }`}
                     >
                       {item.labelKm}
@@ -376,31 +411,32 @@ export default function App() {
           })}
         </nav>
 
-        <div className="border-t border-[#f0f0f0] dark:border-[#272729] p-4 text-xs text-[#7a7a7a] dark:text-[#cccccc] space-y-1">
-          <div className="font-semibold text-[#1d1d1f] dark:text-white">Exchange Rate</div>
+        <div className="border-t border-[#edf0f5] dark:border-[#2A303C] p-4 text-xs text-[#6b7280] dark:text-[#94a3b8] space-y-1">
+          <div className="font-semibold text-[#111827] dark:text-white">Exchange Rate</div>
           <div className="font-mono-digits">
             1 USD = {settings.exchangeRateKHRPerUSD.toLocaleString()} KHR
           </div>
         </div>
-      </aside>
+        </aside>
+      )}
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile Navigation Drawer (< md) */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#000000] border-r border-[#e0e0e0] dark:border-[#333336]">
-            <div className="flex items-center justify-between border-b border-[#f0f0f0] dark:border-[#272729] px-4 py-4">
-              <span className="apple-display text-base font-semibold text-[#1d1d1f] dark:text-white">
-                Chnaot POS &amp; Ledger Pro
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0d111a] border-r border-[#dce1e8] dark:border-[#2A303C]">
+            <div className="flex items-center justify-between border-b border-[#edf0f5] dark:border-[#2A303C] px-4 py-4">
+              <span className="apple-display text-base font-semibold text-[#111827] dark:text-white">
+                Generic-POS-Pro
               </span>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation menu"
-                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#272729] text-[#1d1d1f] dark:text-white"
+                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f4f6f9] dark:bg-[#181e29] text-[#111827] dark:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -420,11 +456,11 @@ export default function App() {
                     className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold ${
                       active
                         ? 'bg-[#0066cc] text-white'
-                        : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#272729]'
+                        : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#181e29]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span>{bi(item.labelEn, item.labelKm, settings.languageMode)}</span>
+                    <span className="km-label">{bi(item.labelEn, item.labelKm, settings.languageMode)}</span>
                   </button>
                 );
               })}
@@ -435,23 +471,43 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Frosted Apple Sub-Nav Utility Header */}
-        <header className="sticky top-0 z-30 border-b border-[#e0e0e0] dark:border-[#38383c] bg-[#f5f5f7]/85 dark:bg-[#1d1d1f]/85 backdrop-blur-md px-4 py-3 sm:px-6">
+        {/* Utility Header */}
+        <header className="sticky top-0 z-30 border-b border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9]/90 dark:bg-[#111620]/90 backdrop-blur-md px-4 py-3 sm:px-6">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open navigation menu"
-                className="apple-btn-press lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-white"
+                className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-white"
               >
                 <Menu className="h-5 w-5" />
               </button>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((c) => !c)}
+                aria-label={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
+                title={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
+                aria-pressed={!sidebarCollapsed}
+                className="apple-btn-press hidden md:inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] px-3 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634]"
+              >
+                {sidebarCollapsed ? (
+                  <>
+                    <PanelLeftOpen className="h-4 w-4 text-[#0066cc] dark:text-[#2997ff]" />
+                    <span className="hidden lg:inline">Show Panel</span>
+                  </>
+                ) : (
+                  <>
+                    <PanelLeftClose className="h-4 w-4" />
+                    <span className="hidden lg:inline">Hide Panel</span>
+                  </>
+                )}
+              </button>
               <div className="min-w-0">
-                <h1 className="apple-display text-lg sm:text-xl font-semibold text-[#1d1d1f] dark:text-white truncate">
+                <h1 className="apple-display text-lg sm:text-xl font-semibold text-[#111827] dark:text-white truncate">
                   {navItems.find((n) => n.id === activeModule)?.labelEn}
                   {settings.languageMode !== 'EN' && (
-                    <span className="ml-2 font-normal text-[#7a7a7a] dark:text-[#cccccc]">
+                    <span className="km-label ml-2 font-normal text-[#6b7280] dark:text-[#94a3b8]">
                       · {navItems.find((n) => n.id === activeModule)?.labelKm}
                     </span>
                   )}
@@ -467,7 +523,7 @@ export default function App() {
                 aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 aria-pressed={isDark}
-                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-[#2997ff] hover:bg-[#fafafc] dark:hover:bg-[#2a2a2c] shrink-0"
+                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-[#2997ff] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634] shrink-0"
               >
                 {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
               </button>
@@ -475,10 +531,10 @@ export default function App() {
               <div
                 role="group"
                 aria-label="Display Size Switcher"
-                className="inline-flex items-center gap-1 rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-1"
+                className="inline-flex items-center gap-1 rounded-full border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] p-1"
               >
                 <Eye
-                  className="ml-2 mr-0.5 h-4 w-4 text-[#7a7a7a] dark:text-[#cccccc] hidden sm:block"
+                  className="ml-2 mr-0.5 h-4 w-4 text-[#6b7280] dark:text-[#94a3b8] hidden sm:block"
                   aria-hidden="true"
                 />
                 {(['100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
@@ -486,10 +542,10 @@ export default function App() {
                     key={sc}
                     type="button"
                     onClick={() => updateSettings({ displayScale: sc })}
-                    className={`apple-btn-press min-h-[36px] rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                    className={`apple-btn-press min-h-[36px] rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums whitespace-nowrap ${
                       settings.displayScale === sc
                         ? 'bg-[#0066cc] text-white'
-                        : 'text-[#333333] dark:text-[#cccccc] hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]'
+                        : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634]'
                     }`}
                   >
                     {sc}%
@@ -503,8 +559,8 @@ export default function App() {
                 aria-pressed={settings.highContrast}
                 className={`apple-btn-press min-h-[44px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
                   settings.highContrast
-                    ? 'border-[#1d1d1f] dark:border-white bg-[#1d1d1f] dark:bg-white text-white dark:text-[#1d1d1f]'
-                    : 'border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] text-[#333333] dark:text-[#cccccc] hover:bg-[#fafafc] dark:hover:bg-[#2a2a2c]'
+                    ? 'border-[#111827] dark:border-white bg-[#111827] dark:bg-white text-white dark:text-[#111827]'
+                    : 'border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#374151] dark:text-[#e2e8f0] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634]'
                 }`}
               >
                 <Contrast className="h-4 w-4 shrink-0" />
@@ -532,10 +588,10 @@ export default function App() {
           )}
 
           {activeModule === 'cashflow' && (
-            <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-4">
+            <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-4">
               <label
                 htmlFor="cashflow-date-picker"
-                className="text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
+                className="km-label text-sm font-semibold text-[#374151] dark:text-[#e2e8f0]"
               >
                 {bi('Ledger Date', 'កាលបរិច្ឆេទរបាយការណ៍', settings.languageMode)}
               </label>
@@ -544,7 +600,7 @@ export default function App() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="min-h-[44px] rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
+                className="min-h-[44px] rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 text-sm font-semibold text-[#111827] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
               />
             </div>
           )}
