@@ -65,7 +65,8 @@ test('journal: rejects duplicate line IDs and unsafe aggregate totals', () => {
 });
 
 test('journal: rejects duplicate IDs, source postings, and idempotency collisions', () => {
-  assert.throws(() => validateJournalPostingSet([entry(), entry({ id: 'je-1', sourceId: 'order-2', idempotencyKey: 'other' })]), /Duplicate journal entry ID/);\n  assert.throws(() => validateJournalPostingSet([entry(), entry({ id: 'je-2', idempotencyKey: 'other' })]), /source event/);
+  assert.throws(() => validateJournalPostingSet([entry(), entry({ id: 'je-1', sourceId: 'order-2', idempotencyKey: 'other' })]), /Duplicate journal entry ID/);
+  assert.throws(() => validateJournalPostingSet([entry(), entry({ id: 'je-2', idempotencyKey: 'other' })]), /source event/);
   assert.throws(() => validateJournalPostingSet([entry(), entry({ sourceId: 'order-2', id: 'je-2' })]), /idempotency key/);
   assert.throws(() => validateJournalPostingSet([entry()], [
     { idempotencyKey: 'order:order-1:v1', payloadHash: 'different-hash', entryId: 'je-old' },
@@ -97,6 +98,7 @@ test('journal: builds and validates an exact reversal', () => {
 });
 
 test('journal: validates effective dates and reversal references', () => {
-  assert.throws(() => validateJournalEntry(entry({ effectiveDate: '05-12-2026' })), /YYYY-MM-DD/);\n  assert.throws(() => validateJournalEntry(entry({ effectiveDate: '2026-02-31' })), /YYYY-MM-DD/);
+  assert.throws(() => validateJournalEntry(entry({ effectiveDate: '05-12-2026' })), /YYYY-MM-DD/);
+  assert.throws(() => validateJournalEntry(entry({ effectiveDate: '2026-02-31' })), /YYYY-MM-DD/);
   assert.throws(() => validateJournalEntry(entry({ reversalOfEntryId: 'je-1' })), /cannot reverse itself/);
 });
