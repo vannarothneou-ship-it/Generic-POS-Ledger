@@ -156,8 +156,10 @@ test('Payment allocation: rejects invalid paid balances and unsafe arithmetic', 
     () => allocateCreditPayment([{ ...first, paidAmountKHR: 6000 }], buyer.id, 1000),
     PaymentAllocationError
   );
+  const maxFirst = { ...first, id: 'PM-MAX-1', netTotalKHR: Number.MAX_SAFE_INTEGER, paidAmountKHR: 0 };
+  const maxSecond = { ...first, id: 'PM-MAX-2', netTotalKHR: Number.MAX_SAFE_INTEGER, paidAmountKHR: 0 };
   assert.throws(
-    () => allocateCreditPayment([{ ...first, netTotalKHR: Number.MAX_SAFE_INTEGER, paidAmountKHR: 0 }], buyer.id, Number.MAX_SAFE_INTEGER),
+    () => allocateCreditPayment([maxFirst, maxSecond], buyer.id, 1),
     PaymentAllocationError
   );
   assert.throws(

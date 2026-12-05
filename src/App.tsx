@@ -420,7 +420,7 @@ export default function App() {
               payment.direction === 'COLLECT_CREDIT' &&
               (!payment.allocations || payment.allocations.length === 0)
           )
-          ;
+          .map((payment) => payment.amountKHR);
         const priorUnallocatedTotalKHR = sumKHR(priorUnallocatedCollectionsKHR);
         const allocationResult = isCollection
           ? allocateCreditPayment(
