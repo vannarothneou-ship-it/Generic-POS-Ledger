@@ -199,7 +199,8 @@ export class SupabaseLedgerGateway implements LedgerGateway {
       throw new LedgerGatewayError('Supabase ledger posting returned no journal entry ID.');
     }
 
-    // The RPC returns the journal UUID but does not disclose whether it was a replay.\n    return { entryId: data, replayed: null };
+    // The RPC returns the journal UUID but does not disclose whether it was a replay.
+    return { entryId: data, replayed: null };
   }
 }
 
