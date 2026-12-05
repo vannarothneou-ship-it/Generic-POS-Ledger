@@ -346,6 +346,7 @@ export default function App() {
         discountPercent: params.buyer.discountPercent,
         rateFactorT2: params.buyer.rateFactorT2,
         rateFactorT3: params.buyer.rateFactorT3,
+        exchangeRateKHRPerUSD: settings.exchangeRateKHRPerUSD,
         paymentMode: params.paymentMode,
         lines: params.lines,
         totalExpandedEntries,
@@ -368,7 +369,7 @@ export default function App() {
       }));
       return newOrder;
     },
-    [selectedDate, selectedSession, orders]
+    [selectedDate, selectedSession, orders, settings.exchangeRateKHRPerUSD]
   );
 
   const handleVoidOrder = useCallback((orderId: string, reason: string) => {
