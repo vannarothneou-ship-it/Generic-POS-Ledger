@@ -12,7 +12,7 @@ import type { AppStateSnapshot } from './repository';
 
 export interface BackupEnvelope {
   format: 'generic-pos-ledger-backup';
-  version: 1;
+  version: 2;
   exportedAt: string;
   snapshot: AppStateSnapshot;
 }
@@ -282,7 +282,7 @@ export function serializeBackup(
   }
   const envelope: BackupEnvelope = {
     format: 'generic-pos-ledger-backup',
-    version: 1,
+    version: 2,
     exportedAt,
     snapshot,
   };
@@ -299,12 +299,19 @@ export function parseBackup(raw: string): BackupEnvelope {
   if (
     !isRecord(parsed) ||
     parsed.format !== 'generic-pos-ledger-backup' ||
-    parsed.version !== 1 ||
+    ![1, 2].includes(Number(parsed.version)) ||
     typeof parsed.exportedAt !== 'string' ||
     !Number.isFinite(Date.parse(parsed.exportedAt)) ||
     !isSnapshot(parsed.snapshot)
   ) {
     throw new TypeError('Backup file has an unsupported version or invalid data structure.');
   }
-  return parsed as unknown as BackupEnvelope;
+  // Version 1 remains importable. Parsing normalizes the envelope to the current
+  // version without rewriting historical KHR totals or inventing missing FX rates.
+  return {
+    format: 'generic-pos-ledger-backup',
+    version: 2,
+    exportedAt: parsed.exportedAt,
+    snapshot: parsed.snapshot as AppStateSnapshot,
+  };
 }
