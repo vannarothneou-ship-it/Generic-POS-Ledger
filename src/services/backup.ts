@@ -219,7 +219,13 @@ function isSettings(value: unknown): value is AppSettings {
 function getSnapshotValidationIssue(value: unknown): string | null {
   if (!isRecord(value)) return 'snapshot must be an object';
   if (!Array.isArray(value.buyers) || !value.buyers.every(isBuyer)) return 'buyer records are invalid';
-  if (!Array.isArray(value.orders) || !value.orders.every(isOrder)) return 'order records are invalid';
+  if (!Array.isArray(value.orders)) return 'orders must be an array';
+  const invalidOrderIndex = value.orders.findIndex((order) => !isOrder(order));
+  if (invalidOrderIndex >= 0) {
+    const invalidOrder = value.orders[invalidOrderIndex];
+    const invalidId = isRecord(invalidOrder) ? String(invalidOrder.id ?? invalidOrderIndex) : String(invalidOrderIndex);
+    return `order record ${invalidId} is invalid`;
+  }
   if (!isRecord(value.windowResults)) return 'window results must be an object';
   if (!Array.isArray(value.payments) || !value.payments.every(isPayment)) return 'payment records are invalid';
   if (!isSettings(value.settings)) return 'settings are invalid';
