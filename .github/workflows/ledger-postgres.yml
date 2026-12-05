@@ -63,7 +63,7 @@ jobs:
 
           journal_count="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             --no-align --tuples-only --set ON_ERROR_STOP=1 \
-            --command "select count(*) from public.ledger_journal_entries where entity_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and idempotency_key = 'ci:concurrent:one'")"
+            --command "select count(*) from public.ledger_journal_entries where entity_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and idempotency_key = 'ci:concurrent:one'")"
           test "$journal_count" = "1"
 
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
