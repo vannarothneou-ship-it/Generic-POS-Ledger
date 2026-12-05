@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
+  ALL_POSTS,
   AppSettings,
   BatchOrder,
   BuyerProfile,
   LedgerPayment,
   POST_LABELS,
+  PostId,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
