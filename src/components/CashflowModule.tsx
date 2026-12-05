@@ -203,6 +203,68 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     (b) => b.buyer.id === settleModalBuyerId
   );
 
+  // Read-only preview mirrors FIFO and legacy unallocated offsets.
+  // allocateCreditPayment remains authoritative when the operator submits.
+  const activeModalAllocationPreview = useMemo(() => {
+    if (!activeModalBuyerSummary) return [];
+    const buyerId = activeModalBuyerSummary.buyer.id;
+    const eligible = orders
+      .filter(
+        (order) =>
+          order.status === 'ACTIVE' &&
+          order.buyerId === buyerId &&
+          order.paymentMode === 'CREDIT'
+      )
+      .map((order) => ({
+        order,
+        outstanding: Math.max(0, order.netTotalKHR - order.paidAmountKHR),
+      }))
+      .filter((entry) => entry.outstanding > 0)
+      .sort((a, b) => {
+        const dateOrder = a.order.date.localeCompare(b.order.date);
+        if (dateOrder !== 0) return dateOrder;
+        const createdOrder = a.order.createdAt.localeCompare(b.order.createdAt);
+        return createdOrder !== 0 ? createdOrder : a.order.id.localeCompare(b.order.id);
+      });
+
+    let legacyRemaining = payments
+      .filter(
+        (payment) =>
+          payment.buyerId === buyerId &&
+          payment.direction === 'COLLECT_CREDIT' &&
+          (!payment.allocations || payment.allocations.length === 0)
+      )
+      .reduce((sum, payment) => sum + payment.amountKHR, 0);
+
+    for (const entry of eligible) {
+      if (legacyRemaining <= 0) break;
+      const offset = Math.min(legacyRemaining, entry.outstanding);
+      entry.outstanding -= offset;
+      legacyRemaining -= offset;
+    }
+
+    let paymentRemaining = Number(settleAmountInput);
+    if (!Number.isSafeInteger(paymentRemaining) || paymentRemaining <= 0) {
+      paymentRemaining = 0;
+    }
+    return eligible
+      .map(({ order, outstanding }) => {
+        const allocated = Math.min(paymentRemaining, outstanding);
+        paymentRemaining -= allocated;
+        return { order, outstanding, allocated };
+      })
+      .filter((entry) => entry.allocated > 0 || entry.outstanding > 0);
+  }, [activeModalBuyerSummary, orders, payments, settleAmountInput]);
+
+  const activeModalAmount = Number(settleAmountInput);
+  const activeModalBalance = activeModalBuyerSummary
+    ? Math.abs(activeModalBuyerSummary.netBalanceDueFromBuyerKHR)
+    : 0;
+  const activeModalAmountValid =
+    Number.isSafeInteger(activeModalAmount) &&
+    activeModalAmount > 0 &&
+    activeModalAmount <= activeModalBalance;
+
   return (
     <div className="space-y-4">
       {/* Scope Switcher */}
@@ -818,29 +880,91 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
             <div className="mt-4 space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                  Amount (KHR)
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="ledger-settlement-amount" className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                    Amount (KHR)
+                  </label>
+                  <span className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                    Available: {formatKHR(activeModalBalance)}
+                  </span>
+                </div>
                 <input
+                  id="ledger-settlement-amount"
                   type="number"
+                  inputMode="numeric"
                   min={1}
+                  max={activeModalBalance}
                   step={1}
+                  autoFocus
                   value={settleAmountInput}
-                  onChange={(e) => setSettleAmountInput(e.target.value)}
-                  className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                  onChange={(e) => {
+                    setSettleAmountInput(e.target.value);
+                    setSettleError(null);
+                  }}
+                  aria-invalid={settleAmountInput !== '' && !activeModalAmountValid}
+                  aria-describedby="ledger-settlement-amount-help"
+                  className="h-10 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-base font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
                 />
+                <p id="ledger-settlement-amount-help" className="mt-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                  Enter a whole-riel amount. Partial payments are allowed.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[0.25, 0.5, 1].map((fraction) => (
+                    <button
+                      key={fraction}
+                      type="button"
+                      onClick={() => {
+                        const amount = Math.floor(activeModalBalance * fraction);
+                        setSettleAmountInput(String(amount));
+                        setSettleError(null);
+                      }}
+                      className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                    >
+                      {fraction === 1 ? 'Full balance' : String(fraction * 100) + '%'}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                <label htmlFor="ledger-settlement-note" className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                   Note
                 </label>
                 <input
+                  id="ledger-settlement-note"
                   type="text"
+                  maxLength={160}
                   value={settleNoteInput}
                   onChange={(e) => setSettleNoteInput(e.target.value)}
                   className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-sm text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
                 />
               </div>
+              {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0 && (
+                <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                      FIFO allocation preview
+                    </span>
+                    <span className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
+                      {activeModalAllocationPreview.filter((entry) => entry.allocated > 0).length} orders
+                    </span>
+                  </div>
+                  <div className="mt-2 max-h-36 space-y-1.5 overflow-y-auto">
+                    {activeModalAllocationPreview.filter((entry) => entry.allocated > 0).map((entry) => (
+                      <div key={entry.order.id} className="flex items-center justify-between gap-3 text-xs">
+                        <span className="font-mono-digits text-[#374151] dark:text-[#D1D5DB]">{entry.order.id}</span>
+                        <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                          {formatKHR(entry.allocated)}
+                        </span>
+                      </div>
+                    ))}
+                    {activeModalAllocationPreview.every((entry) => entry.allocated === 0) && (
+                      <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
+                        Enter an amount to preview which outstanding orders will receive it.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {settleError && (
@@ -888,7 +1012,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                     );
                   }
                 }}
-                className="apple-btn-primary h-9 px-4 text-xs font-semibold"
+                disabled={!activeModalAmountValid}
+                className="apple-btn-primary h-9 px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Record Settlement
               </button>
