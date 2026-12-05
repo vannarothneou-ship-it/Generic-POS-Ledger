@@ -9,6 +9,7 @@ export interface CheckoutDraft {
   rawText: string;
   paymentMode: PaymentMode;
   savedAt: string;
+  submittedOrderId?: string;
 }
 
 const DRAFT_PREFIX = 'generic_pos_checkout_draft_v1';
@@ -36,7 +37,8 @@ export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
     value.rawText.length <= 100_000 &&
     (value.paymentMode === 'CASH' || value.paymentMode === 'CREDIT') &&
     typeof value.savedAt === 'string' &&
-    Number.isFinite(Date.parse(value.savedAt))
+    Number.isFinite(Date.parse(value.savedAt)) &&
+    (value.submittedOrderId === undefined || typeof value.submittedOrderId === 'string')
   );
 }
 
