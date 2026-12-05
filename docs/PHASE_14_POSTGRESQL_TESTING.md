@@ -23,7 +23,8 @@ The Phase 13 migration now explicitly revokes table privileges from \`PUBLIC\`, 
 7. An unbalanced journal is rejected and leaves neither a journal header nor currency-total changes.
 8. USD cents × captured rate must equal the posted KHR side.
 9. OPERATOR cannot post.
-10. Posted journal headers and lines reject mutation at the database trigger layer.
+10. Two overlapping requests with the same idempotency key serialize and return the same journal ID, leaving exactly one journal.
+11. Posted journal headers and lines reject mutation at the database trigger layer.
 
 ## Execution boundary
 
