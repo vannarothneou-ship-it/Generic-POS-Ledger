@@ -336,7 +336,7 @@ grant execute on function public.ledger_reverse_journal(uuid,date,text,text,text
 
 -- Reconciliation views compare persisted account/currency totals with immutable
 -- journal-line sums. A non-zero delta is a hard exception requiring investigation.
-create or replace view public.ledger_account_currency_reconciliation as
+create or replace view public.ledger_account_currency_reconciliation with (security_invoker = true) as
 with line_totals as (
   select l.entity_id, l.account_id, l.source_currency as currency,
     sum(case when l.debit_khr > 0 then l.source_amount_minor else 0 end)::numeric as debit_source_minor,
