@@ -25,6 +25,7 @@ import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, repository } from './services/repository';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
+import { allocateCreditPayment } from './utils/paymentAllocation';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -325,20 +326,42 @@ export default function App() {
       direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS',
       note: string
     ) => {
-      const payment = {
-        id: `pay_${Date.now()}`,
-        date: selectedDate,
-        buyerId: buyer.id,
-        buyerName: buyer.name,
-        amountKHR: direction === 'PAY_WINNINGS' ? -Math.abs(amountKHR) : Math.abs(amountKHR),
-        direction,
-        note,
-        createdAt: new Date().toISOString(),
-      };
-      setAppState((prev) => ({
-        ...prev,
-        payments: [payment, ...prev.payments],
-      }));
+      setAppState((prev) => {
+        const nowISO = new Date().toISOString();
+        const isCollection = direction === 'COLLECT_CREDIT';
+        const priorUnallocatedCollectionsKHR = prev.payments
+          .filter(
+            (payment) =>
+              payment.buyerId === buyer.id &&
+              payment.direction === 'COLLECT_CREDIT' &&
+              (!payment.allocations || payment.allocations.length === 0)
+          )
+          .reduce((sum, payment) => sum + payment.amountKHR, 0);
+        const allocationResult = isCollection
+          ? allocateCreditPayment(
+              prev.tickets,
+              buyer.id,
+              amountKHR,
+              priorUnallocatedCollectionsKHR
+            )
+          : null;
+        const payment = {
+          id: `pay_${Date.now()}_${prev.payments.length}`,
+          date: selectedDate,
+          buyerId: buyer.id,
+          buyerName: buyer.name,
+          amountKHR: isCollection ? amountKHR : -amountKHR,
+          direction,
+          ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
+          note,
+          createdAt: nowISO,
+        };
+        return {
+          ...prev,
+          tickets: allocationResult ? allocationResult.tickets : prev.tickets,
+          payments: [payment, ...prev.payments],
+        };
+      });
     },
     [selectedDate]
   );

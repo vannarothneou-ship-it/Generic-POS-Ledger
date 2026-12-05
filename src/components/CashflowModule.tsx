@@ -59,6 +59,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [settleModalBuyerId, setSettleModalBuyerId] = useState<string | null>(null);
   const [settleAmountInput, setSettleAmountInput] = useState<string>('');
   const [settleNoteInput, setSettleNoteInput] = useState<string>('');
+  const [settleError, setSettleError] = useState<string | null>(null);
 
   const pmMetrics = useMemo(
     () =>
@@ -640,6 +641,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           type="button"
                           onClick={() => {
                             setSettleModalBuyerId(row.buyer.id);
+                            setSettleError(null);
                             setSettleAmountInput(
                               String(Math.abs(row.netBalanceDueFromBuyerKHR))
                             );
@@ -686,8 +688,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 </label>
                 <input
                   type="number"
-                  min={100}
-                  step={1000}
+                  min={1}
+                  step={1}
                   value={settleAmountInput}
                   onChange={(e) => setSettleAmountInput(e.target.value)}
                   className="min-h-[44px] w-full rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 font-mono-digits text-base font-semibold text-[#111827] dark:text-white focus:border-[#0071e3] focus:outline-none"
@@ -706,6 +708,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               </div>
             </div>
 
+            {settleError && (
+              <p role="alert" className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">
+                {settleError}
+              </p>
+            )}
+
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -718,18 +726,27 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 type="button"
                 onClick={() => {
                   const amt = Number(settleAmountInput);
-                  if (Number.isFinite(amt) && amt > 0) {
-                    const dir =
-                      activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
-                        ? 'COLLECT_CREDIT'
-                        : 'PAY_WINNINGS';
+                  const balance = activeModalBuyerSummary.netBalanceDueFromBuyerKHR;
+                  if (!Number.isSafeInteger(amt) || amt <= 0) {
+                    setSettleError('Enter a positive whole-riel amount.');
+                    return;
+                  }
+                  if (amt > Math.abs(balance)) {
+                    setSettleError(`Amount cannot exceed the current balance of ${formatKHR(Math.abs(balance))}.`);
+                    return;
+                  }
+                  const dir = balance > 0 ? 'COLLECT_CREDIT' : 'PAY_WINNINGS';
+                  try {
                     onRecordPayment(
                       activeModalBuyerSummary.buyer,
                       amt,
                       dir,
                       settleNoteInput || 'Cash settlement'
                     );
+                    setSettleError(null);
                     setSettleModalBuyerId(null);
+                  } catch (error) {
+                    setSettleError(error instanceof Error ? error.message : 'Unable to record this payment.');
                   }
                 }}
                 className="apple-btn-primary min-h-[44px] px-5 py-2 text-sm font-semibold"

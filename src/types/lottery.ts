@@ -184,6 +184,11 @@ export interface DrawResultRecord {
   confirmedAt?: string;
 }
 
+export interface PaymentAllocation {
+  ticketId: string;
+  amountKHR: number;
+}
+
 export interface LedgerPayment {
   id: string;
   date: string;
@@ -191,6 +196,8 @@ export interface LedgerPayment {
   buyerName: string;
   amountKHR: number; // positive = buyer paid debt, negative = host paid winnings
   direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS' | 'ROLLOVER_APPLIED';
+  /** Ticket-level allocation for newly recorded credit collections. Legacy payments may omit this. */
+  allocations?: PaymentAllocation[];
   note: string;
   createdAt: string;
 }

@@ -715,19 +715,29 @@ export function computeBuyerLedgerSummaries(
     const bPayments = payments.filter((p) => p.buyerId === buyer.id);
     const paymentsCollectedKHR = bPayments
       .filter((p) => p.direction === 'COLLECT_CREDIT')
-      .reduce((s, p) => s + p.amountKHR, 0);
+      .reduce((sum, payment) => sum + payment.amountKHR, 0);
+    const legacyUnallocatedCollectionsKHR = bPayments
+      .filter(
+        (payment) =>
+          payment.direction === 'COLLECT_CREDIT' &&
+          (!payment.allocations || payment.allocations.length === 0)
+      )
+      .reduce((sum, payment) => sum + payment.amountKHR, 0);
     const payoutsPaidKHR = bPayments
       .filter((p) => p.direction === 'PAY_WINNINGS')
-      .reduce((s, p) => s + Math.abs(p.amountKHR), 0);
+      .reduce((sum, p) => sum + Math.abs(p.amountKHR), 0);
 
+    // New collections already reduce ticket.paidAmountKHR through allocations.
+    // Only legacy unallocated collections are deducted at customer-ledger level.
+    const remainingCreditKHR = Math.max(0, unpaidCreditKHR - legacyUnallocatedCollectionsKHR);
     const netBalanceDueFromBuyerKHR =
-      unpaidCreditKHR - paymentsCollectedKHR - unsettledWinningsKHR;
+      remainingCreditKHR - unsettledWinningsKHR;
 
     return {
       buyer,
       totalTickets: bTickets.length,
       totalNetVolumeKHR,
-      unpaidCreditKHR: Math.max(0, unpaidCreditKHR - paymentsCollectedKHR),
+      unpaidCreditKHR: remainingCreditKHR,
       totalWinningsKHR,
       unsettledWinningsKHR,
       paymentsCollectedKHR,
