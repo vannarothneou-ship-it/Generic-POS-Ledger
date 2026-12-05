@@ -287,8 +287,9 @@ begin
     if not exists (
       select 1 from public.ledger_accounts a
       where a.entity_id = p_entity_id and a.id = v_account_id and a.is_active
+        and (a.currency_policy = 'MULTI_CURRENCY' or v_currency = 'KHR')
     ) then
-      raise exception 'Journal line references an inactive or foreign account' using errcode = '23503';
+      raise exception 'Journal line references an inactive, foreign, or currency-incompatible account' using errcode = '23503';
     end if;
 
     v_debit_total := v_debit_total + v_debit;
