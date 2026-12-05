@@ -1,0 +1,80 @@
+name: Ledger Supabase Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  supabase-ledger:
+    name: Supabase migrations and ledger database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Start isolated Supabase stack
+        run: supabase start -x studio,edge-runtime,logflare,vector
+
+      - name: Apply the complete ordered migration history
+        run: supabase db reset --local
+
+      - name: Run pgTAP ledger hardening tests
+        run: supabase test db --local
+
+      - name: Verify concurrent idempotent posting
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --set ON_ERROR_STOP=1 --file supabase/ci/concurrent_idempotency_setup.sql
+
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --no-align --tuples-only --set ON_ERROR_STOP=1 \
+            --file supabase/ci/concurrent_idempotency_call.sql > /tmp/ledger-post-a.out &
+          pid_a=$!
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --no-align --tuples-only --set ON_ERROR_STOP=1 \
+            --file supabase/ci/concurrent_idempotency_call.sql > /tmp/ledger-post-b.out &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+
+          cat /tmp/ledger-post-a.out
+          cat /tmp/ledger-post-b.out
+          journal_a="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' /tmp/ledger-post-a.out | tail -n 1)"
+          journal_b="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' /tmp/ledger-post-b.out | tail -n 1)"
+          echo "Concurrent journal IDs: A=$journal_a B=$journal_b"
+          test -n "$journal_a" || { echo "First posting returned no journal UUID"; exit 1; }
+          test -n "$journal_b" || { echo "Second posting returned no journal UUID"; exit 1; }
+          test "$journal_a" = "$journal_b" || { echo "Concurrent requests returned different journal IDs"; exit 1; }
+
+          journal_count="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --no-align --tuples-only --set ON_ERROR_STOP=1 \
+            --command "select count(*) from public.ledger_journal_entries where entity_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and idempotency_key = 'ci:concurrent:one'")"
+          echo "Persisted matching journals: $journal_count"
+          test "$journal_count" = "1" || { echo "Expected one journal for concurrent idempotency key"; exit 1; }
+
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --set ON_ERROR_STOP=1 \
+            --command "drop trigger test_pause_ledger_insert on public.ledger_journal_entries; drop function public.test_pause_ledger_insert()"
+
+      - name: Stop Supabase stack
+        if: always()
+        run: supabase stop --no-backup

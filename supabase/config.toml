@@ -10,7 +10,6 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
-health_timeout = "2m"
 
 [studio]
 enabled = false
