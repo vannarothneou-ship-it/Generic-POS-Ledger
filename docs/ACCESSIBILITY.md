@@ -24,4 +24,4 @@ A `forced-colors: active` rule provides a system-color focus outline so keyboard
 
 - These styles are limited to shared-shell controls covered by the selectors in `src/index.css`.
 - They do not replace semantic HTML, accessible names, correct focus order, dialog focus management, screen-reader testing, or a full page-by-page accessibility review.
-- No transaction, entry, settlement, or domain-specific workflow behavior is changed by this documentation.
+- No transaction, entry, reconciliation, or domain-specific workflow behavior is changed by this documentation.

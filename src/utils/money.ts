@@ -3,7 +3,7 @@
  *
  * KHR is stored as whole riel in this application. Every helper validates finite
  * inputs and rounds monetary results to whole riel using the existing Math.round
- * convention, keeping the current POS totals and receipts compatible.
+ * convention, keeping current POS totals and invoices compatible.
  */
 
 function assertFinite(value: number, label: string): void {
@@ -49,7 +49,7 @@ export function multiplyKHR(amount: number, ...factors: number[]): number {
   assertFinite(amount, 'KHR amount');
   let result = amount;
   for (const factor of factors) {
-    assertFinite(factor, 'Money multiplier');
+    assertFinite(factor, 'Money factor');
     result *= factor;
     assertFinite(result, 'KHR multiplication result');
   }
@@ -59,7 +59,7 @@ export function multiplyKHR(amount: number, ...factors: number[]): number {
 export function calculateDiscountKHR(grossKHR: number, discountPercent: number): number {
   assertFinite(discountPercent, 'Discount percentage');
   if (discountPercent < 0 || discountPercent > 100) {
-    throw new RangeError('Discount percentage must be between 0 and 100.');
+    throw new RangeError('Discount percentage must stay within 0 and 100.');
   }
   return multiplyKHR(grossKHR, discountPercent / 100);
 }
@@ -81,7 +81,7 @@ export function convertToKHR(
 
 export function calculateLineGrossKHR(
   expandedNumberCount: number,
-  unitBetKHR: number,
+  unitRateKHR: number,
   slotCount: number
 ): number {
   for (const [value, label] of [
@@ -92,8 +92,8 @@ export function calculateLineGrossKHR(
       throw new RangeError(`${label} must be a non-negative safe integer.`);
     }
   }
-  if (expandedNumberCount > 0 && slotCount > 0 && unitBetKHR < 0) {
-    throw new RangeError('Unit stake cannot be negative.');
+  if (expandedNumberCount > 0 && slotCount > 0 && unitRateKHR < 0) {
+    throw new RangeError('Unit rate cannot be negative.');
   }
-  return multiplyKHR(unitBetKHR, expandedNumberCount, slotCount);
+  return multiplyKHR(unitRateKHR, expandedNumberCount, slotCount);
 }

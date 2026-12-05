@@ -1,81 +1,81 @@
 import {
   ALL_POSTS,
-  ALL_STATIONS,
-  BetType,
+  ALL_REGIONS,
+  BatchOrder,
+  BatchTierKey,
   BuyerProfile,
-  BuyerSettlementPreview,
-  DrawPostMap,
-  DrawResultRecord,
+  ChannelMatrixMap,
+  ChannelReferenceCodes,
+  CustomerSettlementPreview,
   LedgerPayment,
-  LoPoolEntry,
-  PostDrawNumbers,
+  OrderMatchDetail,
+  OrderSettlement,
   PostId,
-  PrizeTierKey,
+  RegionCycleColumn,
+  RegionId,
   SessionId,
   SessionSummaryMetrics,
-  StationDrawColumn,
-  StationId,
-  Ticket,
-  TicketHitDetail,
-  TicketSettlement,
-} from '../types/lottery';
+  SkuTier,
+  StandardPoolEntry,
+  WindowReferenceRecord,
+} from '../types/pos';
 import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money';
 
-export interface PrizeTierSpec {
-  key: PrizeTierKey;
+export interface BatchTierSpec {
+  key: BatchTierKey;
   label: string;
   kmLabel: string;
   digits: number;
   count: number;
 }
 
-export const PM_PRIZE_TIERS: PrizeTierSpec[] = [
-  { key: 'eighth', label: '8th', kmLabel: 'ទី៨', digits: 2, count: 1 },
-  { key: 'seventh', label: '7th', kmLabel: 'ទី៧', digits: 3, count: 1 },
-  { key: 'sixth', label: '6th', kmLabel: 'ទី៦', digits: 4, count: 3 },
-  { key: 'fifth', label: '5th', kmLabel: 'ទី៥', digits: 4, count: 1 },
-  { key: 'fourth', label: '4th', kmLabel: 'ទី៤', digits: 5, count: 7 },
-  { key: 'third', label: '3rd', kmLabel: 'ទី៣', digits: 5, count: 2 },
-  { key: 'second', label: '2nd', kmLabel: 'ទី២', digits: 5, count: 1 },
-  { key: 'first', label: '1st', kmLabel: 'ទី១', digits: 5, count: 1 },
-  { key: 'special', label: 'Special', kmLabel: 'ពិសេស', digits: 6, count: 1 },
+export const PM_CYCLE_TIERS: BatchTierSpec[] = [
+  { key: 'tier8', label: 'Tier 8', kmLabel: 'កម្រិត ៨', digits: 2, count: 1 },
+  { key: 'tier7', label: 'Tier 7', kmLabel: 'កម្រិត ៧', digits: 3, count: 1 },
+  { key: 'tier6', label: 'Tier 6', kmLabel: 'កម្រិត ៦', digits: 4, count: 3 },
+  { key: 'tier5', label: 'Tier 5', kmLabel: 'កម្រិត ៥', digits: 4, count: 1 },
+  { key: 'tier4', label: 'Tier 4', kmLabel: 'កម្រិត ៤', digits: 5, count: 7 },
+  { key: 'tier3', label: 'Tier 3', kmLabel: 'កម្រិត ៣', digits: 5, count: 2 },
+  { key: 'tier2', label: 'Tier 2', kmLabel: 'កម្រិត ២', digits: 5, count: 1 },
+  { key: 'tier1', label: 'Tier 1', kmLabel: 'កម្រិត ១', digits: 5, count: 1 },
+  { key: 'primary', label: 'Primary', kmLabel: 'គោល', digits: 6, count: 1 },
 ];
 
-export const EV_PRIZE_TIERS: PrizeTierSpec[] = [
-  { key: 'special', label: 'Special', kmLabel: 'ពិសេស', digits: 5, count: 1 },
-  { key: 'first', label: '1st', kmLabel: 'ទី១', digits: 5, count: 1 },
-  { key: 'second', label: '2nd', kmLabel: 'ទី២', digits: 5, count: 2 },
-  { key: 'third', label: '3rd', kmLabel: 'ទី៣', digits: 5, count: 6 },
-  { key: 'fourth', label: '4th', kmLabel: 'ទី៤', digits: 4, count: 4 },
-  { key: 'fifth', label: '5th', kmLabel: 'ទី៥', digits: 4, count: 6 },
-  { key: 'sixth', label: '6th', kmLabel: 'ទី៦', digits: 3, count: 3 },
-  { key: 'seventh', label: '7th', kmLabel: 'ទី៧', digits: 2, count: 4 },
+export const EV_CYCLE_TIERS: BatchTierSpec[] = [
+  { key: 'primary', label: 'Primary', kmLabel: 'គោល', digits: 5, count: 1 },
+  { key: 'tier1', label: 'Tier 1', kmLabel: 'កម្រិត ១', digits: 5, count: 1 },
+  { key: 'tier2', label: 'Tier 2', kmLabel: 'កម្រិត ២', digits: 5, count: 2 },
+  { key: 'tier3', label: 'Tier 3', kmLabel: 'កម្រិត ៣', digits: 5, count: 6 },
+  { key: 'tier4', label: 'Tier 4', kmLabel: 'កម្រិត ៤', digits: 4, count: 4 },
+  { key: 'tier5', label: 'Tier 5', kmLabel: 'កម្រិត ៥', digits: 4, count: 6 },
+  { key: 'tier6', label: 'Tier 6', kmLabel: 'កម្រិត ៦', digits: 3, count: 3 },
+  { key: 'tier7', label: 'Tier 7', kmLabel: 'កម្រិត ៧', digits: 2, count: 4 },
 ];
 
-export function getPrizeTierSchema(session: SessionId): PrizeTierSpec[] {
-  return session === 'PM_1630' ? PM_PRIZE_TIERS : EV_PRIZE_TIERS;
+export function getCycleTierSchema(session: SessionId): BatchTierSpec[] {
+  return session === 'PM_1630' ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 
-export function getDefaultStationIds(session: SessionId): StationId[] {
+export function getDefaultRegionIds(session: SessionId): RegionId[] {
   return session === 'PM_1630' ? ['S1', 'S2', 'S3'] : ['S1'];
 }
 
-export function getDefaultStationNames(session: SessionId): Record<StationId, string> {
+export function getDefaultRegionNames(session: SessionId): Record<RegionId, string> {
   if (session === 'PM_1630') {
     return {
-      S1: 'Station 1 (Đài 1)',
-      S2: 'Station 2 (Đài 2)',
-      S3: 'Station 3 (Đài 3)',
+      S1: 'Region 01 (S1)',
+      S2: 'Region 02 (S2)',
+      S3: 'Region 03 (S3)',
     };
   }
   return {
-    S1: 'XSMB Main (Hà Nội)',
+    S1: 'Zone 01 (Primary)',
     S2: 'Backup Col 2',
     S3: 'Backup Col 3',
   };
 }
 
-export function createEmptyDrawPostMap(): DrawPostMap {
+export function createEmptyChannelMatrixMap(): ChannelMatrixMap {
   return {
     HO: { twoDigit: '', threeDigit: '' },
     A: { twoDigit: '', threeDigit: '' },
@@ -86,38 +86,38 @@ export function createEmptyDrawPostMap(): DrawPostMap {
   };
 }
 
-export function createEmptyStations(
+export function createEmptyRegions(
   session: SessionId
-): Partial<Record<StationId, StationDrawColumn>> {
-  const tiers = getPrizeTierSchema(session);
-  const stationIds = getDefaultStationIds(session);
-  const names = getDefaultStationNames(session);
-  const out: Partial<Record<StationId, StationDrawColumn>> = {};
+): Partial<Record<RegionId, RegionCycleColumn>> {
+  const tiers = getCycleTierSchema(session);
+  const regionIds = getDefaultRegionIds(session);
+  const names = getDefaultRegionNames(session);
+  const out: Partial<Record<RegionId, RegionCycleColumn>> = {};
 
-  for (const sid of stationIds) {
-    const prizes: Partial<Record<PrizeTierKey, string[]>> = {};
+  for (const rid of regionIds) {
+    const tierData: Partial<Record<BatchTierKey, string[]>> = {};
     for (const tier of tiers) {
-      prizes[tier.key] = Array.from({ length: tier.count }, () => '');
+      tierData[tier.key] = Array.from({ length: tier.count }, () => '');
     }
-    out[sid] = {
-      id: sid,
-      name: names[sid],
-      prizes,
+    out[rid] = {
+      id: rid,
+      name: names[rid],
+      tiers: tierData,
     };
   }
   return out;
 }
 
-export function getDrawKey(date: string, session: SessionId): string {
+export function getWindowKey(date: string, session: SessionId): string {
   return `${date}_${session}`;
 }
 
-function getPrizeDigits(
-  col: StationDrawColumn | undefined,
-  tier: PrizeTierKey,
+function getTierDigits(
+  col: RegionCycleColumn | undefined,
+  tier: BatchTierKey,
   idx: number = 0
 ): string {
-  const raw = col?.prizes?.[tier]?.[idx] ?? '';
+  const raw = col?.tiers?.[tier]?.[idx] ?? '';
   return raw.replace(/\D/g, '');
 }
 
@@ -125,61 +125,61 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
   if (session === 'PM_1630') {
     switch (post) {
       case 'HO':
-        return 'S1 · 1st tail (2D/3D)';
+        return 'S1 · Tier 1 tail (T2/T3)';
       case 'A':
-        return 'S1 · 8th (2D) & 7th (3D)';
+        return 'S1 · Tier 8 (T2) & Tier 7 (T3)';
       case 'B':
-        return 'S2 · 8th (2D) & 7th (3D)';
+        return 'S2 · Tier 8 (T2) & Tier 7 (T3)';
       case 'C':
-        return 'S3 · 8th (2D) & 7th (3D)';
+        return 'S3 · Tier 8 (T2) & Tier 7 (T3)';
       case 'D':
-        return 'S1 · Special tail (2D/3D)';
+        return 'S1 · Primary tail (T2/T3)';
       case 'F':
-        return 'S2 · Special tail (2D/3D)';
+        return 'S2 · Primary tail (T2/T3)';
     }
   }
   switch (post) {
     case 'HO':
-      return '1st tail (2D/3D)';
+      return 'Tier 1 tail (T2/T3)';
     case 'A':
-      return '7th[1] (2D) & 6th[1] (3D)';
+      return 'Tier 7[1] (T2) & Tier 6[1] (T3)';
     case 'B':
-      return '7th[2] (2D) & 6th[2] (3D)';
+      return 'Tier 7[2] (T2) & Tier 6[2] (T3)';
     case 'C':
-      return '7th[3] (2D) & 6th[3] (3D)';
+      return 'Tier 7[3] (T2) & Tier 6[3] (T3)';
     case 'D':
-      return '7th[4] (2D) & 5th[1] tail (3D)';
+      return 'Tier 7[4] (T2) & Tier 5[1] tail (T3)';
     case 'F':
-      return 'Special tail (2D/3D)';
+      return 'Primary tail (T2/T3)';
   }
 }
 
 /**
- * Deterministically derives winning 2D & 3D numbers for Channels HO, A, B, C, D, F from
- * the multi-station Draw Result Table, while honoring any manual postOverrides.
+ * Deterministically derives reference Tier-2 & Tier-3 codes for Channels HO, A, B, C, D, F from
+ * the multi-region Reference Grid, while honoring any manual postOverrides.
  */
-export function derivePostsFromStations(
-  stations: Partial<Record<StationId, StationDrawColumn>> | undefined,
+export function derivePostsFromRegions(
+  regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
   session: SessionId,
-  postOverrides?: Partial<Record<PostId, PostDrawNumbers>>
-): DrawPostMap {
-  const derived = createEmptyDrawPostMap();
+  postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>
+): ChannelMatrixMap {
+  const derived = createEmptyChannelMatrixMap();
 
-  if (stations) {
-    const s1 = stations.S1;
-    const s2 = stations.S2;
-    const s3 = stations.S3;
+  if (regions) {
+    const s1 = regions.S1;
+    const s2 = regions.S2;
+    const s3 = regions.S3;
 
     if (session === 'PM_1630') {
-      const s1First = getPrizeDigits(s1, 'first', 0);
-      const s1Eighth = getPrizeDigits(s1, 'eighth', 0);
-      const s1Seventh = getPrizeDigits(s1, 'seventh', 0);
-      const s2Eighth = getPrizeDigits(s2, 'eighth', 0);
-      const s2Seventh = getPrizeDigits(s2, 'seventh', 0);
-      const s3Eighth = getPrizeDigits(s3, 'eighth', 0);
-      const s3Seventh = getPrizeDigits(s3, 'seventh', 0);
-      const s1Spec = getPrizeDigits(s1, 'special', 0);
-      const s2Spec = getPrizeDigits(s2, 'special', 0);
+      const s1First = getTierDigits(s1, 'tier1', 0);
+      const s1Eighth = getTierDigits(s1, 'tier8', 0);
+      const s1Seventh = getTierDigits(s1, 'tier7', 0);
+      const s2Eighth = getTierDigits(s2, 'tier8', 0);
+      const s2Seventh = getTierDigits(s2, 'tier7', 0);
+      const s3Eighth = getTierDigits(s3, 'tier8', 0);
+      const s3Seventh = getTierDigits(s3, 'tier7', 0);
+      const s1Primary = getTierDigits(s1, 'primary', 0);
+      const s2Primary = getTierDigits(s2, 'primary', 0);
 
       derived.HO = {
         twoDigit: s1First.length >= 2 ? s1First.slice(-2) : '',
@@ -198,48 +198,48 @@ export function derivePostsFromStations(
         threeDigit: s3Seventh.length >= 3 ? s3Seventh.slice(-3) : '',
       };
       derived.D = {
-        twoDigit: s1Spec.length >= 2 ? s1Spec.slice(-2) : '',
-        threeDigit: s1Spec.length >= 3 ? s1Spec.slice(-3) : '',
+        twoDigit: s1Primary.length >= 2 ? s1Primary.slice(-2) : '',
+        threeDigit: s1Primary.length >= 3 ? s1Primary.slice(-3) : '',
       };
       derived.F = {
-        twoDigit: s2Spec.length >= 2 ? s2Spec.slice(-2) : '',
-        threeDigit: s2Spec.length >= 3 ? s2Spec.slice(-3) : '',
+        twoDigit: s2Primary.length >= 2 ? s2Primary.slice(-2) : '',
+        threeDigit: s2Primary.length >= 3 ? s2Primary.slice(-3) : '',
       };
     } else {
-      const spec = getPrizeDigits(s1, 'special', 0);
-      const first0 = getPrizeDigits(s1, 'first', 0);
-      const seventh0 = getPrizeDigits(s1, 'seventh', 0);
-      const seventh1 = getPrizeDigits(s1, 'seventh', 1);
-      const seventh2 = getPrizeDigits(s1, 'seventh', 2);
-      const seventh3 = getPrizeDigits(s1, 'seventh', 3);
-      const sixth0 = getPrizeDigits(s1, 'sixth', 0);
-      const sixth1 = getPrizeDigits(s1, 'sixth', 1);
-      const sixth2 = getPrizeDigits(s1, 'sixth', 2);
-      const fifth0 = getPrizeDigits(s1, 'fifth', 0);
+      const primary0 = getTierDigits(s1, 'primary', 0);
+      const tier1_0 = getTierDigits(s1, 'tier1', 0);
+      const tier7_0 = getTierDigits(s1, 'tier7', 0);
+      const tier7_1 = getTierDigits(s1, 'tier7', 1);
+      const tier7_2 = getTierDigits(s1, 'tier7', 2);
+      const tier7_3 = getTierDigits(s1, 'tier7', 3);
+      const tier6_0 = getTierDigits(s1, 'tier6', 0);
+      const tier6_1 = getTierDigits(s1, 'tier6', 1);
+      const tier6_2 = getTierDigits(s1, 'tier6', 2);
+      const tier5_0 = getTierDigits(s1, 'tier5', 0);
 
       derived.HO = {
-        twoDigit: first0.length >= 2 ? first0.slice(-2) : '',
-        threeDigit: first0.length >= 3 ? first0.slice(-3) : '',
+        twoDigit: tier1_0.length >= 2 ? tier1_0.slice(-2) : '',
+        threeDigit: tier1_0.length >= 3 ? tier1_0.slice(-3) : '',
       };
       derived.F = {
-        twoDigit: spec.length >= 2 ? spec.slice(-2) : '',
-        threeDigit: spec.length >= 3 ? spec.slice(-3) : '',
+        twoDigit: primary0.length >= 2 ? primary0.slice(-2) : '',
+        threeDigit: primary0.length >= 3 ? primary0.slice(-3) : '',
       };
       derived.A = {
-        twoDigit: seventh0.length >= 2 ? seventh0.slice(-2) : '',
-        threeDigit: sixth0.length >= 3 ? sixth0.slice(-3) : '',
+        twoDigit: tier7_0.length >= 2 ? tier7_0.slice(-2) : '',
+        threeDigit: tier6_0.length >= 3 ? tier6_0.slice(-3) : '',
       };
       derived.B = {
-        twoDigit: seventh1.length >= 2 ? seventh1.slice(-2) : '',
-        threeDigit: sixth1.length >= 3 ? sixth1.slice(-3) : '',
+        twoDigit: tier7_1.length >= 2 ? tier7_1.slice(-2) : '',
+        threeDigit: tier6_1.length >= 3 ? tier6_1.slice(-3) : '',
       };
       derived.C = {
-        twoDigit: seventh2.length >= 2 ? seventh2.slice(-2) : '',
-        threeDigit: sixth2.length >= 3 ? sixth2.slice(-3) : '',
+        twoDigit: tier7_2.length >= 2 ? tier7_2.slice(-2) : '',
+        threeDigit: tier6_2.length >= 3 ? tier6_2.slice(-3) : '',
       };
       derived.D = {
-        twoDigit: seventh3.length >= 2 ? seventh3.slice(-2) : '',
-        threeDigit: fifth0.length >= 3 ? fifth0.slice(-3) : '',
+        twoDigit: tier7_3.length >= 2 ? tier7_3.slice(-2) : '',
+        threeDigit: tier5_0.length >= 3 ? tier5_0.slice(-3) : '',
       };
     }
   }
@@ -259,177 +259,177 @@ export function derivePostsFromStations(
 }
 
 /**
- * Extracts all 2-digit and 3-digit ending numbers across all prizes in station columns,
- * accumulating exact hit counts and source prize coordinates.
+ * Extracts all 2-digit and 3-digit ending codes across all tiers in region columns,
+ * accumulating exact match counts and source tier coordinates.
  */
-export function extractLoPool(
-  stations: Partial<Record<StationId, StationDrawColumn>> | undefined,
-  filterStations?: StationId[]
-): LoPoolEntry[] {
-  if (!stations) return [];
+export function extractStandardPool(
+  regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
+  filterRegions?: RegionId[]
+): StandardPoolEntry[] {
+  if (!regions) return [];
 
-  const map = new Map<string, LoPoolEntry>();
-  const stationOrder = filterStations ?? ALL_STATIONS;
+  const map = new Map<string, StandardPoolEntry>();
+  const regionOrder = filterRegions ?? ALL_REGIONS;
 
-  for (const sid of stationOrder) {
-    const col = stations[sid];
+  for (const rid of regionOrder) {
+    const col = regions[rid];
     if (!col) continue;
 
-    for (const [tierKey, values] of Object.entries(col.prizes)) {
+    for (const [tierKey, values] of Object.entries(col.tiers)) {
       if (!values) continue;
-      const tier = tierKey as PrizeTierKey;
+      const tier = tierKey as BatchTierKey;
 
       values.forEach((rawVal, idx) => {
         const digits = (rawVal ?? '').replace(/\D/g, '');
         if (digits.length >= 2) {
           const end2 = digits.slice(-2);
-          const key2 = `${sid}_2D_${end2}`;
+          const key2 = `${rid}_T2_${end2}`;
           let entry2 = map.get(key2);
           if (!entry2) {
             entry2 = {
               number: end2,
-              betType: '2D',
-              stationId: sid,
-              hitCount: 0,
+              skuTier: 'TIER_2',
+              regionId: rid,
+              matchCount: 0,
               sources: [],
             };
             map.set(key2, entry2);
           }
-          entry2.hitCount += 1;
-          entry2.sources.push({ tier, index: idx, fullPrize: digits });
+          entry2.matchCount += 1;
+          entry2.sources.push({ tier, index: idx, fullCode: digits });
         }
 
         if (digits.length >= 3) {
           const end3 = digits.slice(-3);
-          const key3 = `${sid}_3D_${end3}`;
+          const key3 = `${rid}_T3_${end3}`;
           let entry3 = map.get(key3);
           if (!entry3) {
             entry3 = {
               number: end3,
-              betType: '3D',
-              stationId: sid,
-              hitCount: 0,
+              skuTier: 'TIER_3',
+              regionId: rid,
+              matchCount: 0,
               sources: [],
             };
             map.set(key3, entry3);
           }
-          entry3.hitCount += 1;
-          entry3.sources.push({ tier, index: idx, fullPrize: digits });
+          entry3.matchCount += 1;
+          entry3.sources.push({ tier, index: idx, fullCode: digits });
         }
       });
     }
   }
 
   return Array.from(map.values()).sort((a, b) => {
-    if (b.hitCount !== a.hitCount) return b.hitCount - a.hitCount;
-    if (a.stationId !== b.stationId) return a.stationId.localeCompare(b.stationId);
+    if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+    if (a.regionId !== b.regionId) return a.regionId.localeCompare(b.regionId);
     return a.number.localeCompare(b.number);
   });
 }
 
-export function countLoHitsForStation(
-  stationCol: StationDrawColumn | undefined,
-  betType: BetType,
+export function countStandardMatchesForRegion(
+  regionCol: RegionCycleColumn | undefined,
+  skuTier: SkuTier,
   targetNumber: string
 ): number {
-  if (!stationCol) return 0;
-  const suffixLen = betType === '2D' ? 2 : 3;
-  let hits = 0;
+  if (!regionCol) return 0;
+  const suffixLen = skuTier === 'TIER_2' ? 2 : 3;
+  let matches = 0;
 
-  for (const values of Object.values(stationCol.prizes)) {
+  for (const values of Object.values(regionCol.tiers)) {
     if (!values) continue;
     for (const rawVal of values) {
       const digits = (rawVal ?? '').replace(/\D/g, '');
       if (digits.length >= suffixLen && digits.slice(-suffixLen) === targetNumber) {
-        hits += 1;
+        matches += 1;
       }
     }
   }
-  return hits;
+  return matches;
 }
 
-export function getEffectiveDrawPosts(drawResult: DrawResultRecord): DrawPostMap {
-  if (drawResult.stations) {
-    const hasStationData = Object.values(drawResult.stations).some((col) =>
+export function getEffectiveChannelPosts(windowResult: WindowReferenceRecord): ChannelMatrixMap {
+  if (windowResult.regions) {
+    const hasRegionData = Object.values(windowResult.regions).some((col) =>
       col
-        ? Object.values(col.prizes).some((arr) =>
+        ? Object.values(col.tiers).some((arr) =>
             arr?.some((v) => v.replace(/\D/g, '').length >= 2)
           )
         : false
     );
-    if (hasStationData) {
-      return derivePostsFromStations(
-        drawResult.stations,
-        drawResult.session,
-        drawResult.postOverrides
+    if (hasRegionData) {
+      return derivePostsFromRegions(
+        windowResult.regions,
+        windowResult.session,
+        windowResult.postOverrides
       );
     }
   }
-  return drawResult.posts;
+  return windowResult.posts;
 }
 
 export function settleSession(
-  tickets: Ticket[],
-  drawResult: DrawResultRecord | undefined
+  orders: BatchOrder[],
+  windowResult: WindowReferenceRecord | undefined
 ): {
-  settlements: TicketSettlement[];
-  winners: TicketSettlement[];
-  totalHits: number;
-  totalPaybackKHR: number;
+  settlements: OrderSettlement[];
+  matchedOrders: OrderSettlement[];
+  totalMatches: number;
+  totalSettlementKHR: number;
 } {
-  const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
-  if (!drawResult || drawResult.status === 'UNENTERED') {
+  const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  if (!windowResult || windowResult.status === 'UNENTERED') {
     return {
-      settlements: activeTickets.map((t) => ({
-        ticket: t,
-        hits: [],
-        hitCount: 0,
-        totalWinningsKHR: 0,
+      settlements: activeOrders.map((o) => ({
+        order: o,
+        matches: [],
+        matchCount: 0,
+        totalRebateKHR: 0,
         unpaidCostKHR:
-          t.paymentMode === 'CREDIT' ? Math.max(0, subtractKHR(t.netTotalKHR, t.paidAmountKHR)) : 0,
-        netPayoutDueKHR: 0,
+          o.paymentMode === 'CREDIT' ? Math.max(0, subtractKHR(o.netTotalKHR, o.paidAmountKHR)) : 0,
+        netSettlementDueKHR: 0,
       })),
-      winners: [],
-      totalHits: 0,
-      totalPaybackKHR: 0,
+      matchedOrders: [],
+      totalMatches: 0,
+      totalSettlementKHR: 0,
     };
   }
 
-  const effectivePosts = getEffectiveDrawPosts(drawResult);
-  const settlements: TicketSettlement[] = [];
-  let totalHits = 0;
-  let totalPaybackKHR = 0;
+  const effectivePosts = getEffectiveChannelPosts(windowResult);
+  const settlements: OrderSettlement[] = [];
+  let totalMatches = 0;
+  let totalSettlementKHR = 0;
 
-  for (const ticket of activeTickets) {
-    const hits: TicketHitDetail[] = [];
+  for (const order of activeOrders) {
+    const matches: OrderMatchDetail[] = [];
 
-    for (const line of ticket.lines) {
-      const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
+    for (const line of order.lines) {
+      const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
 
-      if (line.betMode === 'LO') {
-        const stationsToCheck: StationId[] =
-          line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
+      if (line.allocationMode === 'STANDARD') {
+        const regionsToCheck: RegionId[] =
+          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
 
-        for (const sid of stationsToCheck) {
-          const stationCol = drawResult.stations?.[sid];
-          if (!stationCol) continue;
+        for (const rid of regionsToCheck) {
+          const regionCol = windowResult.regions?.[rid];
+          if (!regionCol) continue;
 
           for (const num of line.expandedNumbers) {
-            const hitCount = countLoHitsForStation(stationCol, line.betType, num);
-            if (hitCount > 0) {
-              const payoutKHR = multiplyKHR(line.unitBetKHR, hitCount, mult);
-              hits.push({
+            const matchCount = countStandardMatchesForRegion(regionCol, line.skuTier, num);
+            if (matchCount > 0) {
+              const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
+              matches.push({
                 lineId: line.id,
                 rawInput: line.rawInput,
-                betMode: 'LO',
+                allocationMode: 'STANDARD',
                 post: 'F',
-                stationId: sid,
-                hitMultiplierCount: hitCount,
-                betType: line.betType,
+                regionId: rid,
+                matchMultiplierCount: matchCount,
+                skuTier: line.skuTier,
                 matchedNumber: num,
-                unitBetKHR: line.unitBetKHR,
-                multiplier: mult,
-                payoutKHR,
+                unitRateKHR: line.unitRateKHR,
+                rateFactor: factor,
+                settlementKHR,
               });
             }
           }
@@ -438,108 +438,108 @@ export function settleSession(
       }
 
       for (const post of line.posts) {
-        const postDraw = effectivePosts[post];
-        if (!postDraw) continue;
+        const channelRef = effectivePosts[post];
+        if (!channelRef) continue;
 
-        const targetWinNum =
-          line.betType === '2D' ? postDraw.twoDigit.trim() : postDraw.threeDigit.trim();
-        if (!targetWinNum) continue;
+        const targetRefNum =
+          line.skuTier === 'TIER_2' ? channelRef.twoDigit.trim() : channelRef.threeDigit.trim();
+        if (!targetRefNum) continue;
 
         for (const num of line.expandedNumbers) {
-          if (num === targetWinNum) {
-            const payoutKHR = multiplyKHR(line.unitBetKHR, mult);
-            hits.push({
+          if (num === targetRefNum) {
+            const settlementKHR = multiplyKHR(line.unitRateKHR, factor);
+            matches.push({
               lineId: line.id,
               rawInput: line.rawInput,
-              betMode: 'POST',
+              allocationMode: 'CHANNEL',
               post,
-              betType: line.betType,
+              skuTier: line.skuTier,
               matchedNumber: num,
-              unitBetKHR: line.unitBetKHR,
-              multiplier: mult,
-              payoutKHR,
+              unitRateKHR: line.unitRateKHR,
+              rateFactor: factor,
+              settlementKHR,
             });
           }
         }
       }
     }
 
-    const totalWinningsKHR = sumKHR(hits.map((hit) => hit.payoutKHR));
+    const totalRebateKHR = sumKHR(matches.map((m) => m.settlementKHR));
     const unpaidCostKHR =
-      ticket.paymentMode === 'CREDIT'
-        ? Math.max(0, subtractKHR(ticket.netTotalKHR, ticket.paidAmountKHR))
+      order.paymentMode === 'CREDIT'
+        ? Math.max(0, subtractKHR(order.netTotalKHR, order.paidAmountKHR))
         : 0;
-    const netPayoutDueKHR = subtractKHR(totalWinningsKHR, unpaidCostKHR);
+    const netSettlementDueKHR = subtractKHR(totalRebateKHR, unpaidCostKHR);
 
-    totalHits += hits.reduce((s, h) => s + (h.hitMultiplierCount ?? 1), 0);
-    totalPaybackKHR = addKHR(totalPaybackKHR, totalWinningsKHR);
+    totalMatches += matches.reduce((s, m) => s + (m.matchMultiplierCount ?? 1), 0);
+    totalSettlementKHR = addKHR(totalSettlementKHR, totalRebateKHR);
 
     settlements.push({
-      ticket,
-      hits,
-      hitCount: hits.length,
-      totalWinningsKHR,
+      order,
+      matches,
+      matchCount: matches.length,
+      totalRebateKHR,
       unpaidCostKHR,
-      netPayoutDueKHR,
+      netSettlementDueKHR,
     });
   }
 
-  const winners = settlements
-    .filter((s) => s.hitCount > 0)
-    .sort((a, b) => b.totalWinningsKHR - a.totalWinningsKHR);
+  const matchedOrders = settlements
+    .filter((s) => s.matchCount > 0)
+    .sort((a, b) => b.totalRebateKHR - a.totalRebateKHR);
 
   return {
     settlements,
-    winners,
-    totalHits,
-    totalPaybackKHR,
+    matchedOrders,
+    totalMatches,
+    totalSettlementKHR,
   };
 }
 
-export function computeBuyerSettlementPreviews(
-  settlements: TicketSettlement[]
-): BuyerSettlementPreview[] {
-  const map = new Map<string, BuyerSettlementPreview>();
+export function computeCustomerSettlementPreviews(
+  settlements: OrderSettlement[]
+): CustomerSettlementPreview[] {
+  const map = new Map<string, CustomerSettlementPreview>();
 
   for (const st of settlements) {
-    const t = st.ticket;
-    let entry = map.get(t.buyerId);
+    const o = st.order;
+    let entry = map.get(o.buyerId);
     if (!entry) {
       entry = {
-        buyerId: t.buyerId,
-        buyerName: t.buyerName,
-        ticketCount: 0,
+        buyerId: o.buyerId,
+        buyerName: o.buyerName,
+        orderCount: 0,
         grossCollectedKHR: 0,
         discountKHR: 0,
         netBilledKHR: 0,
         unpaidCreditKHR: 0,
-        postWinningsKHR: 0,
-        loWinningsKHR: 0,
-        totalWinningsKHR: 0,
-        netPayableToBuyerKHR: 0,
+        channelRebateKHR: 0,
+        standardRebateKHR: 0,
+        totalRebateKHR: 0,
+        netSettlementToBuyerKHR: 0,
       };
-      map.set(t.buyerId, entry);
+      map.set(o.buyerId, entry);
     }
 
-    entry.ticketCount += 1;
-    entry.grossCollectedKHR = addKHR(entry.grossCollectedKHR, t.grossTotalKHR);
-    entry.discountKHR = addKHR(entry.discountKHR, t.discountAmountKHR);
-    entry.netBilledKHR = addKHR(entry.netBilledKHR, t.netTotalKHR);
+    entry.orderCount += 1;
+    entry.grossCollectedKHR = addKHR(entry.grossCollectedKHR, o.grossTotalKHR);
+    entry.discountKHR = addKHR(entry.discountKHR, o.discountAmountKHR);
+    entry.netBilledKHR = addKHR(entry.netBilledKHR, o.netTotalKHR);
     entry.unpaidCreditKHR = addKHR(entry.unpaidCreditKHR, st.unpaidCostKHR);
 
-    for (const h of st.hits) {
-      if (h.betMode === 'LO') {
-        entry.loWinningsKHR = addKHR(entry.loWinningsKHR, h.payoutKHR);
+    for (const m of st.matches) {
+      if (m.allocationMode === 'STANDARD') {
+        entry.standardRebateKHR = addKHR(entry.standardRebateKHR, m.settlementKHR);
       } else {
-        entry.postWinningsKHR = addKHR(entry.postWinningsKHR, h.payoutKHR);
+        entry.channelRebateKHR = addKHR(entry.channelRebateKHR, m.settlementKHR);
       }
     }
-    entry.totalWinningsKHR = addKHR(entry.totalWinningsKHR, st.totalWinningsKHR);
-    entry.netPayableToBuyerKHR = subtractKHR(entry.totalWinningsKHR, entry.unpaidCreditKHR);
+    entry.totalRebateKHR = addKHR(entry.totalRebateKHR, st.totalRebateKHR);
+    entry.netSettlementToBuyerKHR = subtractKHR(entry.totalRebateKHR, entry.unpaidCreditKHR);
   }
 
   return Array.from(map.values()).sort(
-    (a, b) => Math.abs(b.netPayableToBuyerKHR) - Math.abs(a.netPayableToBuyerKHR)
+    (a, b) => Math.abs(b.netSettlementToBuyerKHR) - Math.abs(a.netSettlementToBuyerKHR)
   );
 }
 
@@ -571,48 +571,47 @@ function randomDigits(rng: () => number, length: number): string {
 }
 
 /**
- * Deterministic simulated full Draw Result Table keyed strictly by (date, session).
- * Generates all station prize tiers (XSMN 3x18 prizes or XSMB 27 prizes) and
- * automatically derives the 5-post (F, A, B, C, D) map.
+ * Deterministic reference code generator keyed strictly by (date, session).
+ * Generates all region tier tables and automatically derives the 6-channel (HO, A, B, C, D, F) map.
  */
-export function generateSimulatedLiveDraw(
+export function generateDeterministicReferenceSheet(
   date: string,
   session: SessionId
-): DrawResultRecord {
-  const rng = createSeededRng(`CHNAOT_FULL_DRAW_${date}_${session}`);
-  const tiers = getPrizeTierSchema(session);
-  const stationIds = getDefaultStationIds(session);
-  const names = getDefaultStationNames(session);
-  const stations: Partial<Record<StationId, StationDrawColumn>> = {};
+): WindowReferenceRecord {
+  const rng = createSeededRng(`POS_CYCLE_REF_${date}_${session}`);
+  const tiers = getCycleTierSchema(session);
+  const regionIds = getDefaultRegionIds(session);
+  const names = getDefaultRegionNames(session);
+  const regions: Partial<Record<RegionId, RegionCycleColumn>> = {};
 
-  for (const sid of stationIds) {
-    const prizes: Partial<Record<PrizeTierKey, string[]>> = {};
+  for (const rid of regionIds) {
+    const tierData: Partial<Record<BatchTierKey, string[]>> = {};
     for (const tier of tiers) {
-      prizes[tier.key] = Array.from({ length: tier.count }, () =>
+      tierData[tier.key] = Array.from({ length: tier.count }, () =>
         randomDigits(rng, tier.digits)
       );
     }
-    stations[sid] = {
-      id: sid,
-      name: names[sid],
-      prizes,
+    regions[rid] = {
+      id: rid,
+      name: names[rid],
+      tiers: tierData,
     };
   }
 
-  const posts = derivePostsFromStations(stations, session);
+  const posts = derivePostsFromRegions(regions, session);
 
   return {
-    key: getDrawKey(date, session),
+    key: getWindowKey(date, session),
     date,
     session,
     posts,
-    stations,
+    regions,
     postOverrides: {},
     status: 'DRAFT',
     sourceLabel:
       session === 'PM_1630'
-        ? 'Demo Sample Sheet · XSMN 3-Station (Verify Official)'
-        : 'Demo Sample Sheet · XSMB 27-Prize (Verify Official)',
+        ? 'Reference Sheet · Cycle-A Region 01-03'
+        : 'Reference Sheet · Cycle-B Zone 01',
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -620,77 +619,77 @@ export function generateSimulatedLiveDraw(
 export function computeSessionMetrics(
   date: string,
   session: SessionId,
-  allTickets: Ticket[],
-  drawResult?: DrawResultRecord
+  allOrders: BatchOrder[],
+  windowResult?: WindowReferenceRecord
 ): SessionSummaryMetrics {
-  const sessionTickets = allTickets.filter((t) => t.date === date && t.session === session);
-  const active = sessionTickets.filter((t) => t.status === 'ACTIVE');
-  const voided = sessionTickets.filter((t) => t.status === 'VOIDED');
+  const sessionOrders = allOrders.filter((o) => o.date === date && o.session === session);
+  const active = sessionOrders.filter((o) => o.status === 'ACTIVE');
+  const voided = sessionOrders.filter((o) => o.status === 'VOIDED');
 
-  const grossSalesKHR = active.reduce((s, t) => s + t.grossTotalKHR, 0);
-  const discountTotalKHR = active.reduce((s, t) => s + t.discountAmountKHR, 0);
-  const netCollectedKHR = active.reduce((s, t) => s + t.netTotalKHR, 0);
+  const grossSalesKHR = active.reduce((s, o) => s + o.grossTotalKHR, 0);
+  const discountTotalKHR = active.reduce((s, o) => s + o.discountAmountKHR, 0);
+  const netCollectedKHR = active.reduce((s, o) => s + o.netTotalKHR, 0);
   const cashCollectedKHR = active.reduce(
-    (s, t) => s + (t.paymentMode === 'CASH' ? t.netTotalKHR : t.paidAmountKHR),
+    (s, o) => s + (o.paymentMode === 'CASH' ? o.netTotalKHR : o.paidAmountKHR),
     0
   );
   const creditIssuedKHR = active.reduce(
-    (s, t) => s + (t.paymentMode === 'CREDIT' ? Math.max(0, t.netTotalKHR - t.paidAmountKHR) : 0),
+    (s, o) => s + (o.paymentMode === 'CREDIT' ? Math.max(0, o.netTotalKHR - o.paidAmountKHR) : 0),
     0
   );
 
-  const isSettled = Boolean(drawResult && drawResult.status === 'CONFIRMED');
-  const settlement = isSettled ? settleSession(active, drawResult) : null;
-  const totalPaybackKHR = settlement ? settlement.totalPaybackKHR : 0;
-  const netProfitKHR = netCollectedKHR - totalPaybackKHR;
+  const isSettled = Boolean(windowResult && windowResult.status === 'CONFIRMED');
+  const settlement = isSettled ? settleSession(active, windowResult) : null;
+  const totalSettlementKHR = settlement ? settlement.totalSettlementKHR : 0;
+  const netProfitKHR = netCollectedKHR - totalSettlementKHR;
 
   return {
     date,
     session,
-    activeTicketCount: active.length,
-    voidedTicketCount: voided.length,
+    activeOrderCount: active.length,
+    voidedOrderCount: voided.length,
     grossSalesKHR,
     discountTotalKHR,
     netCollectedKHR,
     cashCollectedKHR,
     creditIssuedKHR,
-    totalPaybackKHR,
+    totalSettlementKHR,
     netProfitKHR,
     isSettled,
   };
 }
 
-export interface BuyerLedgerSummary {
+export interface CustomerLedgerSummary {
   buyer: BuyerProfile;
-  totalTickets: number;
+  totalOrders: number;
   totalNetVolumeKHR: number;
   unpaidCreditKHR: number;
-  totalWinningsKHR: number;
-  unsettledWinningsKHR: number;
+  totalRebateKHR: number;
+  unsettledCreditKHR: number;
   paymentsCollectedKHR: number;
-  payoutsPaidKHR: number;
-  /** Positive = Buyer owes Host; Negative = Host owes Buyer */
+  settlementsPaidKHR: number;
+  /** Positive = Customer owes Operator; Negative = Operator owes Customer */
   netBalanceDueFromBuyerKHR: number;
 }
 
-export function computeBuyerLedgerSummaries(
+export function computeCustomerLedgerSummaries(
   buyers: BuyerProfile[],
-  tickets: Ticket[],
-  drawResults: Record<string, DrawResultRecord>,
+  orders: BatchOrder[],
+  windowResults: Record<string, WindowReferenceRecord>,
   payments: LedgerPayment[]
-): BuyerLedgerSummary[] {
-  const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
+): CustomerLedgerSummary[] {
+  const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
 
-  // Pre-compute winnings per ticket across confirmed draws
-  const ticketWinningsMap = new Map<string, number>();
-  const confirmedDraws = Object.values(drawResults).filter((d) => d.status === 'CONFIRMED');
-  for (const draw of confirmedDraws) {
-    const sessionTickets = activeTickets.filter(
-      (t) => t.date === draw.date && t.session === draw.session
+  // Pre-compute rebates per order across confirmed windows
+  const orderRebateMap = new Map<string, number>();
+  const confirmedWindows = Object.values(windowResults).filter((w) => w.status === 'CONFIRMED');
+  for (const winRef of confirmedWindows) {
+    const sessionOrders = activeOrders.filter(
+      (o) => o.date === winRef.date && o.session === winRef.session
     );
-    const { settlements } = settleSession(sessionTickets, draw);
+    const { settlements } = settleSession(sessionOrders, winRef);
     for (const st of settlements) {
-      ticketWinningsMap.set(st.ticket.id, st.totalWinningsKHR);
+      orderRebateMap.set(st.order.id, st.totalRebateKHR);
     }
   }
 
@@ -699,20 +698,20 @@ export function computeBuyerLedgerSummaries(
   );
 
   return buyers.map((buyer) => {
-    const bTickets = activeTickets.filter((t) => t.buyerId === buyer.id);
-    const totalNetVolumeKHR = bTickets.reduce((s, t) => s + t.netTotalKHR, 0);
-    const unpaidCreditKHR = bTickets.reduce(
-      (s, t) => s + (t.paymentMode === 'CREDIT' ? Math.max(0, t.netTotalKHR - t.paidAmountKHR) : 0),
+    const bOrders = activeOrders.filter((o) => o.buyerId === buyer.id);
+    const totalNetVolumeKHR = bOrders.reduce((s, o) => s + o.netTotalKHR, 0);
+    const unpaidCreditKHR = bOrders.reduce(
+      (s, o) => s + (o.paymentMode === 'CREDIT' ? Math.max(0, o.netTotalKHR - o.paidAmountKHR) : 0),
       0
     );
 
-    let totalWinningsKHR = 0;
-    let unsettledWinningsKHR = 0;
-    for (const t of bTickets) {
-      const win = ticketWinningsMap.get(t.id) ?? 0;
-      totalWinningsKHR += win;
-      if (win > 0 && !t.payoutSettled) {
-        unsettledWinningsKHR += win;
+    let totalRebateKHR = 0;
+    let unsettledCreditKHR = 0;
+    for (const o of bOrders) {
+      const rebate = orderRebateMap.get(o.id) ?? 0;
+      totalRebateKHR += rebate;
+      if (rebate > 0 && !o.settlementCleared) {
+        unsettledCreditKHR += rebate;
       }
     }
 
@@ -729,25 +728,24 @@ export function computeBuyerLedgerSummaries(
           (!payment.allocations || payment.allocations.length === 0)
       )
       .reduce((sum, payment) => sum + payment.amountKHR, 0);
-    const payoutsPaidKHR = bPayments
-      .filter((p) => p.direction === 'PAY_WINNINGS')
+    const settlementsPaidKHR = bPayments
+      .filter((p) => p.direction === 'PAY_SETTLEMENT')
       .reduce((sum, p) => sum + Math.abs(p.amountKHR), 0);
 
-    // New collections already reduce ticket.paidAmountKHR through allocations.
+    // New collections already reduce order.paidAmountKHR through allocations.
     // Only legacy unallocated collections are deducted at customer-ledger level.
     const remainingCreditKHR = Math.max(0, unpaidCreditKHR - legacyUnallocatedCollectionsKHR);
-    const netBalanceDueFromBuyerKHR =
-      remainingCreditKHR - unsettledWinningsKHR;
+    const netBalanceDueFromBuyerKHR = remainingCreditKHR - unsettledCreditKHR;
 
     return {
       buyer,
-      totalTickets: bTickets.length,
+      totalOrders: bOrders.length,
       totalNetVolumeKHR,
       unpaidCreditKHR: remainingCreditKHR,
-      totalWinningsKHR,
-      unsettledWinningsKHR,
+      totalRebateKHR,
+      unsettledCreditKHR,
       paymentsCollectedKHR,
-      payoutsPaidKHR,
+      settlementsPaidKHR,
       netBalanceDueFromBuyerKHR,
     };
   });

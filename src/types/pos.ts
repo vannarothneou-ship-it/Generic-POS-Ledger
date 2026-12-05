@@ -4,12 +4,12 @@ export const ALL_POSTS: PostId[] = ['HO', 'A', 'B', 'C', 'D', 'F'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 
 export const POST_LABELS: Record<PostId, { en: string; km: string; short: string }> = {
-  HO: { en: 'Post ហូ (Ho)', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
-  A: { en: 'Post A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
-  B: { en: 'Post B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
-  C: { en: 'Post C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
-  D: { en: 'Post D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
-  F: { en: 'Post F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
+  HO: { en: 'Channel HO', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
+  A: { en: 'Channel A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
+  B: { en: 'Channel B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
+  C: { en: 'Channel C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
+  D: { en: 'Channel D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
+  F: { en: 'Channel F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
 };
 
 export type SessionId = 'PM_1630' | 'EV_1830';
@@ -17,7 +17,7 @@ export type SessionId = 'PM_1630' | 'EV_1830';
 export interface SessionConfig {
   id: SessionId;
   codePrefix: 'PM' | 'EV';
-  drawTimeLabel: string;
+  windowTimeLabel: string;
   cutoffTimeLabel: string;
   cutoffHour: number;
   cutoffMinute: number;
@@ -30,60 +30,60 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
   PM_1630: {
     id: 'PM_1630',
     codePrefix: 'PM',
-    drawTimeLabel: '4:30 PM',
+    windowTimeLabel: '4:30 PM',
     cutoffTimeLabel: '4:15 PM',
     cutoffHour: 16,
     cutoffMinute: 15,
-    sourceName: 'XSMN (Southern)',
+    sourceName: 'Cycle-A Standard (Region 01-03)',
     enName: 'Afternoon 4:30 PM',
-    kmName: 'ពេលរសៀល ៤:៣០',
+    kmName: 'វគ្គរសៀល ៤:៣០',
   },
   EV_1830: {
     id: 'EV_1830',
     codePrefix: 'EV',
-    drawTimeLabel: '6:30 PM',
+    windowTimeLabel: '6:30 PM',
     cutoffTimeLabel: '6:15 PM',
     cutoffHour: 18,
     cutoffMinute: 15,
-    sourceName: 'XSMB (Northern)',
+    sourceName: 'Cycle-B Standard (Zone 01)',
     enName: 'Evening 6:30 PM',
-    kmName: 'ពេលយប់ ៦:៣០',
+    kmName: 'វគ្គល្ងាច ៦:៣០',
   },
 };
 
-export type BetType = '2D' | '3D';
-export type BetMode = 'POST' | 'LO';
-export type BetCurrency = 'KHR' | 'USD';
+export type SkuTier = 'TIER_2' | 'TIER_3';
+export type AllocationMode = 'CHANNEL' | 'STANDARD';
+export type OrderCurrency = 'KHR' | 'USD';
 export type PaymentMode = 'CASH' | 'CREDIT';
-export type TicketStatus = 'ACTIVE' | 'VOIDED';
+export type OrderStatus = 'ACTIVE' | 'VOIDED';
 export type ThemeMode = 'light' | 'dark';
 
-export type StationId = 'S1' | 'S2' | 'S3';
-export const ALL_STATIONS: StationId[] = ['S1', 'S2', 'S3'];
+export type RegionId = 'S1' | 'S2' | 'S3';
+export const ALL_REGIONS: RegionId[] = ['S1', 'S2', 'S3'];
 
-export type PrizeTierKey =
-  | 'eighth'
-  | 'seventh'
-  | 'sixth'
-  | 'fifth'
-  | 'fourth'
-  | 'third'
-  | 'second'
-  | 'first'
-  | 'special';
+export type BatchTierKey =
+  | 'tier8'
+  | 'tier7'
+  | 'tier6'
+  | 'tier5'
+  | 'tier4'
+  | 'tier3'
+  | 'tier2'
+  | 'tier1'
+  | 'primary';
 
-export interface StationDrawColumn {
-  id: StationId;
+export interface RegionCycleColumn {
+  id: RegionId;
   name: string;
-  prizes: Partial<Record<PrizeTierKey, string[]>>;
+  tiers: Partial<Record<BatchTierKey, string[]>>;
 }
 
-export interface LoPoolEntry {
+export interface StandardPoolEntry {
   number: string;
-  betType: BetType;
-  stationId: StationId;
-  hitCount: number;
-  sources: Array<{ tier: PrizeTierKey; index: number; fullPrize: string }>;
+  skuTier: SkuTier;
+  regionId: RegionId;
+  matchCount: number;
+  sources: Array<{ tier: BatchTierKey; index: number; fullCode: string }>;
 }
 
 export type DisplayScale = '100' | '125' | '150' | '175';
@@ -95,9 +95,9 @@ export interface BuyerProfile {
   name: string;
   phone?: string;
   role: 'AGENT' | 'WALK_IN' | 'VIP';
-  discountPercent: number; // e.g. 20 for 20% កាត់ទឹក
-  multiplier2D: number; // default 80
-  multiplier3D: number; // default 700
+  discountPercent: number;
+  rateFactorT2: number; // default 80
+  rateFactorT3: number; // default 700
   defaultPaymentMode: PaymentMode;
   allowCreditOverflow: boolean;
   sessionBudgetLimitKHR: number | null; // null = unlimited
@@ -105,27 +105,27 @@ export interface BuyerProfile {
   createdAt: string;
 }
 
-export interface TicketLine {
+export interface OrderLine {
   id: string;
   rawInput: string;
   normalizedCode: string; // e.g., "123x", "333", "20~29"
-  betType: BetType;
-  betMode?: BetMode; // default 'POST'
-  isPermutation: boolean;
-  isRange: boolean;
+  skuTier: SkuTier;
+  allocationMode?: AllocationMode; // default 'CHANNEL'
+  isVariantSet: boolean;
+  isSequence: boolean;
   expandedNumbers: string[];
-  currency: BetCurrency;
+  currency: OrderCurrency;
   originalAmount: number; // e.g. 2 for 2$, 500 for 500 KHR
-  unitBetKHR: number;
+  unitRateKHR: number;
   hasExplicitAmount?: boolean;
-  betOrigin?: 'EXPLICIT' | 'INHERITED' | 'QUICK_PRICE';
-  channelOrigin?: 'EXPLICIT' | 'STICKY' | 'GLOBAL';
+  rateOrigin?: 'EXPLICIT' | 'INHERITED' | 'QUICK_PRICE';
+  channelOrigin?: 'EXPLICIT' | 'PINNED' | 'GLOBAL';
   posts: PostId[];
-  loStations?: StationId[];
+  standardRegions?: RegionId[];
   lineGrossKHR: number;
 }
 
-export interface TicketRevision {
+export interface OrderRevision {
   version: number;
   editedAt: string;
   reason: string;
@@ -136,48 +136,48 @@ export interface TicketRevision {
   note?: string;
 }
 
-export interface Ticket {
+export interface BatchOrder {
   id: string; // e.g., PM-0001, EV-0001
   date: string; // YYYY-MM-DD
   session: SessionId;
   buyerId: string;
   buyerName: string;
   discountPercent: number;
-  multiplier2D: number;
-  multiplier3D: number;
+  rateFactorT2: number;
+  rateFactorT3: number;
   paymentMode: PaymentMode;
-  lines: TicketLine[];
+  lines: OrderLine[];
   totalExpandedEntries: number;
   grossTotalKHR: number;
   discountAmountKHR: number;
   netTotalKHR: number;
   paidAmountKHR: number; // equals netTotalKHR if CASH, or partial/0 if CREDIT
-  status: TicketStatus;
+  status: OrderStatus;
   version: number;
-  revisions: TicketRevision[];
+  revisions: OrderRevision[];
   voidReason?: string;
   voidedAt?: string;
-  rolloverFromTicketId?: string;
-  payoutSettled?: boolean;
-  payoutSettledAt?: string;
+  rolloverFromOrderId?: string;
+  settlementCleared?: boolean;
+  settlementClearedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface PostDrawNumbers {
+export interface ChannelReferenceCodes {
   twoDigit: string; // "00"-"99" or ""
   threeDigit: string; // "000"-"999" or ""
 }
 
-export type DrawPostMap = Record<PostId, PostDrawNumbers>;
+export type ChannelMatrixMap = Record<PostId, ChannelReferenceCodes>;
 
-export interface DrawResultRecord {
+export interface WindowReferenceRecord {
   key: string; // `${date}_${session}`
   date: string;
   session: SessionId;
-  posts: DrawPostMap;
-  stations?: Partial<Record<StationId, StationDrawColumn>>;
-  postOverrides?: Partial<Record<PostId, PostDrawNumbers>>;
+  posts: ChannelMatrixMap;
+  regions?: Partial<Record<RegionId, RegionCycleColumn>>;
+  postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>;
   status: 'UNENTERED' | 'DRAFT' | 'CONFIRMED';
   sourceLabel?: string;
   fetchedAt?: string;
@@ -185,7 +185,7 @@ export interface DrawResultRecord {
 }
 
 export interface PaymentAllocation {
-  ticketId: string;
+  orderId: string;
   amountKHR: number;
 }
 
@@ -194,13 +194,13 @@ export interface LedgerPayment {
   date: string;
   buyerId: string;
   buyerName: string;
-  amountKHR: number; // positive = buyer paid debt, negative = host paid winnings
-  direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS' | 'ROLLOVER_APPLIED' | 'REVERSAL';
+  amountKHR: number; // positive = customer paid credit, negative = operator issued settlement
+  direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT' | 'ROLLOVER_APPLIED' | 'REVERSAL';
   /** Original payment referenced by an immutable reversal event. */
   reversalOfPaymentId?: string;
   /** Required operator explanation stored on the reversal event. */
   reversalReason?: string;
-  /** Ticket-level allocation for newly recorded credit collections. Legacy payments may omit this. */
+  /** Order-level allocation for newly recorded credit collections. Legacy payments may omit this. */
   allocations?: PaymentAllocation[];
   note: string;
   createdAt: string;
@@ -209,10 +209,10 @@ export interface LedgerPayment {
 export interface AppSettings {
   hostName: string;
   exchangeRateKHRPerUSD: number; // default 4000
-  defaultMultiplier2D: number; // default 80
-  defaultMultiplier3D: number; // default 700
-  riskAlertThresholdKHR: number; // default 300000
-  maxAcceptableSessionLossKHR: number; // default 500000
+  defaultRateFactorT2: number; // default 80
+  defaultRateFactorT3: number; // default 700
+  riskAlertThresholdKHR: number; // default 250000
+  maxAcceptableSessionLossKHR: number; // default 400000
   displayScale: DisplayScale;
   highContrast: boolean;
   themeMode: ThemeMode;
@@ -226,18 +226,18 @@ export interface ParsedLineResult {
   rawLine: string;
   isHeaderOnly: boolean;
   headerPosts?: PostId[];
-  line?: TicketLine;
+  line?: OrderLine;
   error?: string;
 }
 
 export interface NumberExposureEntry {
-  key: string; // `${post}_${betType}_${number}`
+  key: string; // `${post}_${skuTier}_${number}`
   post: PostId;
-  betType: BetType;
+  skuTier: SkuTier;
   number: string;
-  totalUnitStakeKHR: number;
-  potentialPayoutKHR: number;
-  ticketCount: number;
+  totalUnitVolumeKHR: number;
+  projectedSettlementKHR: number;
+  orderCount: number;
   exceedsThreshold: boolean;
 }
 
@@ -264,66 +264,66 @@ export interface MonteCarloResult {
   executedMs: number;
 }
 
-export interface HedgeRecommendation {
+export interface RebalanceRecommendation {
   post: PostId;
-  betType: BetType;
+  skuTier: SkuTier;
   number: string;
-  currentUnitStakeKHR: number;
-  currentPayoutKHR: number;
-  safeMaxPayoutKHR: number;
-  excessStakeToForwardKHR: number;
-  payoutReducedKHR: number;
+  currentUnitVolumeKHR: number;
+  currentLiabilityKHR: number;
+  safeMaxLiabilityKHR: number;
+  excessVolumeToTransferKHR: number;
+  liabilityReducedKHR: number;
 }
 
-export interface TicketHitDetail {
+export interface OrderMatchDetail {
   lineId: string;
   rawInput: string;
-  betMode?: BetMode;
+  allocationMode?: AllocationMode;
   post: PostId;
-  stationId?: StationId;
-  hitMultiplierCount?: number; // N hits for LO bets
-  betType: BetType;
+  regionId?: RegionId;
+  matchMultiplierCount?: number; // N matches for STANDARD channel orders
+  skuTier: SkuTier;
   matchedNumber: string;
-  unitBetKHR: number;
-  multiplier: number;
-  payoutKHR: number;
+  unitRateKHR: number;
+  rateFactor: number;
+  settlementKHR: number;
 }
 
-export interface TicketSettlement {
-  ticket: Ticket;
-  hits: TicketHitDetail[];
-  hitCount: number;
-  totalWinningsKHR: number;
+export interface OrderSettlement {
+  order: BatchOrder;
+  matches: OrderMatchDetail[];
+  matchCount: number;
+  totalRebateKHR: number;
   unpaidCostKHR: number;
-  netPayoutDueKHR: number; // totalWinnings - unpaidCost (can be negative if credit ticket didn't win enough, or positive if owed to buyer)
+  netSettlementDueKHR: number;
 }
 
-export interface BuyerSettlementPreview {
+export interface CustomerSettlementPreview {
   buyerId: string;
   buyerName: string;
-  ticketCount: number;
+  orderCount: number;
   grossCollectedKHR: number;
   discountKHR: number;
   netBilledKHR: number;
   unpaidCreditKHR: number;
-  postWinningsKHR: number;
-  loWinningsKHR: number;
-  totalWinningsKHR: number;
-  /** Positive = Host owes Buyer payout; Negative = Buyer owes Host */
-  netPayableToBuyerKHR: number;
+  channelRebateKHR: number;
+  standardRebateKHR: number;
+  totalRebateKHR: number;
+  /** Positive = Operator owes Customer settlement; Negative = Customer owes Operator */
+  netSettlementToBuyerKHR: number;
 }
 
 export interface SessionSummaryMetrics {
   date: string;
   session: SessionId;
-  activeTicketCount: number;
-  voidedTicketCount: number;
+  activeOrderCount: number;
+  voidedOrderCount: number;
   grossSalesKHR: number;
   discountTotalKHR: number;
   netCollectedKHR: number;
   cashCollectedKHR: number;
   creditIssuedKHR: number;
-  totalPaybackKHR: number;
+  totalSettlementKHR: number;
   netProfitKHR: number;
   isSettled: boolean;
 }

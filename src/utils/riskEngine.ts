@@ -1,15 +1,15 @@
 import {
   ALL_POSTS,
-  BetMode,
-  BetType,
-  HedgeRecommendation,
+  AllocationMode,
+  BatchOrder,
   MonteCarloBucket,
   MonteCarloResult,
   NumberExposureEntry,
   PostId,
-  StationId,
-  Ticket,
-} from '../types/lottery';
+  RebalanceRecommendation,
+  RegionId,
+  SkuTier,
+} from '../types/pos';
 import { addKHR, multiplyKHR, sumKHR } from './money';
 
 const POST_INDEX: Record<PostId, number> = {
@@ -22,57 +22,59 @@ const POST_INDEX: Record<PostId, number> = {
 };
 
 export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
-  betMode?: BetMode;
-  stationId?: StationId;
+  allocationMode?: AllocationMode;
+  regionId?: RegionId;
 }
 
 export function computeSessionExposure(
-  tickets: Ticket[],
+  orders: BatchOrder[],
   riskThresholdKHR: number
 ): ExtendedNumberExposureEntry[] {
-  const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
+  const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
   const map = new Map<
     string,
     {
       post: PostId;
-      betMode: BetMode;
-      stationId?: StationId;
-      betType: BetType;
+      allocationMode: AllocationMode;
+      regionId?: RegionId;
+      skuTier: SkuTier;
       number: string;
-      totalUnitStakeKHR: number;
-      potentialPayoutKHR: number;
-      ticketIds: Set<string>;
+      totalUnitVolumeKHR: number;
+      projectedSettlementKHR: number;
+      orderIds: Set<string>;
     }
   >();
 
-  for (const ticket of activeTickets) {
-    for (const line of ticket.lines) {
-      const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
+  for (const order of activeOrders) {
+    for (const line of order.lines) {
+      const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
 
-      if (line.betMode === 'LO') {
-        const stations: StationId[] =
-          line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
-        for (const sid of stations) {
+      if (line.allocationMode === 'STANDARD') {
+        const regions: RegionId[] =
+          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
+        for (const rid of regions) {
           for (const num of line.expandedNumbers) {
-            const key = `LO_${sid}_${line.betType}_${num}`;
+            const key = `STD_${rid}_${line.skuTier}_${num}`;
             let entry = map.get(key);
             if (!entry) {
               entry = {
                 post: 'HO',
-                betMode: 'LO',
-                stationId: sid,
-                betType: line.betType,
+                allocationMode: 'STANDARD',
+                regionId: rid,
+                skuTier: line.skuTier,
                 number: num,
-                totalUnitStakeKHR: 0,
-                potentialPayoutKHR: 0,
-                ticketIds: new Set<string>(),
+                totalUnitVolumeKHR: 0,
+                projectedSettlementKHR: 0,
+                orderIds: new Set<string>(),
               };
               map.set(key, entry);
             }
-            entry.totalUnitStakeKHR = addKHR(entry.totalUnitStakeKHR, line.unitBetKHR);
-            // Conservative 1-hit liability display for Lo
-            entry.potentialPayoutKHR = addKHR(entry.potentialPayoutKHR, multiplyKHR(line.unitBetKHR, mult));
-            entry.ticketIds.add(ticket.id);
+            entry.totalUnitVolumeKHR = addKHR(entry.totalUnitVolumeKHR, line.unitRateKHR);
+            entry.projectedSettlementKHR = addKHR(
+              entry.projectedSettlementKHR,
+              multiplyKHR(line.unitRateKHR, factor)
+            );
+            entry.orderIds.add(order.id);
           }
         }
         continue;
@@ -80,23 +82,23 @@ export function computeSessionExposure(
 
       for (const post of line.posts) {
         for (const num of line.expandedNumbers) {
-          const key = `${post}_${line.betType}_${num}`;
+          const key = `${post}_${line.skuTier}_${num}`;
           let entry = map.get(key);
           if (!entry) {
             entry = {
               post,
-              betMode: 'POST',
-              betType: line.betType,
+              allocationMode: 'CHANNEL',
+              skuTier: line.skuTier,
               number: num,
-              totalUnitStakeKHR: 0,
-              potentialPayoutKHR: 0,
-              ticketIds: new Set<string>(),
+              totalUnitVolumeKHR: 0,
+              projectedSettlementKHR: 0,
+              orderIds: new Set<string>(),
             };
             map.set(key, entry);
           }
-          entry.totalUnitStakeKHR += line.unitBetKHR;
-          entry.potentialPayoutKHR += line.unitBetKHR * mult;
-          entry.ticketIds.add(ticket.id);
+          entry.totalUnitVolumeKHR += line.unitRateKHR;
+          entry.projectedSettlementKHR += line.unitRateKHR * factor;
+          entry.orderIds.add(order.id);
         }
       }
     }
@@ -107,61 +109,61 @@ export function computeSessionExposure(
     list.push({
       key,
       post: val.post,
-      betMode: val.betMode,
-      stationId: val.stationId,
-      betType: val.betType,
+      allocationMode: val.allocationMode,
+      regionId: val.regionId,
+      skuTier: val.skuTier,
       number: val.number,
-      totalUnitStakeKHR: val.totalUnitStakeKHR,
-      potentialPayoutKHR: val.potentialPayoutKHR,
-      ticketCount: val.ticketIds.size,
-      exceedsThreshold: val.potentialPayoutKHR >= riskThresholdKHR,
+      totalUnitVolumeKHR: val.totalUnitVolumeKHR,
+      projectedSettlementKHR: val.projectedSettlementKHR,
+      orderCount: val.orderIds.size,
+      exceedsThreshold: val.projectedSettlementKHR >= riskThresholdKHR,
     });
   }
 
-  list.sort((a, b) => b.potentialPayoutKHR - a.potentialPayoutKHR);
+  list.sort((a, b) => b.projectedSettlementKHR - a.projectedSettlementKHR);
   return list;
 }
 
 export function runMonteCarloSimulation(
-  tickets: Ticket[],
+  orders: BatchOrder[],
   runs: number = 10000
 ): MonteCarloResult {
   const t0 = performance.now();
-  const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
-  const totalNetCollectedKHR = sumKHR(activeTickets.map((ticket) => ticket.netTotalKHR));
+  const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  const totalNetCollectedKHR = sumKHR(activeOrders.map((order) => order.netTotalKHR));
 
-  const postCount = ALL_POSTS.length; // 6 posts: HO, A, B, C, D, F
-  const payout2D = Array.from({ length: postCount }, () => new Float64Array(100));
-  const payout3D = Array.from({ length: postCount }, () => new Float64Array(1000));
+  const postCount = ALL_POSTS.length; // 6 channels: HO, A, B, C, D, F
+  const liabilityT2 = Array.from({ length: postCount }, () => new Float64Array(100));
+  const liabilityT3 = Array.from({ length: postCount }, () => new Float64Array(1000));
 
-  // Lo lookup per station (S1=0, S2=1, S3=2)
-  const stationIdxMap: Record<StationId, number> = { S1: 0, S2: 1, S3: 2 };
-  const loPayout2D = Array.from({ length: 3 }, () => new Float64Array(100));
-  const loPayout3D = Array.from({ length: 3 }, () => new Float64Array(1000));
-  let hasLo2D = false;
-  let hasLo3D = false;
+  // Standard channel lookup per region (S1=0, S2=1, S3=2)
+  const regionIdxMap: Record<RegionId, number> = { S1: 0, S2: 1, S3: 2 };
+  const stdLiabilityT2 = Array.from({ length: 3 }, () => new Float64Array(100));
+  const stdLiabilityT3 = Array.from({ length: 3 }, () => new Float64Array(1000));
+  let hasStdT2 = false;
+  let hasStdT3 = false;
 
-  for (const ticket of activeTickets) {
-    for (const line of ticket.lines) {
-      const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
-      const linePayout = multiplyKHR(line.unitBetKHR, mult);
+  for (const order of activeOrders) {
+    for (const line of order.lines) {
+      const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
+      const lineLiability = multiplyKHR(line.unitRateKHR, factor);
 
-      if (line.betMode === 'LO') {
-        const stations: StationId[] =
-          line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
-        for (const sid of stations) {
-          const sIdx = stationIdxMap[sid];
-          if (line.betType === '2D') {
-            hasLo2D = true;
+      if (line.allocationMode === 'STANDARD') {
+        const regions: RegionId[] =
+          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
+        for (const rid of regions) {
+          const rIdx = regionIdxMap[rid];
+          if (line.skuTier === 'TIER_2') {
+            hasStdT2 = true;
             for (const num of line.expandedNumbers) {
               const nIdx = Number.parseInt(num, 10);
-              if (nIdx >= 0 && nIdx < 100) loPayout2D[sIdx][nIdx] += linePayout;
+              if (nIdx >= 0 && nIdx < 100) stdLiabilityT2[rIdx][nIdx] += lineLiability;
             }
           } else {
-            hasLo3D = true;
+            hasStdT3 = true;
             for (const num of line.expandedNumbers) {
               const nIdx = Number.parseInt(num, 10);
-              if (nIdx >= 0 && nIdx < 1000) loPayout3D[sIdx][nIdx] += linePayout;
+              if (nIdx >= 0 && nIdx < 1000) stdLiabilityT3[rIdx][nIdx] += lineLiability;
             }
           }
         }
@@ -171,18 +173,18 @@ export function runMonteCarloSimulation(
       for (const post of line.posts) {
         const pIdx = POST_INDEX[post];
         if (pIdx === undefined) continue;
-        if (line.betType === '2D') {
+        if (line.skuTier === 'TIER_2') {
           for (const num of line.expandedNumbers) {
             const nIdx = Number.parseInt(num, 10);
             if (nIdx >= 0 && nIdx < 100) {
-              payout2D[pIdx][nIdx] += linePayout;
+              liabilityT2[pIdx][nIdx] += lineLiability;
             }
           }
         } else {
           for (const num of line.expandedNumbers) {
             const nIdx = Number.parseInt(num, 10);
             if (nIdx >= 0 && nIdx < 1000) {
-              payout3D[pIdx][nIdx] += linePayout;
+              liabilityT3[pIdx][nIdx] += lineLiability;
             }
           }
         }
@@ -191,36 +193,36 @@ export function runMonteCarloSimulation(
   }
 
   const profits = new Float64Array(runs);
-  let profitWins = 0;
+  let profitCount = 0;
   let sumProfit = 0;
 
   for (let i = 0; i < runs; i++) {
-    let drawPayout = 0;
+    let cycleSettlement = 0;
     for (let p = 0; p < postCount; p++) {
       const d2 = Math.floor(Math.random() * 100);
       const d3 = Math.floor(Math.random() * 1000);
-      drawPayout += payout2D[p][d2] + payout3D[p][d3];
+      cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
     }
 
-    if (hasLo2D || hasLo3D) {
+    if (hasStdT2 || hasStdT3) {
       for (let s = 0; s < 3; s++) {
-        if (hasLo2D) {
+        if (hasStdT2) {
           for (let k = 0; k < 18; k++) {
-            drawPayout += loPayout2D[s][Math.floor(Math.random() * 100)];
+            cycleSettlement += stdLiabilityT2[s][Math.floor(Math.random() * 100)];
           }
         }
-        if (hasLo3D) {
+        if (hasStdT3) {
           for (let k = 0; k < 17; k++) {
-            drawPayout += loPayout3D[s][Math.floor(Math.random() * 1000)];
+            cycleSettlement += stdLiabilityT3[s][Math.floor(Math.random() * 1000)];
           }
         }
       }
     }
 
-    const netProfit = totalNetCollectedKHR - drawPayout;
+    const netProfit = totalNetCollectedKHR - cycleSettlement;
     profits[i] = netProfit;
     sumProfit += netProfit;
-    if (netProfit > 0) profitWins++;
+    if (netProfit > 0) profitCount++;
   }
 
   const sorted = Array.from(profits).sort((a, b) => a - b);
@@ -230,7 +232,7 @@ export function runMonteCarloSimulation(
   const worstSimulatedProfitKHR = sorted[0] ?? 0;
   const bestSimulatedProfitKHR = sorted[runs - 1] ?? 0;
   const meanProfitKHR = sumProfit / runs;
-  const probabilityOfProfitPct = (profitWins / runs) * 100;
+  const probabilityOfProfitPct = (profitCount / runs) * 100;
 
   const buckets = buildProfitBuckets(sorted, totalNetCollectedKHR);
   const executedMs = Math.max(1, Math.round(performance.now() - t0));
@@ -297,15 +299,15 @@ function buildProfitBuckets(sortedProfits: number[], netCollected: number): Mont
 
   const buckets: MonteCarloBucket[] = [];
   for (let i = 0; i < edges.length - 1; i++) {
-    const lo = edges[i];
-    const hi = edges[i + 1];
+    const low = edges[i];
+    const high = edges[i + 1];
     buckets.push({
-      label: formatBucketRange(lo, hi),
-      minProfitKHR: lo,
-      maxProfitKHR: hi,
+      label: formatBucketRange(low, high),
+      minProfitKHR: low,
+      maxProfitKHR: high,
       count: 0,
       percentage: 0,
-      isProfitZone: lo >= 0,
+      isProfitZone: low >= 0,
     });
   }
 
@@ -326,115 +328,117 @@ function buildProfitBuckets(sortedProfits: number[], netCollected: number): Mont
   return buckets;
 }
 
-function formatBucketRange(lo: number, hi: number): string {
+function formatBucketRange(low: number, high: number): string {
   const fmt = (v: number) => {
     const k = Math.round(v / 1000);
     if (k === 0) return '0';
     return `${k}k`;
   };
-  if (hi === 0) return `< 0`;
-  if (lo <= 0 && hi > 0) return `0 to +${fmt(hi)}`;
-  return `${fmt(lo)} to ${fmt(hi)}`;
+  if (high === 0) return `< 0`;
+  if (low <= 0 && high > 0) return `0 to +${fmt(high)}`;
+  return `${fmt(low)} to ${fmt(high)}`;
 }
 
 export interface StressTestOutput {
-  projectedPaybackKHR: number;
+  projectedLiabilityKHR: number;
   netProfitKHR: number;
-  avg2DPayoutKHR: number;
-  avg3DPayoutKHR: number;
-  top2DMatched: NumberExposureEntry[];
-  top3DMatched: NumberExposureEntry[];
+  avgT2LiabilityKHR: number;
+  avgT3LiabilityKHR: number;
+  topT2Matched: NumberExposureEntry[];
+  topT3Matched: NumberExposureEntry[];
 }
 
 export function computeWhatIfStressTest(
-  tickets: Ticket[],
+  orders: BatchOrder[],
   exposures: NumberExposureEntry[],
-  hits2D: number,
-  hits3D: number,
+  matchesT2: number,
+  matchesT3: number,
   mode: 'AVERAGE' | 'WORST_CASE'
 ): StressTestOutput {
-  const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
-  const totalNetCollectedKHR = activeTickets.reduce((acc, t) => acc + t.netTotalKHR, 0);
+  const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  const totalNetCollectedKHR = activeOrders.reduce((acc, o) => acc + o.netTotalKHR, 0);
 
-  const exp2D = exposures.filter((e) => e.betType === '2D');
-  const exp3D = exposures.filter((e) => e.betType === '3D');
+  const expT2 = exposures.filter((e) => e.skuTier === 'TIER_2');
+  const expT3 = exposures.filter((e) => e.skuTier === 'TIER_3');
 
-  const avg2DPayoutKHR =
-    exp2D.length > 0
-      ? exp2D.reduce((s, e) => s + e.potentialPayoutKHR, 0) / exp2D.length
+  const avgT2LiabilityKHR =
+    expT2.length > 0
+      ? expT2.reduce((s, e) => s + e.projectedSettlementKHR, 0) / expT2.length
       : 0;
-  const avg3DPayoutKHR =
-    exp3D.length > 0
-      ? exp3D.reduce((s, e) => s + e.potentialPayoutKHR, 0) / exp3D.length
+  const avgT3LiabilityKHR =
+    expT3.length > 0
+      ? expT3.reduce((s, e) => s + e.projectedSettlementKHR, 0) / expT3.length
       : 0;
 
   if (mode === 'WORST_CASE') {
-    const top2DMatched = exp2D.slice(0, hits2D);
-    const top3DMatched = exp3D.slice(0, hits3D);
-    const payback2D = top2DMatched.reduce((s, e) => s + e.potentialPayoutKHR, 0);
-    const payback3D = top3DMatched.reduce((s, e) => s + e.potentialPayoutKHR, 0);
-    const projectedPaybackKHR = payback2D + payback3D;
+    const topT2Matched = expT2.slice(0, matchesT2);
+    const topT3Matched = expT3.slice(0, matchesT3);
+    const settleT2 = topT2Matched.reduce((s, e) => s + e.projectedSettlementKHR, 0);
+    const settleT3 = topT3Matched.reduce((s, e) => s + e.projectedSettlementKHR, 0);
+    const projectedLiabilityKHR = settleT2 + settleT3;
     return {
-      projectedPaybackKHR,
-      netProfitKHR: totalNetCollectedKHR - projectedPaybackKHR,
-      avg2DPayoutKHR,
-      avg3DPayoutKHR,
-      top2DMatched,
-      top3DMatched,
+      projectedLiabilityKHR,
+      netProfitKHR: totalNetCollectedKHR - projectedLiabilityKHR,
+      avgT2LiabilityKHR,
+      avgT3LiabilityKHR,
+      topT2Matched,
+      topT3Matched,
     };
   }
 
-  const projectedPaybackKHR = Math.round(hits2D * avg2DPayoutKHR + hits3D * avg3DPayoutKHR);
+  const projectedLiabilityKHR = Math.round(
+    matchesT2 * avgT2LiabilityKHR + matchesT3 * avgT3LiabilityKHR
+  );
   return {
-    projectedPaybackKHR,
-    netProfitKHR: totalNetCollectedKHR - projectedPaybackKHR,
-    avg2DPayoutKHR,
-    avg3DPayoutKHR,
-    top2DMatched: [],
-    top3DMatched: [],
+    projectedLiabilityKHR,
+    netProfitKHR: totalNetCollectedKHR - projectedLiabilityKHR,
+    avgT2LiabilityKHR,
+    avgT3LiabilityKHR,
+    topT2Matched: [],
+    topT3Matched: [],
   };
 }
 
-export function computeAutoHedgeRecommendations(
+export function computeAutoRebalanceRecommendations(
   exposures: NumberExposureEntry[],
   totalNetCollectedKHR: number,
   maxAcceptableLossKHR: number,
-  simultaneousHitBuffer: number = 2
-): HedgeRecommendation[] {
-  const totalPayoutBudget = totalNetCollectedKHR + Math.max(0, maxAcceptableLossKHR);
-  const safeMaxPayoutPerHit = Math.max(
+  simultaneousMatchBuffer: number = 2
+): RebalanceRecommendation[] {
+  const totalSettlementBudget = totalNetCollectedKHR + Math.max(0, maxAcceptableLossKHR);
+  const safeMaxLiabilityPerMatch = Math.max(
     10_000,
-    Math.floor(totalPayoutBudget / Math.max(1, simultaneousHitBuffer))
+    Math.floor(totalSettlementBudget / Math.max(1, simultaneousMatchBuffer))
   );
 
-  const recs: HedgeRecommendation[] = [];
+  const recs: RebalanceRecommendation[] = [];
 
   for (const exp of exposures) {
-    if (exp.potentialPayoutKHR > safeMaxPayoutPerHit) {
-      const excessPayout = exp.potentialPayoutKHR - safeMaxPayoutPerHit;
-      const effectiveMultiplier =
-        exp.totalUnitStakeKHR > 0
-          ? exp.potentialPayoutKHR / exp.totalUnitStakeKHR
-          : exp.betType === '2D'
+    if (exp.projectedSettlementKHR > safeMaxLiabilityPerMatch) {
+      const excessLiability = exp.projectedSettlementKHR - safeMaxLiabilityPerMatch;
+      const effectiveFactor =
+        exp.totalUnitVolumeKHR > 0
+          ? exp.projectedSettlementKHR / exp.totalUnitVolumeKHR
+          : exp.skuTier === 'TIER_2'
           ? 80
           : 700;
 
-      const rawExcessStake = excessPayout / effectiveMultiplier;
-      const excessStakeToForwardKHR = Math.max(
+      const rawExcessVolume = excessLiability / effectiveFactor;
+      const excessVolumeToTransferKHR = Math.max(
         100,
-        Math.ceil(rawExcessStake / 100) * 100
+        Math.ceil(rawExcessVolume / 100) * 100
       );
-      const cappedForward = Math.min(exp.totalUnitStakeKHR, excessStakeToForwardKHR);
+      const cappedTransfer = Math.min(exp.totalUnitVolumeKHR, excessVolumeToTransferKHR);
 
       recs.push({
         post: exp.post,
-        betType: exp.betType,
+        skuTier: exp.skuTier,
         number: exp.number,
-        currentUnitStakeKHR: exp.totalUnitStakeKHR,
-        currentPayoutKHR: exp.potentialPayoutKHR,
-        safeMaxPayoutKHR: safeMaxPayoutPerHit,
-        excessStakeToForwardKHR: cappedForward,
-        payoutReducedKHR: Math.round(cappedForward * effectiveMultiplier),
+        currentUnitVolumeKHR: exp.totalUnitVolumeKHR,
+        currentLiabilityKHR: exp.projectedSettlementKHR,
+        safeMaxLiabilityKHR: safeMaxLiabilityPerMatch,
+        excessVolumeToTransferKHR: cappedTransfer,
+        liabilityReducedKHR: Math.round(cappedTransfer * effectiveFactor),
       });
     }
   }
@@ -444,28 +448,28 @@ export function computeAutoHedgeRecommendations(
 
 export function getPostExposureTotals(
   exposures: ExtendedNumberExposureEntry[]
-): Record<PostId, { stakeKHR: number; maxPayoutKHR: number }> & {
-  LO: { stakeKHR: number; maxPayoutKHR: number };
+): Record<PostId, { volumeKHR: number; maxLiabilityKHR: number }> & {
+  STANDARD: { volumeKHR: number; maxLiabilityKHR: number };
 } {
   const result = {
-    LO: { stakeKHR: 0, maxPayoutKHR: 0 },
-  } as Record<PostId, { stakeKHR: number; maxPayoutKHR: number }> & {
-    LO: { stakeKHR: number; maxPayoutKHR: number };
+    STANDARD: { volumeKHR: 0, maxLiabilityKHR: 0 },
+  } as Record<PostId, { volumeKHR: number; maxLiabilityKHR: number }> & {
+    STANDARD: { volumeKHR: number; maxLiabilityKHR: number };
   };
   for (const p of ALL_POSTS) {
-    result[p] = { stakeKHR: 0, maxPayoutKHR: 0 };
+    result[p] = { volumeKHR: 0, maxLiabilityKHR: 0 };
   }
   for (const e of exposures) {
-    if (e.betMode === 'LO') {
-      result.LO.stakeKHR += e.totalUnitStakeKHR;
-      if (e.potentialPayoutKHR > result.LO.maxPayoutKHR) {
-        result.LO.maxPayoutKHR = e.potentialPayoutKHR;
+    if (e.allocationMode === 'STANDARD') {
+      result.STANDARD.volumeKHR += e.totalUnitVolumeKHR;
+      if (e.projectedSettlementKHR > result.STANDARD.maxLiabilityKHR) {
+        result.STANDARD.maxLiabilityKHR = e.projectedSettlementKHR;
       }
       continue;
     }
-    result[e.post].stakeKHR += e.totalUnitStakeKHR;
-    if (e.potentialPayoutKHR > result[e.post].maxPayoutKHR) {
-      result[e.post].maxPayoutKHR = e.potentialPayoutKHR;
+    result[e.post].volumeKHR += e.totalUnitVolumeKHR;
+    if (e.projectedSettlementKHR > result[e.post].maxLiabilityKHR) {
+      result[e.post].maxLiabilityKHR = e.projectedSettlementKHR;
     }
   }
   return result;

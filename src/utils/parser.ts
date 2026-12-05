@@ -1,22 +1,22 @@
 import {
   ABCD_POSTS,
   ALL_POSTS,
-  ALL_STATIONS,
-  BetCurrency,
-  BetMode,
-  BetType,
+  ALL_REGIONS,
+  AllocationMode,
+  OrderCurrency,
+  OrderLine,
   ParsedLineResult,
   PostId,
-  StationId,
-  TicketLine,
-} from '../types/lottery';
+  RegionId,
+  SkuTier,
+} from '../types/pos';
 import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
 
-export function getUniquePermutations(digits: string): string[] {
+export function getUniqueVariants(digits: string): string[] {
   const results = new Set<string>();
   const arr = digits.split('');
 
-  function permute(current: string[], remaining: string[]) {
+  function expand(current: string[], remaining: string[]) {
     if (remaining.length === 0) {
       results.add(current.join(''));
       return;
@@ -27,11 +27,11 @@ export function getUniquePermutations(digits: string): string[] {
       if (used.has(ch)) continue;
       used.add(ch);
       const nextRemaining = [...remaining.slice(0, i), ...remaining.slice(i + 1)];
-      permute([...current, ch], nextRemaining);
+      expand([...current, ch], nextRemaining);
     }
   }
 
-  permute([], arr);
+  expand([], arr);
   return Array.from(results);
 }
 
@@ -69,7 +69,7 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
     return ['F'];
   }
 
-  // Must not look like a bet number (e.g. 2+ consecutive digits)
+  // Must not look like a multi-digit SKU code
   if (/\d{2,}/.test(cleaned)) {
     return null;
   }
@@ -95,26 +95,51 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
   return ALL_POSTS.filter((p) => found.includes(p));
 }
 
-export function parsePostHeader(rawLine: string): { mode: BetMode; posts?: PostId[] } | null {
+function isStandardChannelToken(tok: string): boolean {
+  const normalized = tok.trim().toLowerCase();
+  return (
+    normalized === 's' ||
+    normalized === 'std' ||
+    normalized === 'standard' ||
+    normalized === 'allch'
+  );
+}
+
+function parseStandardRegionToken(tok: string): RegionId[] | null {
+  const up = tok.trim().toUpperCase();
+  if (up === 'ALL' || up === 'S123') return [...ALL_REGIONS];
+  const m = up.match(/^S([123]+)$/);
+  if (!m) return null;
+  const set = new Set<RegionId>();
+  for (const ch of m[1]) {
+    const rid = `S${ch}` as RegionId;
+    if (ALL_REGIONS.includes(rid)) set.add(rid);
+  }
+  return set.size > 0 ? ALL_REGIONS.filter((s) => set.has(s)) : null;
+}
+
+export function parsePostHeader(
+  rawLine: string
+): { mode: AllocationMode; posts?: PostId[] } | null {
   const trimmed = rawLine.trim();
   if (!trimmed) return null;
   const stripped = trimmed.replace(/[:=]/g, '').trim();
-  if (isLoToken(stripped)) {
-    return { mode: 'LO' };
+  if (isStandardChannelToken(stripped)) {
+    return { mode: 'STANDARD' };
   }
   if (/\d{2,}/.test(trimmed) && !/ALL\s*[56]/i.test(trimmed)) {
     return null;
   }
   const posts = parsePostTokens(trimmed);
-  return posts ? { mode: 'POST', posts } : null;
+  return posts ? { mode: 'CHANNEL', posts } : null;
 }
 
-export interface QuickStakeOption {
-  currency: BetCurrency;
+export interface QuickRateOption {
+  currency: OrderCurrency;
   originalAmount: number;
 }
 
-export function formatShorthandAmount(currency: BetCurrency, originalAmount: number): string {
+export function formatShorthandAmount(currency: OrderCurrency, originalAmount: number): string {
   if (currency === 'USD') {
     return `${originalAmount}$`;
   }
@@ -127,9 +152,9 @@ export function formatShorthandAmount(currency: BetCurrency, originalAmount: num
 
 export function parseInlineAmount(
   token: string,
-  defaultCurrency: BetCurrency,
+  defaultCurrency: OrderCurrency,
   rate: number
-): { currency: BetCurrency; originalAmount: number; unitBetKHR: number } | null {
+): { currency: OrderCurrency; originalAmount: number; unitRateKHR: number } | null {
   const trimmed = token.trim();
   if (!trimmed) return null;
 
@@ -137,7 +162,7 @@ export function parseInlineAmount(
   const hasRiel = trimmed.includes('៛') || /khr/i.test(trimmed);
   const hasK = /k$/i.test(trimmed.replace(/[$៛,\s]/g, ''));
 
-  const currency: BetCurrency = hasDollar
+  const currency: OrderCurrency = hasDollar
     ? 'USD'
     : hasRiel || hasK
     ? 'KHR'
@@ -160,35 +185,17 @@ export function parseInlineAmount(
 
   const originalAmount =
     currency === 'USD' ? Math.round(value * 100) / 100 : Math.round(value);
-  const unitBetKHR = convertToKHR(originalAmount, currency, rate);
+  const unitRateKHR = convertToKHR(originalAmount, currency, rate);
 
-  return { currency, originalAmount, unitBetKHR };
+  return { currency, originalAmount, unitRateKHR };
 }
 
-function isStandaloneNumberExprToken(tok: string): boolean {
+function isStandaloneCodeExprToken(tok: string): boolean {
   return /^(\d{2,3})([xX*+])?$/.test(tok) || /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/.test(tok);
 }
 
-function isLoToken(tok: string): boolean {
-  const normalized = tok.trim().toLowerCase();
-  return normalized === 'lo' || normalized === 'lô' || tok.trim() === 'ឡូ';
-}
-
-function parseLoStationToken(tok: string): StationId[] | null {
-  const up = tok.trim().toUpperCase();
-  if (up === 'ALL' || up === 'S123') return [...ALL_STATIONS];
-  const m = up.match(/^S([123]+)$/);
-  if (!m) return null;
-  const set = new Set<StationId>();
-  for (const ch of m[1]) {
-    const sid = `S${ch}` as StationId;
-    if (ALL_STATIONS.includes(sid)) set.add(sid);
-  }
-  return set.size > 0 ? ALL_STATIONS.filter((s) => set.has(s)) : null;
-}
-
 /**
- * Splits a token like "100B", "500BCD", "200CD", "10kCD", "2$A", "500ho", "500lo"
+ * Splits a token like "100B", "500BCD", "200CD", "10kCD", "2$A", "500ho", "500S"
  * into [amountToken, channelSuffix] when it doesn't already parse cleanly as a pure amount.
  */
 function splitAmountAndTrailingChannel(tok: string): [string] | [string, string] {
@@ -196,7 +203,7 @@ function splitAmountAndTrailingChannel(tok: string): [string] | [string, string]
     return [tok];
   }
   const m = tok.match(
-    /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|lô|ឡូ|[abcdf])+)$/i
+    /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|std|[abcdfs])+)$/i
   );
   if (m && parseInlineAmount(m[1], 'KHR', 4000) !== null) {
     return [m[1], m[2]];
@@ -206,14 +213,14 @@ function splitAmountAndTrailingChannel(tok: string): [string] | [string, string]
 
 /**
  * Expands compact zero-space and delimited shorthand expressions into structured tokens:
- * - "213x100B"     -> ["213x", "100", "B"]     (permutation via x)
- * - "988x200CD"    -> ["988x", "200", "CD"]    (permutation via x)
- * - "11-500A"      -> ["11", "500", "A"]       (straight via -)
- * - "888-500BCD"   -> ["888", "500", "BCD"]    (straight via -)
- * - "20~29-500"    -> ["20~29", "500"]         (straight 10-code range via -)
- * - "456+x500"     -> ["456+", "500"]          (permutation)
- * - "456*500"      -> ["456*", "500"]          (permutation via *)
- * - "21*200"       -> ["21*", "200"]           (permutation via *)
+ * - "213x100B"     -> ["213x", "100", "B"]     (variant set via x)
+ * - "988x200CD"    -> ["988x", "200", "CD"]    (variant set via x)
+ * - "11-500A"      -> ["11", "500", "A"]       (exact via -)
+ * - "888-500BCD"   -> ["888", "500", "BCD"]    (exact via -)
+ * - "20~29-500"    -> ["20~29", "500"]         (sequence via -)
+ * - "456+x500"     -> ["456+", "500"]          (variant set)
+ * - "456*500"      -> ["456*", "500"]          (variant set via *)
+ * - "21*200"       -> ["21*", "200"]           (variant set via *)
  */
 function expandAttachedDelimiters(tokens: string[]): string[] {
   const out: string[] = [];
@@ -222,31 +229,34 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
     const tok = tokens[i];
     const hasTrailingSeparateToken = i + 1 < tokens.length;
 
-    // 1) Range with attached delimiter + amount (+ optional trailing channels):
+    // 1) Sequence with attached delimiter + amount (+ optional trailing channels):
     // e.g. 20~29-500, 20~29-500AB, 20~29+x500, 20~29x500CD
-    const rangeAttached = tok.match(
-      /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|lô|ឡូ|[abcdf])*)$/i
+    const sequenceAttached = tok.match(
+      /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
     );
-    if (rangeAttached) {
-      const [, a, b, permFlag, amtPlusChannel] = rangeAttached;
-      out.push(`${a}~${b}${permFlag === '+' ? '+' : ''}`, ...splitAmountAndTrailingChannel(amtPlusChannel));
+    if (sequenceAttached) {
+      const [, a, b, variantFlag, amtPlusChannel] = sequenceAttached;
+      out.push(
+        `${a}~${b}${variantFlag === '+' ? '+' : ''}`,
+        ...splitAmountAndTrailingChannel(amtPlusChannel)
+      );
       continue;
     }
 
-    // 2) Permutation '+' with optional delimiter 'x'/'*'/'' + attached amount (+ optional channel):
+    // 2) Variant set '+' with optional delimiter 'x'/'*'/'' + attached amount (+ optional channel):
     // e.g. 456+x500, 456+500, 456+*2$CD
-    const plusPermAttached = tok.match(
-      /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|lô|ឡូ|[abcdf])*)$/i
+    const plusVariantAttached = tok.match(
+      /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
     );
-    if (plusPermAttached) {
-      out.push(`${plusPermAttached[1]}+`, ...splitAmountAndTrailingChannel(plusPermAttached[2]));
+    if (plusVariantAttached) {
+      out.push(`${plusVariantAttached[1]}+`, ...splitAmountAndTrailingChannel(plusVariantAttached[2]));
       continue;
     }
 
-    // 3) Attached delimiter x / * / - between number and amount (+ optional trailing channel):
+    // 3) Attached delimiter x / * / - linking code and amount (+ optional trailing channel):
     // e.g. 213x100B, 11-500A, 888-500BCD, 988x200CD, 21*200, 21-200, 456*500, 21x10kCD
     const attachedMatch = tok.match(
-      /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|lô|ឡូ|[abcdf])*)$/i
+      /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
     );
     if (attachedMatch) {
       const [, leftDigits, delim, rightRaw] = attachedMatch;
@@ -258,12 +268,12 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
           parseInlineAmount(tokens[i + 1], 'KHR', 4000) !== null;
 
         if (nextIsAmount && rightPureDigits && leftDigits.length === rightRaw.length) {
-          // e.g. "20-29 500" -> keep "20-29" as range token
+          // e.g. "20-29 500" -> keep "20-29" as sequence token
           out.push(tok);
           continue;
         }
 
-        // Allow small range like 120-125 if right side is pure digits of same length
+        // Allow small sequence like 120-125 if right side is pure digits of same length
         if (
           rightPureDigits &&
           leftDigits.length === rightRaw.length &&
@@ -279,13 +289,12 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
         continue;
       }
 
-      // 'x' or '*' attaches permutation flag onto the number token!
-      // e.g. 213x100B -> ["213x", "100", "B"], 988x200CD -> ["988x", "200", "CD"], 21*200 -> ["21*", "200"]
+      // 'x' or '*' attaches variant flag onto the code token
       out.push(`${leftDigits}${delim}`, ...splitAmountAndTrailingChannel(rightRaw));
       continue;
     }
 
-    // 4) Pure attached amount + channel (space-separated from number earlier, e.g. "542 100B")
+    // 4) Pure attached amount + channel (space-separated from code earlier, e.g. "542 100B")
     const splitAmt = splitAmountAndTrailingChannel(tok);
     out.push(...splitAmt);
   }
@@ -293,37 +302,37 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
   return out;
 }
 
-export function parseSingleBetLine(
+export function parseSingleOrderLine(
   rawLine: string,
   defaultPosts: PostId[],
-  defaultCurrency: BetCurrency = 'KHR',
+  defaultCurrency: OrderCurrency = 'KHR',
   exchangeRate: number = 4000,
   idPrefix: string = 'line',
-  defaultQuickStake?: QuickStakeOption,
-  defaultMode: BetMode = 'POST'
-): { line?: TicketLine; hasExplicitChannel?: boolean; error?: string } {
+  defaultQuickRate?: QuickRateOption,
+  defaultMode: AllocationMode = 'CHANNEL'
+): { line?: OrderLine; hasExplicitChannel?: boolean; error?: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) return { error: 'Empty line' };
 
   let activePosts = [...defaultPosts];
   let expr = trimmed;
-  let betMode: BetMode = defaultMode;
+  let allocationMode: AllocationMode = defaultMode;
   let hasExplicitChannel = false;
-  const loStations: StationId[] = ['S1'];
-  let customLoStations: StationId[] | null = null;
+  const standardRegions: RegionId[] = ['S1'];
+  let customStandardRegions: RegionId[] | null = null;
 
-  // 1) Support colon prefix e.g. "CD: 34 1,000" or "HO: 55 2$" or "LO: 68 500"
+  // 1) Support colon prefix e.g. "CD: 34 1,000" or "HO: 55 2$" or "S: 68 500"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx).trim();
-    if (isLoToken(maybeHeader)) {
-      betMode = 'LO';
+    if (isStandardChannelToken(maybeHeader)) {
+      allocationMode = 'STANDARD';
       hasExplicitChannel = true;
       expr = trimmed.slice(colonIdx + 1).trim();
     } else {
       const headerPosts = parsePostTokens(maybeHeader);
       if (headerPosts) {
-        betMode = 'POST';
+        allocationMode = 'CHANNEL';
         activePosts = headerPosts;
         hasExplicitChannel = true;
         expr = trimmed.slice(colonIdx + 1).trim();
@@ -331,31 +340,31 @@ export function parseSingleBetLine(
     }
   }
 
-  // Tokenize and handle spacing around LO / ឡូ or S1/S2/S3 station tokens
+  // Tokenize and handle spacing around S / STD or S1/S2/S3 region tokens
   const rawTokens = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
   const preTokens: string[] = [];
   for (const tok of rawTokens) {
-    if (isLoToken(tok)) {
-      betMode = 'LO';
+    if (isStandardChannelToken(tok)) {
+      allocationMode = 'STANDARD';
       hasExplicitChannel = true;
       continue;
     }
-    const maybeStations = parseLoStationToken(tok);
-    if (maybeStations && (betMode === 'LO' || rawTokens.some(isLoToken))) {
-      betMode = 'LO';
+    const maybeRegions = parseStandardRegionToken(tok);
+    if (maybeRegions && (allocationMode === 'STANDARD' || rawTokens.some(isStandardChannelToken))) {
+      allocationMode = 'STANDARD';
       hasExplicitChannel = true;
-      customLoStations = maybeStations;
+      customStandardRegions = maybeRegions;
       continue;
     }
     preTokens.push(tok);
   }
 
   const expandedTokens = expandAttachedDelimiters(preTokens);
-  // Second pass to capture any "lo" / "ឡូ" split off by splitAmountAndTrailingChannel (e.g. "68-500lo")
+  // Second pass to capture any "S" / "STD" split off by splitAmountAndTrailingChannel (e.g. "68-500S")
   const tokens: string[] = [];
   for (const tok of expandedTokens) {
-    if (isLoToken(tok)) {
-      betMode = 'LO';
+    if (isStandardChannelToken(tok)) {
+      allocationMode = 'STANDARD';
       hasExplicitChannel = true;
       continue;
     }
@@ -364,11 +373,11 @@ export function parseSingleBetLine(
 
   if (tokens.length === 0) {
     return {
-      error: 'Format: <code/range> [amount][channels] (e.g. 213x100B, 11-500A, 988x200CD, 542)',
+      error: 'Format: <code/sequence> [amount][channels] (e.g. 213x100B, 11-500A, 988x200CD, 542)',
     };
   }
 
-  const fallbackStake: QuickStakeOption = defaultQuickStake ?? {
+  const fallbackRate: QuickRateOption = defaultQuickRate ?? {
     currency: defaultCurrency,
     originalAmount: defaultCurrency === 'USD' ? 1 : 500,
   };
@@ -376,7 +385,7 @@ export function parseSingleBetLine(
   type ResolvedRest =
     | {
         ok: true;
-        amount: { currency: BetCurrency; originalAmount: number; unitBetKHR: number };
+        amount: { currency: OrderCurrency; originalAmount: number; unitRateKHR: number };
         hasExplicitAmount: boolean;
         overridePosts?: PostId[];
         postTokensList: string[];
@@ -385,14 +394,14 @@ export function parseSingleBetLine(
 
   const resolveRestTokens = (rest: string[]): ResolvedRest => {
     const fallbackUnitKHR = convertToKHR(
-      fallbackStake.originalAmount,
-      fallbackStake.currency,
+      fallbackRate.originalAmount,
+      fallbackRate.currency,
       exchangeRate
     );
     const fallbackResolved = {
-      currency: fallbackStake.currency,
-      originalAmount: fallbackStake.originalAmount,
-      unitBetKHR: fallbackUnitKHR,
+      currency: fallbackRate.currency,
+      originalAmount: fallbackRate.originalAmount,
+      unitRateKHR: fallbackUnitKHR,
     };
 
     if (rest.length === 0) {
@@ -432,24 +441,24 @@ export function parseSingleBetLine(
     };
   };
 
-  let numberToken = '';
+  let codeToken = '';
   let resolvedResult: ResolvedRest;
 
-  if (isStandaloneNumberExprToken(tokens[0])) {
-    numberToken = tokens[0];
+  if (isStandaloneCodeExprToken(tokens[0])) {
+    codeToken = tokens[0];
     resolvedResult = resolveRestTokens(tokens.slice(1));
   } else {
-    const numIdx = tokens.findIndex((t) => isStandaloneNumberExprToken(t));
-    if (numIdx > 0) {
-      const prefixPosts = parsePostTokens(tokens.slice(0, numIdx).join(' '));
+    const codeIdx = tokens.findIndex((t) => isStandaloneCodeExprToken(t));
+    if (codeIdx > 0) {
+      const prefixPosts = parsePostTokens(tokens.slice(0, codeIdx).join(' '));
       if (!prefixPosts) {
-        return { error: `Unrecognized channel selector "${tokens.slice(0, numIdx).join(' ')}"` };
+        return { error: `Unrecognized channel selector "${tokens.slice(0, codeIdx).join(' ')}"` };
       }
-      betMode = 'POST';
+      allocationMode = 'CHANNEL';
       activePosts = prefixPosts;
       hasExplicitChannel = true;
-      numberToken = tokens[numIdx];
-      resolvedResult = resolveRestTokens(tokens.slice(numIdx + 1));
+      codeToken = tokens[codeIdx];
+      resolvedResult = resolveRestTokens(tokens.slice(codeIdx + 1));
     } else {
       return {
         error: `Invalid code "${tokens[0]}". Use 2 or 3 digits (e.g. 213x100B, 11-500A, 542, 20~29-500).`,
@@ -464,7 +473,7 @@ export function parseSingleBetLine(
   const parsedAmount = resolvedResult.amount;
   const hasExplicitAmount = resolvedResult.hasExplicitAmount;
   if (resolvedResult.overridePosts) {
-    betMode = 'POST';
+    allocationMode = 'CHANNEL';
     activePosts = resolvedResult.overridePosts;
     hasExplicitChannel = true;
   }
@@ -473,30 +482,31 @@ export function parseSingleBetLine(
     const inlinePosts = parsePostTokens(resolvedResult.postTokensList.join(' '));
     if (!inlinePosts) {
       return {
-        error: `Invalid channels "${resolvedResult.postTokensList.join(' ')}". Use ហូ/HO, A, B, C, D, F, or Lo.`,
+        error: `Invalid channels "${resolvedResult.postTokensList.join(' ')}". Use ហូ/HO, A, B, C, D, F, or S.`,
       };
     }
-    betMode = 'POST';
+    allocationMode = 'CHANNEL';
     activePosts = inlinePosts;
     hasExplicitChannel = true;
   }
 
-  if (betMode === 'POST' && activePosts.length === 0) {
-    return { error: 'Select at least 1 channel (ហូ, A, B, C, D, F, or Lo).' };
+  if (allocationMode === 'CHANNEL' && activePosts.length === 0) {
+    return { error: 'Select at least 1 channel (ហូ, A, B, C, D, F, or S).' };
   }
 
-  const resolvedLoStations = customLoStations ?? loStations;
-  const multiplierSlots = betMode === 'LO' ? resolvedLoStations.length : activePosts.length;
+  const resolvedRegions = customStandardRegions ?? standardRegions;
+  const multiplierSlots =
+    allocationMode === 'STANDARD' ? resolvedRegions.length : activePosts.length;
 
-  // Case 1: Range syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
-  const rangeMatch = numberToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
-  if (rangeMatch) {
-    const startStr = rangeMatch[1];
-    const endStr = rangeMatch[2];
-    const hasPerm = Boolean(rangeMatch[3]);
+  // Case 1: Sequence syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
+  const sequenceMatch = codeToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
+  if (sequenceMatch) {
+    const startStr = sequenceMatch[1];
+    const endStr = sequenceMatch[2];
+    const hasVariant = Boolean(sequenceMatch[3]);
 
     if (startStr.length !== endStr.length) {
-      return { error: `Range endpoints "${startStr}" and "${endStr}" must have same digit length.` };
+      return { error: `Sequence endpoints "${startStr}" and "${endStr}" must have same digit length.` };
     }
 
     const digitLen = startStr.length;
@@ -504,18 +514,18 @@ export function parseSingleBetLine(
     const endNum = Number(endStr);
 
     if (endNum < startNum) {
-      return { error: `Range end (${endStr}) must be >= start (${startStr}).` };
+      return { error: `Sequence end (${endStr}) must be >= start (${startStr}).` };
     }
     if (endNum - startNum > 99) {
-      return { error: `Range too large (${endNum - startNum + 1} numbers). Keep <= 100.` };
+      return { error: `Sequence too large (${endNum - startNum + 1} codes). Keep <= 100.` };
     }
 
     const expandedSet = new Set<string>();
     for (let n = startNum; n <= endNum; n++) {
       const padded = String(n).padStart(digitLen, '0');
-      if (hasPerm) {
-        for (const p of getUniquePermutations(padded)) {
-          expandedSet.add(p);
+      if (hasVariant) {
+        for (const v of getUniqueVariants(padded)) {
+          expandedSet.add(v);
         }
       } else {
         expandedSet.add(padded);
@@ -523,10 +533,10 @@ export function parseSingleBetLine(
     }
 
     const expandedNumbers = Array.from(expandedSet);
-    const betType: BetType = digitLen === 3 ? '3D' : '2D';
+    const skuTier: SkuTier = digitLen === 3 ? 'TIER_3' : 'TIER_2';
     const lineGrossKHR = calculateLineGrossKHR(
       expandedNumbers.length,
-      parsedAmount.unitBetKHR,
+      parsedAmount.unitRateKHR,
       multiplierSlots
     );
 
@@ -535,59 +545,63 @@ export function parseSingleBetLine(
       line: {
         id: `${idPrefix}_${Math.random().toString(36).slice(2, 8)}`,
         rawInput: trimmed,
-        normalizedCode: `${startStr}~${endStr}${hasPerm ? 'x' : ''}`,
-        betType,
-        betMode,
-        isPermutation: hasPerm,
-        isRange: true,
+        normalizedCode: `${startStr}~${endStr}${hasVariant ? 'x' : ''}`,
+        skuTier,
+        allocationMode,
+        isVariantSet: hasVariant,
+        isSequence: true,
         expandedNumbers,
         currency: parsedAmount.currency,
         originalAmount: parsedAmount.originalAmount,
-        unitBetKHR: parsedAmount.unitBetKHR,
+        unitRateKHR: parsedAmount.unitRateKHR,
         hasExplicitAmount,
-        betOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
+        rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
         channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
-        posts: betMode === 'LO' ? [] : activePosts,
-        loStations: betMode === 'LO' ? resolvedLoStations : undefined,
+        posts: allocationMode === 'STANDARD' ? [] : activePosts,
+        standardRegions: allocationMode === 'STANDARD' ? resolvedRegions : undefined,
         lineGrossKHR,
       },
     };
   }
 
-  // Case 2: Single number or permutation e.g. 213x, 988x, 456+, 456*, 11, 888, 542
-  const singleMatch = numberToken.match(/^(\d{2,3})([xX*+])?$/);
+  // Case 2: Single code or variant set e.g. 213x, 988x, 456+, 456*, 11, 888, 542
+  const singleMatch = codeToken.match(/^(\d{2,3})([xX*+])?$/);
   if (!singleMatch) {
     return {
-      error: `Invalid code "${numberToken}". Use 2 or 3 digits (e.g. 213x100B, 11-500A, 542).`,
+      error: `Invalid code "${codeToken}". Use 2 or 3 digits (e.g. 213x100B, 11-500A, 542).`,
     };
   }
 
   const baseDigits = singleMatch[1];
   const suffix = singleMatch[2];
-  const isPerm = Boolean(suffix);
-  const betType: BetType = baseDigits.length === 3 ? '3D' : '2D';
-  const expandedNumbers = isPerm ? getUniquePermutations(baseDigits) : [baseDigits];
-  const lineGrossKHR = expandedNumbers.length * parsedAmount.unitBetKHR * multiplierSlots;
+  const isVariant = Boolean(suffix);
+  const skuTier: SkuTier = baseDigits.length === 3 ? 'TIER_3' : 'TIER_2';
+  const expandedNumbers = isVariant ? getUniqueVariants(baseDigits) : [baseDigits];
+  const lineGrossKHR = calculateLineGrossKHR(
+    expandedNumbers.length,
+    parsedAmount.unitRateKHR,
+    multiplierSlots
+  );
 
   return {
     hasExplicitChannel,
     line: {
       id: `${idPrefix}_${Math.random().toString(36).slice(2, 8)}`,
       rawInput: trimmed,
-      normalizedCode: `${baseDigits}${isPerm ? 'x' : ''}`,
-      betType,
-      betMode,
-      isPermutation: isPerm,
-      isRange: false,
+      normalizedCode: `${baseDigits}${isVariant ? 'x' : ''}`,
+      skuTier,
+      allocationMode,
+      isVariantSet: isVariant,
+      isSequence: false,
       expandedNumbers,
       currency: parsedAmount.currency,
       originalAmount: parsedAmount.originalAmount,
-      unitBetKHR: parsedAmount.unitBetKHR,
+      unitRateKHR: parsedAmount.unitRateKHR,
       hasExplicitAmount,
-      betOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
+      rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
       channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
-      posts: betMode === 'LO' ? [] : activePosts,
-      loStations: betMode === 'LO' ? resolvedLoStations : undefined,
+      posts: allocationMode === 'STANDARD' ? [] : activePosts,
+      standardRegions: allocationMode === 'STANDARD' ? resolvedRegions : undefined,
       lineGrossKHR,
     },
   };
@@ -596,24 +610,24 @@ export function parseSingleBetLine(
 export function parseShorthandBatch(
   rawText: string,
   selectedPosts: PostId[],
-  defaultCurrency: BetCurrency = 'KHR',
+  defaultCurrency: OrderCurrency = 'KHR',
   exchangeRate: number = 4000,
-  defaultQuickStake?: QuickStakeOption,
-  selectedMode: BetMode = 'POST'
+  defaultQuickRate?: QuickRateOption,
+  selectedMode: AllocationMode = 'CHANNEL'
 ): {
-  lines: TicketLine[];
+  lines: OrderLine[];
   results: ParsedLineResult[];
   errors: ParsedLineResult[];
-  stickyPosts: PostId[];
-  stickyMode: BetMode;
+  pinnedPosts: PostId[];
+  pinnedMode: AllocationMode;
 } {
   const rawLines = rawText.split(/\r?\n/);
   let currentPosts: PostId[] = [...selectedPosts];
-  let currentMode: BetMode = selectedMode;
-  let hasStickyOverride = false;
-  let lastValidAmount: QuickStakeOption | undefined = undefined;
+  let currentMode: AllocationMode = selectedMode;
+  let hasPinnedOverride = false;
+  let lastValidAmount: QuickRateOption | undefined = undefined;
 
-  const lines: TicketLine[] = [];
+  const lines: OrderLine[] = [];
   const results: ParsedLineResult[] = [];
   const errors: ParsedLineResult[] = [];
 
@@ -627,7 +641,7 @@ export function parseShorthandBatch(
       if (headerTarget.posts) {
         currentPosts = headerTarget.posts;
       }
-      hasStickyOverride = true;
+      hasPinnedOverride = true;
       results.push({
         lineNumber: idx + 1,
         rawLine: trimmed,
@@ -637,10 +651,10 @@ export function parseShorthandBatch(
       return;
     }
 
-    // Inherit bet amount from previous valid priced line; fall back to Quick Price if none yet
-    const activeFallback = lastValidAmount ?? defaultQuickStake;
+    // Inherit unit rate from previous valid priced line; fall back to Quick Rate if none yet
+    const activeFallback = lastValidAmount ?? defaultQuickRate;
 
-    const parsed = parseSingleBetLine(
+    const parsed = parseSingleOrderLine(
       trimmed,
       currentPosts,
       defaultCurrency,
@@ -651,17 +665,17 @@ export function parseShorthandBatch(
     );
 
     if (parsed.line) {
-      const resolvedLine: TicketLine = {
+      const resolvedLine: OrderLine = {
         ...parsed.line,
-        betOrigin: parsed.line.hasExplicitAmount
+        rateOrigin: parsed.line.hasExplicitAmount
           ? 'EXPLICIT'
           : lastValidAmount
           ? 'INHERITED'
           : 'QUICK_PRICE',
         channelOrigin: parsed.hasExplicitChannel
           ? 'EXPLICIT'
-          : hasStickyOverride
-          ? 'STICKY'
+          : hasPinnedOverride
+          ? 'PINNED'
           : 'GLOBAL',
       };
 
@@ -672,14 +686,14 @@ export function parseShorthandBatch(
         };
       }
 
-      // Sticky Active Channel: when a line specifies an explicit channel override,
+      // Pin Active Channel: when a line specifies an explicit channel override,
       // subsequent lines without explicit channels inherit that active channel selection.
       if (parsed.hasExplicitChannel) {
-        currentMode = resolvedLine.betMode ?? 'POST';
-        if (currentMode === 'POST' && resolvedLine.posts.length > 0) {
+        currentMode = resolvedLine.allocationMode ?? 'CHANNEL';
+        if (currentMode === 'CHANNEL' && resolvedLine.posts.length > 0) {
           currentPosts = [...resolvedLine.posts];
         }
-        hasStickyOverride = true;
+        hasPinnedOverride = true;
       }
 
       const res: ParsedLineResult = {
@@ -708,26 +722,26 @@ export function parseShorthandBatch(
     lines,
     results,
     errors,
-    stickyPosts: currentPosts,
-    stickyMode: currentMode,
+    pinnedPosts: currentPosts,
+    pinnedMode: currentMode,
   };
 }
 
-export function recalcLineSubtotal(line: TicketLine, exchangeRate: number = 4000): TicketLine {
-  const unitBetKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
+export function recalcLineSubtotal(line: OrderLine, exchangeRate: number = 4000): OrderLine {
+  const unitRateKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
   const slotCount =
-    line.betMode === 'LO'
-      ? Math.max(1, line.loStations?.length ?? 1)
+    line.allocationMode === 'STANDARD'
+      ? Math.max(1, line.standardRegions?.length ?? 1)
       : line.posts.length;
   return {
     ...line,
-    unitBetKHR,
-    lineGrossKHR: calculateLineGrossKHR(line.expandedNumbers.length, unitBetKHR, slotCount),
+    unitRateKHR,
+    lineGrossKHR: calculateLineGrossKHR(line.expandedNumbers.length, unitRateKHR, slotCount),
   };
 }
 
 export function computeBatchBreakdownTotals(
-  lines: TicketLine[],
+  lines: OrderLine[],
   discountPercent: number = 0
 ): {
   totalExpandedEntries: number;
@@ -736,7 +750,10 @@ export function computeBatchBreakdownTotals(
   netTotalKHR: number;
 } {
   const totalExpandedEntries = lines.reduce((s, l) => {
-    const slotCount = l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length;
+    const slotCount =
+      l.allocationMode === 'STANDARD'
+        ? Math.max(1, l.standardRegions?.length ?? 1)
+        : l.posts.length;
     return s + l.expandedNumbers.length * slotCount;
   }, 0);
   const grossTotalKHR = sumKHR(lines.map((line) => line.lineGrossKHR));
@@ -756,22 +773,22 @@ export function formatPostsCompact(posts: PostId[]): string {
     .join('');
 }
 
-export function formatLinesToShorthand(lines: TicketLine[], defaultPosts?: PostId[]): string {
+export function formatLinesToShorthand(lines: OrderLine[], defaultPosts?: PostId[]): string {
   const defaultKey = defaultPosts ? formatPostsCompact(defaultPosts) : '';
   return lines
     .map((l) => {
-      if (l.betMode === 'LO') {
-        const stationSuffix =
-          l.loStations &&
-          l.loStations.length > 0 &&
-          !(l.loStations.length === 1 && l.loStations[0] === 'S1')
-            ? ` ${l.loStations.length === 3 ? 'S123' : l.loStations.join('')}`
+      if (l.allocationMode === 'STANDARD') {
+        const regionSuffix =
+          l.standardRegions &&
+          l.standardRegions.length > 0 &&
+          !(l.standardRegions.length === 1 && l.standardRegions[0] === 'S1')
+            ? ` ${l.standardRegions.length === 3 ? 'S123' : l.standardRegions.join('')}`
             : '';
         if (l.hasExplicitAmount === false) {
-          return `${l.normalizedCode} lo${stationSuffix}`;
+          return `${l.normalizedCode} S${regionSuffix}`;
         }
         const amtStr = formatShorthandAmount(l.currency, l.originalAmount);
-        return `${l.normalizedCode}-${amtStr} lo${stationSuffix}`;
+        return `${l.normalizedCode}-${amtStr} S${regionSuffix}`;
       }
 
       const linePostsKey = formatPostsCompact(l.posts);
@@ -782,7 +799,7 @@ export function formatLinesToShorthand(lines: TicketLine[], defaultPosts?: PostI
           : l.normalizedCode;
       }
       const amtStr = formatShorthandAmount(l.currency, l.originalAmount);
-      const sep = l.isPermutation && l.normalizedCode.endsWith('x') ? '' : '-';
+      const sep = l.isVariantSet && l.normalizedCode.endsWith('x') ? '' : '-';
       return includePosts && linePostsKey
         ? `${l.normalizedCode}${sep}${amtStr}${linePostsKey}`
         : `${l.normalizedCode}${sep}${amtStr}`;

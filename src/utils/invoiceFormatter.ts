@@ -1,40 +1,40 @@
-import { ALL_POSTS, SESSION_CONFIGS, StationId, Ticket, TicketLine } from '../types/lottery';
+import { ALL_POSTS, BatchOrder, OrderLine, RegionId, SESSION_CONFIGS } from '../types/pos';
 import { formatDateFriendly, formatKHR, formatPostBadge, formatTimeShort, formatUSD } from './formatters';
 
 export interface ReceiptLineGroup {
   key: string;
   headerLabel: string;
-  betMode: 'POST' | 'LO';
-  lines: TicketLine[];
+  allocationMode: 'CHANNEL' | 'STANDARD';
+  lines: OrderLine[];
   groupSubtotalKHR: number;
 }
 
-export function getCanonicalLineGroupKey(line: TicketLine): {
+export function getCanonicalLineGroupKey(line: OrderLine): {
   key: string;
   headerLabel: string;
-  betMode: 'POST' | 'LO';
+  allocationMode: 'CHANNEL' | 'STANDARD';
 } {
-  if (line.betMode === 'LO') {
-    const stations: StationId[] =
-      line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
-    const stationLabel = stations.join(', ');
+  if (line.allocationMode === 'STANDARD') {
+    const regions: RegionId[] =
+      line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
+    const regionLabel = regions.join(', ');
     return {
-      key: `LO:${stations.join('')}`,
-      headerLabel: `ឡូ ${stationLabel}`,
-      betMode: 'LO',
+      key: `STD:${regions.join('')}`,
+      headerLabel: `STD ${regionLabel}`,
+      allocationMode: 'STANDARD',
     };
   }
   const canonicalPosts = ALL_POSTS.filter((p) => line.posts.includes(p));
   const postText =
     canonicalPosts.length > 0 ? canonicalPosts.map(formatPostBadge).join('') : 'NONE';
   return {
-    key: `POST:${canonicalPosts.join('')}`,
+    key: `CH:${canonicalPosts.join('')}`,
     headerLabel: `POST ${postText}`,
-    betMode: 'POST',
+    allocationMode: 'CHANNEL',
   };
 }
 
-export function groupTicketLinesForReceipt(lines: TicketLine[]): ReceiptLineGroup[] {
+export function groupOrderLinesForReceipt(lines: OrderLine[]): ReceiptLineGroup[] {
   const groupOrder: string[] = [];
   const groupMap = new Map<string, ReceiptLineGroup>();
 
@@ -45,7 +45,7 @@ export function groupTicketLinesForReceipt(lines: TicketLine[]): ReceiptLineGrou
       grp = {
         key: meta.key,
         headerLabel: meta.headerLabel,
-        betMode: meta.betMode,
+        allocationMode: meta.allocationMode,
         lines: [],
         groupSubtotalKHR: 0,
       };
@@ -59,27 +59,27 @@ export function groupTicketLinesForReceipt(lines: TicketLine[]): ReceiptLineGrou
   return groupOrder.map((k) => groupMap.get(k)!);
 }
 
-export function formatReceiptUnitBet(line: TicketLine): string {
+export function formatReceiptUnitRate(line: OrderLine): string {
   if (line.currency === 'USD') {
     return `${line.originalAmount}$`;
   }
-  return line.unitBetKHR.toLocaleString('en-US');
+  return line.unitRateKHR.toLocaleString('en-US');
 }
 
-export function formatReceiptChannels(line: TicketLine): string {
-  if (line.betMode === 'LO') {
-    const stations: StationId[] =
-      line.loStations && line.loStations.length > 0 ? line.loStations : ['S1'];
-    return `ឡូ ${stations.join('')}`;
+export function formatReceiptChannels(line: OrderLine): string {
+  if (line.allocationMode === 'STANDARD') {
+    const regions: RegionId[] =
+      line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
+    return `STD ${regions.join('')}`;
   }
   const canonicalPosts = ALL_POSTS.filter((p) => line.posts.includes(p));
   if (canonicalPosts.length === 0) return '—';
   return canonicalPosts.map(formatPostBadge).join('');
 }
 
-export function formatReceiptLineLeft(line: TicketLine): string {
-  const permInfo = line.expandedNumbers.length > 1 ? ` (${line.expandedNumbers.length})` : '';
-  return `${line.normalizedCode}${permInfo} × ${formatReceiptUnitBet(line)}`;
+export function formatReceiptLineLeft(line: OrderLine): string {
+  const variantInfo = line.expandedNumbers.length > 1 ? ` (${line.expandedNumbers.length})` : '';
+  return `${line.normalizedCode}${variantInfo} × ${formatReceiptUnitRate(line)}`;
 }
 
 function alignReceiptColumns(left: string, right: string, width: number = 38): string {
@@ -88,14 +88,14 @@ function alignReceiptColumns(left: string, right: string, width: number = 38): s
 }
 
 export function buildGroupedPlainTextReceipt(
-  ticket: Ticket,
+  order: BatchOrder,
   hostName: string,
   exchangeRate: number
 ): string {
-  const sessionCfg = SESSION_CONFIGS[ticket.session];
-  const versionBadge = ticket.version > 1 ? ` · v${ticket.version}` : '';
-  const voidBadge = ticket.status === 'VOIDED' ? ' [VOIDED]' : '';
-  const groups = groupTicketLinesForReceipt(ticket.lines);
+  const sessionCfg = SESSION_CONFIGS[order.session];
+  const versionBadge = order.version > 1 ? ` · v${order.version}` : '';
+  const voidBadge = order.status === 'VOIDED' ? ' [VOIDED]' : '';
+  const groups = groupOrderLinesForReceipt(order.lines);
 
   const groupedRows: string[] = [];
   groups.forEach((grp, idx) => {
@@ -109,24 +109,24 @@ export function buildGroupedPlainTextReceipt(
   });
 
   const statusText =
-    ticket.status === 'VOIDED'
+    order.status === 'VOIDED'
       ? 'VOIDED'
-      : ticket.paymentMode === 'CASH'
+      : order.paymentMode === 'CASH'
       ? 'PAID · CASH'
       : 'CREDIT · ជំពាក់';
 
   const totalLeft = `TOTAL · ${statusText}`;
-  const totalRight = `${formatKHR(ticket.netTotalKHR)} · ${formatUSD(ticket.netTotalKHR, exchangeRate)}`;
+  const totalRight = `${formatKHR(order.netTotalKHR)} · ${formatUSD(order.netTotalKHR, exchangeRate)}`;
 
   return [
     `${hostName}`,
-    `Invoice #${ticket.id} · ${sessionCfg.drawTimeLabel}${versionBadge}${voidBadge}`,
-    `${ticket.buyerName} · ${formatDateFriendly(ticket.date)}, ${formatTimeShort(ticket.createdAt)}`,
+    `Invoice #${order.id} · ${sessionCfg.windowTimeLabel}${versionBadge}${voidBadge}`,
+    `${order.buyerName} · ${formatDateFriendly(order.date)}, ${formatTimeShort(order.createdAt)}`,
     `--------------------------------------`,
     ...groupedRows,
     `--------------------------------------`,
-    ticket.discountPercent > 0
-      ? `Gross: ${formatKHR(ticket.grossTotalKHR)} | Disc (${ticket.discountPercent}%): -${formatKHR(ticket.discountAmountKHR)}`
+    order.discountPercent > 0
+      ? `Gross: ${formatKHR(order.grossTotalKHR)} | Disc (${order.discountPercent}%): -${formatKHR(order.discountAmountKHR)}`
       : null,
     alignReceiptColumns(totalLeft, totalRight),
   ]

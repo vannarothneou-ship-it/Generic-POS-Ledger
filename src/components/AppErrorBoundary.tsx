@@ -30,19 +30,19 @@ export class AppErrorBoundary extends React.Component<
         <section
           role="alert"
           aria-live="assertive"
-          className="ledger-card rounded-[18px] border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#181e29] p-6"
+          className="ledger-card rounded-[6px] border border-[#D97706]/50 bg-white dark:bg-[#12151A] p-6"
         >
-          <h2 className="text-base font-semibold text-[#111827] dark:text-white">
+          <h2 className="text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             This section could not be displayed
           </h2>
-          <p className="mt-2 text-sm text-[#4b5563] dark:text-[#cbd5e1]">
+          <p className="mt-2 text-sm text-[#4b5563] dark:text-[#D1D5DB]">
             The rest of the application is still available. Your saved data has not
             been reset. You can retry this section.
           </p>
           <button
             type="button"
             onClick={this.handleRetry}
-            className="apple-btn-press mt-4 min-h-[44px] rounded-[10px] bg-[#0066cc] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0055b3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
+            className="apple-btn-primary mt-4 min-h-[40px] px-4 py-2 text-sm font-semibold"
           >
             Try again
           </button>

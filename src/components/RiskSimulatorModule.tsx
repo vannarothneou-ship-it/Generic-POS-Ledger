@@ -1,29 +1,29 @@
 import React, { useMemo, useState } from 'react';
 import { Minus, Play, Plus, ShieldCheck, Sliders, TrendingUp } from 'lucide-react';
-import { AppSettings, Ticket } from '../types/lottery';
+import { AppSettings, BatchOrder } from '../types/pos';
 import {
   bi,
-  formatBetTypeLabel,
   formatKHR,
   formatMoney,
   formatPostBadge,
+  formatSkuTierLabel,
   formatUSD,
 } from '../utils/formatters';
 import {
-  computeAutoHedgeRecommendations,
+  computeAutoRebalanceRecommendations,
   computeSessionExposure,
   computeWhatIfStressTest,
   runMonteCarloSimulation,
 } from '../utils/riskEngine';
 
 interface RiskSimulatorModuleProps {
-  sessionTickets: Ticket[];
+  sessionOrders: BatchOrder[];
   settings: AppSettings;
   onUpdateMaxLoss: (maxLossKHR: number) => void;
 }
 
 export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
-  sessionTickets,
+  sessionOrders,
   settings,
   onUpdateMaxLoss,
 }) => {
@@ -31,165 +31,170 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   const rate = settings.exchangeRateKHRPerUSD;
 
   const [simSeed, setSimSeed] = useState<number>(1);
-  const [hits2D, setHits2D] = useState<number>(1);
-  const [hits3D, setHits3D] = useState<number>(0);
+  const [matchesT2, setMatchesT2] = useState<number>(1);
+  const [matchesT3, setMatchesT3] = useState<number>(0);
   const [stressMode, setStressMode] = useState<'AVERAGE' | 'WORST_CASE'>('WORST_CASE');
-  const [protectionHits, setProtectionHits] = useState<number>(2);
+  const [protectionMatches, setProtectionMatches] = useState<number>(2);
 
   const exposures = useMemo(
-    () => computeSessionExposure(sessionTickets, settings.riskAlertThresholdKHR),
-    [sessionTickets, settings.riskAlertThresholdKHR]
+    () => computeSessionExposure(sessionOrders, settings.riskAlertThresholdKHR),
+    [sessionOrders, settings.riskAlertThresholdKHR]
   );
 
   const monteCarlo = useMemo(() => {
     void simSeed;
-    return runMonteCarloSimulation(sessionTickets, 10000);
-  }, [sessionTickets, simSeed]);
+    return runMonteCarloSimulation(sessionOrders, 10000);
+  }, [sessionOrders, simSeed]);
 
   const stressOutput = useMemo(
-    () => computeWhatIfStressTest(sessionTickets, exposures, hits2D, hits3D, stressMode),
-    [sessionTickets, exposures, hits2D, hits3D, stressMode]
+    () => computeWhatIfStressTest(sessionOrders, exposures, matchesT2, matchesT3, stressMode),
+    [sessionOrders, exposures, matchesT2, matchesT3, stressMode]
   );
 
-  const hedgeRecs = useMemo(
+  const rebalanceRecs = useMemo(
     () =>
-      computeAutoHedgeRecommendations(
+      computeAutoRebalanceRecommendations(
         exposures,
         monteCarlo.totalNetCollectedKHR,
         settings.maxAcceptableSessionLossKHR,
-        protectionHits
+        protectionMatches
       ),
-    [exposures, monteCarlo.totalNetCollectedKHR, settings.maxAcceptableSessionLossKHR, protectionHits]
+    [
+      exposures,
+      monteCarlo.totalNetCollectedKHR,
+      settings.maxAcceptableSessionLossKHR,
+      protectionMatches,
+    ]
   );
 
   const maxBucketPct = Math.max(1, ...monteCarlo.buckets.map((b) => b.percentage));
 
   return (
-    <div className="space-y-6">
-      {/* 1. Monte Carlo 10,000-Run Profit Simulator */}
-      <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#edf0f5] dark:border-[#2A303C] pb-4">
+    <div className="space-y-4">
+      {/* 1. Monte Carlo 10,000-Run Margin Simulator */}
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
           <div>
-            <h2 className="apple-display km-label text-lg font-semibold text-[#111827] dark:text-white">
-              {bi('Monte Carlo Risk Simulator (10,000 Runs)', 'ការវិភាគប្រាក់ចំណេញ & ហានិភ័យ (១០,០០០ ដង)', lang)}
+            <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
+              {bi('Monte Carlo Margin & Scenario Simulator (10,000 Runs)', 'ការវិភាគប្រាក់ចំណេញ និងសេណារីយ៉ូ (១០,០០០ ដង)', lang)}
             </h2>
-            <p className="text-sm text-[#6b7280] dark:text-[#94a3b8]">
-              Simulates 10,000 random iterations across Channels ហូ, A, B, C, D, F &amp; Lo against active session orders ({monteCarlo.executedMs}ms).
+            <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
+              Simulates 10,000 random iterations across Channels ហូ, A, B, C, D, F &amp; S against active session orders ({monteCarlo.executedMs}ms).
             </p>
           </div>
           <button
             type="button"
             onClick={() => setSimSeed((s) => s + 1)}
-            className="apple-btn-primary min-h-[44px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold whitespace-nowrap"
+            className="apple-btn-primary h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
           >
-            <Play className="h-4 w-4" />
+            <Play className="h-3.5 w-3.5" />
             <span>Re-Run 10,000 Runs</span>
           </button>
         </div>
 
         {/* 4 Key Monte Carlo Outcome Metrics */}
-        <div className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-4">
-          <div className="rounded-[14px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-4 sm:p-5">
-            <div className="text-xs font-semibold text-[#6b7280] dark:text-[#94a3b8]">
-              Probability of Profit
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              Probability of Positive Margin
             </div>
             <div
-              className={`mt-2 font-mono-digits text-[1.75rem] sm:text-[2.125rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
                 monteCarlo.probabilityOfProfitPct >= 60
-                  ? 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-[#1F8F7A] dark:text-[#34D399]'
                   : monteCarlo.probabilityOfProfitPct >= 45
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-red-700 dark:text-red-400'
+                  ? 'text-[#D97706] dark:text-[#F59E0B]'
+                  : 'text-[#DC2626] dark:text-[#FCA5A5]'
               }`}
             >
               {monteCarlo.probabilityOfProfitPct.toFixed(1)}%
             </div>
-            <div className="mt-1.5 text-sm text-[#6b7280] dark:text-[#94a3b8] tabular-nums">
+            <div className="mt-1 text-xs text-[#6b7280] dark:text-[#7D8590] tabular-nums">
               Net Collected: {formatKHR(monteCarlo.totalNetCollectedKHR)}
             </div>
           </div>
 
-          <div className="rounded-[14px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-4 sm:p-5">
-            <div className="text-xs font-semibold text-[#6b7280] dark:text-[#94a3b8]">
-              Expected Median Profit (P50)
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              Expected Median Margin (P50)
             </div>
             <div
-              className={`mt-2 font-mono-digits text-[1.75rem] sm:text-[2.125rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
                 monteCarlo.p50ProfitKHR >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-red-700 dark:text-red-400'
+                  ? 'text-[#1F8F7A] dark:text-[#34D399]'
+                  : 'text-[#DC2626] dark:text-[#FCA5A5]'
               }`}
             >
               {formatKHR(monteCarlo.p50ProfitKHR)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-sm text-[#6b7280] dark:text-[#94a3b8]">
+            <div className="mt-1 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
               {formatUSD(monteCarlo.p50ProfitKHR, rate)}
             </div>
           </div>
 
-          <div className="rounded-[14px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-4 sm:p-5">
-            <div className="text-xs font-semibold text-[#6b7280] dark:text-[#94a3b8]">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               P10 Downside (10% Tail)
             </div>
             <div
-              className={`mt-2 font-mono-digits text-[1.75rem] sm:text-[2.125rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
                 monteCarlo.p10ProfitKHR >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-red-700 dark:text-red-400'
+                  ? 'text-[#1F8F7A] dark:text-[#34D399]'
+                  : 'text-[#DC2626] dark:text-[#FCA5A5]'
               }`}
             >
               {formatKHR(monteCarlo.p10ProfitKHR)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-sm text-[#6b7280] dark:text-[#94a3b8]">
+            <div className="mt-1 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
               {formatUSD(monteCarlo.p10ProfitKHR, rate)}
             </div>
           </div>
 
-          <div className="rounded-[14px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-4 sm:p-5">
-            <div className="text-xs font-semibold text-[#6b7280] dark:text-[#94a3b8]">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               P90 Upside (90th Percentile)
             </div>
-            <div className="mt-2 font-mono-digits text-[1.75rem] sm:text-[2.125rem] leading-tight font-bold text-emerald-700 dark:text-emerald-400">
+            <div className="mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold text-[#1F8F7A] dark:text-[#34D399]">
               {formatKHR(monteCarlo.p90ProfitKHR)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-sm text-[#6b7280] dark:text-[#94a3b8]">
+            <div className="mt-1 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
               {formatUSD(monteCarlo.p90ProfitKHR, rate)}
             </div>
           </div>
         </div>
 
-        {/* Profit / Loss Distribution Chart */}
-        <div className="mt-6 rounded-[14px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] p-4">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#111827] dark:text-white">
-              <TrendingUp className="h-4 w-4 text-[#0066cc] dark:text-[#2997ff]" />
-              <span>Profit / Loss Outcome Distribution (10,000 Iterations)</span>
+        {/* Margin Distribution Chart */}
+        <div className="mt-4 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
+              <TrendingUp className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
+              <span>Margin / Variance Outcome Distribution (10,000 Iterations)</span>
             </div>
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="text-red-700 dark:text-red-400">Red: Operator Loss (&lt; 0)</span>
-              <span className="text-emerald-700 dark:text-emerald-400">Green: Operator Profit (&ge; 0)</span>
+            <div className="flex items-center gap-4 text-[11px] font-semibold">
+              <span className="text-[#DC2626] dark:text-[#FCA5A5]">Red: Negative (&lt; 0)</span>
+              <span className="text-[#1F8F7A] dark:text-[#34D399]">Teal: Positive (&ge; 0)</span>
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {monteCarlo.buckets.map((bucket, idx) => {
               const barWidth = Math.max(2, (bucket.percentage / maxBucketPct) * 100);
               return (
-                <div key={idx} className="grid grid-cols-12 items-center gap-3 text-xs sm:text-sm">
-                  <div className="col-span-4 sm:col-span-3 font-mono-digits font-semibold text-[#374151] dark:text-[#e2e8f0] truncate">
+                <div key={idx} className="grid grid-cols-12 items-center gap-3 text-xs">
+                  <div className="col-span-4 sm:col-span-3 font-mono-digits font-semibold text-[#374151] dark:text-[#D1D5DB] truncate">
                     {bucket.label} KHR
                   </div>
                   <div className="col-span-5 sm:col-span-7">
-                    <div className="h-6 w-full rounded-full bg-[#e2e8f0] dark:bg-[#111620] overflow-hidden">
+                    <div className="h-4 w-full rounded-[3px] bg-[#e2e8f0] dark:bg-[#0B0D10] overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all ${
-                          bucket.isProfitZone ? 'bg-emerald-600' : 'bg-red-600'
+                        className={`h-full transition-all ${
+                          bucket.isProfitZone ? 'bg-[#1F8F7A]' : 'bg-[#DC2626]'
                         }`}
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
                   </div>
-                  <div className="col-span-3 sm:col-span-2 text-right font-mono-digits font-semibold text-[#111827] dark:text-white">
+                  <div className="col-span-3 sm:col-span-2 text-right font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
                     {bucket.percentage.toFixed(1)}%
                   </div>
                 </div>
@@ -199,139 +204,139 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         </div>
       </section>
 
-      {/* 2. Interactive What-If Hit Stress Tester & Auto-Hedge */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+      {/* 2. Interactive What-If Scenario Stress Tester & Auto-Rebalance Advisor */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* What-If Stress Tester */}
-        <section className="md:col-span-6 ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#2A303C] pb-3.5">
+        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
             <div className="flex items-center gap-2">
-              <Sliders className="h-5 w-5 text-[#0066cc] dark:text-[#2997ff]" />
-              <h3 className="apple-display km-label text-lg font-semibold text-[#111827] dark:text-white">
-                {bi('What-If Hit Stress Tester', 'តេស្តសាកល្បងលទ្ធផលឈ្នះ', lang)}
+              <Sliders className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
+              <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                {bi('What-If Scenario Stress Tester', 'តេស្តសាកល្បងសេណារីយ៉ូផ្គូផ្គង', lang)}
               </h3>
             </div>
-            <div className="flex items-center gap-1 rounded-full border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-1">
+            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
               <button
                 type="button"
                 onClick={() => setStressMode('WORST_CASE')}
-                className={`apple-btn-press min-h-[40px] rounded-full px-3 py-1 text-xs font-semibold ${
+                className={`apple-btn-press h-7 rounded-[5px] px-2.5 text-[11px] font-semibold ${
                   stressMode === 'WORST_CASE'
-                    ? 'bg-[#0066cc] text-white'
-                    : 'text-[#374151] dark:text-[#e2e8f0]'
+                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                    : 'text-[#374151] dark:text-[#7D8590]'
                 }`}
               >
-                Top-Exposed (Worst-Case)
+                Peak Liability
               </button>
               <button
                 type="button"
                 onClick={() => setStressMode('AVERAGE')}
-                className={`apple-btn-press min-h-[40px] rounded-full px-3 py-1 text-xs font-semibold ${
+                className={`apple-btn-press h-7 rounded-[5px] px-2.5 text-[11px] font-semibold ${
                   stressMode === 'AVERAGE'
-                    ? 'bg-[#0066cc] text-white'
-                    : 'text-[#374151] dark:text-[#e2e8f0]'
+                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                    : 'text-[#374151] dark:text-[#7D8590]'
                 }`}
               >
-                Average Stake Mode
+                Average Rate
               </button>
             </div>
           </div>
 
-          <div className="mt-4 space-y-4">
-            {/* 2 លេខ Hit Stepper */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-3.5">
+          <div className="mt-3.5 space-y-3">
+            {/* Tier-2 Match Stepper */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
               <div>
-                <div className="km-label text-sm font-semibold text-[#111827] dark:text-white">
-                  If customers match <span className="font-mono-digits">{hits2D}</span> 2 លេខ codes
+                <div className="km-label text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                  If orders match <span className="font-mono-digits">{matchesT2}</span> Tier-2 (2 លេខ) codes
                 </div>
-                <div className="km-label text-xs text-[#6b7280] dark:text-[#94a3b8]">
-                  Test 0 to 5 winning 2 លេខ channel matches
+                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                  Test 0 to 5 matched Tier-2 channel codes
                 </div>
               </div>
-              <div className="inline-flex items-center rounded-[10px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#111620]">
+              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A]">
                 <button
                   type="button"
-                  onClick={() => setHits2D((v) => Math.max(0, v - 1))}
-                  aria-label="Decrease 2 លេខ winning count"
-                  className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634] rounded-l-[10px]"
+                  onClick={() => setMatchesT2((v) => Math.max(0, v - 1))}
+                  aria-label="Decrease Tier-2 match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
                 >
-                  <Minus className="h-4 w-4" />
+                  <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="font-mono-digits min-w-[44px] text-center text-lg font-bold text-[#111827] dark:text-white">
-                  {hits2D}
+                <span className="font-mono-digits min-w-[36px] text-center text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                  {matchesT2}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setHits2D((v) => Math.min(5, v + 1))}
-                  aria-label="Increase 2 លេខ winning count"
-                  className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634] rounded-r-[10px]"
+                  onClick={() => setMatchesT2((v) => Math.min(5, v + 1))}
+                  aria-label="Increase Tier-2 match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* 3 លេខ Hit Stepper */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-3.5">
+            {/* Tier-3 Match Stepper */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
               <div>
-                <div className="km-label text-sm font-semibold text-[#111827] dark:text-white">
-                  If customers match <span className="font-mono-digits">{hits3D}</span> 3 លេខ codes
+                <div className="km-label text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                  If orders match <span className="font-mono-digits">{matchesT3}</span> Tier-3 (3 លេខ) codes
                 </div>
-                <div className="km-label text-xs text-[#6b7280] dark:text-[#94a3b8]">
-                  Test 0 to 5 winning 3 លេខ channel matches
+                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                  Test 0 to 5 matched Tier-3 channel codes
                 </div>
               </div>
-              <div className="inline-flex items-center rounded-[10px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#111620]">
+              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A]">
                 <button
                   type="button"
-                  onClick={() => setHits3D((v) => Math.max(0, v - 1))}
-                  aria-label="Decrease 3 លេខ winning count"
-                  className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634] rounded-l-[10px]"
+                  onClick={() => setMatchesT3((v) => Math.max(0, v - 1))}
+                  aria-label="Decrease Tier-3 match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
                 >
-                  <Minus className="h-4 w-4" />
+                  <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="font-mono-digits min-w-[44px] text-center text-lg font-bold text-[#111827] dark:text-white">
-                  {hits3D}
+                <span className="font-mono-digits min-w-[36px] text-center text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                  {matchesT3}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setHits3D((v) => Math.min(5, v + 1))}
-                  aria-label="Increase 3 លេខ winning count"
-                  className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634] rounded-r-[10px]"
+                  onClick={() => setMatchesT3((v) => Math.min(5, v + 1))}
+                  aria-label="Increase Tier-3 match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Projected Result Box */}
+            {/* Projected Outcome Box */}
             <div
-              className={`rounded-[14px] border p-4 ${
+              className={`rounded-[6px] border p-3.5 ${
                 stressOutput.netProfitKHR >= 0
-                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50'
-                  : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50'
+                  ? 'border-[#1F8F7A]/45 bg-[#1F8F7A]/10'
+                  : 'border-[#DC2626]/45 bg-[#DC2626]/10'
               }`}
             >
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <div className="text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]">
-                    Projected Payback
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
+                    Projected Settlement
                   </div>
-                  <div className="mt-1 font-mono-digits text-xl font-bold text-[#111827] dark:text-white">
-                    {formatKHR(stressOutput.projectedPaybackKHR)}
+                  <div className="mt-1 font-mono-digits text-lg font-bold text-[#111827] dark:text-[#F3F4F6]">
+                    {formatKHR(stressOutput.projectedLiabilityKHR)}
                   </div>
-                  <div className="text-xs text-[#6b7280] dark:text-[#94a3b8] font-mono-digits">
-                    {formatUSD(stressOutput.projectedPaybackKHR, rate)}
+                  <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590] font-mono-digits">
+                    {formatUSD(stressOutput.projectedLiabilityKHR, rate)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]">
-                    Net Operator {stressOutput.netProfitKHR >= 0 ? 'PROFIT' : 'LOSS'}
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
+                    Net Margin {stressOutput.netProfitKHR >= 0 ? 'SURPLUS' : 'DEFICIT'}
                   </div>
                   <div
-                    className={`mt-1 font-mono-digits text-xl font-bold ${
+                    className={`mt-1 font-mono-digits text-lg font-bold ${
                       stressOutput.netProfitKHR >= 0
-                        ? 'text-emerald-800 dark:text-emerald-300'
-                        : 'text-red-800 dark:text-red-300'
+                        ? 'text-[#1F8F7A] dark:text-[#34D399]'
+                        : 'text-[#DC2626] dark:text-[#FCA5A5]'
                     }`}
                   >
                     {formatMoney(stressOutput.netProfitKHR, rate, settings.currencyDisplay)}
@@ -340,14 +345,14 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               </div>
 
               {stressMode === 'WORST_CASE' &&
-                (stressOutput.top2DMatched.length > 0 || stressOutput.top3DMatched.length > 0) && (
-                  <div className="mt-3 border-t border-[#dce1e8] dark:border-[#374151] pt-2.5 text-xs text-[#374151] dark:text-[#e2e8f0]">
-                    <span className="font-semibold">Top-exposed codes hit: </span>
-                    <span className="font-code-condensed text-base font-bold">
-                      {[...stressOutput.top2DMatched, ...stressOutput.top3DMatched]
+                (stressOutput.topT2Matched.length > 0 || stressOutput.topT3Matched.length > 0) && (
+                  <div className="mt-2.5 border-t border-[#dce1e8] dark:border-[#2A303C] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB]">
+                    <span className="font-semibold">Top-exposed codes matched: </span>
+                    <span className="font-code-condensed text-sm font-bold">
+                      {[...stressOutput.topT2Matched, ...stressOutput.topT3Matched]
                         .map(
                           (e) =>
-                            `${formatPostBadge(e.post)}:${e.number} (${formatKHR(e.potentialPayoutKHR)})`
+                            `${formatPostBadge(e.post)}:${e.number} (${formatKHR(e.projectedSettlementKHR)})`
                         )
                         .join(' · ')}
                     </span>
@@ -355,33 +360,33 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                 )}
 
               {stressMode === 'AVERAGE' && (
-                <div className="km-label mt-3 border-t border-[#dce1e8] dark:border-[#374151] pt-2.5 text-xs text-[#374151] dark:text-[#e2e8f0] font-mono-digits">
-                  Avg active 2 លេខ payout: {formatKHR(stressOutput.avg2DPayoutKHR)} · Avg active 3 លេខ payout:{' '}
-                  {formatKHR(stressOutput.avg3DPayoutKHR)}
+                <div className="km-label mt-2.5 border-t border-[#dce1e8] dark:border-[#2A303C] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB] font-mono-digits">
+                  Avg Tier-2 liability: {formatKHR(stressOutput.avgT2LiabilityKHR)} · Avg Tier-3 liability:{' '}
+                  {formatKHR(stressOutput.avgT3LiabilityKHR)}
                 </div>
               )}
             </div>
           </div>
         </section>
 
-        {/* Auto-Hedge Recommendation */}
-        <section className="md:col-span-6 ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#2A303C] pb-3.5">
+        {/* Auto-Rebalance Advisor */}
+        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-[#0066cc] dark:text-[#2997ff]" />
-              <h3 className="apple-display km-label text-lg font-semibold text-[#111827] dark:text-white">
-                {bi('Auto-Hedge Advisor', 'ណែនាំកាត់លេខ (បញ្ជូនបន្ត)', lang)}
+              <ShieldCheck className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
+              <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                {bi('Auto-Rebalance Advisor', 'ណែនាំបែងចែកកូដ (បញ្ជូនបន្ត)', lang)}
               </h3>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="max-loss-input"
-                className="mb-1 block text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]"
+                className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
               >
-                Max Acceptable Session Loss (KHR)
+                Max Variance Reserve (KHR)
               </label>
               <input
                 id="max-loss-input"
@@ -393,79 +398,79 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v >= 0) onUpdateMaxLoss(v);
                 }}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 font-mono-digits text-base font-semibold text-[#111827] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <span className="mb-1 block text-xs font-semibold text-[#374151] dark:text-[#e2e8f0]">
-                Worst-Case Hit Buffer
+              <span className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                Simultaneous Match Buffer
               </span>
-              <div className="grid grid-cols-3 gap-1 rounded-full border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-1">
+              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
                 {[1, 2, 3].map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
-                    onClick={() => setProtectionHits(cnt)}
-                    className={`apple-btn-press min-h-[40px] rounded-full text-xs font-semibold tabular-nums ${
-                      protectionHits === cnt
-                        ? 'bg-[#0066cc] text-white'
-                        : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-white dark:hover:bg-[#181e29]'
+                    onClick={() => setProtectionMatches(cnt)}
+                    className={`apple-btn-press h-8 rounded-[5px] text-xs font-semibold tabular-nums ${
+                      protectionMatches === cnt
+                        ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#7D8590]'
                     }`}
                   >
-                    {cnt}-Hit Safe
+                    {cnt}-Match
                   </button>
                 ))}
               </div>
             </div>
           </div>
 
-          <div className="mt-3 text-xs text-[#6b7280] dark:text-[#94a3b8] tabular-nums">
-            Total Payout Budget: {formatKHR(monteCarlo.totalNetCollectedKHR + settings.maxAcceptableSessionLossKHR)} · Safe per-code cap:{' '}
-            <span className="font-mono-digits font-semibold text-[#111827] dark:text-white">
+          <div className="mt-2.5 text-xs text-[#6b7280] dark:text-[#7D8590] tabular-nums">
+            Settlement Budget: {formatKHR(monteCarlo.totalNetCollectedKHR + settings.maxAcceptableSessionLossKHR)} · Safe per-code cap:{' '}
+            <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {formatKHR(
                 Math.floor(
                   (monteCarlo.totalNetCollectedKHR + settings.maxAcceptableSessionLossKHR) /
-                    protectionHits
+                    protectionMatches
                 )
               )}
             </span>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
-            {hedgeRecs.length === 0 ? (
-              <div className="rounded-[12px] border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 p-6 text-center text-sm font-semibold text-emerald-900 dark:text-emerald-200">
-                All active codes are within your Max Acceptable Loss limit ({protectionHits}-hit buffer). No forwarding required.
+          <div className="mt-3.5 overflow-x-auto">
+            {rebalanceRecs.length === 0 ? (
+              <div className="rounded-[6px] border border-[#1F8F7A]/40 bg-[#1F8F7A]/10 p-5 text-center text-xs font-semibold text-[#1F8F7A] dark:text-[#34D399]">
+                All active codes are within your variance reserve ({protectionMatches}-match buffer). No transfer required.
               </div>
             ) : (
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#dce1e8] dark:border-[#374151] text-xs font-semibold text-[#6b7280] dark:text-[#94a3b8]">
-                    <th className="py-2.5 pr-2">Code</th>
-                    <th className="py-2.5 pr-2">Channel</th>
-                    <th className="py-2.5 pr-2 text-right">Current Payout</th>
-                    <th className="py-2.5 text-right">Forward / Hedge</th>
+                  <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+                    <th className="py-2 pr-2">Code</th>
+                    <th className="py-2 pr-2">Channel</th>
+                    <th className="py-2 pr-2 text-right">Current Liability</th>
+                    <th className="py-2 text-right">Transfer / Rebalance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#edf0f5] dark:divide-[#2A303C]">
-                  {hedgeRecs.slice(0, 12).map((rec) => (
-                    <tr key={`${rec.post}_${rec.betType}_${rec.number}`}>
-                      <td className="py-3 pr-2">
-                        <span className="font-code-condensed text-xl font-extrabold tracking-wider text-[#111827] dark:text-white">
+                <tbody className="divide-y divide-[#edf0f5] dark:divide-[#222730]">
+                  {rebalanceRecs.slice(0, 12).map((rec) => (
+                    <tr key={`${rec.post}_${rec.skuTier}_${rec.number}`}>
+                      <td className="py-2 pr-2">
+                        <span className="font-code-condensed text-lg font-extrabold tracking-wider text-[#111827] dark:text-[#F3F4F6]">
                           {rec.number}
                         </span>{' '}
-                        <span className="km-label text-xs font-normal text-[#6b7280] dark:text-[#94a3b8]">
-                          {formatBetTypeLabel(rec.betType)}
+                        <span className="km-label text-[11px] font-normal text-[#6b7280] dark:text-[#7D8590]">
+                          {formatSkuTierLabel(rec.skuTier)}
                         </span>
                       </td>
-                      <td className="py-3 pr-2 km-label font-semibold text-[#374151] dark:text-[#e2e8f0]">
+                      <td className="py-2 pr-2 km-label font-semibold text-[#374151] dark:text-[#D1D5DB]">
                         {formatPostBadge(rec.post)}
                       </td>
-                      <td className="py-3 pr-2 text-right font-mono-digits text-base text-red-700 dark:text-red-400 font-semibold">
-                        {formatKHR(rec.currentPayoutKHR)}
+                      <td className="py-2 pr-2 text-right font-mono-digits text-sm text-[#DC2626] dark:text-[#FCA5A5] font-semibold">
+                        {formatKHR(rec.currentLiabilityKHR)}
                       </td>
-                      <td className="py-3 text-right font-mono-digits text-base font-semibold text-amber-800 dark:text-amber-300">
-                        {formatKHR(rec.excessStakeToForwardKHR)}
+                      <td className="py-2 text-right font-mono-digits text-sm font-semibold text-[#D97706] dark:text-[#F59E0B]">
+                        {formatKHR(rec.excessVolumeToTransferKHR)}
                       </td>
                     </tr>
                   ))}

@@ -69,7 +69,7 @@ test('Repository: initializes demo state only when no saved value exists', () =>
   const loaded = repository.loadState();
 
   assert.ok(Array.isArray(loaded.buyers));
-  assert.ok(Array.isArray(loaded.tickets));
+  assert.ok(Array.isArray(loaded.orders));
   assert.ok(loaded.settings);
   assert.ok(behavior.value, 'initial state should be persisted');
   // JSON storage omits optional properties whose value is undefined.
@@ -89,7 +89,7 @@ test('Repository: saves and reloads the existing snapshot', () => {
 
   assert.deepEqual(loaded.payments, []);
   assert.ok(snapshot.buyers.every((buyer) => loaded.buyers.some((item) => item.id === buyer.id)));
-  assert.ok(snapshot.tickets.every((ticket) => loaded.tickets.some((item) => item.id === ticket.id)));
+  assert.ok(snapshot.orders.every((order) => loaded.orders.some((item) => item.id === order.id)));
   assert.deepEqual(loaded.settings, snapshot.settings);
 });
 
@@ -100,8 +100,8 @@ test('Repository: defaults missing legacy payments to an empty array', () => {
   const seed = createSeedDataset();
   const legacySnapshot = {
     buyers: seed.buyers,
-    tickets: seed.tickets,
-    drawResults: seed.drawResults,
+    orders: seed.orders,
+    windowResults: seed.windowResults,
     settings: DEFAULT_SETTINGS,
   };
   behavior.value = JSON.stringify(legacySnapshot);
@@ -125,7 +125,7 @@ test('Repository: corrupted JSON is reported and preserved without seeding over 
 });
 
 test('Repository: invalid saved structure is reported and preserved', () => {
-  const invalid = JSON.stringify({ buyers: 'not-an-array', tickets: [], drawResults: {}, settings: {} });
+  const invalid = JSON.stringify({ buyers: 'not-an-array', orders: [], windowResults: {}, settings: {} });
   const behavior: StorageBehavior = { value: invalid };
   installStorage(behavior);
 

@@ -2,25 +2,25 @@ import {
   ABCD_POSTS,
   ALL_POSTS,
   AppSettings,
+  BatchOrder,
   BuyerProfile,
-  DrawResultRecord,
   LedgerPayment,
+  OrderLine,
+  OrderRevision,
   PaymentMode,
   PostId,
   SessionId,
-  Ticket,
-  TicketLine,
-  TicketRevision,
-} from '../types/lottery';
+  WindowReferenceRecord,
+} from '../types/pos';
 import { getTodayISO, offsetDateISO } from '../utils/formatters';
-import { parseSingleBetLine } from '../utils/parser';
-import { getDrawKey } from '../utils/settlementEngine';
+import { parseSingleOrderLine } from '../utils/parser';
+import { getWindowKey } from '../utils/settlementEngine';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  hostName: 'Generic-POS-Pro Ledger',
+  hostName: 'Generic-POS-Ledger',
   exchangeRateKHRPerUSD: 4000,
-  defaultMultiplier2D: 80,
-  defaultMultiplier3D: 700,
+  defaultRateFactorT2: 80,
+  defaultRateFactorT3: 700,
   riskAlertThresholdKHR: 250_000,
   maxAcceptableSessionLossKHR: 400_000,
   displayScale: '100',
@@ -31,15 +31,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hostOverrideCutoff: true,
 };
 
-function buildLine(raw: string, posts: PostId[]): TicketLine {
-  const res = parseSingleBetLine(raw, posts, 'KHR', 4000, 'seed');
+function buildLine(raw: string, posts: PostId[]): OrderLine {
+  const res = parseSingleOrderLine(raw, posts, 'KHR', 4000, 'seed');
   if (!res.line) {
     throw new Error(`Invalid seed line: ${raw}`);
   }
   return res.line;
 }
 
-function buildTicket(params: {
+function buildOrder(params: {
   id: string;
   date: string;
   session: SessionId;
@@ -48,17 +48,19 @@ function buildTicket(params: {
   entries: Array<{ raw: string; posts: PostId[] }>;
   status?: 'ACTIVE' | 'VOIDED';
   version?: number;
-  revisions?: TicketRevision[];
+  revisions?: OrderRevision[];
   voidReason?: string;
   voidedAt?: string;
   createdAtOffsetMin?: number;
-}): Ticket {
+}): BatchOrder {
   const lines = params.entries.map((e) => buildLine(e.raw, e.posts));
   const totalExpandedEntries = lines.reduce(
     (s, l) =>
       s +
       l.expandedNumbers.length *
-        (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
+        (l.allocationMode === 'STANDARD'
+          ? Math.max(1, l.standardRegions?.length ?? 1)
+          : l.posts.length),
     0
   );
   const grossTotalKHR = lines.reduce((s, l) => s + l.lineGrossKHR, 0);
@@ -78,8 +80,8 @@ function buildTicket(params: {
     buyerId: params.buyer.id,
     buyerName: params.buyer.name,
     discountPercent: params.buyer.discountPercent,
-    multiplier2D: params.buyer.multiplier2D,
-    multiplier3D: params.buyer.multiplier3D,
+    rateFactorT2: params.buyer.rateFactorT2,
+    rateFactorT3: params.buyer.rateFactorT3,
     paymentMode,
     lines,
     totalExpandedEntries,
@@ -92,7 +94,7 @@ function buildTicket(params: {
     revisions: params.revisions ?? [],
     voidReason: params.voidReason,
     voidedAt: params.voidedAt,
-    payoutSettled: false,
+    settlementCleared: false,
     createdAt: iso,
     updatedAt: iso,
   };
@@ -106,8 +108,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       name: 'Walk-in Cash · អតិថិជនទូទៅ (0%)',
       role: 'WALK_IN',
       discountPercent: 0,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: false,
       sessionBudgetLimitKHR: null,
@@ -116,40 +118,40 @@ export function createSeedBuyers(): BuyerProfile[] {
     },
     {
       id: 'b_sokha',
-      name: 'Sokha · សុខា (Agent 20%)',
+      name: 'Sokha · សុខា (Partner 20%)',
       phone: '012 884 210',
       role: 'AGENT',
       discountPercent: 20,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CREDIT',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: null,
-      notes: 'Main market sub-agent, settles daily at 7 PM',
+      notes: 'Main market distribution partner, settles daily at 7 PM',
       createdAt: now,
     },
     {
       id: 'b_dara',
-      name: 'Dara · តារា (Agent 18%)',
+      name: 'Dara · តារា (Partner 18%)',
       phone: '077 512 904',
       role: 'AGENT',
       discountPercent: 18,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CREDIT',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: null,
-      notes: 'Orussey zone collector',
+      notes: 'Orussey zone account',
       createdAt: now,
     },
     {
       id: 'b_vanna',
-      name: 'Vanna · វណ្ណា (Agent 15%)',
+      name: 'Vanna · វណ្ណា (Partner 15%)',
       phone: '092 331 445',
       role: 'AGENT',
       discountPercent: 15,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: 250_000,
@@ -162,8 +164,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '016 742 119',
       role: 'WALK_IN',
       discountPercent: 0,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: false,
       sessionBudgetLimitKHR: 20_000,
@@ -176,8 +178,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '093 610 882',
       role: 'WALK_IN',
       discountPercent: 5,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: 50_000,
@@ -189,8 +191,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '089 224 771',
       role: 'WALK_IN',
       discountPercent: 0,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: false,
       sessionBudgetLimitKHR: 30_000,
@@ -202,12 +204,12 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '011 903 551',
       role: 'VIP',
       discountPercent: 10,
-      multiplier2D: 80,
-      multiplier3D: 720,
+      rateFactorT2: 80,
+      rateFactorT3: 720,
       defaultPaymentMode: 'CREDIT',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: 150_000,
-      notes: 'VIP 3D multiplier 720x',
+      notes: 'VIP Tier-3 rate factor 720x',
       createdAt: now,
     },
     {
@@ -216,8 +218,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '096 410 302',
       role: 'WALK_IN',
       discountPercent: 0,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: false,
       sessionBudgetLimitKHR: null,
@@ -225,12 +227,12 @@ export function createSeedBuyers(): BuyerProfile[] {
     },
     {
       id: 'b_bopha',
-      name: 'Bopha · បុប្ផា (Agent 17%)',
+      name: 'Bopha · បុប្ផា (Partner 17%)',
       phone: '015 308 119',
       role: 'AGENT',
       discountPercent: 17,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CREDIT',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: null,
@@ -242,8 +244,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '012 440 918',
       role: 'VIP',
       discountPercent: 12,
-      multiplier2D: 82,
-      multiplier3D: 700,
+      rateFactorT2: 82,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: 200_000,
@@ -255,8 +257,8 @@ export function createSeedBuyers(): BuyerProfile[] {
       phone: '088 773 201',
       role: 'WALK_IN',
       discountPercent: 0,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CASH',
       allowCreditOverflow: false,
       sessionBudgetLimitKHR: 40_000,
@@ -264,12 +266,12 @@ export function createSeedBuyers(): BuyerProfile[] {
     },
     {
       id: 'b_visal',
-      name: 'Visal · វិសាល (Agent 20%)',
+      name: 'Visal · វិសាល (Partner 20%)',
       phone: '017 650 329',
       role: 'AGENT',
       discountPercent: 20,
-      multiplier2D: 80,
-      multiplier3D: 700,
+      rateFactorT2: 80,
+      rateFactorT3: 700,
       defaultPaymentMode: 'CREDIT',
       allowCreditOverflow: true,
       sessionBudgetLimitKHR: null,
@@ -280,17 +282,17 @@ export function createSeedBuyers(): BuyerProfile[] {
 
 export function createSeedDataset(): {
   buyers: BuyerProfile[];
-  tickets: Ticket[];
-  drawResults: Record<string, DrawResultRecord>;
+  orders: BatchOrder[];
+  windowResults: Record<string, WindowReferenceRecord>;
   payments: LedgerPayment[];
 } {
   const buyers = createSeedBuyers();
   const byId = Object.fromEntries(buyers.map((b) => [b.id, b])) as Record<string, BuyerProfile>;
   const today = getTodayISO();
 
-  const tickets: Ticket[] = [
+  const orders: BatchOrder[] = [
     // ================= TODAY 4:30 PM AFTERNOON SESSION (14 orders) =================
-    buildTicket({
+    buildOrder({
       id: 'PM-0001',
       date: today,
       session: 'PM_1630',
@@ -305,7 +307,7 @@ export function createSeedDataset(): {
         { raw: '542-200CD', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0002',
       date: today,
       session: 'PM_1630',
@@ -318,7 +320,7 @@ export function createSeedDataset(): {
         { raw: '568x300', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0003',
       date: today,
       session: 'PM_1630',
@@ -330,7 +332,7 @@ export function createSeedDataset(): {
         { raw: '88-1000HO', posts: ['HO'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0004',
       date: today,
       session: 'PM_1630',
@@ -346,7 +348,7 @@ export function createSeedDataset(): {
         {
           version: 1,
           editedAt: new Date(Date.now() - 125 * 60000).toISOString(),
-          reason: 'Customer increased 456x stake from 200 to 500 KHR',
+          reason: 'Customer increased 456x unit rate from 200 to 500 KHR',
           previousGrossKHR: 22_400,
           newGrossKHR: 26_000,
           previousNetKHR: 19_040,
@@ -354,7 +356,7 @@ export function createSeedDataset(): {
         },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0005',
       date: today,
       session: 'PM_1630',
@@ -366,7 +368,7 @@ export function createSeedDataset(): {
         { raw: '89-3000HOAB', posts: ['HO', 'A', 'B'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0006',
       date: today,
       session: 'PM_1630',
@@ -378,7 +380,7 @@ export function createSeedDataset(): {
         { raw: '555-500', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0007',
       date: today,
       session: 'PM_1630',
@@ -390,7 +392,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 110,
       entries: [{ raw: '99-5000', posts: ALL_POSTS }],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0008',
       date: today,
       session: 'PM_1630',
@@ -402,7 +404,7 @@ export function createSeedDataset(): {
         { raw: '19x500', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0009',
       date: today,
       session: 'PM_1630',
@@ -415,7 +417,7 @@ export function createSeedDataset(): {
         { raw: '112x500ABC', posts: ['A', 'B', 'C'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0010',
       date: today,
       session: 'PM_1630',
@@ -427,7 +429,7 @@ export function createSeedDataset(): {
         { raw: '666-1000', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0011',
       date: today,
       session: 'PM_1630',
@@ -439,7 +441,7 @@ export function createSeedDataset(): {
         { raw: '247-500', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0012',
       date: today,
       session: 'PM_1630',
@@ -452,7 +454,7 @@ export function createSeedDataset(): {
         { raw: '234x300', posts: ALL_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0013',
       date: today,
       session: 'PM_1630',
@@ -465,7 +467,7 @@ export function createSeedDataset(): {
         { raw: '55-2$HO', posts: ['HO'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'PM-0014',
       date: today,
       session: 'PM_1630',
@@ -475,12 +477,12 @@ export function createSeedDataset(): {
       entries: [
         { raw: '58x1000', posts: ALL_POSTS },
         { raw: '168x500', posts: ABCD_POSTS },
-        { raw: '68-500lo', posts: [] },
+        { raw: '68-500S', posts: [] },
       ],
     }),
 
     // ================= TODAY 6:30 PM EVENING SESSION (10 orders) =================
-    buildTicket({
+    buildOrder({
       id: 'EV-0001',
       date: today,
       session: 'EV_1830',
@@ -493,7 +495,7 @@ export function createSeedDataset(): {
         { raw: '777-500', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0002',
       date: today,
       session: 'EV_1830',
@@ -505,7 +507,7 @@ export function createSeedDataset(): {
         { raw: '389x300', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0003',
       date: today,
       session: 'EV_1830',
@@ -517,7 +519,7 @@ export function createSeedDataset(): {
         { raw: '228x500FAB', posts: ['F', 'A', 'B'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0004',
       date: today,
       session: 'EV_1830',
@@ -529,7 +531,7 @@ export function createSeedDataset(): {
         { raw: '911x500', posts: ABCD_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0005',
       date: today,
       session: 'EV_1830',
@@ -541,7 +543,7 @@ export function createSeedDataset(): {
         { raw: '64x1000AB', posts: ['A', 'B'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0006',
       date: today,
       session: 'EV_1830',
@@ -553,7 +555,7 @@ export function createSeedDataset(): {
         { raw: '888-1000ABCD', posts: ['A', 'B', 'C', 'D'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0007',
       date: today,
       session: 'EV_1830',
@@ -565,7 +567,7 @@ export function createSeedDataset(): {
         { raw: '335x400AB', posts: ['A', 'B'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0008',
       date: today,
       session: 'EV_1830',
@@ -577,7 +579,7 @@ export function createSeedDataset(): {
         { raw: '52x1000', posts: ALL_POSTS },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0009',
       date: today,
       session: 'EV_1830',
@@ -589,7 +591,7 @@ export function createSeedDataset(): {
         { raw: '81-1500FA', posts: ['F', 'A'] },
       ],
     }),
-    buildTicket({
+    buildOrder({
       id: 'EV-0010',
       date: today,
       session: 'EV_1830',
@@ -599,131 +601,131 @@ export function createSeedDataset(): {
       entries: [
         { raw: '70~79-400AB', posts: ['A', 'B'] },
         { raw: '108x200', posts: ABCD_POSTS },
-        { raw: '68-500lo', posts: [] },
+        { raw: '68-500S', posts: [] },
       ],
     }),
   ];
 
   // ================= HISTORICAL 30 DAYS SETTLED DATA FOR ANALYTICS CHARTS =================
-  const drawResults: Record<string, DrawResultRecord> = {};
+  const windowResults: Record<string, WindowReferenceRecord> = {};
   const histPatterns = [
-    { pmStake: 1800, evStake: 1500, pmHit: false, evHit: false },
-    { pmStake: 2200, evStake: 1900, pmHit: true, evHit: false },
-    { pmStake: 1600, evStake: 2100, pmHit: false, evHit: true },
-    { pmStake: 2500, evStake: 2300, pmHit: false, evHit: false },
-    { pmStake: 2000, evStake: 1750, pmHit: true, evHit: false },
-    { pmStake: 2700, evStake: 2400, pmHit: false, evHit: false },
-    { pmStake: 2400, evStake: 2000, pmHit: false, evHit: true },
-    { pmStake: 1950, evStake: 1800, pmHit: false, evHit: false },
-    { pmStake: 2300, evStake: 2150, pmHit: true, evHit: false },
-    { pmStake: 2100, evStake: 1900, pmHit: false, evHit: false },
-    { pmStake: 2600, evStake: 2250, pmHit: false, evHit: false },
-    { pmStake: 2800, evStake: 2500, pmHit: false, evHit: true },
-    { pmStake: 2350, evStake: 2100, pmHit: false, evHit: false },
-    { pmStake: 2900, evStake: 2650, pmHit: true, evHit: false },
-    { pmStake: 2050, evStake: 1850, pmHit: false, evHit: false },
-    { pmStake: 2450, evStake: 2200, pmHit: false, evHit: false },
-    { pmStake: 1900, evStake: 1700, pmHit: true, evHit: false },
-    { pmStake: 3100, evStake: 2700, pmHit: false, evHit: false },
-    { pmStake: 2250, evStake: 2050, pmHit: false, evHit: true },
-    { pmStake: 2550, evStake: 2350, pmHit: false, evHit: false },
-    { pmStake: 2150, evStake: 1950, pmHit: false, evHit: false },
-    { pmStake: 2750, evStake: 2450, pmHit: true, evHit: false },
-    { pmStake: 1850, evStake: 1650, pmHit: false, evHit: false },
-    { pmStake: 2650, evStake: 2300, pmHit: false, evHit: true },
-    { pmStake: 2950, evStake: 2550, pmHit: false, evHit: false },
-    { pmStake: 2000, evStake: 1900, pmHit: false, evHit: false },
-    { pmStake: 2400, evStake: 2150, pmHit: true, evHit: false },
-    { pmStake: 2850, evStake: 2500, pmHit: false, evHit: false },
-    { pmStake: 2200, evStake: 2000, pmHit: false, evHit: false },
-    { pmStake: 3000, evStake: 2600, pmHit: false, evHit: true },
+    { pmVol: 1800, evVol: 1500, pmMatch: false, evMatch: false },
+    { pmVol: 2200, evVol: 1900, pmMatch: true, evMatch: false },
+    { pmVol: 1600, evVol: 2100, pmMatch: false, evMatch: true },
+    { pmVol: 2500, evVol: 2300, pmMatch: false, evMatch: false },
+    { pmVol: 2000, evVol: 1750, pmMatch: true, evMatch: false },
+    { pmVol: 2700, evVol: 2400, pmMatch: false, evMatch: false },
+    { pmVol: 2400, evVol: 2000, pmMatch: false, evMatch: true },
+    { pmVol: 1950, evVol: 1800, pmMatch: false, evMatch: false },
+    { pmVol: 2300, evVol: 2150, pmMatch: true, evMatch: false },
+    { pmVol: 2100, evVol: 1900, pmMatch: false, evMatch: false },
+    { pmVol: 2600, evVol: 2250, pmMatch: false, evMatch: false },
+    { pmVol: 2800, evVol: 2500, pmMatch: false, evMatch: true },
+    { pmVol: 2350, evVol: 2100, pmMatch: false, evMatch: false },
+    { pmVol: 2900, evVol: 2650, pmMatch: true, evMatch: false },
+    { pmVol: 2050, evVol: 1850, pmMatch: false, evMatch: false },
+    { pmVol: 2450, evVol: 2200, pmMatch: false, evMatch: false },
+    { pmVol: 1900, evVol: 1700, pmMatch: true, evMatch: false },
+    { pmVol: 3100, evVol: 2700, pmMatch: false, evMatch: false },
+    { pmVol: 2250, evVol: 2050, pmMatch: false, evMatch: true },
+    { pmVol: 2550, evVol: 2350, pmMatch: false, evMatch: false },
+    { pmVol: 2150, evVol: 1950, pmMatch: false, evMatch: false },
+    { pmVol: 2750, evVol: 2450, pmMatch: true, evMatch: false },
+    { pmVol: 1850, evVol: 1650, pmMatch: false, evMatch: false },
+    { pmVol: 2650, evVol: 2300, pmMatch: false, evMatch: true },
+    { pmVol: 2950, evVol: 2550, pmMatch: false, evMatch: false },
+    { pmVol: 2000, evVol: 1900, pmMatch: false, evMatch: false },
+    { pmVol: 2400, evVol: 2150, pmMatch: true, evMatch: false },
+    { pmVol: 2850, evVol: 2500, pmMatch: false, evMatch: false },
+    { pmVol: 2200, evVol: 2000, pmMatch: false, evMatch: false },
+    { pmVol: 3000, evVol: 2600, pmMatch: false, evMatch: true },
   ];
 
   for (let d = 1; d <= 30; d++) {
     const dateISO = offsetDateISO(today, -d);
     const pat = histPatterns[(d - 1) % histPatterns.length];
 
-    // PM historical tickets
-    tickets.push(
-      buildTicket({
+    // PM historical orders
+    orders.push(
+      buildOrder({
         id: `PM-H${d}A`,
         date: dateISO,
         session: 'PM_1630',
         buyer: byId.b_sokha,
         paymentMode: 'CASH',
         entries: [
-          { raw: `68x ${pat.pmStake}`, posts: ALL_POSTS },
-          { raw: `123x ${Math.round(pat.pmStake / 4)}`, posts: ABCD_POSTS },
-          { raw: `34 ${pat.pmStake}`, posts: ABCD_POSTS },
+          { raw: `68x ${pat.pmVol}`, posts: ALL_POSTS },
+          { raw: `123x ${Math.round(pat.pmVol / 4)}`, posts: ABCD_POSTS },
+          { raw: `34 ${pat.pmVol}`, posts: ABCD_POSTS },
         ],
       }),
-      buildTicket({
+      buildOrder({
         id: `PM-H${d}B`,
         date: dateISO,
         session: 'PM_1630',
         buyer: byId.b_dara,
         paymentMode: 'CASH',
         entries: [
-          { raw: `20~29 ${Math.round(pat.pmStake / 3)}`, posts: ABCD_POSTS },
-          { raw: `58x ${pat.pmStake}`, posts: ['F', 'A', 'B'] },
+          { raw: `20~29 ${Math.round(pat.pmVol / 3)}`, posts: ABCD_POSTS },
+          { raw: `58x ${pat.pmVol}`, posts: ['F', 'A', 'B'] },
         ],
       })
     );
 
-    // EV historical tickets
-    tickets.push(
-      buildTicket({
+    // EV historical orders
+    orders.push(
+      buildOrder({
         id: `EV-H${d}A`,
         date: dateISO,
         session: 'EV_1830',
         buyer: byId.b_vanna,
         paymentMode: 'CASH',
         entries: [
-          { raw: `86x ${pat.evStake}`, posts: ALL_POSTS },
-          { raw: `389x ${Math.round(pat.evStake / 4)}`, posts: ABCD_POSTS },
+          { raw: `86x ${pat.evVol}`, posts: ALL_POSTS },
+          { raw: `389x ${Math.round(pat.evVol / 4)}`, posts: ABCD_POSTS },
         ],
       }),
-      buildTicket({
+      buildOrder({
         id: `EV-H${d}B`,
         date: dateISO,
         session: 'EV_1830',
         buyer: byId.b_bopha,
         paymentMode: 'CASH',
         entries: [
-          { raw: `40~49 ${Math.round(pat.evStake / 3)}`, posts: ABCD_POSTS },
-          { raw: `16x ${pat.evStake}`, posts: ['A', 'B', 'C'] },
+          { raw: `40~49 ${Math.round(pat.evVol / 3)}`, posts: ABCD_POSTS },
+          { raw: `16x ${pat.evVol}`, posts: ['A', 'B', 'C'] },
         ],
       })
     );
 
-    // Confirmed historical draw results (some hit, most profit)
-    drawResults[getDrawKey(dateISO, 'PM_1630')] = {
-      key: getDrawKey(dateISO, 'PM_1630'),
+    // Confirmed historical window results (some matched, most margin-positive)
+    windowResults[getWindowKey(dateISO, 'PM_1630')] = {
+      key: getWindowKey(dateISO, 'PM_1630'),
       date: dateISO,
       session: 'PM_1630',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · XSMN',
+      sourceLabel: 'Settled Archive · Cycle-A',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
-        HO: { twoDigit: pat.pmHit ? '68' : '07', threeDigit: '407' },
+        HO: { twoDigit: pat.pmMatch ? '68' : '07', threeDigit: '407' },
         A: { twoDigit: '51', threeDigit: '951' },
         B: { twoDigit: '93', threeDigit: '193' },
-        C: { twoDigit: pat.pmHit ? '34' : '42', threeDigit: '642' },
+        C: { twoDigit: pat.pmMatch ? '34' : '42', threeDigit: '642' },
         D: { twoDigit: '71', threeDigit: '871' },
         F: { twoDigit: '14', threeDigit: '514' },
       },
     };
 
-    drawResults[getDrawKey(dateISO, 'EV_1830')] = {
-      key: getDrawKey(dateISO, 'EV_1830'),
+    windowResults[getWindowKey(dateISO, 'EV_1830')] = {
+      key: getWindowKey(dateISO, 'EV_1830'),
       date: dateISO,
       session: 'EV_1830',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · XSMB',
+      sourceLabel: 'Settled Archive · Cycle-B',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
         HO: { twoDigit: '05', threeDigit: '305' },
-        A: { twoDigit: pat.evHit ? '86' : '61', threeDigit: '761' },
+        A: { twoDigit: pat.evMatch ? '86' : '61', threeDigit: '761' },
         B: { twoDigit: '73', threeDigit: '273' },
         C: { twoDigit: '90', threeDigit: '490' },
         D: { twoDigit: '11', threeDigit: '511' },
@@ -757,8 +759,8 @@ export function createSeedDataset(): {
 
   return {
     buyers,
-    tickets,
-    drawResults,
+    orders,
+    windowResults,
     payments,
   };
 }

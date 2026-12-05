@@ -1,19 +1,19 @@
 import {
   AppSettings,
+  BatchOrder,
   BuyerProfile,
-  DrawPostMap,
-  DrawResultRecord,
+  ChannelMatrixMap,
   LedgerPayment,
+  OrderLine,
   PostId,
-  Ticket,
-  TicketLine,
-} from '../types/lottery';
+  WindowReferenceRecord,
+} from '../types/pos';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
 
 export interface AppStateSnapshot {
   buyers: BuyerProfile[];
-  tickets: Ticket[];
-  drawResults: Record<string, DrawResultRecord>;
+  orders: BatchOrder[];
+  windowResults: Record<string, WindowReferenceRecord>;
   payments: LedgerPayment[];
   settings: AppSettings;
 }
@@ -50,32 +50,32 @@ function migratePostId(p: string): PostId {
   return 'A';
 }
 
-function migrateTickets(tickets: Ticket[]): Ticket[] {
-  return tickets.map((t) => ({
-    ...t,
-    lines: t.lines.map((l): TicketLine => {
+function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
+  return orders.map((o) => ({
+    ...o,
+    lines: o.lines.map((l): OrderLine => {
       const rawPosts = (l.posts as unknown as string[]).map(migratePostId);
       const uniquePosts = Array.from(new Set(rawPosts));
       return {
         ...l,
         posts: uniquePosts,
         currency: l.currency ?? 'KHR',
-        originalAmount: l.originalAmount ?? l.unitBetKHR,
+        originalAmount: l.originalAmount ?? l.unitRateKHR,
       };
     }),
   }));
 }
 
-function migrateDrawResults(
-  drawResults: Record<string, DrawResultRecord>
-): Record<string, DrawResultRecord> {
-  const out: Record<string, DrawResultRecord> = {};
-  for (const [k, rec] of Object.entries(drawResults)) {
+function migrateWindowResults(
+  windowResults: Record<string, WindowReferenceRecord>
+): Record<string, WindowReferenceRecord> {
+  const out: Record<string, WindowReferenceRecord> = {};
+  for (const [k, rec] of Object.entries(windowResults)) {
     const rawPosts = rec.posts as unknown as Record<
       string,
       { twoDigit: string; threeDigit: string }
     >;
-    const migratedPosts: DrawPostMap = {
+    const migratedPosts: ChannelMatrixMap = {
       HO: rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
       A: rawPosts.A ?? { twoDigit: '', threeDigit: '' },
       B: rawPosts.B ?? { twoDigit: '', threeDigit: '' },
@@ -97,15 +97,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isAppStateSnapshot(value: unknown): value is Partial<AppStateSnapshot> & {
   buyers: BuyerProfile[];
-  tickets: Ticket[];
-  drawResults: Record<string, DrawResultRecord>;
+  orders: BatchOrder[];
+  windowResults: Record<string, WindowReferenceRecord>;
   settings: AppSettings;
 } {
   if (!isRecord(value)) return false;
   return (
     Array.isArray(value.buyers) &&
-    Array.isArray(value.tickets) &&
-    isRecord(value.drawResults) &&
+    Array.isArray(value.orders) &&
+    isRecord(value.windowResults) &&
     isRecord(value.settings) &&
     (value.payments === undefined || Array.isArray(value.payments))
   );
@@ -155,11 +155,10 @@ export class LocalStorageRepository implements StorageRepository {
 
     try {
       const migratedBuyers = [...parsed.buyers];
-      const existingTickets = migrateTickets(parsed.tickets);
-      const existingDraws = migrateDrawResults(parsed.drawResults);
+      const existingOrders = migrateOrders(parsed.orders);
+      const existingWindows = migrateWindowResults(parsed.windowResults);
 
-      // Backfill 30-day historical seed data & Walk-in buyer for existing users.
-      // Kept unchanged in this phase to avoid altering existing migration behavior.
+      // Backfill 30-day historical seed data & Walk-in customer for existing users.
       const seed = createSeedDataset();
       const hasWalkin = migratedBuyers.some((b) => b.id === 'b_walkin');
       if (!hasWalkin) {
@@ -167,22 +166,22 @@ export class LocalStorageRepository implements StorageRepository {
         if (walkin) migratedBuyers.unshift(walkin);
       }
 
-      const existingTicketIds = new Set(existingTickets.map((t) => t.id));
-      for (const [drawKey, drawVal] of Object.entries(seed.drawResults)) {
-        if (!existingDraws[drawKey]) {
-          existingDraws[drawKey] = drawVal;
+      const existingOrderIds = new Set(existingOrders.map((o) => o.id));
+      for (const [windowKey, windowVal] of Object.entries(seed.windowResults)) {
+        if (!existingWindows[windowKey]) {
+          existingWindows[windowKey] = windowVal;
         }
       }
-      for (const seedTicket of seed.tickets) {
-        if (seedTicket.id.includes('-H') && !existingTicketIds.has(seedTicket.id)) {
-          existingTickets.push(seedTicket);
+      for (const seedOrder of seed.orders) {
+        if (seedOrder.id.includes('-H') && !existingOrderIds.has(seedOrder.id)) {
+          existingOrders.push(seedOrder);
         }
       }
 
       return {
         buyers: migratedBuyers,
-        tickets: existingTickets,
-        drawResults: existingDraws,
+        orders: existingOrders,
+        windowResults: existingWindows,
         payments: Array.isArray(parsed.payments) ? parsed.payments : [],
         settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
       };

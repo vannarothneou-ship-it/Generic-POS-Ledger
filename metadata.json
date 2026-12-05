@@ -1,6 +1,6 @@
 {
-  "name": "Chnaot POS & Ledger Pro",
-  "description": "Dual-session POS, invoicing, number exposure, Monte Carlo risk simulator, result settlement, and cashflow ledger for 2D/3D lottery operations in KHR and USD.",
+  "name": "Generic-POS-Ledger",
+  "description": "Dual-session commercial wholesale batch-order POS, invoicing, multi-channel allocation monitor, Monte Carlo scenario simulator, reconciliation, and double-entry cashflow ledger in KHR and USD.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -4,25 +4,11 @@
 :root {
   --ui-scale-px: 16px;
   --font-sans: "Inter", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-display: "Poppins", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Inter", "Poppins", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", "Noto Sans Khmer", ui-monospace, monospace;
   --font-code: "Barlow Condensed", "Inter", "Noto Sans Khmer", sans-serif;
 
   /* Light Ledger Tokens */
-  --apple-primary: #0066cc;
-  --apple-primary-hover: #0055b3;
-  --apple-primary-focus: #0071e3;
-  --apple-primary-on-dark: #2997ff;
-  --apple-ink: #1d1d1f;
-  --apple-ink-muted-80: #333333;
-  --apple-ink-muted-48: #6b7280;
-  --apple-canvas: #ffffff;
-  --apple-parchment: #f4f6f9;
-  --apple-pearl: #fafbfc;
-  --apple-hairline: #dce1e8;
-  --apple-divider-soft: #edf0f5;
-
-  /* Semantic aliases */
   --bg-canvas: #f4f6f9;
   --bg-surface: #ffffff;
   --bg-subtle: #fafbfc;
@@ -35,15 +21,15 @@
 }
 
 html.dark {
-  --bg-canvas: #111620;
-  --bg-surface: #181e29;
-  --bg-subtle: #1f2634;
-  --border-hairline: #2A303C;
-  --border-strong: #374151;
-  --text-primary: #f8fafc;
-  --text-secondary: #e2e8f0;
-  --text-muted: #94a3b8;
-  --accent-primary: #2997ff;
+  --bg-canvas: #0B0D10;
+  --bg-surface: #12151A;
+  --bg-subtle: #171B22;
+  --border-hairline: #222730;
+  --border-strong: #2A303C;
+  --text-primary: #F3F4F6;
+  --text-secondary: #D1D5DB;
+  --text-muted: #7D8590;
+  --accent-primary: #C9A86A;
 }
 
 html {
@@ -68,8 +54,8 @@ html.high-contrast {
 
 html.dark.high-contrast {
   --bg-canvas: #000000;
-  --bg-surface: #12161f;
-  --bg-subtle: #1c222e;
+  --bg-surface: #0B0D10;
+  --bg-subtle: #171B22;
   --border-hairline: #f5f5f7;
   --border-strong: #ffffff;
   --text-primary: #ffffff;
@@ -85,33 +71,46 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Display & KPI headings use Poppins + Noto Sans Khmer */
+/* Display & KPI headings */
 .apple-display {
   font-family: var(--font-display);
-  letter-spacing: -0.018em;
+  letter-spacing: -0.015em;
   line-height: 1.25;
 }
 
 /* Comfortable Khmer script line-height */
 .km-label {
-  line-height: 1.52;
+  line-height: 1.5;
 }
 
-/* Primary & Secondary CTA Controls */
+/* Primary & Secondary CTA Controls (Flat Institutional 6px radius) */
 .apple-btn-primary {
   background-color: #0066cc;
   color: #ffffff;
-  border-radius: 9999px;
+  border-radius: 6px;
   transition: background-color 150ms ease, transform 120ms ease;
 }
 .apple-btn-primary:hover:not(:disabled) {
   background-color: #0055b3;
 }
 .apple-btn-primary:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .apple-btn-primary:focus-visible {
   outline: 2px solid #0071e3;
+  outline-offset: 2px;
+}
+
+html.dark .apple-btn-primary {
+  background-color: #C9A86A;
+  color: #0B0D10;
+  font-weight: 600;
+}
+html.dark .apple-btn-primary:hover:not(:disabled) {
+  background-color: #d6b87c;
+}
+html.dark .apple-btn-primary:focus-visible {
+  outline: 2px solid #C9A86A;
   outline-offset: 2px;
 }
 
@@ -119,31 +118,31 @@ body {
   background-color: transparent;
   color: #0066cc;
   border: 1px solid #0066cc;
-  border-radius: 9999px;
+  border-radius: 6px;
   transition: background-color 150ms ease, transform 120ms ease;
 }
 .apple-btn-secondary-pill:hover:not(:disabled) {
   background-color: rgba(0, 102, 204, 0.08);
 }
 .apple-btn-secondary-pill:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 html.dark .apple-btn-secondary-pill {
-  color: #60a5fa;
-  border-color: #3b82f6;
+  color: #C9A86A;
+  border-color: rgba(201, 168, 106, 0.55);
 }
 html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
-  background-color: rgba(59, 130, 246, 0.14);
+  background-color: rgba(201, 168, 106, 0.14);
 }
 
 .apple-btn-press {
-  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
 }
 .apple-btn-press:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .apple-btn-press:focus-visible {
-  outline: 2px solid #0071e3;
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 
@@ -168,7 +167,7 @@ input[inputmode="numeric"] {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Flat Apple utility card with 1px hairline border */
+/* Flat institutional card with crisp 1px border */
 .ledger-card {
   background-color: var(--bg-surface);
   border-color: var(--border-hairline);
@@ -225,13 +224,12 @@ html.dark.high-contrast textarea {
   }
 }
 
-
-/* Application-shell accessibility refinements (navigation and utility controls only). */
+/* Application-shell accessibility refinements */
 aside nav button:focus-visible,
 header button:focus-visible,
 aside > div button:focus-visible {
-  outline: 2px solid #c9a96e;
-  outline-offset: 3px;
+  outline: 2px solid #C9A86A;
+  outline-offset: 2px;
 }
 
 html.high-contrast aside nav button:focus-visible,
@@ -247,7 +245,7 @@ html.dark.high-contrast aside > div button:focus-visible {
   outline-color: #ffffff;
 }
 
-/* Respect operating-system reduced-motion preferences without changing app behavior. */
+/* Respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -264,15 +262,14 @@ html.dark.high-contrast aside > div button:focus-visible {
   header button:focus-visible,
   aside > div button:focus-visible {
     outline: 2px solid Highlight;
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 }
 
-
-/* Consistent keyboard focus for interactive controls across the application shell. */
+/* Consistent keyboard focus for interactive controls */
 :where(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--accent-primary);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 html.high-contrast :where(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
@@ -280,7 +277,7 @@ html.high-contrast :where(button, a[href], input, select, textarea, [tabindex]:n
   outline-color: currentColor;
 }
 
-/* Prevent flex/grid children from forcing the application viewport wider. */
+/* Prevent flex/grid children from forcing the viewport wider */
 #root,
 #root > * {
   min-width: 0;

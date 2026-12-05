@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { BuyerProfile, PaymentMode } from '../types/lottery';
+import { BuyerProfile, PaymentMode } from '../types/pos';
 
 interface BuyerEditorModalProps {
   isOpen: boolean;
   initialBuyer: BuyerProfile | null;
-  defaultMultiplier2D: number;
-  defaultMultiplier3D: number;
+  defaultRateFactorT2: number;
+  defaultRateFactorT3: number;
   onSave: (buyer: BuyerProfile) => void;
   onClose: () => void;
 }
@@ -14,8 +14,8 @@ interface BuyerEditorModalProps {
 export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
   isOpen,
   initialBuyer,
-  defaultMultiplier2D,
-  defaultMultiplier3D,
+  defaultRateFactorT2,
+  defaultRateFactorT3,
   onSave,
   onClose,
 }) => {
@@ -23,8 +23,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'AGENT' | 'WALK_IN' | 'VIP'>('WALK_IN');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [multiplier2D, setMultiplier2D] = useState<number>(defaultMultiplier2D);
-  const [multiplier3D, setMultiplier3D] = useState<number>(defaultMultiplier3D);
+  const [rateFactorT2, setRateFactorT2] = useState<number>(defaultRateFactorT2);
+  const [rateFactorT3, setRateFactorT3] = useState<number>(defaultRateFactorT3);
   const [defaultPaymentMode, setDefaultPaymentMode] = useState<PaymentMode>('CASH');
   const [allowCreditOverflow, setAllowCreditOverflow] = useState<boolean>(true);
   const [budgetLimitStr, setBudgetLimitStr] = useState<string>('');
@@ -37,8 +37,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
       setPhone(initialBuyer.phone ?? '');
       setRole(initialBuyer.role);
       setDiscountPercent(initialBuyer.discountPercent);
-      setMultiplier2D(initialBuyer.multiplier2D);
-      setMultiplier3D(initialBuyer.multiplier3D);
+      setRateFactorT2(initialBuyer.rateFactorT2);
+      setRateFactorT3(initialBuyer.rateFactorT3);
       setDefaultPaymentMode(initialBuyer.defaultPaymentMode);
       setAllowCreditOverflow(initialBuyer.allowCreditOverflow);
       setBudgetLimitStr(
@@ -50,14 +50,14 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
       setPhone('');
       setRole('WALK_IN');
       setDiscountPercent(0);
-      setMultiplier2D(defaultMultiplier2D);
-      setMultiplier3D(defaultMultiplier3D);
+      setRateFactorT2(defaultRateFactorT2);
+      setRateFactorT3(defaultRateFactorT3);
       setDefaultPaymentMode('CASH');
       setAllowCreditOverflow(true);
       setBudgetLimitStr('');
       setNotes('');
     }
-  }, [isOpen, initialBuyer, defaultMultiplier2D, defaultMultiplier3D]);
+  }, [isOpen, initialBuyer, defaultRateFactorT2, defaultRateFactorT3]);
 
   if (!isOpen) return null;
 
@@ -71,8 +71,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
       phone: phone.trim() || undefined,
       role,
       discountPercent: Math.max(0, Math.min(50, discountPercent)),
-      multiplier2D: Math.max(10, multiplier2D),
-      multiplier3D: Math.max(100, multiplier3D),
+      rateFactorT2: Math.max(10, rateFactorT2),
+      rateFactorT3: Math.max(100, rateFactorT3),
       defaultPaymentMode,
       allowCreditOverflow,
       sessionBudgetLimitKHR:
@@ -86,26 +86,26 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
     onClose();
   };
 
-  const applyPreset = (preset: 'WALKIN' | 'AGENT20' | 'VIP10') => {
+  const applyPreset = (preset: 'WALKIN' | 'PARTNER20' | 'VIP10') => {
     if (preset === 'WALKIN') {
       setRole('WALK_IN');
       setDiscountPercent(0);
-      setMultiplier2D(defaultMultiplier2D);
-      setMultiplier3D(defaultMultiplier3D);
+      setRateFactorT2(defaultRateFactorT2);
+      setRateFactorT3(defaultRateFactorT3);
       setDefaultPaymentMode('CASH');
       setAllowCreditOverflow(false);
-    } else if (preset === 'AGENT20') {
+    } else if (preset === 'PARTNER20') {
       setRole('AGENT');
       setDiscountPercent(20);
-      setMultiplier2D(defaultMultiplier2D);
-      setMultiplier3D(defaultMultiplier3D);
+      setRateFactorT2(defaultRateFactorT2);
+      setRateFactorT3(defaultRateFactorT3);
       setDefaultPaymentMode('CREDIT');
       setAllowCreditOverflow(true);
     } else {
       setRole('VIP');
       setDiscountPercent(10);
-      setMultiplier2D(defaultMultiplier2D);
-      setMultiplier3D(720);
+      setRateFactorT2(defaultRateFactorT2);
+      setRateFactorT3(720);
       setDefaultPaymentMode('CREDIT');
       setAllowCreditOverflow(true);
     }
@@ -116,68 +116,68 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="buyer-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-xl rounded-[18px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-white dark:bg-[#272729] p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-[#f0f0f0] dark:border-[#3a3a3d] pb-4">
+      <div className="w-full max-w-xl rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
           <div>
             <h3
               id="buyer-modal-title"
-              className="apple-display text-xl font-semibold text-[#1d1d1f] dark:text-white"
+              className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]"
             >
               {initialBuyer
-                ? 'Edit Buyer / Agent · កែប្រែអតិថិជន'
-                : 'New Buyer / Agent · បន្ថែមអតិថិជនថ្មី'}
+                ? 'Edit Customer / Partner'
+                : 'New Customer / Partner'}
             </h3>
-            <p className="mt-1 text-xs text-[#7a7a7a] dark:text-[#cccccc]">
-              Controls ticket discount % (កាត់ទឹក), 2 លេខ / 3 លេខ winning rates, credit ledger, and spending limits.
+            <p className="mt-0.5 km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+              Controls order discount % (កាត់ទឹក), Tier-2 / Tier-3 rate factors, credit ledger, and session caps.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close buyer modal"
-            className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white hover:bg-[#e8e8ed] dark:hover:bg-[#3a3a3d]"
+            aria-label="Close customer modal"
+            className="apple-btn-press h-8 w-8 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] text-[#111827] dark:text-[#F3F4F6]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Quick Preset Chips */}
         {!initialBuyer && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
-              Quick Presets:
+          <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590]">
+              Presets:
             </span>
             <button
               type="button"
               onClick={() => applyPreset('WALKIN')}
-              className="apple-btn-press min-h-[36px] rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1 text-xs font-semibold text-[#1d1d1f] dark:text-white hover:border-[#0066cc] dark:hover:border-[#2997ff]"
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
               Walk-in Cash (0%)
             </button>
             <button
               type="button"
-              onClick={() => applyPreset('AGENT20')}
-              className="apple-btn-press min-h-[36px] rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1 text-xs font-semibold text-[#1d1d1f] dark:text-white hover:border-[#0066cc] dark:hover:border-[#2997ff]"
+              onClick={() => applyPreset('PARTNER20')}
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              Sub-Agent (20% · Credit)
+              Partner (20% · Credit)
             </button>
             <button
               type="button"
               onClick={() => applyPreset('VIP10')}
-              className="apple-btn-press min-h-[36px] rounded-full border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3 py-1 text-xs font-semibold text-[#1d1d1f] dark:text-white hover:border-[#0066cc] dark:hover:border-[#2997ff]"
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              VIP (10% · 720x 3 លេខ)
+              VIP (10% · 720x Tier-3)
             </button>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
-                Buyer / Agent Name · ឈ្មោះ *
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                Customer / Partner Name *
               </label>
               <input
                 required
@@ -185,13 +185,13 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Sreymom · ស្រីមុំ (Agent 20%)"
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                placeholder="e.g. Sreymom · ស្រីមុំ (Partner 20%)"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Phone · លេខទូរស័ព្ទ
               </label>
               <input
@@ -199,27 +199,27 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="012 345 678"
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 font-mono-digits text-sm text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Account Type · ប្រភេទ
               </label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as 'AGENT' | 'WALK_IN' | 'VIP')}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
-                <option value="WALK_IN">Walk-in Buyer</option>
-                <option value="AGENT">Sub-Agent (ភ្នាក់ងារ)</option>
-                <option value="VIP">VIP Buyer</option>
+                <option value="WALK_IN">Walk-in Customer</option>
+                <option value="AGENT">Wholesale Partner (ភ្នាក់ងារ)</option>
+                <option value="VIP">VIP Account</option>
               </select>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Commission / Discount % (កាត់ទឹក)
               </label>
               <input
@@ -228,12 +228,12 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 max={50}
                 value={discountPercent}
                 onChange={(e) => setDiscountPercent(Number(e.target.value) || 0)}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 font-mono-digits text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Session Budget Cap (KHR, blank = unlimited)
               </label>
               <input
@@ -242,77 +242,77 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 value={budgetLimitStr}
                 onChange={(e) => setBudgetLimitStr(e.target.value)}
                 placeholder="Unlimited"
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 font-mono-digits text-sm text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
-                2 លេខ Payout Multiplier
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                Tier-2 Rate Factor
               </label>
               <input
                 type="number"
                 min={10}
-                value={multiplier2D}
-                onChange={(e) => setMultiplier2D(Number(e.target.value) || 80)}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 font-mono-digits text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                value={rateFactorT2}
+                onChange={(e) => setRateFactorT2(Number(e.target.value) || 80)}
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
-                3 លេខ Payout Multiplier
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                Tier-3 Rate Factor
               </label>
               <input
                 type="number"
                 min={100}
-                value={multiplier3D}
-                onChange={(e) => setMultiplier3D(Number(e.target.value) || 700)}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 font-mono-digits text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                value={rateFactorT3}
+                onChange={(e) => setRateFactorT3(Number(e.target.value) || 700)}
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#333333] dark:text-[#cccccc]">
+              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Default Payment Mode
               </label>
               <select
                 value={defaultPaymentMode}
                 onChange={(e) => setDefaultPaymentMode(e.target.value as PaymentMode)}
-                className="min-h-[44px] w-full rounded-[11px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-3.5 py-2 text-sm font-semibold text-[#1d1d1f] dark:text-white focus:border-[#0071e3] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
                 <option value="CASH">Cash Paid (បង់លុយភ្លាម)</option>
                 <option value="CREDIT">Credit Ledger (ជំពាក់)</option>
               </select>
             </div>
 
-            <div className="flex items-end pb-2">
-              <label className="inline-flex min-h-[44px] items-center gap-2.5 text-sm font-semibold text-[#1d1d1f] dark:text-white cursor-pointer">
+            <div className="flex items-end pb-1">
+              <label className="inline-flex h-9 items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allowCreditOverflow}
                   onChange={(e) => setAllowCreditOverflow(e.target.checked)}
-                  className="h-4 w-4 accent-[#0066cc]"
+                  className="h-4 w-4 accent-[#0066cc] dark:accent-[#C9A86A]"
                 />
                 <span>Allow Credit Overflow</span>
               </label>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#f0f0f0] dark:border-[#3a3a3d] pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#edf0f5] dark:border-[#222730] pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="apple-btn-press min-h-[44px] rounded-[8px] border border-[#e0e0e0] dark:border-[#3a3a3d] bg-[#fafafc] dark:bg-[#2a2a2c] px-4 py-2 text-sm font-semibold text-[#333333] dark:text-[#cccccc]"
+              className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="apple-btn-primary min-h-[44px] inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold"
+              className="apple-btn-primary h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
             >
-              <Check className="h-4 w-4" />
-              <span>{initialBuyer ? 'Update Buyer' : 'Create & Select Buyer'}</span>
+              <Check className="h-3.5 w-3.5" />
+              <span>{initialBuyer ? 'Update Profile' : 'Confirm & Save'}</span>
             </button>
           </div>
         </form>

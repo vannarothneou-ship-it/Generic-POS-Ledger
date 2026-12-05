@@ -14,8 +14,8 @@ export interface SupabaseDatabase {
           phone: string | null;
           role: 'AGENT' | 'WALK_IN' | 'VIP';
           discount_percent: number;
-          multiplier_2d: number;
-          multiplier_3d: number;
+          rate_factor_t2: number;
+          rate_factor_t3: number;
           default_payment_mode: 'CASH' | 'CREDIT';
           allow_credit_overflow: boolean;
           session_budget_limit_khr: number | null;
@@ -23,16 +23,16 @@ export interface SupabaseDatabase {
           created_at: string;
         };
       };
-      tickets: {
+      batch_orders: {
         Row: {
           id: string;
-          draw_date: string;
+          window_date: string;
           session: 'PM_1630' | 'EV_1830';
           buyer_id: string;
           buyer_name: string;
           discount_percent: number;
-          multiplier_2d: number;
-          multiplier_3d: number;
+          rate_factor_t2: number;
+          rate_factor_t3: number;
           payment_mode: 'CASH' | 'CREDIT';
           lines_json: unknown;
           total_expanded_entries: number;
@@ -45,16 +45,16 @@ export interface SupabaseDatabase {
           revisions_json: unknown;
           void_reason: string | null;
           voided_at: string | null;
-          rollover_from_ticket_id: string | null;
-          payout_settled: boolean;
+          rollover_from_order_id: string | null;
+          settlement_cleared: boolean;
           created_at: string;
           updated_at: string;
         };
       };
-      draw_results: {
+      window_results: {
         Row: {
           key: string;
-          draw_date: string;
+          window_date: string;
           session: 'PM_1630' | 'EV_1830';
           posts_json: unknown;
           status: 'UNENTERED' | 'DRAFT' | 'CONFIRMED';
@@ -70,7 +70,7 @@ export interface SupabaseDatabase {
           buyer_id: string;
           buyer_name: string;
           amount_khr: number;
-          direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS' | 'ROLLOVER_APPLIED';
+          direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT' | 'ROLLOVER_APPLIED' | 'REVERSAL';
           note: string;
           created_at: string;
         };
@@ -79,15 +79,15 @@ export interface SupabaseDatabase {
   };
 }
 
-export const SUPABASE_SCHEMA_SQL = `-- Chnaot POS & Ledger Pro — Supabase Postgres Schema
+export const SUPABASE_SCHEMA_SQL = `-- Generic-POS-Ledger — Supabase Postgres Schema
 create table if not exists public.buyers (
   id text primary key,
   name text not null,
   phone text,
   role text not null check (role in ('AGENT', 'WALK_IN', 'VIP')),
   discount_percent numeric not null default 0,
-  multiplier_2d integer not null default 80,
-  multiplier_3d integer not null default 700,
+  rate_factor_t2 integer not null default 80,
+  rate_factor_t3 integer not null default 700,
   default_payment_mode text not null default 'CASH',
   allow_credit_overflow boolean not null default true,
   session_budget_limit_khr integer,
@@ -95,15 +95,15 @@ create table if not exists public.buyers (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.tickets (
+create table if not exists public.batch_orders (
   id text primary key,
-  draw_date date not null,
+  window_date date not null,
   session text not null check (session in ('PM_1630', 'EV_1830')),
   buyer_id text not null references public.buyers(id),
   buyer_name text not null,
   discount_percent numeric not null default 0,
-  multiplier_2d integer not null default 80,
-  multiplier_3d integer not null default 700,
+  rate_factor_t2 integer not null default 80,
+  rate_factor_t3 integer not null default 700,
   payment_mode text not null check (payment_mode in ('CASH', 'CREDIT')),
   lines_json jsonb not null,
   total_expanded_entries integer not null,
@@ -116,17 +116,17 @@ create table if not exists public.tickets (
   revisions_json jsonb not null default '[]'::jsonb,
   void_reason text,
   voided_at timestamptz,
-  rollover_from_ticket_id text,
-  payout_settled boolean not null default false,
+  rollover_from_order_id text,
+  settlement_cleared boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
-create index if not exists idx_tickets_date_session on public.tickets(draw_date, session);
+create index if not exists idx_batch_orders_date_session on public.batch_orders(window_date, session);
 
-create table if not exists public.draw_results (
+create table if not exists public.window_results (
   key text primary key,
-  draw_date date not null,
+  window_date date not null,
   session text not null check (session in ('PM_1630', 'EV_1830')),
   posts_json jsonb not null,
   status text not null check (status in ('UNENTERED', 'DRAFT', 'CONFIRMED')),

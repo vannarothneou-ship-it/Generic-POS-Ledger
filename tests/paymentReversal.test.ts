@@ -1,32 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BuyerProfile, LedgerPayment, Ticket } from '../src/types/lottery.ts';
+import { BatchOrder, BuyerProfile, LedgerPayment } from '../src/types/pos.ts';
 import { PaymentReversalError, reverseCreditCollection } from '../src/utils/paymentReversal.ts';
-import { computeBuyerLedgerSummaries } from '../src/utils/settlementEngine.ts';
+import { computeCustomerLedgerSummaries } from '../src/utils/settlementEngine.ts';
 
 const buyer: BuyerProfile = {
   id: 'buyer-1',
   name: 'Reversal Test',
   role: 'WALK_IN',
   discountPercent: 0,
-  multiplier2D: 80,
-  multiplier3D: 700,
+  rateFactorT2: 80,
+  rateFactorT3: 700,
   defaultPaymentMode: 'CREDIT',
   allowCreditOverflow: false,
   sessionBudgetLimitKHR: null,
   createdAt: '2026-12-05T00:00:00.000Z',
 };
 
-const ticket: Ticket = {
+const sampleOrder: BatchOrder = {
   id: 'PM-0001',
   date: '2026-12-04',
   session: 'PM_1630',
   buyerId: buyer.id,
   buyerName: buyer.name,
   discountPercent: 0,
-  multiplier2D: 80,
-  multiplier3D: 700,
+  rateFactorT2: 80,
+  rateFactorT3: 700,
   paymentMode: 'CREDIT',
   lines: [],
   totalExpandedEntries: 1,
@@ -48,15 +48,15 @@ const collection: LedgerPayment = {
   buyerName: buyer.name,
   amountKHR: 2000,
   direction: 'COLLECT_CREDIT',
-  allocations: [{ ticketId: ticket.id, amountKHR: 2000 }],
+  allocations: [{ orderId: sampleOrder.id, amountKHR: 2000 }],
   note: 'Partial collection',
   createdAt: '2026-12-05T10:00:00.000Z',
 };
 
-test('payment reversal: appends an auditable event and restores the allocated ticket balance', () => {
+test('payment reversal: appends an auditable event and restores the allocated order balance', () => {
   const result = reverseCreditCollection(
     [collection],
-    [ticket],
+    [sampleOrder],
     collection.id,
     'Entered against the wrong customer',
     '2026-12-05T11:00:00.000Z'
@@ -67,49 +67,73 @@ test('payment reversal: appends an auditable event and restores the allocated ti
   assert.equal(result.payments[0].direction, 'REVERSAL');
   assert.equal(result.payments[0].reversalOfPaymentId, collection.id);
   assert.equal(result.payments[0].reversalReason, 'Entered against the wrong customer');
-  assert.equal(result.tickets[0].paidAmountKHR, 0);
+  assert.equal(result.orders[0].paidAmountKHR, 0);
 });
 
 test('payment reversal: duplicate reversals are rejected', () => {
   const first = reverseCreditCollection(
     [collection],
-    [ticket],
+    [sampleOrder],
     collection.id,
     'Correction',
     '2026-12-05T11:00:00.000Z'
   );
   assert.throws(
-    () => reverseCreditCollection(first.payments, first.tickets, collection.id, 'Again'),
+    () => reverseCreditCollection(first.payments, first.orders, collection.id, 'Again'),
     PaymentReversalError
   );
 });
 
 test('payment reversal: requires a reason and a valid allocated customer collection', () => {
   assert.throws(
-    () => reverseCreditCollection([collection], [ticket], collection.id, '  '),
+    () => reverseCreditCollection([collection], [sampleOrder], collection.id, '  '),
     PaymentReversalError
   );
   assert.throws(
-    () => reverseCreditCollection([{ ...collection, allocations: undefined }], [ticket], collection.id, 'Legacy correction'),
+    () =>
+      reverseCreditCollection(
+        [{ ...collection, allocations: undefined }],
+        [sampleOrder],
+        collection.id,
+        'Legacy correction'
+      ),
     PaymentReversalError
   );
   assert.throws(
-    () => reverseCreditCollection([{ ...collection, direction: 'PAY_WINNINGS', allocations: undefined }], [ticket], collection.id, 'Payout correction'),
+    () =>
+      reverseCreditCollection(
+        [{ ...collection, direction: 'PAY_SETTLEMENT', allocations: undefined }],
+        [sampleOrder],
+        collection.id,
+        'Settlement correction'
+      ),
     PaymentReversalError
   );
 });
 
-test('payment reversal: rejects missing, cross-customer, or already-consumed ticket allocations', () => {
+test('payment reversal: rejects missing, cross-customer, or already-consumed order allocations', () => {
   assert.throws(
-    () => reverseCreditCollection([collection], [], collection.id, 'Missing ticket'),
+    () => reverseCreditCollection([collection], [], collection.id, 'Missing order'),
     PaymentReversalError
   );
   assert.throws(
-    () => reverseCreditCollection([collection], [{ ...ticket, buyerId: 'other' }], collection.id, 'Wrong customer'),
+    () =>
+      reverseCreditCollection(
+        [collection],
+        [{ ...sampleOrder, buyerId: 'other' }],
+        collection.id,
+        'Wrong customer'
+      ),
     PaymentReversalError
   );
   assert.throws(
-    () => reverseCreditCollection([collection], [{ ...ticket, paidAmountKHR: 1000 }], collection.id, 'Insufficient paid balance'),
+    () =>
+      reverseCreditCollection(
+        [collection],
+        [{ ...sampleOrder, paidAmountKHR: 1000 }],
+        collection.id,
+        'Insufficient paid balance'
+      ),
     PaymentReversalError
   );
 });
@@ -117,14 +141,14 @@ test('payment reversal: rejects missing, cross-customer, or already-consumed tic
 test('ledger summary: reversal restores customer outstanding credit and excludes reversed collection totals', () => {
   const result = reverseCreditCollection(
     [collection],
-    [ticket],
+    [sampleOrder],
     collection.id,
     'Incorrect entry',
     '2026-12-05T11:00:00.000Z'
   );
-  const summary = computeBuyerLedgerSummaries(
+  const summary = computeCustomerLedgerSummaries(
     [buyer],
-    result.tickets,
+    result.orders,
     {},
     result.payments
   )[0];

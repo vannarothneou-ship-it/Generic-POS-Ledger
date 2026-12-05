@@ -1,4 +1,4 @@
-import { LedgerPayment, Ticket } from '../types/lottery';
+import { BatchOrder, LedgerPayment } from '../types/pos';
 
 export class PaymentReversalError extends Error {
   constructor(message: string) {
@@ -9,17 +9,17 @@ export class PaymentReversalError extends Error {
 
 export interface PaymentReversalResult {
   payments: LedgerPayment[];
-  tickets: Ticket[];
+  orders: BatchOrder[];
   reversal: LedgerPayment;
 }
 
 /**
- * Reverses a ticket-allocated customer collection without deleting its source record.
- * Legacy unallocated collections and payouts are intentionally not reversible here.
+ * Reverses an order-allocated customer collection without deleting its source record.
+ * Legacy unallocated collections and outgoing settlements are intentionally not reversible here.
  */
 export function reverseCreditCollection(
   payments: LedgerPayment[],
-  tickets: Ticket[],
+  orders: BatchOrder[],
   paymentId: string,
   reason: string,
   now = new Date().toISOString()
@@ -38,7 +38,7 @@ export function reverseCreditCollection(
   }
   if (!original.allocations?.length) {
     throw new PaymentReversalError(
-      'This legacy collection has no ticket allocation. It must be reconciled manually before correction.'
+      'This legacy collection has no order allocation. It must be reconciled manually before correction.'
     );
   }
   if (payments.some((payment) => payment.reversalOfPaymentId === original.id)) {
@@ -47,24 +47,24 @@ export function reverseCreditCollection(
 
   const allocationTotals = new Map<string, number>();
   for (const allocation of original.allocations) {
-    if (!allocation.ticketId || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
+    if (!allocation.orderId || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
       throw new PaymentReversalError('The original payment contains an invalid allocation.');
     }
     allocationTotals.set(
-      allocation.ticketId,
-      (allocationTotals.get(allocation.ticketId) ?? 0) + allocation.amountKHR
+      allocation.orderId,
+      (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR
     );
   }
 
-  const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
-  for (const [ticketId, amountKHR] of allocationTotals) {
-    const ticket = ticketById.get(ticketId);
-    if (!ticket || ticket.buyerId !== original.buyerId) {
-      throw new PaymentReversalError('A linked ticket is missing or belongs to another customer.');
+  const orderById = new Map(orders.map((order) => [order.id, order]));
+  for (const [orderId, amountKHR] of allocationTotals) {
+    const order = orderById.get(orderId);
+    if (!order || order.buyerId !== original.buyerId) {
+      throw new PaymentReversalError('A linked order is missing or belongs to another customer.');
     }
-    if (!Number.isSafeInteger(ticket.paidAmountKHR) || ticket.paidAmountKHR < amountKHR) {
+    if (!Number.isSafeInteger(order.paidAmountKHR) || order.paidAmountKHR < amountKHR) {
       throw new PaymentReversalError(
-        'The ticket payment balance has changed. Reconcile the ticket before reversing this collection.'
+        'The order payment balance has changed. Reconcile the order before reversing this collection.'
       );
     }
   }
@@ -82,16 +82,16 @@ export function reverseCreditCollection(
     createdAt: now,
   };
 
-  const updatedTickets = tickets.map((ticket) => {
-    const amountKHR = allocationTotals.get(ticket.id);
+  const updatedOrders = orders.map((order) => {
+    const amountKHR = allocationTotals.get(order.id);
     return amountKHR === undefined
-      ? ticket
-      : { ...ticket, paidAmountKHR: ticket.paidAmountKHR - amountKHR, updatedAt: now };
+      ? order
+      : { ...order, paidAmountKHR: order.paidAmountKHR - amountKHR, updatedAt: now };
   });
 
   return {
     payments: [reversal, ...payments],
-    tickets: updatedTickets,
+    orders: updatedOrders,
     reversal,
   };
 }

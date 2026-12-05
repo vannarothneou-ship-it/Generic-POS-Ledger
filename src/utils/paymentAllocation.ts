@@ -1,4 +1,4 @@
-import { Ticket, PaymentAllocation } from '../types/lottery';
+import { BatchOrder, PaymentAllocation } from '../types/pos';
 
 export class PaymentAllocationError extends Error {
   constructor(message: string) {
@@ -9,12 +9,12 @@ export class PaymentAllocationError extends Error {
 
 export interface CreditAllocationResult {
   allocations: PaymentAllocation[];
-  tickets: Ticket[];
+  orders: BatchOrder[];
   allocatedAmountKHR: number;
 }
 
 export function allocateCreditPayment(
-  tickets: Ticket[],
+  orders: BatchOrder[],
   buyerId: string,
   amountKHR: number,
   priorUnallocatedCollectionsKHR = 0
@@ -26,18 +26,18 @@ export function allocateCreditPayment(
     throw new PaymentAllocationError('Payment amount must be a positive whole-riel amount.');
   }
 
-  const eligible = tickets
-    .filter((ticket) => ticket.status === 'ACTIVE' && ticket.buyerId === buyerId && ticket.paymentMode === 'CREDIT')
-    .map((ticket) => ({
-      ticket,
-      outstanding: Math.max(0, ticket.netTotalKHR - ticket.paidAmountKHR),
+  const eligible = orders
+    .filter((order) => order.status === 'ACTIVE' && order.buyerId === buyerId && order.paymentMode === 'CREDIT')
+    .map((order) => ({
+      order,
+      outstanding: Math.max(0, order.netTotalKHR - order.paidAmountKHR),
     }))
     .filter((entry) => entry.outstanding > 0)
     .sort((a, b) => {
-      const dateOrder = a.ticket.date.localeCompare(b.ticket.date);
+      const dateOrder = a.order.date.localeCompare(b.order.date);
       if (dateOrder !== 0) return dateOrder;
-      const createdOrder = a.ticket.createdAt.localeCompare(b.ticket.createdAt);
-      return createdOrder !== 0 ? createdOrder : a.ticket.id.localeCompare(b.ticket.id);
+      const createdOrder = a.order.createdAt.localeCompare(b.order.createdAt);
+      return createdOrder !== 0 ? createdOrder : a.order.id.localeCompare(b.order.id);
     });
 
   if (!Number.isSafeInteger(priorUnallocatedCollectionsKHR) || priorUnallocatedCollectionsKHR < 0) {
@@ -66,13 +66,13 @@ export function allocateCreditPayment(
 
   let remaining = amountKHR;
   const allocations: PaymentAllocation[] = [];
-  const allocatedByTicket = new Map<string, number>();
+  const allocatedByOrder = new Map<string, number>();
 
   for (const entry of eligible) {
     if (remaining === 0) break;
     const allocation = Math.min(remaining, entry.outstanding);
-    allocations.push({ ticketId: entry.ticket.id, amountKHR: allocation });
-    allocatedByTicket.set(entry.ticket.id, allocation);
+    allocations.push({ orderId: entry.order.id, amountKHR: allocation });
+    allocatedByOrder.set(entry.order.id, allocation);
     remaining -= allocation;
   }
 
@@ -80,19 +80,19 @@ export function allocateCreditPayment(
     throw new PaymentAllocationError('Payment could not be fully allocated. No changes were applied.');
   }
 
-  const updatedTickets = tickets.map((ticket) => {
-    const allocation = allocatedByTicket.get(ticket.id);
-    if (allocation === undefined) return ticket;
+  const updatedOrders = orders.map((order) => {
+    const allocation = allocatedByOrder.get(order.id);
+    if (allocation === undefined) return order;
     return {
-      ...ticket,
-      paidAmountKHR: ticket.paidAmountKHR + allocation,
+      ...order,
+      paidAmountKHR: order.paidAmountKHR + allocation,
       updatedAt: new Date().toISOString(),
     };
   });
 
   return {
     allocations,
-    tickets: updatedTickets,
+    orders: updatedOrders,
     allocatedAmountKHR: amountKHR,
   };
 }

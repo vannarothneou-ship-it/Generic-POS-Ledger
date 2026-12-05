@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Clock, Lock, ShieldAlert, Unlock } from 'lucide-react';
-import { LanguageMode, SessionId, SESSION_CONFIGS } from '../types/lottery';
+import { Calendar, Clock, ShieldAlert } from 'lucide-react';
+import { LanguageMode, SessionId, SESSION_CONFIGS } from '../types/pos';
 import { bi, getCutoffStatus } from '../utils/formatters';
 
 interface SessionHeaderBarProps {
@@ -10,7 +10,7 @@ interface SessionHeaderBarProps {
   onChangeSession: (session: SessionId) => void;
   hostOverrideCutoff: boolean;
   onToggleHostOverride: () => void;
-  activeTicketCount: number;
+  activeOrderCount: number;
   languageMode: LanguageMode;
 }
 
@@ -21,7 +21,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   onChangeSession,
   hostOverrideCutoff,
   onToggleHostOverride,
-  activeTicketCount,
+  activeOrderCount,
   languageMode,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -35,125 +35,128 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   const cutoff = getCutoffStatus(selectedDate, selectedSession, now);
   const effectiveOpen = !cutoff.isLocked || hostOverrideCutoff;
 
+  const statusText = !cutoff.isLocked
+    ? bi('OPEN', 'បើកទទួល', languageMode)
+    : hostOverrideCutoff
+    ? bi('OVERRIDE', 'បើកពិសេស', languageMode)
+    : bi('LOCKED', 'បិទទទួល', languageMode);
+
   return (
-    <section
-      aria-label="Session and Cutoff Controls"
-      className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Date & Session Switcher */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="session-date-picker"
-              className="km-label flex items-center gap-1.5 text-sm font-semibold text-[#374151] dark:text-[#e2e8f0]"
-            >
-              <Calendar className="h-4 w-4 text-[#6b7280] dark:text-[#94a3b8]" aria-hidden="true" />
-              <span>{bi('Date', 'កាលបរិច្ឆេទ', languageMode)}</span>
-            </label>
+    <section aria-label="Session and Cutoff Controls">
+      {/* Unified Single-Row 48px Session Strip */}
+      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] px-3 py-1.5">
+        {/* Left: Date Picker + Window Slot Tabs */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5">
+            <Calendar
+              className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#7D8590] shrink-0"
+              aria-hidden="true"
+            />
             <input
               id="session-date-picker"
+              aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="min-h-[44px] rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 text-sm font-semibold text-[#111827] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
+              className="h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
 
           <div
             role="group"
-            aria-label="Draw Session Selector"
-            className="flex flex-wrap items-center gap-1 rounded-full border border-[#dce1e8] dark:border-[#374151] bg-[#f4f6f9] dark:bg-[#1f2634] p-1"
+            aria-label="Window Session Selector"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5"
           >
             {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
               const sCfg = SESSION_CONFIGS[sId];
               const isSelected = selectedSession === sId;
+              const slotName =
+                languageMode === 'KM'
+                  ? sId === 'PM_1630'
+                    ? 'រសៀល'
+                    : 'ល្ងាច'
+                  : sId === 'PM_1630'
+                  ? 'Afternoon'
+                  : 'Evening';
               return (
                 <button
                   key={sId}
                   type="button"
                   onClick={() => onChangeSession(sId)}
-                  className={`apple-btn-press km-label min-h-[44px] rounded-full px-4 py-2 text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                  aria-pressed={isSelected}
+                  className={`apple-btn-press h-8 rounded-[5px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-[#0066cc] text-white'
-                      : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-white dark:hover:bg-[#181e29] hover:text-[#111827] dark:hover:text-white'
+                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
+                      : 'text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
                   }`}
                 >
-                  {sCfg.drawTimeLabel} ·{' '}
-                  {languageMode === 'EN'
-                    ? sId === 'PM_1630'
-                      ? 'Afternoon'
-                      : 'Evening'
-                    : sId === 'PM_1630'
-                    ? 'ពេលរសៀល'
-                    : 'ពេលយប់'}
+                  {sCfg.windowTimeLabel} {slotName}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Cutoff Countdown, Lock Status & Operator Override */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-sm text-[#374151] dark:text-[#e2e8f0]">
-            <Clock className="h-4 w-4 text-[#6b7280] dark:text-[#94a3b8] shrink-0" aria-hidden="true" />
+        {/* Right: Countdown + Semantic Status Dot + Override Toggle */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-[13px] text-[#374151] dark:text-[#D1D5DB]">
+            <Clock
+              className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#7D8590] shrink-0"
+              aria-hidden="true"
+            />
             <span className="font-mono-digits font-semibold">{cutoff.countdownText}</span>
           </div>
 
           <div
-            className={`km-label inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold whitespace-nowrap ${
-              effectiveOpen
-                ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
-                : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200'
+            className={`inline-flex h-8 items-center gap-2 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap ${
+              !cutoff.isLocked
+                ? 'border-[#1F8F7A]/40 bg-[#1F8F7A]/12 text-[#1F8F7A] dark:text-[#34D399]'
+                : hostOverrideCutoff
+                ? 'border-[#D97706]/45 bg-[#D97706]/14 text-[#D97706] dark:text-[#F59E0B]'
+                : 'border-[#DC2626]/45 bg-[#DC2626]/12 text-[#DC2626] dark:text-[#F87171]'
             }`}
           >
-            {effectiveOpen ? (
-              <Unlock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>
-              {!cutoff.isLocked
-                ? bi('OPEN', 'បើកទទួល', languageMode)
-                : hostOverrideCutoff
-                ? bi('OVERRIDE OPEN', 'បើកពិសេស', languageMode)
-                : bi('LOCKED', 'បិទទទួល', languageMode)}
-            </span>
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                !cutoff.isLocked
+                  ? 'bg-[#1F8F7A]'
+                  : hostOverrideCutoff
+                  ? 'bg-[#D97706]'
+                  : 'bg-[#DC2626]'
+              }`}
+            />
+            <span className="km-label">{statusText}</span>
           </div>
 
           <button
             type="button"
             onClick={onToggleHostOverride}
             aria-pressed={hostOverrideCutoff}
-            className={`apple-btn-press km-label min-h-[44px] inline-flex items-center gap-2 rounded-[8px] border px-3.5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 ${
+            className={`apple-btn-press h-8 inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               hostOverrideCutoff
-                ? 'border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200'
-                : 'border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#262f40]'
+                ? 'border-[#D97706]/50 bg-[#D97706]/15 text-[#b45309] dark:text-[#F59E0B]'
+                : 'border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
             }`}
           >
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {bi('Operator Override', 'អនុញ្ញាតប្រតិបត្តិករ', languageMode)}:{' '}
-              {hostOverrideCutoff ? 'ON' : 'OFF'}
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">
+              Override: {hostOverrideCutoff ? 'ON' : 'OFF'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Quiet unboxed session metadata strip */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#edf0f5] dark:border-[#2A303C] pt-2.5 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+      {/* Compact Cycle Metadata Sub-caption */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
         <span>{cfg.sourceName}</span>
         <span aria-hidden="true">·</span>
-        <span className="km-label">
-          {bi('Cutoff', 'ម៉ោងបិទ', languageMode)} <span className="tabular-nums">{cfg.cutoffTimeLabel}</span>
-        </span>
+        <span className="tabular-nums">Cutoff {cfg.cutoffTimeLabel}</span>
         <span aria-hidden="true">·</span>
-        <span className="km-label">
-          {bi('Draw', 'ម៉ោងទូទាត់', languageMode)} <span className="tabular-nums">{cfg.drawTimeLabel}</span>
-        </span>
+        <span className="tabular-nums">Settlement {cfg.windowTimeLabel}</span>
         <span aria-hidden="true">·</span>
-        <span className="km-label tabular-nums font-semibold text-[#111827] dark:text-white">
-          {activeTicketCount} {bi('Active Orders', 'វិក្កយបត្រសកម្ម', languageMode)}
+        <span className="tabular-nums font-medium text-[#111827] dark:text-[#D1D5DB]">
+          {activeOrderCount} {effectiveOpen ? 'Active Batches' : 'Locked Batches'}
         </span>
       </div>
     </section>

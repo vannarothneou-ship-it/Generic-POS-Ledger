@@ -1,4 +1,12 @@
-import { CurrencyDisplay, DisplayScale, LanguageMode, PostId, SessionId, SESSION_CONFIGS } from '../types/lottery';
+import {
+  CurrencyDisplay,
+  DisplayScale,
+  LanguageMode,
+  PostId,
+  SessionId,
+  SESSION_CONFIGS,
+  SkuTier,
+} from '../types/pos';
 
 export function getTodayISO(): string {
   const now = new Date();
@@ -101,14 +109,14 @@ export function formatPostBadge(post: PostId): string {
   return post === 'HO' ? 'ហូ' : post;
 }
 
-export function formatBetTypeLabel(betType: '2D' | '3D'): string {
-  return betType === '2D' ? '2 លេខ' : '3 លេខ';
+export function formatSkuTierLabel(skuTier: SkuTier): string {
+  return skuTier === 'TIER_2' ? 'Tier-2' : 'Tier-3';
 }
 
 export function bi(en: string, km: string, lang: LanguageMode): string {
   if (lang === 'EN') return en;
   if (lang === 'KM') return km;
-  return `${en} · ${km}`;
+  return `${en} / ${km}`;
 }
 
 export function getCutoffStatus(
@@ -122,7 +130,7 @@ export function getCutoffStatus(
   if (dateISO < todayISO) {
     return {
       isLocked: true,
-      countdownText: 'Past Draw Closed',
+      countdownText: 'Past Window Closed',
       isPastDate: true,
       isFutureDate: false,
     };
