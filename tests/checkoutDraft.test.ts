@@ -14,17 +14,21 @@ const KEY = checkoutDraftKey('2026-12-05', 'PM_1630');
 let descriptor: PropertyDescriptor | undefined;
 let stored: string | null;
 
-function installStorage(fail = false): void {
+function installStorage(options: { failWrite?: boolean; failRead?: boolean; failRemove?: boolean } = {}): void {
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       localStorage: {
-        getItem: (key: string) => key === KEY ? stored : null,
+        getItem: (key: string) => {
+          if (options.failRead) throw new Error('read blocked');
+          return key === KEY ? stored : null;
+        },
         setItem: (key: string, value: string) => {
-          if (fail) throw new Error('quota exceeded');
+          if (options.failWrite) throw new Error('quota exceeded');
           if (key === KEY) stored = value;
         },
         removeItem: (key: string) => {
+          if (options.failRemove) throw new Error('remove blocked');
           if (key === KEY) stored = null;
         },
       },
@@ -74,7 +78,7 @@ test('Checkout draft: malformed JSON is ignored without crashing startup', () =>
 });
 
 test('Checkout draft: storage quota failures are reported, not thrown', () => {
-  installStorage(true);
+  installStorage({ failWrite: true });
   assert.equal(saveCheckoutDraft(KEY, validDraft), false);
 });
 
@@ -98,4 +102,24 @@ test('Checkout draft: preserves rollover source linkage across refresh', () => {
 
 test('Checkout draft: accepts a submitted marker for post-refresh duplicate protection', () => {
   assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: 'PM-0009', submittedOrderCreatedAt: '2026-12-05T02:01:00.000Z' }), true);
+});
+
+test('Checkout draft: rejects duplicate selected posts and empty rollover references', () => {
+  assert.equal(isCheckoutDraft({ ...validDraft, selectedPosts: ['A', 'A'] }), false);
+  assert.equal(isCheckoutDraft({ ...validDraft, rolloverFromOrderId: '   ' }), false);
+});
+
+test('Checkout draft: submitted recovery marker requires both order ID and creation timestamp', () => {
+  assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: 'PM-0010' }), false);
+  assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderCreatedAt: '2026-12-05T02:01:00.000Z' }), false);
+  assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: '  ', submittedOrderCreatedAt: '2026-12-05T02:01:00.000Z' }), false);
+});
+
+test('Checkout draft: storage read and removal failures fail safely', () => {
+  installStorage({ failRead: true });
+  assert.equal(loadCheckoutDraft(KEY), null);
+
+  installStorage({ failRemove: true });
+  assert.equal(clearCheckoutDraft(KEY), false);
+  assert.equal(stored, null, 'failed removal must not mutate the existing draft');
 });
