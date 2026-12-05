@@ -55,6 +55,8 @@ Status badges use a readable label, restrained fill, and 1px border. Color is su
 ## POS interaction rules
 
 - POS buttons, text inputs and selects have a 44px minimum height.
+- `F2` focuses the batch shorthand editor from other workspace controls; `Esc` blurs it without clearing the draft; `Ctrl/⌘ + Enter` submits when the editor is focused.
 - Keyboard shortcut labels remain visible; shortcut metadata is exposed to assistive technology.
+- Invalid shorthand lines use an assertive live region so parser feedback is announced without requiring visual re-scanning.
 - Keep the active order total and primary save/issue action in the visible sticky breakdown footer.
 - Do not introduce catalog, barcode or stock interactions until those workflows exist in the product model.
