@@ -800,6 +800,175 @@ export function computeSessionMetrics(
   };
 }
 
+/**
+ * Returns each active order's remaining confirmed net settlement payable.
+ * Legacy cleared flags and legacy unallocated payouts are honored so historical
+ * records are not paid a second time.
+ */
+export function computeOutstandingSettlementByOrder(
+  orders: BatchOrder[],
+  windowResults: Record<string, WindowReferenceRecord>,
+  payments: LedgerPayment[]
+): Map<string, number> {
+  const activeOrders = orders.filter((order) => order.status === 'ACTIVE');
+  assertUniqueActiveOrderIds(activeOrders);
+  activeOrders.forEach(assertValidSettlementOrder);
+
+  const rebateByOrder = new Map<string, number>();
+  for (const windowResult of Object.values(windowResults)) {
+    if (windowResult.status !== 'CONFIRMED') continue;
+    const windowOrders = activeOrders.filter(
+      (order) => order.date === windowResult.date && order.session === windowResult.session
+    );
+    const { settlements } = settleSession(windowOrders, windowResult);
+    for (const settlement of settlements) {
+      if (settlement.totalRebateKHR > 0) {
+        rebateByOrder.set(settlement.order.id, settlement.totalRebateKHR);
+      }
+    }
+  }
+
+  const reversedIds = new Set(
+    payments.map((payment) => payment.reversalOfPaymentId).filter((id): id is string => Boolean(id))
+  );
+  const activePayouts = payments.filter(
+    (payment) => payment.direction === 'PAY_SETTLEMENT' && !reversedIds.has(payment.id)
+  );
+  const legacyCollectionsByBuyer = new Map<string, number>();
+  for (const payment of payments) {
+    if (
+      payment.direction === 'COLLECT_CREDIT' &&
+      !reversedIds.has(payment.id) &&
+      (!payment.allocations || payment.allocations.length === 0)
+    ) {
+      if (!Number.isSafeInteger(payment.amountKHR) || payment.amountKHR <= 0) {
+        throw new Error(`Legacy credit collection ${payment.id} has an invalid amount.`);
+      }
+      legacyCollectionsByBuyer.set(
+        payment.buyerId,
+        addKHR(legacyCollectionsByBuyer.get(payment.buyerId) ?? 0, payment.amountKHR)
+      );
+    }
+  }
+  const allocatedByOrder = new Map<string, number>();
+
+  for (const payment of activePayouts) {
+    if (!Number.isSafeInteger(payment.amountKHR) || payment.amountKHR >= 0) {
+      throw new Error(`Settlement payout ${payment.id} must have a negative safe whole-riel amount.`);
+    }
+    // Legacy unallocated payouts remain informational. Their order cannot be
+    // safely inferred, so they are not silently assigned to unrelated orders.
+    if (!payment.allocations?.length) continue;
+
+    let allocationTotal = 0;
+    const seen = new Set<string>();
+    for (const allocation of payment.allocations) {
+      if (!allocation.orderId?.trim() || seen.has(allocation.orderId) ||
+          !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
+        throw new Error(`Settlement payout ${payment.id} contains an invalid allocation.`);
+      }
+      seen.add(allocation.orderId);
+      const order = activeOrders.find((candidate) => candidate.id === allocation.orderId);
+      if (!order || order.buyerId !== payment.buyerId) {
+        throw new Error(`Settlement payout ${payment.id} references a missing or unrelated order.`);
+      }
+      allocationTotal = addKHR(allocationTotal, allocation.amountKHR);
+      allocatedByOrder.set(
+        allocation.orderId,
+        addKHR(allocatedByOrder.get(allocation.orderId) ?? 0, allocation.amountKHR)
+      );
+    }
+    if (allocationTotal !== Math.abs(payment.amountKHR)) {
+      throw new Error(`Settlement payout ${payment.id} does not match its allocations.`);
+    }
+  }
+
+  // A cleared flag without a linked payout is a legacy manual clearance.
+  // A newly cleared order has an allocation and remains available for validation.
+  for (const order of activeOrders) {
+    if (order.settlementCleared && !allocatedByOrder.has(order.id)) {
+      rebateByOrder.delete(order.id);
+    }
+  }
+
+  // Preserve the historical customer-level netting rule: all outstanding
+  // credit for a buyer offsets that buyer's confirmed rebates before any payout.
+  const dueByOrder = new Map(rebateByOrder);
+  const buyerIds = new Set(activeOrders.map((order) => order.buyerId));
+  for (const buyerId of buyerIds) {
+    const outstandingCredit = sumKHR(activeOrders
+      .filter((order) => order.buyerId === buyerId && order.paymentMode === 'CREDIT')
+      .map((order) => subtractKHR(order.netTotalKHR, order.paidAmountKHR)));
+    let creditRemaining = Math.max(
+      0,
+      subtractKHR(outstandingCredit, legacyCollectionsByBuyer.get(buyerId) ?? 0)
+    );
+    const eligible = activeOrders
+      .filter((order) => order.buyerId === buyerId && (dueByOrder.get(order.id) ?? 0) > 0)
+      .sort((a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id)
+      );
+    for (const order of eligible) {
+      if (creditRemaining === 0) break;
+      const due = dueByOrder.get(order.id) ?? 0;
+      const offset = Math.min(due, creditRemaining);
+      dueByOrder.set(order.id, due - offset);
+      creditRemaining -= offset;
+    }
+  }
+
+  for (const [orderId, allocated] of allocatedByOrder) {
+    const due = dueByOrder.get(orderId) ?? 0;
+    if (allocated > due) {
+      throw new Error(`Settlement payouts exceed the customer's net confirmed payable amount for order ${orderId}.`);
+    }
+    dueByOrder.set(orderId, due - allocated);
+  }
+
+  return dueByOrder;
+}
+
+export function allocateSettlementPayout(
+  orders: BatchOrder[],
+  windowResults: Record<string, WindowReferenceRecord>,
+  payments: LedgerPayment[],
+  buyerId: string,
+  amountKHR: number
+): { allocations: Array<{ orderId: string; amountKHR: number }>; allocatedAmountKHR: number } {
+  if (!buyerId?.trim()) throw new Error('A valid customer is required.');
+  assertNonNegativeSafeKHR(amountKHR, 'Settlement payout amount');
+  if (amountKHR === 0) throw new Error('Settlement payout must be greater than zero.');
+
+  const outstanding = computeOutstandingSettlementByOrder(orders, windowResults, payments);
+  const eligible = orders
+    .filter((order) => order.status === 'ACTIVE' && order.buyerId === buyerId)
+    .map((order) => ({ order, due: outstanding.get(order.id) ?? 0 }))
+    .filter((entry) => entry.due > 0)
+    .sort((a, b) =>
+      a.order.date.localeCompare(b.order.date) ||
+      a.order.createdAt.localeCompare(b.order.createdAt) ||
+      a.order.id.localeCompare(b.order.id)
+    );
+
+  const totalDue = sumKHR(eligible.map((entry) => entry.due));
+  if (amountKHR > totalDue) {
+    throw new Error(`Settlement payout exceeds the customer's remaining confirmed payable balance by ${amountKHR - totalDue} KHR.`);
+  }
+
+  let remaining = amountKHR;
+  const allocations: Array<{ orderId: string; amountKHR: number }> = [];
+  for (const entry of eligible) {
+    if (remaining === 0) break;
+    const allocated = Math.min(entry.due, remaining);
+    allocations.push({ orderId: entry.order.id, amountKHR: allocated });
+    remaining -= allocated;
+  }
+  if (remaining !== 0) throw new Error('Settlement payout could not be fully allocated.');
+  return { allocations, allocatedAmountKHR: amountKHR };
+}
+
 export interface CustomerLedgerSummary {
   buyer: BuyerProfile;
   totalOrders: number;
@@ -826,7 +995,9 @@ export function computeCustomerLedgerSummaries(
   // Fail closed on duplicate IDs and malformed reversal relationships before totals are derived.
   assertValidPaymentHistory(payments);
 
-  // Pre-compute rebates per order across confirmed windows
+  // Validate and calculate remaining order-level payout capacity without changing
+  // the established customer-level net balance formula.
+  computeOutstandingSettlementByOrder(activeOrders, windowResults, payments);
   const orderRebateMap = new Map<string, number>();
   const confirmedWindows = Object.values(windowResults).filter((w) => w.status === 'CONFIRMED');
   for (const winRef of confirmedWindows) {
@@ -834,9 +1005,7 @@ export function computeCustomerLedgerSummaries(
       (o) => o.date === winRef.date && o.session === winRef.session
     );
     const { settlements } = settleSession(sessionOrders, winRef);
-    for (const st of settlements) {
-      orderRebateMap.set(st.order.id, st.totalRebateKHR);
-    }
+    for (const st of settlements) orderRebateMap.set(st.order.id, st.totalRebateKHR);
   }
 
   const reversedPaymentIds = new Set(
@@ -850,19 +1019,35 @@ export function computeCustomerLedgerSummaries(
       o.paymentMode === 'CREDIT' ? subtractKHR(o.netTotalKHR, o.paidAmountKHR) : 0
     ));
 
-    let totalRebateKHR = 0;
-    let unsettledCreditKHR = 0;
-    for (const o of bOrders) {
-      const rebate = orderRebateMap.get(o.id) ?? 0;
-      totalRebateKHR = addKHR(totalRebateKHR, rebate);
-      if (rebate > 0 && !o.settlementCleared) {
-        unsettledCreditKHR = addKHR(unsettledCreditKHR, rebate);
-      }
-    }
-
     const bPayments = payments.filter(
       (payment) => payment.buyerId === buyer.id && !reversedPaymentIds.has(payment.id)
     );
+    const allocatedPayoutByOrder = new Map<string, number>();
+    for (const payment of bPayments) {
+      if (payment.direction !== 'PAY_SETTLEMENT' || !payment.allocations?.length) continue;
+      for (const allocation of payment.allocations) {
+        allocatedPayoutByOrder.set(
+          allocation.orderId,
+          addKHR(allocatedPayoutByOrder.get(allocation.orderId) ?? 0, allocation.amountKHR)
+        );
+      }
+    }
+
+    let totalRebateKHR = 0;
+    let unsettledCreditKHR = 0;
+    for (const order of bOrders) {
+      const rebate = orderRebateMap.get(order.id) ?? 0;
+      totalRebateKHR = addKHR(totalRebateKHR, rebate);
+      // Old cleared flags without allocations already represented a manual
+      // clearance. New payouts are deducted from the rebate exactly once.
+      if (!order.settlementCleared || allocatedPayoutByOrder.has(order.id)) {
+        const allocated = allocatedPayoutByOrder.get(order.id) ?? 0;
+        if (allocated > rebate) {
+          throw new Error(`Settlement payouts exceed the rebate for order ${order.id}.`);
+        }
+        unsettledCreditKHR = addKHR(unsettledCreditKHR, rebate - allocated);
+      }
+    }
     const paymentsCollectedKHR = bPayments
       .filter((p) => p.direction === 'COLLECT_CREDIT')
       .reduce((sum, payment) => addKHR(sum, payment.amountKHR), 0);

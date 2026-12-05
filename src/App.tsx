@@ -38,6 +38,7 @@ import {
   BuyerProfile,
   DisplayScale,
   LanguageMode,
+  LedgerPayment,
   OrderLine,
   OrderSettlement,
   PaymentMode,
@@ -47,7 +48,11 @@ import {
   WindowReferenceRecord,
 } from './types/pos';
 import { bi, getCutoffStatus, getDisplayScalePx, getTodayISO } from './utils/formatters';
-import { getWindowKey } from './utils/settlementEngine';
+import {
+  allocateSettlementPayout,
+  computeOutstandingSettlementByOrder,
+  getWindowKey,
+} from './utils/settlementEngine';
 
 type NavModule = 'pos' | 'exposure' | 'simulator' | 'settlement' | 'cashflow' | 'settings';
 
@@ -390,14 +395,48 @@ export default function App() {
   }, []);
 
   const handleMarkSettlementCleared = useCallback((orderId: string) => {
+    const order = appState.orders.find((candidate) => candidate.id === orderId);
+    if (!order || order.status !== 'ACTIVE' || order.settlementCleared) return;
+    if (appState.payments.some((payment) => payment.id === `settlement_${orderId}`)) return;
+
+    const outstanding = computeOutstandingSettlementByOrder(
+      appState.orders,
+      appState.windowResults,
+      appState.payments
+    ).get(orderId) ?? 0;
+    const hasLinkedPayout = appState.payments.some(
+      (payment) =>
+        payment.direction === 'PAY_SETTLEMENT' &&
+        payment.allocations?.some((allocation) => allocation.orderId === orderId)
+    );
+    // Do not clear a rebate merely because another order's credit offsets it.
+    if (outstanding <= 0 && !hasLinkedPayout) return;
+
     const nowISO = new Date().toISOString();
-    setAppState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) =>
-        o.id === orderId ? { ...o, settlementCleared: true, settlementClearedAt: nowISO } : o
+    const payment: LedgerPayment | null = outstanding > 0
+      ? {
+          id: `settlement_${orderId}`,
+          date: selectedDate,
+          buyerId: order.buyerId,
+          buyerName: order.buyerName,
+          amountKHR: -outstanding,
+          direction: 'PAY_SETTLEMENT',
+          allocations: [{ orderId, amountKHR: outstanding }],
+          note: 'Settlement marked paid',
+          createdAt: nowISO,
+        }
+      : null;
+
+    setAppState({
+      ...appState,
+      orders: appState.orders.map((candidate) =>
+        candidate.id === orderId
+          ? { ...candidate, settlementCleared: true, settlementClearedAt: nowISO, updatedAt: nowISO }
+          : candidate
       ),
-    }));
-  }, []);
+      payments: payment ? [payment, ...appState.payments] : appState.payments,
+    });
+  }, [appState, selectedDate]);
 
   const handleRolloverToEvening = useCallback((os: OrderSettlement) => {
     const suggestedUnit = Math.max(
@@ -454,6 +493,15 @@ export default function App() {
             priorUnallocatedCollectionsKHR
           )
         : null;
+      const settlementAllocation = direction === 'PAY_SETTLEMENT'
+        ? allocateSettlementPayout(
+            appState.orders,
+            appState.windowResults,
+            appState.payments,
+            buyer.id,
+            amountKHR
+          )
+        : null;
       const paymentId =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? `pay_${crypto.randomUUID()}`
@@ -466,6 +514,7 @@ export default function App() {
         amountKHR: isCollection ? amountKHR : -amountKHR,
         direction,
         ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
+        ...(settlementAllocation ? { allocations: settlementAllocation.allocations } : {}),
         note: (typeof note === 'string' ? note.trim() : '') || 'Cash settlement',
         createdAt: nowISO,
       };
