@@ -206,6 +206,30 @@ alter table public.ledger_account_currency_totals enable row level security;
 alter table public.ledger_source_event_links enable row level security;
 alter table public.ledger_idempotency_records enable row level security;
 
+-- Make the intended client privilege boundary explicit rather than relying on
+-- project-wide default privileges. service_role remains an administrative path.
+revoke all on table
+  public.ledger_entities,
+  public.ledger_entity_memberships,
+  public.ledger_accounts,
+  public.ledger_journal_entries,
+  public.ledger_journal_lines,
+  public.ledger_account_currency_totals,
+  public.ledger_source_event_links,
+  public.ledger_idempotency_records
+from public, anon, authenticated;
+
+grant select on table
+  public.ledger_entities,
+  public.ledger_entity_memberships,
+  public.ledger_accounts,
+  public.ledger_journal_entries,
+  public.ledger_journal_lines,
+  public.ledger_account_currency_totals,
+  public.ledger_source_event_links,
+  public.ledger_idempotency_records
+to authenticated;
+
 drop policy if exists ledger_entities_member_read on public.ledger_entities;
 create policy ledger_entities_member_read on public.ledger_entities
 for select to authenticated
