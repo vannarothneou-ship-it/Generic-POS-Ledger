@@ -74,6 +74,57 @@ function assertValidSettlementOrder(order: BatchOrder): void {
   }
 }
 
+function assertValidPaymentHistory(payments: LedgerPayment[]): void {
+  const paymentById = new Map<string, LedgerPayment>();
+  for (const payment of payments) {
+    if (!payment || typeof payment.id !== 'string' || !payment.id.trim()) {
+      throw new Error('Payment history contains a missing payment ID.');
+    }
+    if (paymentById.has(payment.id)) {
+      throw new Error(`Duplicate payment ID ${payment.id}; customer ledger calculation was stopped.`);
+    }
+    if (typeof payment.buyerId !== 'string' || !payment.buyerId.trim()) {
+      throw new Error(`Payment ${payment.id} has an invalid customer ID.`);
+    }
+    assertNonNegativeSafeKHR(Math.abs(payment.amountKHR), `Payment ${payment.id} amount`);
+    if (payment.direction === 'COLLECT_CREDIT' && payment.amountKHR <= 0) {
+      throw new Error(`Credit collection ${payment.id} must have a positive amount.`);
+    }
+    if (payment.direction === 'PAY_SETTLEMENT' && payment.amountKHR >= 0) {
+      throw new Error(`Settlement payout ${payment.id} must have a negative amount.`);
+    }
+    if (!['COLLECT_CREDIT', 'PAY_SETTLEMENT', 'ROLLOVER_APPLIED', 'REVERSAL'].includes(payment.direction)) {
+      throw new Error(`Payment ${payment.id} has an unsupported direction.`);
+    }
+    paymentById.set(payment.id, payment);
+  }
+
+  const reversedIds = new Set<string>();
+  for (const payment of payments) {
+    if (payment.direction !== 'REVERSAL') {
+      if (payment.reversalOfPaymentId !== undefined) {
+        throw new Error(`Non-reversal payment ${payment.id} cannot reference a reversed payment.`);
+      }
+      continue;
+    }
+    const originalId = payment.reversalOfPaymentId;
+    if (typeof originalId !== 'string' || !originalId.trim()) {
+      throw new Error(`Reversal ${payment.id} is missing its original payment reference.`);
+    }
+    if (payment.amountKHR !== 0) {
+      throw new Error(`Reversal ${payment.id} must have a zero ledger amount.`);
+    }
+    if (reversedIds.has(originalId)) {
+      throw new Error(`Payment ${originalId} has multiple reversal events.`);
+    }
+    reversedIds.add(originalId);
+    const original = paymentById.get(originalId);
+    if (!original || original.direction !== 'COLLECT_CREDIT' || original.buyerId !== payment.buyerId) {
+      throw new Error(`Reversal ${payment.id} does not reference a valid collection for the same customer.`);
+    }
+  }
+}
+
 function assertUniqueActiveOrderIds(orders: BatchOrder[]): void {
   const ids = new Set<string>();
   for (const order of orders) {
@@ -766,16 +817,8 @@ export function computeCustomerLedgerSummaries(
   assertUniqueActiveOrderIds(activeOrders);
   activeOrders.forEach(assertValidSettlementOrder);
 
-  // Validate ledger direction/sign invariants before calculating customer balances.
-  for (const payment of payments) {
-    assertNonNegativeSafeKHR(Math.abs(payment.amountKHR), `Payment ${payment.id} amount`);
-    if (payment.direction === 'COLLECT_CREDIT' && payment.amountKHR <= 0) {
-      throw new Error(`Credit collection ${payment.id} must have a positive amount.`);
-    }
-    if (payment.direction === 'PAY_SETTLEMENT' && payment.amountKHR >= 0) {
-      throw new Error(`Settlement payout ${payment.id} must have a negative amount.`);
-    }
-  }
+  // Fail closed on duplicate IDs and malformed reversal relationships before totals are derived.
+  assertValidPaymentHistory(payments);
 
   // Pre-compute rebates per order across confirmed windows
   const orderRebateMap = new Map<string, number>();
