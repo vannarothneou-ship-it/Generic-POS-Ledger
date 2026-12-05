@@ -210,10 +210,21 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const openingCashValue = openingCashInput.trim() === '' ? undefined : Number(openingCashInput);
   const openingCashValid = openingCashValue === undefined ||
     (Number.isSafeInteger(openingCashValue) && openingCashValue >= 0);
-  const financialReport = useMemo(() => {
-    if (reportFromDate > reportToDate || !openingCashValid) return null;
-    return buildFinancialReport(tickets, payments, reportFromDate, reportToDate, openingCashValue);
+  const financialReportResult = useMemo(() => {
+    if (reportFromDate > reportToDate || !openingCashValid) return { report: null, error: null };
+    try {
+      return {
+        report: buildFinancialReport(tickets, payments, reportFromDate, reportToDate, openingCashValue),
+        error: null,
+      };
+    } catch (error) {
+      return {
+        report: null,
+        error: error instanceof Error ? error.message : 'Unable to calculate this financial report.',
+      };
+    }
   }, [tickets, payments, reportFromDate, reportToDate, openingCashValue, openingCashValid]);
+  const financialReport = financialReportResult.report;
   const handleExportFinancialReport = () => {
     if (!financialReport) return;
     const blob = new Blob([financialReportToCsv(financialReport)], { type: 'text/csv;charset=utf-8;' });
@@ -316,6 +327,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         </div>
         {!openingCashValid && <p className="mt-2 text-xs text-red-600 dark:text-red-300">Opening cash must be a non-negative whole-riel amount.</p>}
         {reportFromDate > reportToDate && <p className="mt-2 text-xs text-red-600 dark:text-red-300">The start date must be on or before the end date.</p>}
+        {financialReportResult.error && <p className="mt-2 text-xs text-red-600 dark:text-red-300">{financialReportResult.error}</p>}
         {financialReport && <>
           <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
