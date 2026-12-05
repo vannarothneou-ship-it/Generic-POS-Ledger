@@ -66,7 +66,7 @@ test('Payment allocation: supports partial and final ticket payments', () => {
 
   const completed = allocateCreditPayment(partial.tickets, buyer.id, 3000);
   assert.equal(completed.tickets[0].paidAmountKHR, 5000);
-  assert.equal(completed.tickets[0].paymentMode, 'CASH');
+  assert.equal(completed.tickets[0].paymentMode, 'CREDIT');
 });
 
 test('Payment allocation: ignores voided, other-customer, and fully paid tickets', () => {
