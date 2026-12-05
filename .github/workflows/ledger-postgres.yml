@@ -1,0 +1,81 @@
+name: Ledger PostgreSQL Integration
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-ledger:
+    name: PostgreSQL migration and ledger integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ledger_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ledger_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: ledger_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap isolated Supabase Auth compatibility objects
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/bootstrap_auth.sql
+
+      - name: Apply ledger migration
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261205070000_phase_13_khr_ledger_foundation.sql
+
+      - name: Run PostgreSQL integration tests
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_13_ledger_integration.sql
+
+      - name: Prepare deterministic concurrent posting test
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_setup.sql
+
+      - name: Verify concurrent idempotent posting serializes
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --no-align --tuples-only --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-a.out &
+          pid_a=$!
+          psql --no-align --tuples-only --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-b.out &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+          journal_a="$(tail -n 1 /tmp/ledger-post-a.out)"
+          journal_b="$(tail -n 1 /tmp/ledger-post-b.out)"
+          test -n "$journal_a"
+          test "$journal_a" = "$journal_b"
+          journal_count="$(psql --no-align --tuples-only --set ON_ERROR_STOP=1 --command "select count(*) from public.ledger_journal_entries where entity_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and source_id = 'sale-concurrent' and event_key = 'SALE_POSTED'")"
+          test "$journal_count" = "1"
+          psql --set ON_ERROR_STOP=1 --command "drop trigger test_pause_ledger_insert on public.ledger_journal_entries; drop function public.test_pause_ledger_insert()"
