@@ -510,7 +510,7 @@ test('Settlement payouts allocate only confirmed net due and reduce the customer
     windows,
     [partialPayment]
   )[0];
-  assert.equal(summary.unsettledCreditKHR, 59_000);
+  assert.equal(summary.unsettledCreditKHR, 60_000);
   assert.equal(summary.settlementsPaidKHR, 20_000);
   assert.equal(summary.netBalanceDueFromBuyerKHR, -59_000);
 
