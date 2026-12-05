@@ -149,14 +149,12 @@ test('Repository: unavailable storage reads are reported without replacing data'
   );
 });
 
-test('Repository: failed writes are surfaced to the caller', () => {
+test('Repository: failed writes are surfaced to the caller', async () => {
   installStorage({ value: null, failWrite: true });
 
-  assert.throws(
-    () => {
-      const seed = createSeedDataset();
-      new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS });
-    },
+  const seed = createSeedDataset();
+  await assert.rejects(
+    () => new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS }),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
