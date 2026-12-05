@@ -116,7 +116,7 @@ export function validateJournalEntry(entry: JournalEntry): void {
       requireText(line.fxRateSource, 'USD FX rate source');
       requireText(line.fxRateAt, 'USD FX rate timestamp');
       if (
-        !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(line.fxRateAt) ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(line.fxRateAt) ||
         Number.isNaN(Date.parse(line.fxRateAt))
       ) {
         throw new JournalValidationError('USD FX rate timestamp must be an ISO date-time with an explicit timezone.');
