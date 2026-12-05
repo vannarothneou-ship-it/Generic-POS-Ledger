@@ -82,6 +82,8 @@ export function validateJournalEntry(entry: JournalEntry): void {
   const lineIds = new Set<string>();
   let debits = 0;
   let credits = 0;
+  let functionalDebitsKHR = 0;
+  let functionalCreditsKHR = 0;
   for (const line of entry.lines) {
     requireText(line.id, 'Journal line ID');
     requireText(line.accountId, 'Account ID');
