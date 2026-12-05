@@ -43,15 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-            --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_setup.sql
+            --set ON_ERROR_STOP=1 --file supabase/ci/concurrent_idempotency_setup.sql
 
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             --no-align --tuples-only --set ON_ERROR_STOP=1 \
-            --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-a.out &
+            --file supabase/ci/concurrent_idempotency_call.sql > /tmp/ledger-post-a.out &
           pid_a=$!
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             --no-align --tuples-only --set ON_ERROR_STOP=1 \
-            --file supabase/tests/concurrent_idempotency_call.sql > /tmp/ledger-post-b.out &
+            --file supabase/ci/concurrent_idempotency_call.sql > /tmp/ledger-post-b.out &
           pid_b=$!
           wait "$pid_a"
           wait "$pid_b"
