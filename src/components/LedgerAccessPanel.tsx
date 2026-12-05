@@ -37,6 +37,8 @@ function bi(en: string, km: string, mode: LanguageMode): string {
 export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
   const runtime = supabaseBrowserRuntime;
   const configured = runtime.configured;
+  const authController = configured ? runtime.authController : null;
+  const entityAccessClient = configured ? runtime.entityAccessClient : null;
   const [authState, setAuthState] = useState<LedgerAuthState>(() =>
     configured ? runtime.authController.getSnapshot() : SIGNED_OUT
   );
@@ -51,15 +53,14 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!configured) return;
-    const controller = runtime.authController;
-    const unsubscribe = controller.subscribe(setAuthState);
-    void controller.start();
+    if (!authController) return;
+    const unsubscribe = authController.subscribe(setAuthState);
+    void authController.start();
     return unsubscribe;
-  }, [configured, runtime]);
+  }, [authController]);
 
   useEffect(() => {
-    if (!configured || authState.status !== 'signed_in') {
+    if (!entityAccessClient || authState.status !== 'signed_in') {
       setEntities([]);
       setSelectedEntityId('');
       return;
@@ -67,7 +68,7 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
     let active = true;
     setLoadingEntities(true);
     setError(null);
-    void listMyLedgerEntities(runtime.entityAccessClient)
+    void listMyLedgerEntities(entityAccessClient)
       .then((nextEntities) => {
         if (!active) return;
         setEntities(nextEntities);
@@ -89,7 +90,7 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
     return () => {
       active = false;
     };
-  }, [configured, authState.status, authState.status === 'signed_in' ? authState.user.id : '', runtime]);
+  }, [entityAccessClient, authState.status, authState.status === 'signed_in' ? authState.user.id : '']);
 
   if (!configured) {
     return (
@@ -120,7 +121,8 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
     setBusy(true);
     setError(null);
     setMessage(null);
-    const result = await runtime.authController.signIn(email, password);
+    if (!authController) return;
+    const result = await authController.signIn(email, password);
     setPassword('');
     if (result.status === 'error') setError(result.error);
     setBusy(false);
@@ -130,7 +132,8 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
     setBusy(true);
     setError(null);
     setMessage(null);
-    const result = await runtime.authController.signOut();
+    if (!authController) return;
+    const result = await authController.signOut();
     if (result.status === 'error') setError(result.error);
     else setMessage('Signed out. Local POS records were not changed.');
     setBusy(false);
@@ -142,7 +145,8 @@ export function LedgerAccessPanel({ languageMode }: LedgerAccessPanelProps) {
     setError(null);
     setMessage(null);
     try {
-      const created = await createMyLedgerEntity(runtime.entityAccessClient, entityName);
+      if (!entityAccessClient) return;
+      const created = await createMyLedgerEntity(entityAccessClient, entityName);
       setEntities((current) => current.some((item) => item.id === created.id) ? current : [...current, created]);
       setSelectedEntityId(created.id);
       setEntityName('');
