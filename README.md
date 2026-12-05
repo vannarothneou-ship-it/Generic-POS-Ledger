@@ -1,28 +1,48 @@
-# Generic-POS-Pro
+# Meridian Retail POS & Ledger
 
-**Generic-POS-Pro** is a dual-session POS, simplified invoicing, code exposure monitor, pre-settlement risk & profit simulator, and cashflow ledger web application for managing daily 2-digit and 3-digit code entries across channels/posts (**ហូ (Ho), A, B, C, D, F, Lo**) in **KHR** and **USD** (default `1 USD = 4,000 KHR`). Built with bilingual English/Khmer labels and a TypeScript + Supabase-ready data architecture.
+A compact retail point-of-sale and double-entry accounting workspace for product sales, inventory, customer accounts, invoices, and financial reporting.
 
----
+## Core workflows
 
-## Key Features
+- Search the product catalogue and build an order with quantity controls.
+- Apply a percentage discount and review subtotal, discount, and net payable.
+- Issue a cash or customer-credit invoice.
+- Reduce stock quantities when a sale is completed.
+- Create balanced journal entries for cash or receivables, sales discounts, revenue, cost of goods sold, and inventory.
+- Review product stock, customer balances, invoice history, and the general ledger.
 
-### 1. Visual Direction, Typography & Accessibility
-- **Structured Financial Ledger UI:** Clean, high-clarity interface with crisp borders, generous spacing, and zero cluttered widgets or heavy effects.
-- **Readable Numeric Typography:** Uses `Barlow Semi Condensed` (`500–600`) for bold, high-contrast 2D/3D code cells, result figures, and badge digits, paired with `Inter` / `Poppins` (`tabular-nums lining-nums`) for currency amounts and `Noto Sans Khmer` for Khmer text.
-- **Display Scale & Contrast Controls:** Top-header and settings switcher (`Standard 100%`, `Large 125%`, `Extra Large 150%`, `Senior 175%`) plus a **High-Contrast Mode** toggle persisted in `localStorage` via root `rem` / CSS custom properties and `>= 44px–48px` touch/click targets.
+## Currency
 
-### 2. Dual-Session Architecture (4:30 PM & 6:30 PM)
-- **Afternoon Session (`ពេលរសៀល`):** Cutoff at `4:15 PM`, settlement at `4:30 PM`.
-- **Evening Session (`ពេលយប់`):** Cutoff at `6:15 PM`, settlement at `6:30 PM`.
-- **Strict Session Isolation:** Switching sessions isolates active orders, cutoff locks (`OPEN` / `LOCKED` + Operator Override), exposure boards, Monte Carlo simulations, reference result codes, and session P&L.
-- **Combined Daily Roll-Up & Balance Carry-Over:** Toggle between individual sessions or **Full Day Combined**, and roll over eligible afternoon balances/credit into the `6:30 PM` session.
+The workspace stores monetary values as whole KHR amounts and displays USD equivalents using the fixed reference rate:
 
-### 3. Numpad + iPad Fast Batch POS & Revisions
-- **Numpad-First Workflow:** Designed for an iPad paired with a physical numeric keypad—featuring sticky active channel selection, sticky last amount inheritance, numpad shortcuts (`*` / `/` for permutation `x`, `-` as separator, `000` for triple zeros, `Enter` to commit), disabled iOS auto-correction/capitalization (`autoCapitalize="off"`, `autoCorrect="off"`, `spellCheck={false}`), and large one-tap channel chips (`ហូ, A, B, C, D, F, Lo`, `ABCD`, `All`).
-- **Compact & Spaced Shorthand Parser:** Supports lines such as:
-  ```text
-  213x100B
-  11-500A
-  888-500BCD
-  988x200CD
-  542
+`1 USD = 4,000 KHR`
+
+All invoice and journal calculations use integer KHR values. USD display values are derived from KHR and rounded to two decimal places.
+
+## Technology
+
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS 4
+- Lucide icons
+- Browser local storage for this starter workspace
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+## Verification
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+## Data handling
+
+The retail workspace uses a new storage key, `generic_retail_pos_v1`. Existing browser storage under previous application keys is not imported or overwritten. Export, server-side persistence, authentication, and multi-user access are not included in this starter conversion and should be designed before production deployment.

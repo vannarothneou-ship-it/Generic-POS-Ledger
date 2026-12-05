@@ -1,787 +1,390 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
-  BarChart3,
-  Contrast,
-  Eye,
-  Grid,
-  Menu,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Receipt,
-  Settings,
-  Sun,
-  Trophy,
-  X,
+  ArrowDownLeft, ArrowUpRight, BarChart3, Check, ChevronDown,
+  ClipboardList, CreditCard, LayoutDashboard, Package, Plus, ReceiptText, Search,
+  ShoppingBag, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react';
-import { BuyersSettingsModule } from './components/BuyersSettingsModule';
-import { CashflowModule } from './components/CashflowModule';
-import { ExposureModule } from './components/ExposureModule';
-import { InvoiceModal } from './components/InvoiceModal';
-import { PosModule } from './components/PosModule';
-import { RiskSimulatorModule } from './components/RiskSimulatorModule';
-import { SessionHeaderBar } from './components/SessionHeaderBar';
-import { SettlementModule } from './components/SettlementModule';
-import { AppStateSnapshot, repository } from './services/repository';
-import { calculateDiscountKHR, sumKHR } from './utils/money';
-import { allocateCreditPayment } from './utils/paymentAllocation';
-import { reverseCreditCollection } from './utils/paymentReversal';
-import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
-import {
-  ABCD_POSTS,
-  AppSettings,
-  BuyerProfile,
-  DisplayScale,
-  DrawResultRecord,
-  PaymentMode,
-  PostId,
-  SessionId,
-  SESSION_CONFIGS,
-  Ticket,
-  TicketLine,
-  TicketSettlement,
-} from './types/lottery';
-import { bi, getCutoffStatus, getDisplayScalePx, getTodayISO } from './utils/formatters';
-import { getDrawKey } from './utils/settlementEngine';
+import type { CartLine, Invoice, PaymentMethod, RetailState } from './types/retail';
+import { createInitialState, loadRetailState, saveRetailState } from './services/retailRepository';
+import { calculateDiscountKHR, formatKHR, formatUSDFromKHR } from './utils/money';
+import { buildSaleJournal, customerOutstanding, invoiceSubtotal } from './utils/retailAccounting';
 
-type NavModule = 'pos' | 'exposure' | 'simulator' | 'settlement' | 'cashflow' | 'settings';
+type View = 'sales' | 'inventory' | 'customers' | 'ledger' | 'reports';
 
-export default function App() {
-  const [initialLoad] = useState(() => {
+const navigation = [
+  { id: 'sales' as const, label: 'Sales terminal', khmer: 'ផ្ទាំងលក់', icon: ShoppingCart },
+  { id: 'inventory' as const, label: 'Inventory', khmer: 'សារពើភ័ណ្ឌ', icon: Package },
+  { id: 'customers' as const, label: 'Customers', khmer: 'អតិថិជន', icon: Users },
+  { id: 'ledger' as const, label: 'General ledger', khmer: 'សៀវភៅគណនេយ្យ', icon: ClipboardList },
+  { id: 'reports' as const, label: 'Reports', khmer: 'របាយការណ៍', icon: BarChart3 },
+];
+
+const categories = ['All items', 'Beverages', 'Food', 'Bakery', 'Accessories'];
+
+function Metric({ label, value, note, icon: Icon }: {
+  label: string; value: string; note: string; icon: typeof Wallet;
+}) {
+  return (
+    <section className="metric-card">
+      <div className="flex items-center justify-between gap-3">
+        <span className="eyebrow">{label}</span>
+        <Icon size={17} className="text-[#C9A86A]" aria-hidden="true" />
+      </div>
+      <div className="mt-3 text-[25px] font-semibold tracking-tight tabular-nums">{value}</div>
+      <div className="mt-1 text-xs text-[#7F8793]">{note}</div>
+    </section>
+  );
+}
+
+function App() {
+  const [boot] = useState(() => {
     try {
-      return { snapshot: repository.loadState(), error: null as Error | null };
+      return { state: loadRetailState(), error: null as string | null };
     } catch (error) {
-      const seed = createSeedDataset();
       return {
-        snapshot: { ...seed, settings: DEFAULT_SETTINGS } as AppStateSnapshot,
-        error: error instanceof Error ? error : new Error('Unable to load saved application data.'),
+        state: createInitialState(),
+        error: error instanceof Error ? error.message : 'Unable to read saved workspace data.',
       };
     }
   });
-  const [appState, setAppState] = useState<AppStateSnapshot>(initialLoad.snapshot);
-  const [storageError, setStorageError] = useState<Error | null>(initialLoad.error);
-  const [activeModule, setActiveModule] = useState<NavModule>('pos');
-  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
-  const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
-  const [invoiceTicket, setInvoiceTicket] = useState<Ticket | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('generic_pos_pro_sidebar_collapsed') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [prefillDraft, setPrefillDraft] = useState<{
-    buyerId?: string;
-    rawText?: string;
-    posts?: PostId[];
-    rolloverFromTicketId?: string;
-    paymentMode?: PaymentMode;
-  } | null>(null);
+  const [state, setState] = useState<RetailState>(boot.state);
+  const [storageError, setStorageError] = useState<string | null>(boot.error);
+  const [activeView, setActiveView] = useState<View>('sales');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All items');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customerId, setCustomerId] = useState('cus-walkin');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [lastInvoice, setLastInvoice] = useState<Invoice | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { buyers, tickets, drawResults, payments, settings } = appState;
-
-  // Persist all state changes
   useEffect(() => {
     if (storageError) return;
     try {
-      repository.saveState(appState);
+      saveRetailState(state);
     } catch (error) {
-      setStorageError(
-        error instanceof Error ? error : new Error('Unable to save application data.')
-      );
+      setStorageError(error instanceof Error ? error.message : 'Unable to save workspace data.');
     }
-  }, [appState, storageError]);
+  }, [state, storageError]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        'generic_pos_pro_sidebar_collapsed',
-        sidebarCollapsed ? '1' : '0'
-      );
-    } catch {
-      // Ignore storage failures
-    }
-  }, [sidebarCollapsed]);
+  const selectedCustomer = state.customers.find((customer) => customer.id === customerId) ?? state.customers[0];
+  const subtotalKHR = useMemo(() => invoiceSubtotal(cart), [cart]);
+  const discountKHR = useMemo(() => calculateDiscountKHR(subtotalKHR, discountPercent), [subtotalKHR, discountPercent]);
+  const totalKHR = subtotalKHR - discountKHR;
+  const cartQuantity = cart.reduce((sum, line) => sum + line.quantity, 0);
+  const todaySalesKHR = state.invoices
+    .filter((invoice) => new Date(invoice.createdAt).toDateString() === new Date().toDateString())
+    .reduce((sum, invoice) => sum + invoice.totalKHR, 0);
+  const outstandingKHR = state.invoices
+    .filter((invoice) => invoice.paymentMethod === 'CREDIT')
+    .reduce((sum, invoice) => sum + invoice.totalKHR - invoice.paidKHR, 0);
 
-  // Apply Display Scale, Theme Mode (Light/Dark), and High Contrast on <html>
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--ui-scale-px', getDisplayScalePx(settings.displayScale));
-    if (settings.highContrast) {
-      root.classList.add('high-contrast');
-    } else {
-      root.classList.remove('high-contrast');
-    }
-    if (settings.themeMode === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }, [settings.displayScale, settings.highContrast, settings.themeMode]);
+  const filteredProducts = state.products.filter((product) => {
+    const matchesCategory = category === 'All items' || product.category === category;
+    const query = search.trim().toLowerCase();
+    const matchesSearch = !query || [product.name, product.nameKm, product.sku].some((value) => value.toLowerCase().includes(query));
+    return matchesCategory && matchesSearch;
+  });
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
-  }, []);
-
-  // Session-isolated tickets
-  const sessionTickets = useMemo(() => {
-    return tickets
-      .filter((t) => t.date === selectedDate && t.session === selectedSession)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [tickets, selectedDate, selectedSession]);
-
-  const activeSessionTicketCount = useMemo(
-    () => sessionTickets.filter((t) => t.status === 'ACTIVE').length,
-    [sessionTickets]
-  );
-
-  const cutoffInfo = useMemo(
-    () => getCutoffStatus(selectedDate, selectedSession),
-    [selectedDate, selectedSession]
-  );
-  const isPosLocked = cutoffInfo.isLocked && !settings.hostOverrideCutoff;
-
-  const currentDrawKey = getDrawKey(selectedDate, selectedSession);
-  const currentDrawResult = drawResults[currentDrawKey];
-
-  const handleSaveTicket = useCallback(
-    (params: {
-      editingTicketId: string | null;
-      buyer: BuyerProfile;
-      paymentMode: PaymentMode;
-      lines: TicketLine[];
-      editReason?: string;
-      rolloverFromTicketId?: string;
-    }): Ticket => {
-      const nowISO = new Date().toISOString();
-      const totalExpandedEntries = params.lines.reduce(
-        (s, l) =>
-          s +
-          l.expandedNumbers.length *
-            (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
-        0
-      );
-      const grossTotalKHR = sumKHR(params.lines.map((line) => line.lineGrossKHR));
-      const discountAmountKHR = calculateDiscountKHR(
-        grossTotalKHR,
-        params.buyer.discountPercent
-      );
-      const netTotalKHR = grossTotalKHR - discountAmountKHR;
-      const paidAmountKHR = params.paymentMode === 'CASH' ? netTotalKHR : 0;
-
-      if (params.editingTicketId) {
-        const existing = tickets.find((t) => t.id === params.editingTicketId);
-        if (existing) {
-          const updatedTicket: Ticket = {
-            ...existing,
-            buyerId: params.buyer.id,
-            buyerName: params.buyer.name,
-            discountPercent: params.buyer.discountPercent,
-            multiplier2D: params.buyer.multiplier2D,
-            multiplier3D: params.buyer.multiplier3D,
-            paymentMode: params.paymentMode,
-            lines: params.lines,
-            totalExpandedEntries,
-            grossTotalKHR,
-            discountAmountKHR,
-            netTotalKHR,
-            paidAmountKHR,
-            version: existing.version + 1,
-            revisions: [
-              ...existing.revisions,
-              {
-                version: existing.version,
-                editedAt: nowISO,
-                reason: params.editReason || 'Updated ticket lines/stakes',
-                previousGrossKHR: existing.grossTotalKHR,
-                newGrossKHR: grossTotalKHR,
-                previousNetKHR: existing.netTotalKHR,
-                newNetKHR: netTotalKHR,
-              },
-            ],
-            updatedAt: nowISO,
-          };
-          setAppState((prev) => ({
-            ...prev,
-            tickets: prev.tickets.map((t) => (t.id === updatedTicket.id ? updatedTicket : t)),
-          }));
-          return updatedTicket;
-        }
+  function addProduct(productId: string) {
+    const product = state.products.find((item) => item.id === productId);
+    if (!product || product.stock <= 0) return;
+    setCart((current) => {
+      const existing = current.find((line) => line.productId === productId);
+      if (existing) {
+        if (existing.quantity >= product.stock) return current;
+        return current.map((line) => line.productId === productId ? { ...line, quantity: line.quantity + 1 } : line);
       }
-
-      // Generate session-tagged ID (#PM-0001 or #EV-0001)
-      const prefix = SESSION_CONFIGS[selectedSession].codePrefix;
-      const existingNums = tickets
-        .filter((t) => t.date === selectedDate && t.session === selectedSession)
-        .map((t) => {
-          const m = t.id.match(/(\d+)$/);
-          return m ? Number.parseInt(m[1], 10) : 0;
-        });
-      const nextNum = (existingNums.length > 0 ? Math.max(...existingNums) : 0) + 1;
-      const newId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
-
-      const newTicket: Ticket = {
-        id: newId,
-        date: selectedDate,
-        session: selectedSession,
-        buyerId: params.buyer.id,
-        buyerName: params.buyer.name,
-        discountPercent: params.buyer.discountPercent,
-        multiplier2D: params.buyer.multiplier2D,
-        multiplier3D: params.buyer.multiplier3D,
-        paymentMode: params.paymentMode,
-        lines: params.lines,
-        totalExpandedEntries,
-        grossTotalKHR,
-        discountAmountKHR,
-        netTotalKHR,
-        paidAmountKHR,
-        status: 'ACTIVE',
-        version: 1,
-        revisions: [],
-        rolloverFromTicketId: params.rolloverFromTicketId,
-        payoutSettled: false,
-        createdAt: nowISO,
-        updatedAt: nowISO,
-      };
-
-      setAppState((prev) => ({
-        ...prev,
-        tickets: [newTicket, ...prev.tickets],
-      }));
-      return newTicket;
-    },
-    [selectedDate, selectedSession, tickets]
-  );
-
-  const handleVoidTicket = useCallback((ticketId: string, reason: string) => {
-    const nowISO = new Date().toISOString();
-    setAppState((prev) => ({
-      ...prev,
-      tickets: prev.tickets.map((t) =>
-        t.id === ticketId
-          ? {
-              ...t,
-              status: 'VOIDED',
-              voidReason: reason,
-              voidedAt: nowISO,
-              updatedAt: nowISO,
-            }
-          : t
-      ),
-    }));
-  }, []);
-
-  const handleSaveDrawResult = useCallback((record: DrawResultRecord) => {
-    setAppState((prev) => ({
-      ...prev,
-      drawResults: {
-        ...prev.drawResults,
-        [record.key]: record,
-      },
-    }));
-  }, []);
-
-  const handleMarkPayoutSettled = useCallback((ticketId: string) => {
-    const nowISO = new Date().toISOString();
-    setAppState((prev) => ({
-      ...prev,
-      tickets: prev.tickets.map((t) =>
-        t.id === ticketId ? { ...t, payoutSettled: true, payoutSettledAt: nowISO } : t
-      ),
-    }));
-  }, []);
-
-  const handleRolloverToEvening = useCallback((ws: TicketSettlement) => {
-    const suggestedUnit = Math.max(
-      500,
-      Math.min(5000, Math.floor(ws.netPayoutDueKHR / 16 / 100) * 100)
-    );
-    const winningSampleNum = ws.hits[0]?.matchedNumber ?? '68';
-    const sampleShorthand =
-      winningSampleNum.length === 2
-        ? `${winningSampleNum}x ${suggestedUnit}\n34 ${suggestedUnit}`
-        : `${winningSampleNum}x ${Math.max(200, Math.round(suggestedUnit / 2))}`;
-
-    setSelectedSession('EV_1830');
-    setPrefillDraft({
-      buyerId: ws.ticket.buyerId,
-      posts: [...ABCD_POSTS],
-      rawText: sampleShorthand,
-      rolloverFromTicketId: ws.ticket.id,
-      paymentMode: 'CASH',
+      return [...current, {
+        productId: product.id, sku: product.sku, name: product.name,
+        quantity: 1, unitPriceKHR: product.priceKHR, unitCostKHR: product.costKHR,
+      }];
     });
-    setActiveModule('pos');
-  }, []);
+    setLastInvoice(null);
+  }
 
-  const handleRecordPayment = useCallback(
-    (
-      buyer: BuyerProfile,
-      amountKHR: number,
-      direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS',
-      note: string
-    ) => {
-      setAppState((prev) => {
-        const nowISO = new Date().toISOString();
-        const isCollection = direction === 'COLLECT_CREDIT';
-        const priorUnallocatedCollectionsKHR = prev.payments
-          .filter(
-            (payment) =>
-              payment.buyerId === buyer.id &&
-              payment.direction === 'COLLECT_CREDIT' &&
-              (!payment.allocations || payment.allocations.length === 0)
-          )
-          .reduce((sum, payment) => sum + payment.amountKHR, 0);
-        const allocationResult = isCollection
-          ? allocateCreditPayment(
-              prev.tickets,
-              buyer.id,
-              amountKHR,
-              priorUnallocatedCollectionsKHR
-            )
-          : null;
-        const payment = {
-          id: `pay_${Date.now()}_${prev.payments.length}`,
-          date: selectedDate,
-          buyerId: buyer.id,
-          buyerName: buyer.name,
-          amountKHR: isCollection ? amountKHR : -amountKHR,
-          direction,
-          ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
-          note,
-          createdAt: nowISO,
-        };
-        return {
-          ...prev,
-          tickets: allocationResult ? allocationResult.tickets : prev.tickets,
-          payments: [payment, ...prev.payments],
-        };
-      });
-    },
-    [selectedDate]
-  );
-
-  const handleReversePayment = useCallback((paymentId: string, reason: string) => {
-    const result = reverseCreditCollection(appState.payments, appState.tickets, paymentId, reason);
-    setAppState({
-      ...appState,
-      payments: result.payments,
-      tickets: result.tickets,
-    });
-  }, [appState]);
-
-  const handleSaveBuyer = useCallback((buyer: BuyerProfile) => {
-    setAppState((prev) => {
-      const exists = prev.buyers.some((b) => b.id === buyer.id);
-      const nextBuyers = exists
-        ? prev.buyers.map((b) => (b.id === buyer.id ? buyer : b))
-        : [...prev.buyers, buyer];
-      return { ...prev, buyers: nextBuyers };
-    });
-  }, []);
-
-  const handleResetDemoData = useCallback(() => {
-    try {
-      const fresh = repository.resetToDemo();
-      setAppState(fresh);
-      setStorageError(null);
-      setSelectedDate(getTodayISO());
-    } catch (error) {
-      setStorageError(
-        error instanceof Error ? error : new Error('Unable to reset application data.')
-      );
+  function updateQuantity(productId: string, nextQuantity: number) {
+    const product = state.products.find((item) => item.id === productId);
+    if (nextQuantity <= 0) {
+      setCart((current) => current.filter((line) => line.productId !== productId));
+      return;
     }
-  }, []);
+    if (!product || nextQuantity > product.stock) return;
+    setCart((current) => current.map((line) => line.productId === productId ? { ...line, quantity: nextQuantity } : line));
+  }
 
-  const navItems: Array<{
-    id: NavModule;
-    labelEn: string;
-    labelKm: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: 'pos', labelEn: 'POS & Orders', labelKm: 'លក់ & វិក្កយបត្រ', icon: Receipt },
-    { id: 'exposure', labelEn: 'Exposure Monitor', labelKm: 'កាន់លេខ / កាត់លេខ', icon: Grid },
-    { id: 'simulator', labelEn: 'Risk Simulator', labelKm: 'វិភាគហានិភ័យ', icon: Activity },
-    { id: 'settlement', labelEn: 'Results & Settle', labelKm: 'លទ្ធផល & ទូទាត់', icon: Trophy },
-    { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ & ជំពាក់', icon: BarChart3 },
-    { id: 'settings', labelEn: 'Customers & Settings', labelKm: 'អតិថិជន & កំណត់', icon: Settings },
-  ];
-
-  const isDark = settings.themeMode === 'dark';
+  function completeSale() {
+    if (cart.length === 0 || totalKHR <= 0 || !selectedCustomer) return;
+    if (paymentMethod === 'CREDIT' && selectedCustomer.id === 'cus-walkin') return;
+    const now = new Date().toISOString();
+    const invoice: Invoice = {
+      id: `INV-${String(state.invoices.length + 1).padStart(5, '0')}`,
+      createdAt: now,
+      customerId: selectedCustomer.id,
+      customerName: selectedCustomer.name,
+      lines: cart.map((line) => ({ ...line })),
+      subtotalKHR,
+      discountKHR,
+      totalKHR,
+      paymentMethod,
+      paidKHR: paymentMethod === 'CASH' ? totalKHR : 0,
+    };
+    const journal = buildSaleJournal(invoice);
+    setState((current) => ({
+      ...current,
+      products: current.products.map((product) => {
+        const sold = cart.find((line) => line.productId === product.id);
+        return sold ? { ...product, stock: product.stock - sold.quantity } : product;
+      }),
+      invoices: [invoice, ...current.invoices],
+      ledger: [...journal, ...current.ledger],
+    }));
+    setLastInvoice(invoice);
+    setCart([]);
+    setDiscountPercent(0);
+    setPaymentMethod('CASH');
+    setActiveView('sales');
+  }
 
   if (storageError) {
     return (
-      <main
-        role="alert"
-        className="min-h-screen bg-[#f4f6f9] dark:bg-[#111620] text-[#111827] dark:text-white flex items-center justify-center p-6"
-      >
-        <section className="w-full max-w-xl rounded-2xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#181e29] p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">Saved data needs attention</h1>
-          <p className="mt-3 text-sm text-[#4b5563] dark:text-[#cbd5e1]">
-            The application could not safely load or save its local data. Your existing
-            saved value has not been automatically replaced. The application is paused
-            to prevent new changes from being mistaken for saved transactions.
-          </p>
-          <p className="mt-3 rounded-lg bg-[#f4f6f9] dark:bg-[#111620] p-3 text-sm">
-            {storageError.message}
-          </p>
-          <p className="mt-3 text-xs text-[#6b7280] dark:text-[#94a3b8]">
-            If you choose to continue with demo data, the current local application data
-            will be replaced. Do not choose this if you need to recover existing records.
-          </p>
-          <button
-            type="button"
-            onClick={handleResetDemoData}
-            className="mt-5 min-h-11 rounded-lg bg-[#111827] px-4 py-2 text-sm font-semibold text-white hover:bg-[#263244] dark:bg-white dark:text-[#111827]"
-          >
-            Replace with demo data and continue
-          </button>
+      <main className="min-h-screen bg-[#0B0D10] p-6 text-[#F2F0EB] grid place-items-center">
+        <section className="max-w-lg rounded-xl border border-[#303640] bg-[#12151A] p-7">
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C9A86A]">Workspace data</div>
+          <h1 className="mt-3 text-xl font-semibold">Saved data needs attention</h1>
+          <p className="mt-3 text-sm leading-6 text-[#A8AFBA]">{storageError}</p>
+          <p className="mt-3 text-xs leading-5 text-[#7F8793]">Your existing saved data has not been overwritten. Continuing creates a new retail workspace in a separate storage area.</p>
+          <button className="gold-button mt-6" onClick={() => setStorageError(null)}>Start a new retail workspace</button>
         </section>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#111620] text-[#111827] dark:text-[#f8fafc] flex flex-col md:flex-row">
-      {/* Desktop & Tablet Collapsible Sidebar */}
-      {!sidebarCollapsed && (
-        <aside className="hidden md:flex md:w-56 lg:w-64 md:shrink-0 md:flex-col border-r border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#0d111a]">
-          <div className="flex items-start justify-between gap-2 border-b border-[#edf0f5] dark:border-[#2A303C] px-4 lg:px-5 py-4 lg:py-5">
-            <div className="min-w-0">
-              <div className="apple-display text-base lg:text-lg font-semibold text-[#111827] dark:text-white truncate">
-                Generic-POS-Pro
-              </div>
-              <div className="mt-0.5 text-xs text-[#6b7280] dark:text-[#94a3b8] truncate">
-                {settings.hostName}
+    <div className="min-h-screen bg-[#0B0D10] text-[#F2F0EB]">
+      <div className="mx-auto flex min-h-screen max-w-[1600px]">
+        <aside className={`app-sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
+          <div className="border-b border-[#222730] px-5 py-6">
+            <div className="flex items-center gap-3">
+              <div className="brand-mark">R</div>
+              <div>
+                <div className="text-sm font-semibold tracking-wide">MERIDIAN</div>
+                <div className="mt-0.5 text-[10px] uppercase tracking-[0.18em] text-[#7F8793]">Retail · Ledger</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(true)}
-              aria-label="Hide left panel"
-              title="Hide left panel"
-              className="apple-btn-press min-h-[38px] min-w-[38px] shrink-0 inline-flex items-center justify-center rounded-[9px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#181e29] text-[#4b5563] dark:text-[#94a3b8] hover:text-[#111827] dark:hover:text-white"
-            >
-              <PanelLeftClose className="h-4 w-4" />
-            </button>
           </div>
-
-        <nav aria-label="Primary Navigation" className="flex-1 space-y-1 p-3">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeModule === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveModule(item.id)}
-                className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
-                  active
-                    ? 'bg-[#0066cc] text-white'
-                    : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#181e29] hover:text-[#111827] dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate">{item.labelEn}</div>
-                  {settings.languageMode !== 'EN' && (
-                    <div
-                      className={`km-label truncate text-[11px] font-normal ${
-                        active ? 'text-white/85' : 'text-[#6b7280] dark:text-[#94a3b8]'
-                      }`}
-                    >
-                      {item.labelKm}
-                    </div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-[#edf0f5] dark:border-[#2A303C] p-4 text-xs text-[#6b7280] dark:text-[#94a3b8] space-y-1">
-          <div className="font-semibold text-[#111827] dark:text-white">Exchange Rate</div>
-          <div className="font-mono-digits">
-            1 USD = {settings.exchangeRateKHRPerUSD.toLocaleString()} KHR
-          </div>
-        </div>
-        </aside>
-      )}
-
-      {/* Mobile Navigation Drawer (< md) */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#0d111a] border-r border-[#dce1e8] dark:border-[#2A303C]">
-            <div className="flex items-center justify-between border-b border-[#edf0f5] dark:border-[#2A303C] px-4 py-4">
-              <span className="apple-display text-base font-semibold text-[#111827] dark:text-white">
-                Generic-POS-Pro
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(false)}
-                aria-label="Close navigation menu"
-                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-[#f4f6f9] dark:bg-[#181e29] text-[#111827] dark:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <nav className="flex-1 space-y-1 p-3">
-              {navItems.map((item) => {
+          <div className="px-4 pt-7">
+            <div className="eyebrow px-3 pb-3">Workspace</div>
+            <nav className="space-y-1" aria-label="Main navigation">
+              {navigation.map((item) => {
                 const Icon = item.icon;
-                const active = activeModule === item.id;
+                const active = activeView === item.id;
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveModule(item.id);
-                      setMobileNavOpen(false);
-                    }}
-                    className={`apple-btn-press min-h-[48px] w-full flex items-center gap-3 rounded-[11px] px-3.5 py-2.5 text-left text-sm font-semibold ${
-                      active
-                        ? 'bg-[#0066cc] text-white'
-                        : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#181e29]'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="km-label">{bi(item.labelEn, item.labelKm, settings.languageMode)}</span>
+                  <button key={item.id} onClick={() => { setActiveView(item.id); setMobileMenuOpen(false); }}
+                    className={`nav-item ${active ? 'nav-item-active' : ''}`} aria-current={active ? 'page' : undefined}>
+                    <Icon size={17} />
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block text-[13px] font-medium">{item.label}</span>
+                      <span className="km-label mt-0.5 block text-[10px] text-[#737C88]">{item.khmer}</span>
+                    </span>
+                    {active && <span className="nav-indicator" />}
                   </button>
                 );
               })}
             </nav>
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Utility Header */}
-        <header className="sticky top-0 z-30 border-b border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9]/90 dark:bg-[#111620]/90 backdrop-blur-md px-4 py-3 sm:px-6">
-          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-white"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed((c) => !c)}
-                aria-label={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
-                title={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
-                aria-pressed={!sidebarCollapsed}
-                className="apple-btn-press hidden md:inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] px-3 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634]"
-              >
-                {sidebarCollapsed ? (
-                  <>
-                    <PanelLeftOpen className="h-4 w-4 text-[#0066cc] dark:text-[#2997ff]" />
-                    <span className="hidden lg:inline">Show Panel</span>
-                  </>
-                ) : (
-                  <>
-                    <PanelLeftClose className="h-4 w-4" />
-                    <span className="hidden lg:inline">Hide Panel</span>
-                  </>
-                )}
-              </button>
-              <div className="min-w-0">
-                <h1 className="apple-display text-lg sm:text-xl font-semibold text-[#111827] dark:text-white truncate">
-                  {navItems.find((n) => n.id === activeModule)?.labelEn}
-                  {settings.languageMode !== 'EN' && (
-                    <span className="km-label ml-2 font-normal text-[#6b7280] dark:text-[#94a3b8]">
-                      · {navItems.find((n) => n.id === activeModule)?.labelKm}
-                    </span>
-                  )}
-                </h1>
-              </div>
-            </div>
-
-            {/* Global Light/Dark Toggle, Display Scale & High Contrast Switchers */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}
-                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                aria-pressed={isDark}
-                className="apple-btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-[#2997ff] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634] shrink-0"
-              >
-                {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-              </button>
-
-              <div
-                role="group"
-                aria-label="Display Size Switcher"
-                className="inline-flex items-center gap-1 rounded-full border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] p-1"
-              >
-                <Eye
-                  className="ml-2 mr-0.5 h-4 w-4 text-[#6b7280] dark:text-[#94a3b8] hidden sm:block"
-                  aria-hidden="true"
-                />
-                {(['100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    onClick={() => updateSettings({ displayScale: sc })}
-                    className={`apple-btn-press min-h-[36px] rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums whitespace-nowrap ${
-                      settings.displayScale === sc
-                        ? 'bg-[#0066cc] text-white'
-                        : 'text-[#374151] dark:text-[#e2e8f0] hover:bg-[#f4f6f9] dark:hover:bg-[#1f2634]'
-                    }`}
-                  >
-                    {sc}%
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => updateSettings({ highContrast: !settings.highContrast })}
-                aria-pressed={settings.highContrast}
-                className={`apple-btn-press min-h-[44px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                  settings.highContrast
-                    ? 'border-[#111827] dark:border-white bg-[#111827] dark:bg-white text-white dark:text-[#111827]'
-                    : 'border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#374151] dark:text-[#e2e8f0] hover:bg-[#fafbfc] dark:hover:bg-[#1f2634]'
-                }`}
-              >
-                <Contrast className="h-4 w-4 shrink-0" />
-                <span>High Contrast</span>
-              </button>
-            </div>
           </div>
-        </header>
+          <div className="mt-auto border-t border-[#222730] px-5 py-5">
+            <div className="eyebrow">Exchange rate</div>
+            <div className="mt-2 text-sm font-medium tabular-nums">1 USD <span className="text-[#C9A86A]">=</span> 4,000 KHR</div>
+            <div className="mt-1 text-[11px] text-[#737C88]">Workspace currency reference</div>
+          </div>
+        </aside>
 
-        {/* Main Viewport */}
-        <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 sm:p-6">
-          {activeModule !== 'settings' && activeModule !== 'cashflow' && (
-            <SessionHeaderBar
-              selectedDate={selectedDate}
-              onChangeDate={setSelectedDate}
-              selectedSession={selectedSession}
-              onChangeSession={setSelectedSession}
-              hostOverrideCutoff={settings.hostOverrideCutoff}
-              onToggleHostOverride={() =>
-                updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
-              }
-              activeTicketCount={activeSessionTicketCount}
-              languageMode={settings.languageMode}
-            />
-          )}
-
-          {activeModule === 'cashflow' && (
-            <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-4">
-              <label
-                htmlFor="cashflow-date-picker"
-                className="km-label text-sm font-semibold text-[#374151] dark:text-[#e2e8f0]"
-              >
-                {bi('Ledger Date', 'កាលបរិច្ឆេទរបាយការណ៍', settings.languageMode)}
-              </label>
-              <input
-                id="cashflow-date-picker"
-                type="date"
-                value={selectedDate}
-                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="min-h-[44px] rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 text-sm font-semibold text-[#111827] dark:text-white tabular-nums focus:border-[#0071e3] focus:outline-none"
-              />
+        <main className="min-w-0 flex-1">
+          <header className="topbar">
+            <div className="flex items-center gap-3">
+              <button className="mobile-menu-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label="Toggle navigation">
+                {mobileMenuOpen ? <X size={19} /> : <LayoutDashboard size={19} />}
+              </button>
+              <div>
+                <div className="text-[15px] font-semibold">{navigation.find((item) => item.id === activeView)?.label}</div>
+                <div className="mt-0.5 text-[11px] text-[#7F8793]">Commercial operations / <span className="km-label">ប្រតិបត្តិការពាណិជ្ជកម្ម</span></div>
+              </div>
             </div>
-          )}
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right sm:block">
+                <div className="text-xs font-medium">Main Store</div>
+                <div className="mt-0.5 text-[10px] text-[#7F8793]">Local workspace</div>
+              </div>
+              <div className="avatar">MS</div>
+            </div>
+          </header>
 
-          {activeModule === 'pos' && (
-            <PosModule
-              selectedDate={selectedDate}
-              selectedSession={selectedSession}
-              isLocked={isPosLocked}
-              buyers={buyers}
-              sessionTickets={sessionTickets}
-              settings={settings}
-              prefillDraft={prefillDraft}
-              onClearPrefill={() => setPrefillDraft(null)}
-              onSaveTicket={handleSaveTicket}
-              onVoidTicket={handleVoidTicket}
-              onViewInvoice={setInvoiceTicket}
-              onSaveBuyer={handleSaveBuyer}
-            />
-          )}
+          <div className="page-content">
+            <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Metric label="Sales today" value={formatKHR(todaySalesKHR)} note={formatUSDFromKHR(todaySalesKHR) + ' · Gross sales'} icon={Wallet} />
+              <Metric label="Outstanding receivables" value={formatKHR(outstandingKHR)} note={formatUSDFromKHR(outstandingKHR) + ' · Customer credit'} icon={CreditCard} />
+              <Metric label="Invoices recorded" value={String(state.invoices.length)} note={`${state.products.length} products in catalogue`} icon={ReceiptText} />
+            </div>
 
-          {activeModule === 'exposure' && (
-            <ExposureModule
-              sessionTickets={sessionTickets}
-              settings={settings}
-              onUpdateThreshold={(thresholdKHR) =>
-                updateSettings({ riskAlertThresholdKHR: thresholdKHR })
-              }
-            />
-          )}
+            {activeView === 'sales' && (
+              <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
+                <section className="min-w-0">
+                  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <div className="eyebrow">Point of sale</div>
+                      <h1 className="mt-1 text-2xl font-semibold tracking-tight">Sales terminal</h1>
+                      <p className="mt-1 text-xs text-[#7F8793]">Select products to build an invoice. <span className="km-label">ជ្រើសរើសទំនិញដើម្បីបង្កើតវិក្កយបត្រ</span></p>
+                    </div>
+                    <div className="search-field w-full sm:w-64">
+                      <Search size={16} className="text-[#7F8793]" />
+                      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or SKU..." aria-label="Search products" />
+                    </div>
+                  </div>
+                  <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+                    {categories.map((item) => (
+                      <button key={item} onClick={() => setCategory(item)} className={`category-chip ${category === item ? 'category-chip-active' : ''}`}>{item}</button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                    {filteredProducts.map((product) => (
+                      <button key={product.id} onClick={() => addProduct(product.id)} disabled={product.stock <= 0} className="product-card text-left disabled:cursor-not-allowed disabled:opacity-40">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="product-icon"><ShoppingBag size={19} /></div>
+                          <span className={`stock-pill ${product.stock <= 10 ? 'stock-low' : ''}`}>{product.stock} in stock</span>
+                        </div>
+                        <div className="mt-4 text-sm font-semibold">{product.name}</div>
+                        <div className="km-label mt-1 text-xs text-[#7F8793]">{product.nameKm}</div>
+                        <div className="mt-4 flex items-end justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold tabular-nums text-[#D7BD8D]">{formatKHR(product.priceKHR)}</div>
+                            <div className="mt-0.5 text-[10px] text-[#7F8793]">{formatUSDFromKHR(product.priceKHR)} · {product.sku}</div>
+                          </div>
+                          <span className="add-product"><Plus size={16} /></span>
+                        </div>
+                      </button>
+                    ))}
+                    {filteredProducts.length === 0 && <div className="empty-state sm:col-span-2">No products match this search.</div>}
+                  </div>
+                </section>
 
-          {activeModule === 'simulator' && (
-            <RiskSimulatorModule
-              sessionTickets={sessionTickets}
-              settings={settings}
-              onUpdateMaxLoss={(maxLossKHR) =>
-                updateSettings({ maxAcceptableSessionLossKHR: maxLossKHR })
-              }
-            />
-          )}
+                <aside className="cart-panel">
+                  <div className="flex items-center justify-between border-b border-[#222730] px-5 py-4">
+                    <div>
+                      <div className="text-sm font-semibold">Current order</div>
+                      <div className="mt-1 text-[11px] text-[#7F8793]">{cartQuantity} items · {cart.length} lines</div>
+                    </div>
+                    <span className="cart-count">{cartQuantity}</span>
+                  </div>
+                  <div className="space-y-3 border-b border-[#222730] p-4">
+                    <label className="field-label" htmlFor="customer-select">Customer</label>
+                    <div className="select-wrap">
+                      <select id="customer-select" value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+                        {state.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+                      </select>
+                      <ChevronDown size={15} />
+                    </div>
+                  </div>
+                  <div className="cart-lines">
+                    {cart.length === 0 ? (
+                      <div className="empty-cart">
+                        <div className="empty-cart-icon"><ShoppingCart size={22} /></div>
+                        <div className="mt-3 text-sm font-medium">Your order is empty</div>
+                        <div className="mt-1 text-xs text-[#737C88]">Choose a product to get started.</div>
+                      </div>
+                    ) : cart.map((line) => (
+                      <div key={line.productId} className="cart-line">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-medium">{line.name}</div>
+                          <div className="mt-1 text-[10px] text-[#7F8793]">{line.sku} · {formatKHR(line.unitPriceKHR)}</div>
+                          <div className="mt-2 flex items-center gap-2">
+                            <button className="quantity-button" onClick={() => updateQuantity(line.productId, line.quantity - 1)} aria-label={`Decrease ${line.name} quantity`}>−</button>
+                            <span className="min-w-5 text-center text-xs tabular-nums">{line.quantity}</span>
+                            <button className="quantity-button" onClick={() => updateQuantity(line.productId, line.quantity + 1)} aria-label={`Increase ${line.name} quantity`}>+</button>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-xs font-semibold tabular-nums">{formatKHR(line.quantity * line.unitPriceKHR)}</div>
+                          <button className="remove-line mt-2" onClick={() => updateQuantity(line.productId, 0)}>Remove</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-3 border-t border-[#222730] p-4">
+                    <div className="flex items-center justify-between">
+                      <label className="field-label" htmlFor="discount-input">Discount</label>
+                      <div className="discount-input"><input id="discount-input" type="number" min="0" max="100" value={discountPercent} onChange={(event) => setDiscountPercent(Math.min(100, Math.max(0, Number(event.target.value))))} /><span>%</span></div>
+                    </div>
+                    <div className="flex justify-between text-xs text-[#9BA3AE]"><span>Subtotal</span><span className="tabular-nums">{formatKHR(subtotalKHR)}</span></div>
+                    <div className="flex justify-between text-xs text-[#9BA3AE]"><span>Discount</span><span className="tabular-nums">− {formatKHR(discountKHR)}</span></div>
+                    <div className="flex items-end justify-between border-t border-[#303640] pt-3">
+                      <div><div className="field-label">Net payable</div><div className="mt-1 text-[10px] text-[#7F8793]">{formatUSDFromKHR(totalKHR)}</div></div>
+                      <div className="text-xl font-semibold tracking-tight tabular-nums text-[#E3C995]">{formatKHR(totalKHR)}</div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#0B0D10] p-1">
+                      <button className={`payment-option ${paymentMethod === 'CASH' ? 'payment-option-active' : ''}`} onClick={() => setPaymentMethod('CASH')}><Wallet size={14} /> Cash</button>
+                      <button className={`payment-option ${paymentMethod === 'CREDIT' ? 'payment-option-active' : ''}`} onClick={() => setPaymentMethod('CREDIT')} disabled={customerId === 'cus-walkin'}><CreditCard size={14} /> Credit</button>
+                    </div>
+                    {paymentMethod === 'CREDIT' && customerId === 'cus-walkin' && <p className="text-[10px] text-[#D7A76C]">Select a registered customer to record a credit invoice.</p>}
+                    <button className="gold-button w-full" disabled={cart.length === 0 || totalKHR <= 0 || (paymentMethod === 'CREDIT' && customerId === 'cus-walkin')} onClick={completeSale}>
+                      <Check size={16} /> Complete sale
+                    </button>
+                    {lastInvoice && <div className="success-note"><Check size={14} /> {lastInvoice.id} · Invoice recorded</div>}
+                  </div>
+                </aside>
+              </div>
+            )}
 
-          {activeModule === 'settlement' && (
-            <SettlementModule
-              selectedDate={selectedDate}
-              selectedSession={selectedSession}
-              sessionTickets={sessionTickets}
-              drawResult={currentDrawResult}
-              settings={settings}
-              onSaveDrawResult={handleSaveDrawResult}
-              onMarkPayoutSettled={handleMarkPayoutSettled}
-              onRolloverToEvening={handleRolloverToEvening}
-            />
-          )}
+            {activeView === 'inventory' && (
+              <section className="surface-card">
+                <div className="section-heading"><div><div className="eyebrow">Catalogue management</div><h1 className="mt-1 text-xl font-semibold">Inventory</h1></div><span className="muted-count">{state.products.length} products</span></div>
+                <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th className="text-right">Unit price</th><th className="text-right">Stock</th><th>Status</th></tr></thead><tbody>
+                  {state.products.map((product) => <tr key={product.id}><td><div className="font-medium">{product.name}</div><div className="km-label mt-1 text-[10px] text-[#737C88]">{product.nameKm}</div></td><td className="tabular-nums">{product.sku}</td><td>{product.category}</td><td className="text-right tabular-nums">{formatKHR(product.priceKHR)}<div className="text-[10px] text-[#737C88]">{formatUSDFromKHR(product.priceKHR)}</div></td><td className="text-right tabular-nums">{product.stock} {product.unit}</td><td><span className={`status-pill ${product.stock <= 10 ? 'status-warning' : 'status-good'}`}>{product.stock <= 10 ? 'Low stock' : 'In stock'}</span></td></tr>)}
+                </tbody></table></div>
+              </section>
+            )}
 
-          {activeModule === 'cashflow' && (
-            <CashflowModule
-              selectedDate={selectedDate}
-              buyers={buyers}
-              tickets={tickets}
-              drawResults={drawResults}
-              payments={payments}
-              settings={settings}
-              onRecordPayment={handleRecordPayment}
-              onReversePayment={handleReversePayment}
-            />
-          )}
+            {activeView === 'customers' && (
+              <section className="surface-card">
+                <div className="section-heading"><div><div className="eyebrow">Customer accounts</div><h1 className="mt-1 text-xl font-semibold">Customers</h1></div><span className="muted-count">{state.customers.length} records</span></div>
+                <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Customer</th><th>Phone</th><th className="text-right">Outstanding</th><th>Account</th></tr></thead><tbody>
+                  {state.customers.map((customer) => { const balance = customerOutstanding(state.invoices, customer.id); return <tr key={customer.id}><td className="font-medium">{customer.name}</td><td>{customer.phone || '—'}</td><td className="text-right tabular-nums">{formatKHR(balance)}<div className="text-[10px] text-[#737C88]">{formatUSDFromKHR(balance)}</div></td><td><span className={`status-pill ${balance > 0 ? 'status-warning' : 'status-good'}`}>{balance > 0 ? 'Credit balance' : 'Current'}</span></td></tr>; })}
+                </tbody></table></div>
+              </section>
+            )}
 
-          {activeModule === 'settings' && (
-            <BuyersSettingsModule
-              buyers={buyers}
-              settings={settings}
-              onSaveBuyer={handleSaveBuyer}
-              onUpdateSettings={updateSettings}
-              onResetDemoData={handleResetDemoData}
-            />
-          )}
+            {activeView === 'ledger' && (
+              <section className="surface-card">
+                <div className="section-heading"><div><div className="eyebrow">Double-entry accounting</div><h1 className="mt-1 text-xl font-semibold">General ledger</h1></div><span className="muted-count">{state.ledger.length} entries</span></div>
+                <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Date</th><th>Reference</th><th>Account</th><th>Description</th><th className="text-right">Debit (KHR)</th><th className="text-right">Credit (KHR)</th></tr></thead><tbody>
+                  {state.ledger.map((entry) => <tr key={entry.id}><td className="whitespace-nowrap">{new Date(entry.createdAt).toLocaleDateString()}</td><td className="tabular-nums">{entry.invoiceId}</td><td className="font-medium">{entry.account}</td><td className="text-[#929AA5]">{entry.description}</td><td className="text-right tabular-nums">{entry.debitKHR ? entry.debitKHR.toLocaleString() : '—'}</td><td className="text-right tabular-nums">{entry.creditKHR ? entry.creditKHR.toLocaleString() : '—'}</td></tr>)}
+                  {state.ledger.length === 0 && <tr><td colSpan={6} className="py-12 text-center text-[#737C88]">Ledger entries will appear after the first completed sale.</td></tr>}
+                </tbody></table></div>
+              </section>
+            )}
+
+            {activeView === 'reports' && (
+              <section className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Metric label="Recorded sales" value={formatKHR(state.invoices.reduce((sum, invoice) => sum + invoice.totalKHR, 0))} note="All recorded invoices" icon={ArrowUpRight} />
+                  <Metric label="Customer receivables" value={formatKHR(outstandingKHR)} note="Unpaid credit invoices" icon={ArrowDownLeft} />
+                </div>
+                <div className="surface-card">
+                  <div className="section-heading"><div><div className="eyebrow">Recent activity</div><h2 className="mt-1 text-lg font-semibold">Sales invoices</h2></div></div>
+                  <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Method</th><th className="text-right">Net payable</th></tr></thead><tbody>
+                    {state.invoices.map((invoice) => <tr key={invoice.id}><td className="font-medium tabular-nums">{invoice.id}</td><td>{new Date(invoice.createdAt).toLocaleString()}</td><td>{invoice.customerName}</td><td><span className="status-pill">{invoice.paymentMethod}</span></td><td className="text-right font-medium tabular-nums">{formatKHR(invoice.totalKHR)}</td></tr>)}
+                    {state.invoices.length === 0 && <tr><td colSpan={5} className="py-12 text-center text-[#737C88]">No invoices recorded yet.</td></tr>}
+                  </tbody></table></div>
+                </div>
+              </section>
+            )}
+          </div>
+          <footer className="page-footer"><span>MERIDIAN RETAIL LEDGER</span><span>Local workspace · 1 USD = 4,000 KHR</span></footer>
         </main>
       </div>
-
-      {/* Invoice / Thermal Receipt Modal */}
-      <InvoiceModal
-        ticket={invoiceTicket}
-        hostName={settings.hostName}
-        exchangeRate={settings.exchangeRateKHRPerUSD}
-        currencyDisplay={settings.currencyDisplay}
-        onClose={() => setInvoiceTicket(null)}
-      />
     </div>
   );
 }
+
+export default App;

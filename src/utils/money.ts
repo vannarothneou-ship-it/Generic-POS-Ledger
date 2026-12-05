@@ -1,99 +1,48 @@
-/**
- * Shared KHR money arithmetic.
- *
- * KHR is stored as whole riel in this application. Every helper validates finite
- * inputs and rounds monetary results to whole riel using the existing Math.round
- * convention, keeping the current POS totals and receipts compatible.
- */
+export const KHR_PER_USD = 4000;
 
 function assertFinite(value: number, label: string): void {
-  if (!Number.isFinite(value)) {
-    throw new RangeError(`${label} must be a finite number.`);
-  }
+  if (!Number.isFinite(value)) throw new RangeError(`${label} must be finite.`);
 }
 
 function assertSafeInteger(value: number, label: string): void {
-  if (!Number.isSafeInteger(value)) {
-    throw new RangeError(`${label} exceeds the safe integer range.`);
-  }
+  if (!Number.isSafeInteger(value)) throw new RangeError(`${label} exceeds the safe integer range.`);
 }
 
-export function roundKHR(amount: number): number {
-  assertFinite(amount, 'KHR amount');
-  const rounded = Math.round(amount);
+export function roundKHR(value: number): number {
+  assertFinite(value, 'KHR amount');
+  const rounded = Math.round(value);
   assertSafeInteger(rounded, 'KHR amount');
   return rounded;
 }
 
-export function addKHR(...amounts: number[]): number {
-  let total = 0;
-  for (const amount of amounts) {
-    assertFinite(amount, 'KHR amount');
-    total += amount;
-    assertSafeInteger(total, 'KHR total');
-  }
-  return roundKHR(total);
+export function sumKHR(values: readonly number[]): number {
+  return values.reduce((total, value) => {
+    assertFinite(value, 'KHR amount');
+    const next = total + value;
+    assertSafeInteger(next, 'KHR total');
+    return next;
+  }, 0);
 }
 
-export function sumKHR(amounts: readonly number[]): number {
-  return addKHR(...amounts);
+export function calculateDiscountKHR(subtotalKHR: number, discountPercent: number): number {
+  if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+    throw new RangeError('Discount must be between 0 and 100 percent.');
+  }
+  if (!Number.isSafeInteger(subtotalKHR) || subtotalKHR < 0) {
+    throw new RangeError('Subtotal must be a non-negative whole-riel amount.');
+  }
+  return roundKHR(subtotalKHR * discountPercent / 100);
 }
 
-export function subtractKHR(minuend: number, subtrahend: number): number {
-  assertFinite(minuend, 'KHR minuend');
-  assertFinite(subtrahend, 'KHR subtrahend');
-  return roundKHR(minuend - subtrahend);
+export function usdToKHR(usd: number): number {
+  if (!Number.isFinite(usd) || usd < 0) throw new RangeError('USD amount must be non-negative.');
+  return roundKHR(usd * KHR_PER_USD);
 }
 
-export function multiplyKHR(amount: number, ...factors: number[]): number {
-  assertFinite(amount, 'KHR amount');
-  let result = amount;
-  for (const factor of factors) {
-    assertFinite(factor, 'Money multiplier');
-    result *= factor;
-    assertFinite(result, 'KHR multiplication result');
-  }
-  return roundKHR(result);
+export function formatKHR(value: number): string {
+  return `${Math.round(value).toLocaleString('en-US')} ៛`;
 }
 
-export function calculateDiscountKHR(grossKHR: number, discountPercent: number): number {
-  assertFinite(discountPercent, 'Discount percentage');
-  if (discountPercent < 0 || discountPercent > 100) {
-    throw new RangeError('Discount percentage must be between 0 and 100.');
-  }
-  return multiplyKHR(grossKHR, discountPercent / 100);
-}
-
-export function convertToKHR(
-  amount: number,
-  currency: 'KHR' | 'USD',
-  exchangeRateKHRPerUSD: number
-): number {
-  assertFinite(amount, 'Original amount');
-  if (amount < 0) throw new RangeError('Original amount cannot be negative.');
-  if (currency === 'KHR') return roundKHR(amount);
-  assertFinite(exchangeRateKHRPerUSD, 'Exchange rate');
-  if (exchangeRateKHRPerUSD <= 0) {
-    throw new RangeError('Exchange rate must be greater than zero.');
-  }
-  return multiplyKHR(amount, exchangeRateKHRPerUSD);
-}
-
-export function calculateLineGrossKHR(
-  expandedNumberCount: number,
-  unitBetKHR: number,
-  slotCount: number
-): number {
-  for (const [value, label] of [
-    [expandedNumberCount, 'Expanded number count'],
-    [slotCount, 'Slot count'],
-  ] as const) {
-    if (!Number.isSafeInteger(value) || value < 0) {
-      throw new RangeError(`${label} must be a non-negative safe integer.`);
-    }
-  }
-  if (expandedNumberCount > 0 && slotCount > 0 && unitBetKHR < 0) {
-    throw new RangeError('Unit stake cannot be negative.');
-  }
-  return multiplyKHR(unitBetKHR, expandedNumberCount, slotCount);
+export function formatUSDFromKHR(valueKHR: number): string {
+  return `$${(valueKHR / KHR_PER_USD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

@@ -1,6 +1,5 @@
 {
-  "name": "Chnaot POS & Ledger Pro",
-  "description": "Dual-session POS, invoicing, number exposure, Monte Carlo risk simulator, result settlement, and cashflow ledger for 2D/3D lottery operations in KHR and USD.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Meridian Retail POS & Ledger",
+  "description": "Retail sales, inventory, customer accounts, invoices, and double-entry accounting.",
+  "themeColor": "#0B0D10"
 }
