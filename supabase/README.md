@@ -1,75 +1,32 @@
-# Supabase ledger foundation
+# Supabase / PostgreSQL ledger foundation
 
-This directory contains an **additive, isolated database foundation** for the KHR
-functional-currency ledger described in [the architecture decision](../docs/LEDGER_ARCHITECTURE_KHR.md).
+The ledger database migration is an isolated KHR-functional-currency foundation. It is not connected to the existing POS localStorage repository.
 
-## Current boundary
+## Canonical migration
 
-- The existing POS continues to use its current local-storage repository.
-- No POS records are copied, transformed, or posted by this migration.
-- No Supabase URL, anon key, service-role key, or live project is assumed.
-- No chart of accounts or opening balances are seeded.
-- Checkout, collections, allocations, payouts, and current UI balances are unchanged.
-- The migration creates ledger tables and a database posting boundary, but does not
-  make the application a production multi-user accounting system by itself.
+Apply only:
 
-## Migration
+\`migrations/20261205070000_phase_13_khr_ledger_foundation.sql\`
 
-Apply migrations only to a disposable Supabase development project first, using
-the Supabase CLI or SQL editor after reviewing the SQL. The migration expects the
-standard Supabase `auth.users`, `auth.uid()`, and `authenticated` / `anon` roles.
+Do not apply historical experimental copies of the Phase 13 schema. This repository does not yet include a Supabase project configuration or a configured target project.
 
-```sh
-supabase db reset
-supabase db lint
-```
+## Local PostgreSQL verification
 
-Do not apply to production until the SQL has been executed and tested against the
-actual Supabase/PostgreSQL version, RLS policies have been reviewed, and backups
-and restore have been verified.
+The automated integration harness runs on PostgreSQL 16 in GitHub Actions:
 
-## Tables
+1. \`tests/bootstrap_auth.sql\` creates a minimal test-only Auth compatibility layer.
+2. The canonical migration is applied.
+3. \`tests/phase_13_ledger_integration.sql\` verifies the database invariants.
 
-- `ledger_entities` and `ledger_entity_members`: entity boundary and membership.
-- `ledger_accounts`: entity-scoped chart of accounts; codes unique per entity.
-- `ledger_journal_entries` and `ledger_journal_lines`: immutable posted journals,
-  KHR integer debit/credit, original KHR/USD amount metadata, and USD rate evidence.
-- `ledger_source_event_links`: one journal per source event key.
-- `ledger_idempotency_records`: request fingerprint and journal result.
-- `ledger_payment_allocations`: append-oriented allocation records for future
-  allocation workflows; no allocation writer is exposed in this phase.
+The Auth shim is only for isolated SQL testing. It is not a substitute for Supabase Auth, JWT verification, RLS testing in a real Supabase project, or production configuration.
 
-## Posting contract
+## Operational boundary
 
-Authenticated users may read only records in entities where they are members.
-There are no direct authenticated insert/update/delete policies. The
-`ledger_post_journal` security-definer function is the only authenticated posting
-entry point and verifies that the caller is an OWNER or ACCOUNTANT of the entity.
-It validates at least two lines, active same-entity accounts, account currency
-policy, positive one-sided KHR lines, source currency evidence, source-event
-uniqueness, idempotency fingerprint, and equal KHR debit/credit totals in one
-database transaction.
+- KHR is the functional currency.
+- USD source values are stored as integer cents with immutable exchange-rate evidence.
+- Posted journal debit and credit totals must balance in whole KHR.
+- Authenticated users have entity-scoped read access and no direct table-write privileges.
+- Journal posting is restricted to the database RPC and OWNER / ACCOUNTANT memberships.
+- No client credentials, service-role keys, POS data migration, account seeds, or live checkout integration are included.
 
-A repeated idempotency key with the same fingerprint returns the original journal.
-A conflicting request is rejected. Transaction-scoped advisory locks serialize
-requests sharing an idempotency key and reversal target; unique constraints remain
-the final duplicate-posting guards.
-
-## Not yet production-ready
-
-Phase 13B adds controlled entity and account provisioning, serialized
-idempotency checks, per-line KHR conversion validation from KHR or USD source
-minor units, and exact one-time reversal validation. USD cents are converted
-using `round(cents * rate / 100, 0)` to whole KHR at the journal-line boundary.
-The supplied rate, source, and timestamp are retained with each USD line.
-
-The pgTAP suite in `supabase/tests/ledger_posting_hardening.test.sql` covers
-entity-owner provisioning, balanced KHR posting, idempotent retries, valid and
-invalid USD conversion, exact reversal, duplicate reversal rejection, and the
-absence of direct authenticated journal-header writes. Run it with `supabase test db`
-against a disposable local Supabase stack; it has not yet been executed in this
-repository workflow. Additional integration tests remain required for true
-concurrent sessions, rollback injection, cross-entity RLS, account deactivation,
-allocation over-application, and backup/restore. Confirm the business's chart of
-accounts, revenue/settlement recognition, tax treatment, FX policy, and opening
-balances with an accountant. Do not grant service-role credentials to a browser client.
+See [Phase 13 database foundation](../docs/PHASE_13_KHR_LEDGER_DATABASE.md) and [Phase 14 PostgreSQL tests](../docs/PHASE_14_POSTGRESQL_TESTING.md) before considering staging deployment.
