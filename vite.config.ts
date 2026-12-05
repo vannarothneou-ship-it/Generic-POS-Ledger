@@ -33,6 +33,31 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, 'src'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          // Keep framework code out of the application entry chunk. Split
+          // icons by importer set so lazy modules do not preload every icon.
+          // Preserve module evaluation order because this is a manual split.
+          strictExecutionOrder: true,
+          codeSplitting: {
+            groups: [
+              {
+                name: 'framework',
+                test: /node_modules[\\/](react|react-dom|scheduler)([\\/]|$)/,
+                priority: 20,
+              },
+              {
+                name: 'ui-icons',
+                test: /node_modules[\\/]lucide-react([\\/]|$)/,
+                entriesAware: true,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       // Preserve the existing AI Studio opt-out for HMR/file watching.
       hmr: process.env.DISABLE_HMR !== 'true',
