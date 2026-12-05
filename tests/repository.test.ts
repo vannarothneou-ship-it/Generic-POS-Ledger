@@ -218,3 +218,15 @@ test('Repository: upgrades legacy snapshots with a revision on their next save',
 
   assert.equal(JSON.parse(behavior.value!)._revision, 1);
 });
+
+test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', () => {
+  const behavior: StorageBehavior = { value: '{corrupted snapshot' };
+  installStorage(behavior);
+
+  const fresh = new LocalStorageRepository().resetToDemo();
+  const persisted = JSON.parse(behavior.value!);
+
+  assert.ok(Array.isArray(fresh.orders));
+  assert.equal(persisted._revision, 1);
+  assert.ok(Array.isArray(persisted.orders));
+});
