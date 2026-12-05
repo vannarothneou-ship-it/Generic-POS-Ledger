@@ -1,0 +1,60 @@
+name: Ledger PostgreSQL Integration
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/ledger-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-ledger:
+    name: PostgreSQL migration and ledger integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ledger_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ledger_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: ledger_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap isolated Supabase Auth compatibility objects
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/bootstrap_auth.sql
+
+      - name: Apply ledger migration
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261205070000_phase_13_khr_ledger_foundation.sql
+
+      - name: Run PostgreSQL integration tests
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_13_ledger_integration.sql
