@@ -237,3 +237,21 @@ test('payment reversal: rejects invalid billed totals before restoring a payment
     /payment balance has changed or is invalid/
   );
 });
+
+test('payment reversal: rejects non-string and overlong reasons', () => {
+  assert.throws(
+    () => reverseCreditCollection([collection], [sampleOrder], collection.id, 42 as unknown as string),
+    PaymentReversalError
+  );
+  assert.throws(
+    () => reverseCreditCollection([collection], [sampleOrder], collection.id, 'x'.repeat(241)),
+    /240 characters or fewer/
+  );
+  const accepted = reverseCreditCollection(
+    [collection],
+    [sampleOrder],
+    collection.id,
+    `  ${'x'.repeat(240)}  `
+  );
+  assert.equal(accepted.reversal.reversalReason?.length, 240);
+});
