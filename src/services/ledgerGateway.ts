@@ -10,7 +10,7 @@ export type LedgerGatewayMode = 'disabled' | 'local' | 'supabase';
 
 export interface LedgerGatewayResult {
   entryId: string;
-  replayed: boolean;
+  replayed: boolean | null;
 }
 
 export interface LedgerGateway {
@@ -199,7 +199,7 @@ export class SupabaseLedgerGateway implements LedgerGateway {
       throw new LedgerGatewayError('Supabase ledger posting returned no journal entry ID.');
     }
 
-    return { entryId: data, replayed: data !== entry.id };
+    // The RPC returns the journal UUID but does not disclose whether it was a replay.\n    return { entryId: data, replayed: null };
   }
 }
 
