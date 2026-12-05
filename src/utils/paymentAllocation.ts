@@ -31,12 +31,12 @@ export function allocateCreditPayment(
     throw new PaymentAllocationError('Previously recorded collections are invalid.');
   }
 
-  const seenOrderIds = new Set<string>();
+  const allOrderIds = new Set<string>();
   for (const order of orders) {
-    if (typeof order.id !== 'string' || !order.id.trim() || seenOrderIds.has(order.id)) {
+    if (typeof order.id !== 'string' || !order.id.trim() || allOrderIds.has(order.id)) {
       throw new PaymentAllocationError('Order records contain a missing or duplicate order ID.');
     }
-    seenOrderIds.add(order.id);
+    allOrderIds.add(order.id);
   }
 
   const eligibleOrders = orders.filter(
