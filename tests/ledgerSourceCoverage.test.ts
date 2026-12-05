@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compareSourceIdentityCoverage } from '../src/utils/ledgerSourceCoverage.ts';
 
-test('reports missing, orphaned, and duplicate source identities deterministically', () => {
+test('reports missing, orphaned, and duplicate local source identities deterministically', () => {
   const result = compareSourceIdentityCoverage(
     [
       { sourceType: 'POS_ORDER', sourceId: 'order-1' },
@@ -13,6 +13,7 @@ test('reports missing, orphaned, and duplicate source identities deterministical
     [
       { sourceType: 'POS_ORDER', sourceId: 'order-1' },
       { sourceType: 'POS_PAYMENT', sourceId: 'payment-orphan' },
+      // A reversal may be a second journal event for the same source identity.
       { sourceType: 'POS_PAYMENT', sourceId: 'payment-orphan' },
     ],
   );
@@ -26,9 +27,6 @@ test('reports missing, orphaned, and duplicate source identities deterministical
   ]);
   assert.deepEqual(result.duplicateLocalSources, [
     { sourceType: 'POS_ORDER', sourceId: 'order-2' },
-  ]);
-  assert.deepEqual(result.duplicateLedgerSources, [
-    { sourceType: 'POS_PAYMENT', sourceId: 'payment-orphan' },
   ]);
 });
 
@@ -46,6 +44,5 @@ test('returns empty coverage for empty source sets', () => {
     missingInLedger: [],
     orphanedInLedger: [],
     duplicateLocalSources: [],
-    duplicateLedgerSources: [],
   });
 });
