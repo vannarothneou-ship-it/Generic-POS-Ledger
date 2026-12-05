@@ -41,10 +41,10 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
     [sessionOrders, settings.riskAlertThresholdKHR]
   );
 
-  const monteCarlo = useMemo(() => {
-    void simSeed;
-    return runMonteCarloSimulation(sessionOrders, 10000);
-  }, [sessionOrders, simSeed]);
+  const monteCarlo = useMemo(
+    () => runMonteCarloSimulation(sessionOrders, 10000, simSeed),
+    [sessionOrders, simSeed]
+  );
 
   const stressOutput = useMemo(
     () => computeWhatIfStressTest(sessionOrders, exposures, matchesT2, matchesT3, stressMode),
