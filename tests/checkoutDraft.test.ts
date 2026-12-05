@@ -119,7 +119,8 @@ test('Checkout draft: storage read and removal failures fail safely', () => {
   installStorage({ failRead: true });
   assert.equal(loadCheckoutDraft(KEY), null);
 
+  stored = JSON.stringify(validDraft);
   installStorage({ failRemove: true });
   assert.equal(clearCheckoutDraft(KEY), false);
-  assert.equal(stored, null, 'failed removal must not mutate the existing draft');
+  assert.equal(stored, JSON.stringify(validDraft), 'failed removal must preserve the existing draft');
 });
