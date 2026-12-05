@@ -94,7 +94,7 @@ select throws_ok($$
         'fx_rate_at', now())
     )
   ) from test_ledger_ids t
-$$, '22023', 'USD KHR amount must match cents and rate snapshot');
+$, '22023', 'KHR line amount does not match source amount and FX snapshot', 'USD KHR amount must match cents and rate snapshot');
 
 select lives_ok($
   with ids as (select * from test_ledger_ids)
@@ -147,7 +147,7 @@ select throws_ok($$
     ),
     t.original_entry_id
   ) from test_ledger_ids t
-$$, '23505', 'a journal can be reversed only once');
+$, '23505', 'Journal entry has already been reversed', 'a journal can be reversed only once');
 
 select ok(
   not has_table_privilege('authenticated', 'public.ledger_journal_entries', 'INSERT')
