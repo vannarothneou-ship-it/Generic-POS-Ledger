@@ -51,10 +51,9 @@ uniqueness, idempotency fingerprint, and equal KHR debit/credit totals in one
 database transaction.
 
 A repeated idempotency key with the same fingerprint returns the original journal.
-A conflicting request is rejected. Concurrent duplicate requests may receive a
-unique-constraint conflict; callers must retry with the same key to retrieve the
-committed result. The source-event unique constraint remains the final duplicate
-posting guard.
+A conflicting request is rejected. Transaction-scoped advisory locks serialize
+requests sharing an idempotency key and reversal target; unique constraints remain
+the final duplicate-posting guards.
 
 ## Not yet production-ready
 
