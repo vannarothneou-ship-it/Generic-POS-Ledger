@@ -204,28 +204,26 @@ begin
     if v_original_line_count <> v_input_line_count or exists (
       select 1
       from public.ledger_journal_lines original_line
+      left join lateral (
+        select value
+        from jsonb_array_elements(p_lines) with ordinality as reversal(value, line_ordinal)
+        where reversal.line_ordinal = original_line.line_number
+      ) reversal_line on true
       where original_line.entity_id = p_entity_id
         and original_line.journal_entry_id = p_reversal_of_entry_id
-        and not exists (
-          select 1
-          from jsonb_to_recordset(p_lines) as reversal_line(
-            account_id uuid,
-            debit_khr bigint,
-            credit_khr bigint,
-            source_currency text,
-            source_amount_minor bigint,
-            fx_rate_khr_per_usd numeric,
-            fx_rate_source text,
-            fx_rate_at timestamptz
-          )
-          where reversal_line.account_id = original_line.account_id
-            and coalesce(reversal_line.debit_khr,0) = original_line.credit_khr
-            and coalesce(reversal_line.credit_khr,0) = original_line.debit_khr
-            and reversal_line.source_currency = original_line.source_currency
-            and reversal_line.source_amount_minor = original_line.source_amount_minor
-            and reversal_line.fx_rate_khr_per_usd is not distinct from original_line.fx_rate_khr_per_usd
-            and reversal_line.fx_rate_source is not distinct from original_line.fx_rate_source
-            and reversal_line.fx_rate_at is not distinct from original_line.fx_rate_at
+        and (
+          reversal_line.value is null
+          or (reversal_line.value->>'account_id')::uuid <> original_line.account_id
+          or coalesce((reversal_line.value->>'debit_khr')::bigint,0) <> original_line.credit_khr
+          or coalesce((reversal_line.value->>'credit_khr')::bigint,0) <> original_line.debit_khr
+          or reversal_line.value->>'source_currency' <> original_line.source_currency
+          or (reversal_line.value->>'source_amount_minor')::bigint <> original_line.source_amount_minor
+          or nullif(reversal_line.value->>'fx_rate_khr_per_usd','')::numeric
+               is distinct from original_line.fx_rate_khr_per_usd
+          or nullif(reversal_line.value->>'fx_rate_source','')
+               is distinct from original_line.fx_rate_source
+          or nullif(reversal_line.value->>'fx_rate_at','')::timestamptz
+               is distinct from original_line.fx_rate_at
         )
     ) then
       raise exception 'Reversal lines must exactly invert the original journal' using errcode = '22023';
