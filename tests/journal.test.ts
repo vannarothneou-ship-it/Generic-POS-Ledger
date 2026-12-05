@@ -92,7 +92,10 @@ test('journal: builds and validates an exact reversal', () => {
   assert.throws(() => validateJournalReversal(original, entry({
     id: 'je-bad-reversal',
     reversalOfEntryId: original.id,
-    lines: [ { ...original.lines[0], id: 'x', side: 'CREDIT' }, { ...original.lines[1], id: 'y' } ],
+    lines: [
+      { ...original.lines[0], id: 'x', side: 'CREDIT' },
+      { ...original.lines[1], id: 'y', accountId: 'wrong-sales', side: 'DEBIT' },
+    ],
   }), [original]), /exactly invert/);
   assert.throws(() => validateJournalReversal(original, reversal, [original, reversal]), /already been reversed/);
 });
