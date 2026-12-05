@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { WorkspacePaused } from './components/WorkspacePaused';
+import { WorkspaceShell } from './components/WorkspaceShell';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<WorkspacePaused />);
+createRoot(document.getElementById('root')!).render(<WorkspaceShell />);
