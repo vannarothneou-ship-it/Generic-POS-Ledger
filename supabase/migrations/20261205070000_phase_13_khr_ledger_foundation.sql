@@ -94,6 +94,22 @@ create table if not exists public.ledger_journal_lines (
   check (source_currency <> 'KHR' or source_amount_minor = debit_khr + credit_khr)
 );
 
+-- Quantity and KHR carrying-value totals for each account/currency pair.
+-- Debit and credit totals are retained separately to preserve account-normal-balance semantics.
+create table if not exists public.ledger_account_currency_totals (
+  entity_id uuid not null,
+  account_id uuid not null,
+  currency char(3) not null check (currency in ('KHR', 'USD')),
+  debit_source_minor bigint not null default 0 check (debit_source_minor >= 0),
+  credit_source_minor bigint not null default 0 check (credit_source_minor >= 0),
+  debit_khr bigint not null default 0 check (debit_khr >= 0),
+  credit_khr bigint not null default 0 check (credit_khr >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (entity_id, account_id, currency),
+  foreign key (entity_id, account_id)
+    references public.ledger_accounts(entity_id, id) on delete restrict
+);
+
 create table if not exists public.ledger_source_event_links (
   id uuid primary key default gen_random_uuid(),
   entity_id uuid not null,
@@ -186,6 +202,7 @@ alter table public.ledger_entity_memberships enable row level security;
 alter table public.ledger_accounts enable row level security;
 alter table public.ledger_journal_entries enable row level security;
 alter table public.ledger_journal_lines enable row level security;
+alter table public.ledger_account_currency_totals enable row level security;
 alter table public.ledger_source_event_links enable row level security;
 alter table public.ledger_idempotency_records enable row level security;
 
@@ -224,6 +241,14 @@ for select to authenticated
 using (exists (
   select 1 from public.ledger_entity_memberships m
   where m.entity_id = ledger_journal_lines.entity_id and m.user_id = (select auth.uid())
+));
+
+drop policy if exists ledger_account_currency_totals_member_read on public.ledger_account_currency_totals;
+create policy ledger_account_currency_totals_member_read on public.ledger_account_currency_totals
+for select to authenticated
+using (exists (
+  select 1 from public.ledger_entity_memberships m
+  where m.entity_id = ledger_account_currency_totals.entity_id and m.user_id = (select auth.uid())
 ));
 
 drop policy if exists ledger_source_links_member_read on public.ledger_source_event_links;
@@ -401,6 +426,22 @@ begin
       v_debit, v_credit, v_currency, v_source_amount,
       v_rate, v_rate_source, v_rate_at, coalesce(v_line->>'memo', '')
     );
+
+    insert into public.ledger_account_currency_totals (
+      entity_id, account_id, currency,
+      debit_source_minor, credit_source_minor, debit_khr, credit_khr, updated_at
+    ) values (
+      p_entity_id, v_account_id, v_currency,
+      case when v_debit > 0 then v_source_amount else 0 end,
+      case when v_credit > 0 then v_source_amount else 0 end,
+      v_debit, v_credit, now()
+    )
+    on conflict (entity_id, account_id, currency) do update
+      set debit_source_minor = public.ledger_account_currency_totals.debit_source_minor + excluded.debit_source_minor,
+          credit_source_minor = public.ledger_account_currency_totals.credit_source_minor + excluded.credit_source_minor,
+          debit_khr = public.ledger_account_currency_totals.debit_khr + excluded.debit_khr,
+          credit_khr = public.ledger_account_currency_totals.credit_khr + excluded.credit_khr,
+          updated_at = now();
 
     v_total_debit := v_total_debit + v_debit;
     v_total_credit := v_total_credit + v_credit;
