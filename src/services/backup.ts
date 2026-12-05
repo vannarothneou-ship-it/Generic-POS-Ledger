@@ -216,63 +216,56 @@ function isSettings(value: unknown): value is AppSettings {
   );
 }
 
-function isSnapshot(value: unknown): value is AppStateSnapshot {
-  if (!isRecord(value)) return false;
-  if (
-    !Array.isArray(value.buyers) ||
-    !value.buyers.every(isBuyer) ||
-    !Array.isArray(value.orders) ||
-    !value.orders.every(isOrder) ||
-    !isRecord(value.windowResults) ||
-    !Array.isArray(value.payments) ||
-    !value.payments.every(isPayment) ||
-    !isSettings(value.settings)
-  ) {
-    return false;
-  }
+function getSnapshotValidationIssue(value: unknown): string | null {
+  if (!isRecord(value)) return 'snapshot must be an object';
+  if (!Array.isArray(value.buyers) || !value.buyers.every(isBuyer)) return 'buyer records are invalid';
+  if (!Array.isArray(value.orders) || !value.orders.every(isOrder)) return 'order records are invalid';
+  if (!isRecord(value.windowResults)) return 'window results must be an object';
+  if (!Array.isArray(value.payments) || !value.payments.every(isPayment)) return 'payment records are invalid';
+  if (!isSettings(value.settings)) return 'settings are invalid';
 
   const buyerIds = new Set<string>();
   for (const buyer of value.buyers) {
-    if (buyerIds.has(buyer.id)) return false;
+    if (buyerIds.has(buyer.id)) return 'buyer IDs are duplicated';
     buyerIds.add(buyer.id);
   }
 
   const orderIds = new Set<string>();
   for (const order of value.orders) {
-    if (orderIds.has(order.id)) return false;
+    if (orderIds.has(order.id)) return 'order IDs are duplicated';
     orderIds.add(order.id);
   }
 
   const paymentIds = new Set<string>();
   for (const payment of value.payments) {
-    if (paymentIds.has(payment.id)) return false;
+    if (paymentIds.has(payment.id)) return 'payment IDs are duplicated';
     paymentIds.add(payment.id);
     if (
       payment.allocations &&
       payment.allocations.reduce((sum, allocation) => sum + allocation.amountKHR, 0) !==
         (payment.direction === 'COLLECT_CREDIT' ? payment.amountKHR : 0)
     ) {
-      return false;
+      return 'payment allocation totals are inconsistent';
     }
-    if (
-      payment.allocations?.some((allocation) => !orderIds.has(allocation.orderId))
-    ) {
-      return false;
+    if (payment.allocations?.some((allocation) => !orderIds.has(allocation.orderId))) {
+      return 'payment allocation references a missing order';
     }
     if (
       payment.reversalOfPaymentId !== undefined &&
-      !paymentIds.has(payment.reversalOfPaymentId) &&
       !value.payments.some((candidate) => candidate.id === payment.reversalOfPaymentId)
     ) {
-      return false;
+      return 'payment reversal references a missing source payment';
     }
   }
 
   for (const [key, result] of Object.entries(value.windowResults)) {
-    if (!isWindowResult(result, key)) return false;
+    if (!isWindowResult(result, key)) return `window result ${key} is invalid`;
   }
+  return null;
+}
 
-  return true;
+function isSnapshot(value: unknown): value is AppStateSnapshot {
+  return getSnapshotValidationIssue(value) === null;
 }
 
 export function serializeBackup(
@@ -280,7 +273,7 @@ export function serializeBackup(
   exportedAt = new Date().toISOString()
 ): string {
   if (!isSnapshot(snapshot) || !Number.isFinite(Date.parse(exportedAt))) {
-    throw new TypeError('Cannot export an invalid application snapshot.');
+    throw new TypeError(`Cannot export an invalid application snapshot: ${getSnapshotValidationIssue(snapshot) ?? 'invalid export timestamp'}.`);
   }
   const envelope: BackupEnvelope = {
     format: 'generic-pos-ledger-backup',
