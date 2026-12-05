@@ -26,11 +26,32 @@ export function allocateCreditPayment(
     throw new PaymentAllocationError('Payment amount must be a positive whole-riel amount.');
   }
 
-  const eligible = orders
-    .filter((order) => order.status === 'ACTIVE' && order.buyerId === buyerId && order.paymentMode === 'CREDIT')
+  const eligibleOrders = orders.filter(
+    (order) => order.status === 'ACTIVE' && order.buyerId === buyerId && order.paymentMode === 'CREDIT'
+  );
+  const seenOrderIds = new Set<string>();
+  for (const order of eligibleOrders) {
+    if (!order.id || seenOrderIds.has(order.id)) {
+      throw new PaymentAllocationError('Customer credit orders contain a missing or duplicate order ID.');
+    }
+    seenOrderIds.add(order.id);
+    if (
+      !Number.isSafeInteger(order.netTotalKHR) ||
+      order.netTotalKHR < 0 ||
+      !Number.isSafeInteger(order.paidAmountKHR) ||
+      order.paidAmountKHR < 0 ||
+      order.paidAmountKHR > order.netTotalKHR
+    ) {
+      throw new PaymentAllocationError(
+        `Order ${order.id} has an invalid paid or outstanding balance. Reconcile it before recording a collection.`
+      );
+    }
+  }
+
+  const eligible = eligibleOrders
     .map((order) => ({
       order,
-      outstanding: Math.max(0, order.netTotalKHR - order.paidAmountKHR),
+      outstanding: order.netTotalKHR - order.paidAmountKHR,
     }))
     .filter((entry) => entry.outstanding > 0)
     .sort((a, b) => {
