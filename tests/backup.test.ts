@@ -204,3 +204,33 @@ test('Backup: round-trips order-linked outgoing settlement allocations', () => {
     /invalid application snapshot/
   );
 });
+
+
+test('Backup: rejects orphaned order and payment customer references', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const order = snapshot.orders[0];
+
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      orders: [{ ...order, buyerId: 'missing-customer' }],
+    }),
+    /invalid application snapshot/
+  );
+
+  const orphanPayment = {
+    id: 'orphan-payment',
+    date: '2026-12-05',
+    buyerId: 'missing-customer',
+    buyerName: 'Unknown customer',
+    amountKHR: 100,
+    direction: 'COLLECT_CREDIT' as const,
+    note: 'Orphan payment fixture',
+    createdAt: '2026-12-05T03:00:00.000Z',
+  };
+  assert.throws(
+    () => serializeBackup({ ...snapshot, payments: [orphanPayment] }),
+    /invalid application snapshot/
+  );
+});

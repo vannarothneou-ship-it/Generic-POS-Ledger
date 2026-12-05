@@ -6,6 +6,7 @@ import {
   RepositoryStorageError,
 } from '../src/services/repository.ts';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../src/data/seedData.ts';
+import { serializeBackup } from '../src/services/backup.ts';
 
 const STORAGE_KEY = 'generic_pos_pro_v2';
 
@@ -347,8 +348,103 @@ test('Repository: Web Locks serialize concurrent tab writes before revision chec
     await firstTab.resetToDemo();
     assert.equal(lockCalls, 3, 'both saves and the explicit reset use the same lock');
     assert.equal(JSON.parse(behavior.value!)._revision, 3);
+
+    const restoreRaw = serializeBackup(
+      { ...firstTab.loadState(), settings: { ...firstSnapshot.settings, hostName: 'Restored by lock' } },
+      '2026-12-05T03:00:00.000Z'
+    );
+    await firstTab.restoreBackup(restoreRaw);
+    assert.equal(lockCalls, 4, 'backup restore uses the same exclusive lock');
+    assert.equal(JSON.parse(behavior.value!)._revision, 4);
   } finally {
     if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
+});
+
+
+test('Repository: rejects an invalid backup before changing the existing snapshot', async () => {
+  const existing = JSON.stringify({ preserved: true, _revision: 7 });
+  const behavior: StorageBehavior = { value: existing };
+  installStorage(behavior);
+
+  await assert.rejects(
+    () => new LocalStorageRepository().restoreBackup('{invalid backup'),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'validate'
+  );
+  assert.equal(behavior.value, existing);
+});
+
+test('Repository: validates then commits a backup as one revisioned snapshot', async () => {
+  const currentSeed = createSeedDataset();
+  const current = { ...currentSeed, payments: [], settings: DEFAULT_SETTINGS };
+  const behavior: StorageBehavior = {
+    value: JSON.stringify({ ...current, _revision: 4 }),
+  };
+  installStorage(behavior);
+
+  const restoredSeed = createSeedDataset();
+  const restored = {
+    ...restoredSeed,
+    buyers: restoredSeed.buyers.map((buyer, index) =>
+      index === 0 ? { ...buyer, name: 'Restored customer' } : buyer
+    ),
+    payments: [],
+    settings: DEFAULT_SETTINGS,
+  };
+  const raw = serializeBackup(restored, '2026-12-05T03:00:00.000Z');
+  const repository = new LocalStorageRepository();
+  const result = await repository.restoreBackup(raw);
+  const persisted = JSON.parse(behavior.value!);
+
+  assert.deepEqual(result, JSON.parse(JSON.stringify(restored)));
+  assert.equal(persisted.buyers[0].name, 'Restored customer');
+  assert.equal(persisted._revision, 5);
+});
+
+test('Repository: failed backup commit preserves the previous stored value', async () => {
+  const seed = createSeedDataset();
+  const existing = JSON.stringify({ preserved: true, _revision: 2 });
+  const behavior: StorageBehavior = { value: existing, failWrite: true };
+  installStorage(behavior);
+
+  const raw = serializeBackup(
+    { ...seed, payments: [], settings: DEFAULT_SETTINGS },
+    '2026-12-05T03:00:00.000Z'
+  );
+  await assert.rejects(
+    () => new LocalStorageRepository().restoreBackup(raw),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'write'
+  );
+  assert.equal(behavior.value, existing);
+});
+
+test('Repository: backup restore invalidates a previously loaded stale tab', async () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const behavior: StorageBehavior = {
+    value: JSON.stringify({ ...snapshot, _revision: 3 }),
+  };
+  installStorage(behavior);
+
+  const staleTab = new LocalStorageRepository();
+  const staleSnapshot = staleTab.loadState();
+  const raw = serializeBackup(
+    { ...snapshot, settings: { ...snapshot.settings, hostName: 'Restored host' } },
+    '2026-12-05T03:00:00.000Z'
+  );
+  await new LocalStorageRepository().restoreBackup(raw);
+
+  await assert.rejects(
+    () => staleTab.saveState({
+      ...staleSnapshot,
+      settings: { ...staleSnapshot.settings, hostName: 'Stale tab write' },
+    }),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'conflict'
+  );
+  assert.equal(JSON.parse(behavior.value!).settings.hostName, 'Restored host');
+  assert.equal(JSON.parse(behavior.value!)._revision, 4);
 });
