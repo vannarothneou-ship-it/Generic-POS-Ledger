@@ -40,6 +40,13 @@ const CashflowModule = lazy(() =>
 const BuyersSettingsModule = lazy(() =>
   import('./components/BuyersSettingsModule').then((module) => ({ default: module.BuyersSettingsModule }))
 );
+
+const LedgerAccessPanel = lazy(() =>
+  import('./components/LedgerAccessPanel').then((module) => ({ default: module.LedgerAccessPanel }))
+);
+
+const ledgerAccessUiEnabled =
+  (import.meta as ImportMeta & { env?: Record<string, unknown> }).env?.VITE_LEDGER_ACCESS_ENABLED === 'true';
 import { AppStateSnapshot, RepositoryStorageError, repository, STORAGE_KEY } from './services/repository';
 import { serializeBackup } from './services/backup';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
@@ -1056,7 +1063,11 @@ export default function App() {
             )}
 
             {activeModule === 'settings' && (
-              <BuyersSettingsModule
+              <>
+                {ledgerAccessUiEnabled && (
+                  <LedgerAccessPanel languageMode={settings.languageMode} />
+                )}
+                <BuyersSettingsModule
                 buyers={buyers}
                 settings={settings}
                 onSaveBuyer={handleSaveBuyer}
@@ -1064,7 +1075,8 @@ export default function App() {
                 onResetDemoData={handleResetDemoData}
                 onExportBackup={handleExportBackup}
                 onImportBackup={handleImportBackup}
-              />
+                />
+              </>
             )}
             </Suspense>
           </AppErrorBoundary>
