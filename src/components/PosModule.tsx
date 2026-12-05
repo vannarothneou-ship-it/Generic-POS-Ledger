@@ -207,6 +207,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [orderSearch, setOrderSearch] = useState<string>('');
   const [voidPromptId, setVoidPromptId] = useState<string | null>(null);
   const [voidReasonInput, setVoidReasonInput] = useState<string>('');
+  const [financialActionError, setFinancialActionError] = useState<string | null>(null);
   const [historyModalOrder, setHistoryModalOrder] = useState<BatchOrder | null>(null);
   const [buyerModalOpen, setBuyerModalOpen] = useState<boolean>(false);
   const [editingBuyerProfile, setEditingBuyerProfile] = useState<BuyerProfile | null>(null);
@@ -1878,6 +1879,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             placeholder="Reason for voiding..."
                             className="mt-1.5 h-8 w-full rounded-[6px] border border-[#DC2626]/40 bg-white dark:bg-[#171B22] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
                           />
+                          {financialActionError && (
+                            <div role="alert" className="mt-2 rounded-[5px] border border-[#DC2626]/40 bg-[#DC2626]/10 px-2.5 py-2 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
+                              {financialActionError}
+                            </div>
+                          )}
                           <div className="mt-2 flex justify-end gap-1.5">
                             <button
                               type="button"
@@ -1889,11 +1895,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                onVoidOrder(
-                                  o.id,
-                                  voidReasonInput.trim() || 'Voided by operator before cutoff'
-                                );
-                                setVoidPromptId(null);
+                                setFinancialActionError(null);
+                                try {
+                                  onVoidOrder(
+                                    o.id,
+                                    voidReasonInput.trim() || 'Voided by operator before cutoff'
+                                  );
+                                  setVoidPromptId(null);
+                                  setVoidReasonInput('');
+                                } catch (error) {
+                                  setFinancialActionError(
+                                    error instanceof Error ? error.message : 'Unable to void this order safely.'
+                                  );
+                                }
                               }}
                               className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#b91c1c]"
                             >
