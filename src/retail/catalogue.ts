@@ -1,4 +1,5 @@
-import type { InventoryBalance, RetailProduct, RetailPersistenceState, StockMovement } from './types';
+import type { InventoryBalance, RetailProduct, StockMovement } from './types';
+import type { RetailPersistenceState } from './persistence';
 import { RetailValidationError, validateInventoryBalance, validateProduct, validateStockMovement } from './validation';
 
 export interface ProductDraft {
