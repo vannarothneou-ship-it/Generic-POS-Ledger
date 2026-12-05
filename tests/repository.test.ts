@@ -230,3 +230,66 @@ test('Repository: explicit demo reset can recover malformed JSON without a prior
   assert.equal(persisted._revision, 1);
   assert.ok(Array.isArray(persisted.orders));
 });
+
+
+test('Repository: refuses to recreate a snapshot removed after this tab loaded it', () => {
+  const seed = createSeedDataset();
+  const behavior: StorageBehavior = {
+    value: JSON.stringify({ ...seed, payments: [], settings: DEFAULT_SETTINGS }),
+  };
+  installStorage(behavior);
+
+  const repository = new LocalStorageRepository();
+  const loaded = repository.loadState();
+  behavior.value = null;
+
+  assert.throws(
+    () => repository.saveState(loaded),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'conflict'
+  );
+  assert.equal(behavior.value, null);
+});
+
+test('Repository: refuses to increment an exhausted safe revision counter', () => {
+  const seed = createSeedDataset();
+  const behavior: StorageBehavior = {
+    value: JSON.stringify({
+      ...seed,
+      payments: [],
+      settings: DEFAULT_SETTINGS,
+      _revision: Number.MAX_SAFE_INTEGER,
+    }),
+  };
+  installStorage(behavior);
+
+  const repository = new LocalStorageRepository();
+  const loaded = repository.loadState();
+
+  assert.throws(
+    () => repository.saveState(loaded),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'validate'
+  );
+  assert.equal(JSON.parse(behavior.value!)._revision, Number.MAX_SAFE_INTEGER);
+});
+
+test('Repository: confirmed reset refuses to overflow an exhausted safe revision counter', () => {
+  const seed = createSeedDataset();
+  const behavior: StorageBehavior = {
+    value: JSON.stringify({
+      ...seed,
+      payments: [],
+      settings: DEFAULT_SETTINGS,
+      _revision: Number.MAX_SAFE_INTEGER,
+    }),
+  };
+  installStorage(behavior);
+
+  assert.throws(
+    () => new LocalStorageRepository().resetToDemo(),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'validate'
+  );
+  assert.equal(JSON.parse(behavior.value!)._revision, Number.MAX_SAFE_INTEGER);
+});
