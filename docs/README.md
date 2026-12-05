@@ -32,3 +32,5 @@ production-readiness caveats.
 - [Phase 4D — Supabase authentication session lifecycle](./PHASE_04D_AUTH_SESSION_LIFECYCLE.md)
 
 - [Phase 4E — Supabase browser configuration boundary](./PHASE_04E_SUPABASE_CONFIGURATION.md)
+
+- [Phase 4F — Supabase browser client integration](./PHASE_04F_SUPABASE_BROWSER_CLIENT.md)
