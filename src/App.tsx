@@ -404,6 +404,14 @@ export default function App() {
       appState.windowResults,
       appState.payments
     ).get(orderId) ?? 0;
+    const hasLinkedPayout = appState.payments.some(
+      (payment) =>
+        payment.direction === 'PAY_SETTLEMENT' &&
+        payment.allocations?.some((allocation) => allocation.orderId === orderId)
+    );
+    // Do not clear a rebate merely because another order's credit offsets it.
+    if (outstanding <= 0 && !hasLinkedPayout) return;
+
     const nowISO = new Date().toISOString();
     const payment: LedgerPayment | null = outstanding > 0
       ? {
