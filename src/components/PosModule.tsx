@@ -21,7 +21,6 @@ import { BuyerEditorModal } from './BuyerEditorModal';
 import {
   ABCD_POSTS,
   ALL_POSTS,
-  ALL_REGIONS,
   AllocationMode,
   AppSettings,
   BatchOrder,
