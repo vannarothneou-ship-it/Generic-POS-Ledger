@@ -348,6 +348,14 @@ test('Repository: Web Locks serialize concurrent tab writes before revision chec
     await firstTab.resetToDemo();
     assert.equal(lockCalls, 3, 'both saves and the explicit reset use the same lock');
     assert.equal(JSON.parse(behavior.value!)._revision, 3);
+
+    const restoreRaw = serializeBackup(
+      { ...firstTab.loadState(), settings: { ...firstSnapshot.settings, hostName: 'Restored by lock' } },
+      '2026-12-05T03:00:00.000Z'
+    );
+    await firstTab.restoreBackup(restoreRaw);
+    assert.equal(lockCalls, 4, 'backup restore uses the same exclusive lock');
+    assert.equal(JSON.parse(behavior.value!)._revision, 4);
   } finally {
     if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');
