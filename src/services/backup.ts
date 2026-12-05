@@ -8,7 +8,7 @@ import {
   type OrderLine,
   type WindowReferenceRecord,
 } from '../types/pos';
-import { AppStateSnapshot } from './repository';
+import type { AppStateSnapshot } from './repository';
 
 export interface BackupEnvelope {
   format: 'generic-pos-ledger-backup';
@@ -207,12 +207,18 @@ function getSnapshotValidationIssue(value: unknown): string | null {
   for (const order of value.orders) {
     if (orderIds.has(order.id)) return 'order IDs are duplicated';
     orderIds.add(order.id);
+    if (!buyerIds.has(order.buyerId)) {
+      return `order ${order.id} references a missing customer`;
+    }
   }
 
   const paymentIds = new Set<string>();
   for (const payment of value.payments) {
     if (paymentIds.has(payment.id)) return 'payment IDs are duplicated';
     paymentIds.add(payment.id);
+    if (!buyerIds.has(payment.buyerId)) {
+      return `payment ${payment.id} references a missing customer`;
+    }
     if (payment.allocations?.length) {
       const allocationTotal = payment.allocations.reduce(
         (sum, allocation) => sum + allocation.amountKHR,
