@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Database, Moon, RotateCcw, Sun, UserPlus } from 'lucide-react';
+import { Database, Download, Moon, RotateCcw, Sun, UserPlus } from 'lucide-react';
 import {
   AppSettings,
   BuyerProfile,
@@ -17,6 +17,7 @@ interface BuyersSettingsModuleProps {
   onSaveBuyer: (buyer: BuyerProfile) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onResetDemoData: () => void;
+  onExportBackup: () => void;
 }
 
 export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
@@ -25,6 +26,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   onSaveBuyer,
   onUpdateSettings,
   onResetDemoData,
+  onExportBackup,
 }) => {
   const lang = settings.languageMode;
 
@@ -339,12 +341,20 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                 Data Architecture &amp; 30-Day Demo Reset
               </h3>
               <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
-                Repository persisted in localStorage with drop-in Supabase Postgres schema readiness and 30 days of historical data.
+                Local browser storage with versioned JSON backup export. Keep backup files securely; they contain customer and financial records.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              className="apple-btn-secondary-pill h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Data Backup</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowSchema((s) => !s)}
