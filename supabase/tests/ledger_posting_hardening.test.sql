@@ -56,7 +56,7 @@ select lives_ok($$
         'credit_khr', 1000, 'source_currency', 'KHR', 'source_amount_minor', 1000)
     )
   ) from ids
-$$, 'balanced KHR journal posts');
+$$$, 'balanced KHR journal posts');
 
 update test_ledger_ids
 set original_entry_id = (
@@ -94,7 +94,7 @@ select throws_ok($$
         'fx_rate_at', now())
     )
   ) from test_ledger_ids t
-$, '22023', 'KHR line amount does not match source amount and FX snapshot', 'USD KHR amount must match cents and rate snapshot');
+$$, '22023', 'KHR line amount does not match source amount and FX snapshot', 'USD KHR amount must match cents and rate snapshot');
 
 select lives_ok($
   with ids as (select * from test_ledger_ids)
@@ -112,7 +112,7 @@ select lives_ok($
         'fx_rate_at', now())
     )
   ) from ids
-$, '100 USD cents at 4,000 KHR/USD posts as 4,000 KHR');
+$$, '100 USD cents at 4,000 KHR/USD posts as 4,000 KHR');
 
 select lives_ok($
   with ids as (select * from test_ledger_ids)
@@ -127,7 +127,7 @@ select lives_ok($
     ),
     ids.original_entry_id
   ) from ids
-$$, 'exact inversion posts as a reversal');
+$$$, 'exact inversion posts as a reversal');
 
 update test_ledger_ids
 set reversal_entry_id = (
@@ -147,7 +147,7 @@ select throws_ok($$
     ),
     t.original_entry_id
   ) from test_ledger_ids t
-$, '23505', 'Journal entry has already been reversed', 'a journal can be reversed only once');
+$$, '23505', 'Journal entry has already been reversed', 'a journal can be reversed only once');
 
 select ok(
   not has_table_privilege('authenticated', 'public.ledger_journal_entries', 'INSERT')
