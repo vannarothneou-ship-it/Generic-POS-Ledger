@@ -23,6 +23,10 @@ class MemoryStorage implements StorageLike {
   }
 }
 
+const ENTITY_ID = '33333333-3333-4333-8333-333333333333';
+const CASH_ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
+const SALES_ACCOUNT_ID = '22222222-2222-4222-8222-222222222222';
+
 function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
     id: 'journal-001',
@@ -34,8 +38,8 @@ function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
     idempotencyKey: 'order:order-001:post',
     payloadHash: 'fingerprint-001',
     lines: [
-      { id: 'line-debit', accountId: 'cash', side: 'DEBIT', amountMinor: 2500, currency: 'KHR' },
-      { id: 'line-credit', accountId: 'sales', side: 'CREDIT', amountMinor: 2500, currency: 'KHR' },
+      { id: 'line-debit', accountId: CASH_ACCOUNT_ID, side: 'DEBIT', amountMinor: 2500, currency: 'KHR' },
+      { id: 'line-credit', accountId: SALES_ACCOUNT_ID, side: 'CREDIT', amountMinor: 2500, currency: 'KHR' },
     ],
     ...overrides,
   };
@@ -97,16 +101,16 @@ test('Supabase gateway maps KHR journal lines to the transactional RPC', async (
     },
   };
   const gateway = new SupabaseLedgerGateway(client);
-  const result = await gateway.postJournal('entity-uuid', entry());
+  const result = await gateway.postJournal(ENTITY_ID, entry());
 
   assert.equal(calledFunction, 'ledger_post_journal');
-  assert.equal(calledArgs.p_entity_id, 'entity-uuid');
+  assert.equal(calledArgs.p_entity_id, ENTITY_ID);
   assert.equal(calledArgs.p_entry_number, 'journal-001');
   assert.equal(calledArgs.p_posting_date, '2026-12-05');
   assert.equal(calledArgs.p_idempotency_key, 'order:order-001:post');
   assert.deepEqual(calledArgs.p_lines, [
     {
-      account_id: 'cash',
+      account_id: CASH_ACCOUNT_ID,
       debit_khr: 2500,
       credit_khr: 0,
       source_currency: 'KHR',
@@ -114,7 +118,7 @@ test('Supabase gateway maps KHR journal lines to the transactional RPC', async (
       memo: '',
     },
     {
-      account_id: 'sales',
+      account_id: SALES_ACCOUNT_ID,
       debit_khr: 0,
       credit_khr: 2500,
       source_currency: 'KHR',
@@ -128,21 +132,88 @@ test('Supabase gateway maps KHR journal lines to the transactional RPC', async (
   });
 });
 
-test('Supabase gateway rejects USD entries until FX evidence is part of the domain model', async () => {
-  let rpcCalled = false;
+test('Supabase gateway maps USD cents, KHR carrying values, and immutable FX evidence', async () => {
+  let calledArgs: Record<string, unknown> = {};
   const client: SupabaseRpcClient = {
-    async rpc() {
-      rpcCalled = true;
-      return { data: null, error: null };
+    async rpc(_functionName, args) {
+      calledArgs = args;
+      return { data: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', error: null };
     },
   };
   const gateway = new SupabaseLedgerGateway(client);
   const usdEntry = entry({
     currency: 'USD',
+    lines: entry().lines.map((line) => ({
+      ...line,
+      currency: 'USD' as const,
+      amountMinor: 100,
+      functionalAmountKHR: 4000,
+      fxRateKhrPerUSD: '4000.00000000',
+      fxRateSource: 'approved-rate-sheet',
+      fxRateAt: '2026-12-05T10:00:00.000Z',
+    })),
+  });
+
+  await gateway.postJournal(ENTITY_ID, usdEntry);
+  assert.deepEqual(calledArgs.p_lines, [
+    {
+      account_id: CASH_ACCOUNT_ID,
+      debit_khr: 4000,
+      credit_khr: 0,
+      source_currency: 'USD',
+      source_amount_minor: 100,
+      memo: '',
+      fx_rate_khr_per_usd: '4000.00000000',
+      fx_rate_source: 'approved-rate-sheet',
+      fx_rate_at: '2026-12-05T10:00:00.000Z',
+    },
+    {
+      account_id: SALES_ACCOUNT_ID,
+      debit_khr: 0,
+      credit_khr: 4000,
+      source_currency: 'USD',
+      source_amount_minor: 100,
+      memo: '',
+      fx_rate_khr_per_usd: '4000.00000000',
+      fx_rate_source: 'approved-rate-sheet',
+      fx_rate_at: '2026-12-05T10:00:00.000Z',
+    },
+  ]);
+});
+
+test('Supabase gateway fails closed for invalid entity, account, and reversal UUIDs', async () => {
+  let rpcCalled = false;
+  const gateway = new SupabaseLedgerGateway({
+    async rpc() {
+      rpcCalled = true;
+      return { data: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', error: null };
+    },
+  });
+
+  await assert.rejects(gateway.postJournal('not-a-uuid', entry()), /entity ID must be a UUID/);
+  await assert.rejects(gateway.postJournal(ENTITY_ID, entry({
+    lines: entry().lines.map((line) => ({ ...line, accountId: 'cash' })),
+  })), /account IDs must be UUIDs/);
+  await assert.rejects(gateway.postJournal(ENTITY_ID, entry({
+    reversalOfEntryId: 'local-entry-id',
+  })), /Reversal target ID must be a UUID/);
+  assert.equal(rpcCalled, false);
+});
+
+test('Supabase gateway rejects USD source entries without complete FX evidence', async () => {
+  let rpcCalled = false;
+  const gateway = new SupabaseLedgerGateway({
+    async rpc() {
+      rpcCalled = true;
+      return { data: null, error: null };
+    },
+  });
+  const usdEntry = entry({
+    currency: 'USD',
     lines: entry().lines.map((line) => ({ ...line, currency: 'USD' as const })),
   });
 
-  await assert.rejects(gateway.postJournal('entity-uuid', usdEntry), /KHR-functional entries only/);
+  await assert.rejects(gateway.postJournal(ENTITY_ID, usdEntry), /whole-KHR functional amount/);
   assert.equal(rpcCalled, false);
 });
 
@@ -159,7 +230,7 @@ test('Supabase gateway surfaces RPC failures and rejects missing journal IDs', a
       return { data: null, error: null };
     },
   });
-  await assert.rejects(empty.postJournal('entity-uuid', entry()), /no journal entry ID/);
+  await assert.rejects(empty.postJournal(ENTITY_ID, entry()), /no journal entry ID/);
 });
 
 test('feature flag defaults off and gateway construction requires its selected dependency', () => {
