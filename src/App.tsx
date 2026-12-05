@@ -13,6 +13,7 @@ import {
   Receipt,
   Settings,
   Sun,
+  Upload,
   X,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
@@ -223,6 +224,15 @@ export default function App() {
     link.remove();
     URL.revokeObjectURL(url);
   }, [appState]);
+
+  const handleImportBackup = useCallback(async (raw: string): Promise<void> => {
+    const restored = await repository.restoreBackup(raw);
+    setAppState(restored);
+    setStorageError(null);
+    setSelectedDate(getTodayISO());
+    setSelectedSession('PM_1630');
+    setInvoiceOrder(null);
+  }, []);
 
   // Session-isolated orders
   const sessionOrders = useMemo(() => {
@@ -1021,6 +1031,7 @@ export default function App() {
                 onUpdateSettings={updateSettings}
                 onResetDemoData={handleResetDemoData}
                 onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
               />
             )}
           </AppErrorBoundary>
