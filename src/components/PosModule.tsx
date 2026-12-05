@@ -144,6 +144,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       setInputCurrency(draft.inputCurrency);
       setRawText(draft.rawText);
       setPaymentMode(draft.paymentMode);
+      setRolloverSourceId(draft.rolloverFromOrderId);
       setDraftNotice(draft.submittedOrderId
         ? 'Recovered a checkout whose previous save could not be confirmed. Verify the order ledger before submitting again.'
         : 'Recovered an unfinished checkout draft. Review it before saving the order.');
@@ -170,6 +171,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       inputCurrency,
       rawText,
       paymentMode,
+      rolloverFromOrderId: rolloverSourceId,
       savedAt: new Date().toISOString(),
     });
     if (!saved) {
@@ -572,6 +574,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         inputCurrency,
         rawText,
         paymentMode,
+        rolloverFromOrderId: rolloverSourceId,
         savedAt: new Date().toISOString(),
         submittedOrderId: saved.id,
         submittedOrderCreatedAt: saved.createdAt,
