@@ -57,53 +57,6 @@ try {
   assert.equal(quotaResult.errorName, 'QuotaExceededError');
   assert.equal(quotaResult.retained, 'previous-value', 'failed write must not replace prior value');
 
-  // Verify Chromium's real Web Locks API serializes two same-origin tabs.
-  assert.equal(
-    await page.evaluate(() => Boolean(navigator.locks?.request)),
-    true,
-    'test browser must expose the Web Locks API'
-  );
-  const secondPage = await context.newPage();
-  await secondPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  const lockName = 'phase13-browser-lock-probe';
-  const orderKey = 'phase13-browser-lock-order';
-  await page.evaluate((name) => {
-    window.__phase13LockEntered = false;
-    window.__phase13ReleaseLock = null;
-    window.__phase13FirstLock = navigator.locks.request(name, async () => {
-      window.__phase13LockEntered = true;
-      await new Promise((resolve) => { window.__phase13ReleaseLock = resolve; });
-      localStorage.setItem('phase13-browser-lock-order', 'first-finished');
-    });
-  }, lockName);
-  await page.waitForFunction(() => window.__phase13LockEntered === true);
-  const secondLock = secondPage.evaluate(async (name) => {
-    await navigator.locks.request(name, async () => {
-      const current = localStorage.getItem('phase13-browser-lock-order');
-      localStorage.setItem(
-        'phase13-browser-lock-order',
-        current === 'first-finished' ? 'first-finished,second-started' : 'second-started-too-early'
-      );
-    });
-  }, lockName);
-
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(
-    await secondPage.evaluate((key) => localStorage.getItem(key), orderKey),
-    null,
-    'second tab must wait while the first tab holds the exclusive lock'
-  );
-  await page.evaluate(() => window.__phase13ReleaseLock?.());
-  await Promise.all([
-    page.waitForFunction(() => localStorage.getItem('phase13-browser-lock-order') === 'first-finished'),
-    secondLock,
-  ]);
-  assert.equal(
-    await secondPage.evaluate((key) => localStorage.getItem(key), orderKey),
-    'first-finished,second-started'
-  );
-
-
   // Exercise a real POS checkout and verify the committed order survives reload.
   const initialOrderCount = await page.evaluate(() => {
     const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
@@ -212,6 +165,54 @@ try {
   } finally {
     await recoveryContext.close();
   }
+
+
+  // Verify Chromium's real Web Locks API serializes two same-origin tabs.
+  assert.equal(
+    await page.evaluate(() => Boolean(navigator.locks?.request)),
+    true,
+    'test browser must expose the Web Locks API'
+  );
+  const secondPage = await context.newPage();
+  await secondPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  const lockName = 'phase13-browser-lock-probe';
+  const orderKey = 'phase13-browser-lock-order';
+  await page.evaluate((name) => {
+    window.__phase13LockEntered = false;
+    window.__phase13ReleaseLock = null;
+    window.__phase13FirstLock = navigator.locks.request(name, async () => {
+      window.__phase13LockEntered = true;
+      await new Promise((resolve) => { window.__phase13ReleaseLock = resolve; });
+      localStorage.setItem('phase13-browser-lock-order', 'first-finished');
+    });
+  }, lockName);
+  await page.waitForFunction(() => window.__phase13LockEntered === true);
+  const secondLock = secondPage.evaluate(async (name) => {
+    await navigator.locks.request(name, async () => {
+      const current = localStorage.getItem('phase13-browser-lock-order');
+      localStorage.setItem(
+        'phase13-browser-lock-order',
+        current === 'first-finished' ? 'first-finished,second-started' : 'second-started-too-early'
+      );
+    });
+  }, lockName);
+
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(
+    await secondPage.evaluate((key) => localStorage.getItem(key), orderKey),
+    null,
+    'second tab must wait while the first tab holds the exclusive lock'
+  );
+  await page.evaluate(() => window.__phase13ReleaseLock?.());
+  await Promise.all([
+    page.waitForFunction(() => localStorage.getItem('phase13-browser-lock-order') === 'first-finished'),
+    secondLock,
+  ]);
+  assert.equal(
+    await secondPage.evaluate((key) => localStorage.getItem(key), orderKey),
+    'first-finished,second-started'
+  );
+
 
   assert.deepEqual(pageErrors, [], 'application should not throw uncaught browser errors');
   console.log('Browser smoke checks passed: app render, reload persistence, quota failure preservation, and cross-tab Web Locks.');
