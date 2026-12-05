@@ -329,7 +329,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                     <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Local records</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{localInventory.orderCount + localInventory.paymentCount}</div></div>
                     <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Missing in ledger</div><div className="text-lg font-semibold tabular-nums text-[#875a13] dark:text-[#fbbf24]">{coverage.result.missingInLedger.length}</div></div>
                     <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Orphaned in ledger</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.orphanedInLedger.length}</div></div>
-                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Duplicate identities</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length + coverage.result.duplicateLedgerSources.length}</div></div>
+                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Duplicate local IDs</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length}</div></div>
                   </div>
                   {localInventory.invalidRecords.length > 0 && (
                     <p className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{localInventory.invalidRecords.length} local records have missing or invalid IDs.</p>
