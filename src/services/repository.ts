@@ -272,7 +272,28 @@ export class LocalStorageRepository implements StorageRepository {
       ...seed,
       settings: DEFAULT_SETTINGS,
     };
-    this.saveState(fresh);
+
+    // This method is reached only after the operator explicitly confirms a
+    // destructive demo reset. It must remain usable even when the old
+    // snapshot is malformed or unreadable.
+    let nextRevision = 1;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw !== null) {
+        const current: unknown = JSON.parse(raw);
+        if (isRecord(current) && Number.isSafeInteger(current._revision) && (current._revision as number) >= 0) {
+          nextRevision = (current._revision as number) + 1;
+        }
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...fresh, _revision: nextRevision }));
+      this.lastRevision = nextRevision;
+    } catch (error) {
+      throw new RepositoryStorageError(
+        'write',
+        'Unable to reset application data. Existing saved data has not been confirmed as replaced.',
+        error
+      );
+    }
     return fresh;
   }
 }
