@@ -641,6 +641,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           type="button"
                           onClick={() => {
                             setSettleModalBuyerId(row.buyer.id);
+                            setSettleError(null);
                             setSettleAmountInput(
                               String(Math.abs(row.netBalanceDueFromBuyerKHR))
                             );
