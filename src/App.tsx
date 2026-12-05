@@ -26,6 +26,7 @@ import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, repository } from './services/repository';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { allocateCreditPayment } from './utils/paymentAllocation';
+import { reverseCreditCollection } from './utils/paymentReversal';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -365,6 +366,15 @@ export default function App() {
     },
     [selectedDate]
   );
+
+  const handleReversePayment = useCallback((paymentId: string, reason: string) => {
+    const result = reverseCreditCollection(appState.payments, appState.tickets, paymentId, reason);
+    setAppState({
+      ...appState,
+      payments: result.payments,
+      tickets: result.tickets,
+    });
+  }, [appState]);
 
   const handleSaveBuyer = useCallback((buyer: BuyerProfile) => {
     setAppState((prev) => {
@@ -748,6 +758,7 @@ export default function App() {
               payments={payments}
               settings={settings}
               onRecordPayment={handleRecordPayment}
+              onReversePayment={handleReversePayment}
             />
           )}
 
