@@ -29,68 +29,70 @@ export function reverseCreditCollection(
     throw new PaymentReversalError('A reason is required to reverse a payment.');
   }
 
-  const matches = payments.filter((payment) => payment.id === paymentId);
-  if (matches.length === 0) {
-    throw new PaymentReversalError('The selected payment could not be found.');
+  const matchingPayments = payments.filter((payment) => payment.id === paymentId);
+  if (matchingPayments.length !== 1) {
+    throw new PaymentReversalError(
+      matchingPayments.length === 0
+        ? 'The selected payment could not be found.'
+        : 'The selected payment ID is duplicated. Reconcile payment history before reversing it.'
+    );
   }
-  if (matches.length !== 1) {
-    throw new PaymentReversalError('The selected payment ID is duplicated. Reconcile the ledger before reversing it.');
-  }
-  const original = matches[0];
+  const original = matchingPayments[0];
   if (original.direction !== 'COLLECT_CREDIT') {
     throw new PaymentReversalError('Only customer credit collections can be reversed here.');
-  }
-  if (!Number.isSafeInteger(original.amountKHR) || original.amountKHR <= 0) {
-    throw new PaymentReversalError('The original payment amount is invalid.');
   }
   if (!original.allocations?.length) {
     throw new PaymentReversalError(
       'This legacy collection has no order allocation. It must be reconciled manually before correction.'
     );
   }
+  if (!Number.isSafeInteger(original.amountKHR) || original.amountKHR <= 0) {
+    throw new PaymentReversalError('The original payment amount is invalid.');
+  }
   if (payments.some((payment) => payment.reversalOfPaymentId === original.id)) {
     throw new PaymentReversalError('This payment has already been reversed.');
   }
 
+  const reversalId = `reversal_${original.id}`;
+  if (payments.some((payment) => payment.id === reversalId)) {
+    throw new PaymentReversalError(
+      'A payment already uses the reversal event ID. Reconcile payment history before reversing it.'
+    );
+  }
+
   const allocationTotals = new Map<string, number>();
-  let allocatedTotalKHR = 0;
+  let allocatedTotal = 0;
   for (const allocation of original.allocations) {
-    if (
-      typeof allocation.orderId !== 'string' ||
-      !allocation.orderId.trim() ||
-      !Number.isSafeInteger(allocation.amountKHR) ||
-      allocation.amountKHR <= 0
-    ) {
+    if (!allocation.orderId || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
       throw new PaymentReversalError('The original payment contains an invalid allocation.');
     }
-    const nextForOrder = (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR;
-    allocatedTotalKHR += allocation.amountKHR;
-    if (!Number.isSafeInteger(nextForOrder) || !Number.isSafeInteger(allocatedTotalKHR)) {
+    const nextOrderTotal = (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR;
+    allocatedTotal += allocation.amountKHR;
+    if (!Number.isSafeInteger(nextOrderTotal) || !Number.isSafeInteger(allocatedTotal)) {
       throw new PaymentReversalError('The original payment allocations exceed the supported amount.');
     }
-    allocationTotals.set(allocation.orderId, nextForOrder);
+    allocationTotals.set(allocation.orderId, nextOrderTotal);
   }
-  if (allocatedTotalKHR !== original.amountKHR) {
+  if (allocatedTotal !== original.amountKHR) {
     throw new PaymentReversalError(
-      'The original payment amount does not match its allocations. Reconcile the ledger before reversing it.'
+      'The original payment amount does not match its allocations. Reconcile it before reversing.'
     );
   }
 
   const orderById = new Map<string, BatchOrder>();
   for (const order of orders) {
     if (!order.id || orderById.has(order.id)) {
-      throw new PaymentReversalError('Order records contain a missing or duplicate order ID.');
+      throw new PaymentReversalError('Order IDs are missing or duplicated. Reconcile orders before reversing.');
     }
     orderById.set(order.id, order);
   }
+
   for (const [orderId, amountKHR] of allocationTotals) {
     const order = orderById.get(orderId);
     if (!order || order.buyerId !== original.buyerId) {
       throw new PaymentReversalError('A linked order is missing or belongs to another customer.');
     }
     if (
-      !Number.isSafeInteger(order.netTotalKHR) ||
-      order.netTotalKHR < 0 ||
       !Number.isSafeInteger(order.paidAmountKHR) ||
       order.paidAmountKHR < amountKHR ||
       order.paidAmountKHR > order.netTotalKHR
@@ -101,10 +103,6 @@ export function reverseCreditCollection(
     }
   }
 
-  const reversalId = `reversal_${original.id}`;
-  if (payments.some((payment) => payment.id === reversalId)) {
-    throw new PaymentReversalError('The reversal event ID already exists. Reconcile the ledger before continuing.');
-  }
   const reversal: LedgerPayment = {
     id: reversalId,
     date: now.slice(0, 10),
