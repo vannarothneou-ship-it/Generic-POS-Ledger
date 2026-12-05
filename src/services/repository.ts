@@ -20,7 +20,7 @@ export interface AppStateSnapshot {
 
 export interface StorageRepository {
   loadState(): AppStateSnapshot;
-  saveState(state: AppStateSnapshot): void;
+  saveState(state: AppStateSnapshot): Promise<void>;
   resetToDemo(): AppStateSnapshot;
 }
 
@@ -43,6 +43,7 @@ export class RepositoryStorageError extends Error {
 }
 
 export const STORAGE_KEY = 'generic_pos_pro_v2';
+const STORAGE_WRITE_LOCK = `${STORAGE_KEY}:exclusive-write`;
 
 function migratePostId(p: string): PostId {
   if (p === 'HO' || p === 'ហូ') return 'HO';
@@ -133,7 +134,17 @@ export class LocalStorageRepository implements StorageRepository {
         settings: DEFAULT_SETTINGS,
       };
       // Initial demo data is written only when this storage key does not exist.
-      this.saveState(initial);
+      // Both tabs create the same deterministic seed; subsequent writes are locked.
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...initial, _revision: 1 }));
+        this.lastRevision = 1;
+      } catch (error) {
+        throw new RepositoryStorageError(
+          'write',
+          'Unable to initialize application data. No saved records were replaced.',
+          error
+        );
+      }
       return initial;
     }
 
@@ -209,7 +220,8 @@ export class LocalStorageRepository implements StorageRepository {
     }
   }
 
-  saveState(state: AppStateSnapshot): void {
+  async saveState(state: AppStateSnapshot): Promise<void> {
+    const write = async (): Promise<void> => {
     let currentRaw: string | null;
     try {
       currentRaw = localStorage.getItem(STORAGE_KEY);
@@ -269,6 +281,15 @@ export class LocalStorageRepository implements StorageRepository {
         'Unable to save application data. Your changes may not have been persisted.',
         error
       );
+    }
+    };
+
+    // Web Locks serializes read/compare/write across tabs on supported browsers.
+    // The revision check remains as a best-effort fallback where Web Locks is absent.
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      await navigator.locks.request(STORAGE_WRITE_LOCK, write);
+    } else {
+      await write();
     }
   }
 
