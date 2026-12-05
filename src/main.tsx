@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { RetailApp } from './components/RetailApp';
+import { WorkspacePaused } from './components/WorkspacePaused';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<RetailApp />);
+createRoot(document.getElementById('root')!).render(<WorkspacePaused />);
