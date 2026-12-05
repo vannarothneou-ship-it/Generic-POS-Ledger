@@ -140,3 +140,28 @@ test('Payment allocation: legacy unallocated collections reserve the oldest orde
   assert.equal(result.orders[0].paidAmountKHR, 3000);
   assert.equal(result.orders[1].paidAmountKHR, 1000);
 });
+
+
+test('Payment allocation: rejects legacy collections that exceed all outstanding customer credit', () => {
+  const first = order('PM-LEGACY-1', 5000, '2026-12-04T08:00:00.000Z');
+  assert.throws(
+    () => allocateCreditPayment([first], buyer.id, 1, 6000),
+    /unallocated collections exceed/
+  );
+});
+
+test('Payment allocation: rejects duplicate IDs across all order records before allocation', () => {
+  const first = order('PM-DUP-1', 5000, '2026-12-04T08:00:00.000Z');
+  const unrelatedDuplicate = { ...order('PM-DUP-1', 3000, '2026-12-04T09:00:00.000Z'), buyerId: 'another-buyer' };
+  assert.throws(
+    () => allocateCreditPayment([first, unrelatedDuplicate], buyer.id, 1000),
+    /duplicate order ID/
+  );
+});
+
+test('Payment allocation: supports deterministic timestamps and preserves source order objects', () => {
+  const first = order('PM-TIME-1', 5000, '2026-12-04T08:00:00.000Z');
+  const result = allocateCreditPayment([first], buyer.id, 1000, 0, '2026-12-05T12:00:00.000Z');
+  assert.equal(result.orders[0].updatedAt, '2026-12-05T12:00:00.000Z');
+  assert.equal(first.paidAmountKHR, 0);
+});
