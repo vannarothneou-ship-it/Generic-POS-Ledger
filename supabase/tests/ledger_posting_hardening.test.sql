@@ -96,7 +96,25 @@ select throws_ok($$
   ) from test_ledger_ids t
 $$, '22023', 'USD KHR amount must match cents and rate snapshot');
 
-select lives_ok($$
+select lives_ok($
+  with ids as (select * from test_ledger_ids)
+  select public.ledger_post_journal(
+    ids.entity_id, 'TEST-USD-001', current_date, 'TEST', 'source-usd', 'sale',
+    'test:source-usd:sale', 'fingerprint-usd', 'USD converted sale',
+    jsonb_build_array(
+      jsonb_build_object('account_id', ids.cash_account_id, 'debit_khr', 4000,
+        'credit_khr', 0, 'source_currency', 'USD', 'source_amount_minor', 100,
+        'fx_rate_khr_per_usd', 4000, 'fx_rate_source', 'test-rate',
+        'fx_rate_at', now()),
+      jsonb_build_object('account_id', ids.revenue_account_id, 'debit_khr', 0,
+        'credit_khr', 4000, 'source_currency', 'USD', 'source_amount_minor', 100,
+        'fx_rate_khr_per_usd', 4000, 'fx_rate_source', 'test-rate',
+        'fx_rate_at', now())
+    )
+  ) from ids
+$, '100 USD cents at 4,000 KHR/USD posts as 4,000 KHR');
+
+select lives_ok($
   with ids as (select * from test_ledger_ids)
   select public.ledger_post_journal(
     ids.entity_id, 'TEST-REV-001', current_date, 'REVERSAL', 'source-1', 'reversal',
