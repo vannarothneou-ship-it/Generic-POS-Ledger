@@ -86,10 +86,12 @@ create table if not exists public.ledger_journal_lines (
     (source_currency = 'KHR' and fx_rate_khr_per_usd is null
       and fx_rate_source is null and fx_rate_at is null)
     or
-    (source_currency = 'USD' and fx_rate_khr_per_usd > 0
+    (source_currency = 'USD' and fx_rate_khr_per_usd is not null
+      and fx_rate_khr_per_usd > 0
       and fx_rate_source is not null and length(btrim(fx_rate_source)) > 0
       and fx_rate_at is not null)
-  )
+  ),
+  check (source_currency <> 'KHR' or source_amount_minor = debit_khr + credit_khr)
 );
 
 create table if not exists public.ledger_source_event_links (
@@ -371,6 +373,9 @@ begin
     if v_currency = 'KHR' then
       if v_rate is not null or v_rate_source is not null or v_rate_at is not null then
         raise exception 'KHR lines must not carry a foreign exchange rate';
+      end if;
+      if v_source_amount <> (v_debit + v_credit) then
+        raise exception 'KHR line % source amount must equal its KHR debit or credit', v_line_number;
       end if;
     elsif v_currency = 'USD' then
       if v_rate is null or v_rate <= 0 or v_rate_source is null or v_rate_at is null then
