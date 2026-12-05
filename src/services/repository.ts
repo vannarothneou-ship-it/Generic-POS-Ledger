@@ -26,7 +26,7 @@ export interface StorageRepository {
   restoreBackup(raw: string): Promise<AppStateSnapshot>;
 }
 
-export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write' | 'conflict';
+export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write' | 'quota' | 'conflict';
 
 export class RepositoryStorageError extends Error {
   readonly operation: RepositoryStorageOperation;
@@ -98,6 +98,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isQuotaExceededError(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  return (
+    error.name === 'QuotaExceededError' ||
+    error.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    error.code === 22 ||
+    error.code === 1014
+  );
+}
+
+function createStorageWriteError(message: string, error: unknown): RepositoryStorageError {
+  if (isQuotaExceededError(error)) {
+    return new RepositoryStorageError(
+      'quota',
+      'Browser storage is full. Your latest changes were not saved. Export a backup, then free browser storage before retrying.',
+      error
+    );
+  }
+  return new RepositoryStorageError('write', message, error);
+}
+
 function isAppStateSnapshot(value: unknown): value is Partial<AppStateSnapshot> & {
   buyers: BuyerProfile[];
   orders: BatchOrder[];
@@ -141,8 +162,7 @@ export class LocalStorageRepository implements StorageRepository {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...initial, _revision: 1 }));
         this.lastRevision = 1;
       } catch (error) {
-        throw new RepositoryStorageError(
-          'write',
+        throw createStorageWriteError(
           'Unable to initialize application data. No saved records were replaced.',
           error
         );
@@ -278,8 +298,7 @@ export class LocalStorageRepository implements StorageRepository {
       );
       this.lastRevision = nextRevision;
     } catch (error) {
-      throw new RepositoryStorageError(
-        'write',
+      throw createStorageWriteError(
         'Unable to save application data. Your changes may not have been persisted.',
         error
       );
@@ -358,8 +377,7 @@ export class LocalStorageRepository implements StorageRepository {
         );
         this.lastRevision = nextRevision;
       } catch (error) {
-        throw new RepositoryStorageError(
-          'write',
+        throw createStorageWriteError(
           'Backup validation passed, but storage could not commit the restore. Existing saved data was not confirmed as replaced.',
           error
         );
@@ -421,8 +439,7 @@ export class LocalStorageRepository implements StorageRepository {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...fresh, _revision: nextRevision }));
       this.lastRevision = nextRevision;
     } catch (error) {
-      throw new RepositoryStorageError(
-        'write',
+      throw createStorageWriteError(
         'Unable to reset application data. Existing saved data has not been confirmed as replaced.',
         error
       );
