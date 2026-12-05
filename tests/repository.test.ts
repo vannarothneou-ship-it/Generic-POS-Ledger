@@ -78,7 +78,7 @@ test('Repository: initializes demo state only when no saved value exists', () =>
   assert.deepEqual(persisted, JSON.parse(JSON.stringify(loaded)));
 });
 
-test('Repository: saves and reloads the existing snapshot', () => {
+test('Repository: saves and reloads the existing snapshot', async () => {
   const behavior: StorageBehavior = { value: null };
   installStorage(behavior);
 
@@ -86,7 +86,7 @@ test('Repository: saves and reloads the existing snapshot', () => {
   const initial = createSeedDataset();
   const snapshot = { ...initial, payments: [], settings: DEFAULT_SETTINGS };
 
-  repository.saveState(snapshot);
+  await repository.saveState(snapshot);
   const loaded = repository.loadState();
 
   assert.deepEqual(loaded.payments, []);
@@ -149,30 +149,28 @@ test('Repository: unavailable storage reads are reported without replacing data'
   );
 });
 
-test('Repository: failed writes are surfaced to the caller', () => {
+test('Repository: failed writes are surfaced to the caller', async () => {
   installStorage({ value: null, failWrite: true });
 
-  assert.throws(
-    () => {
-      const seed = createSeedDataset();
-      new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS });
-    },
+  const seed = createSeedDataset();
+  await assert.rejects(
+    () => new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS }),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
 });
 
-test('Repository: demo reset reports persistence failure instead of claiming success', () => {
+test('Repository: demo reset reports persistence failure instead of claiming success', async () => {
   installStorage({ value: null, failWrite: true });
 
-  assert.throws(
+  await assert.rejects(
     () => new LocalStorageRepository().resetToDemo(),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
 });
 
-test('Repository: detects stale writes from another tab instead of overwriting newer snapshots', () => {
+test('Repository: detects stale writes from another tab instead of overwriting newer snapshots', async () => {
   const behavior: StorageBehavior = { value: null };
   installStorage(behavior);
 
@@ -181,12 +179,12 @@ test('Repository: detects stale writes from another tab instead of overwriting n
   const firstSnapshot = firstTab.loadState();
   const secondSnapshot = secondTab.loadState();
 
-  firstTab.saveState({
+  await firstTab.saveState({
     ...firstSnapshot,
     settings: { ...firstSnapshot.settings, hostName: 'First tab' },
   });
 
-  assert.throws(
+  await assert.rejects(
     () => secondTab.saveState({
       ...secondSnapshot,
       settings: { ...secondSnapshot.settings, hostName: 'Stale second tab' },
@@ -200,7 +198,7 @@ test('Repository: detects stale writes from another tab instead of overwriting n
   assert.equal(persisted._revision, 2);
 });
 
-test('Repository: upgrades legacy snapshots with a revision on their next save', () => {
+test('Repository: upgrades legacy snapshots with a revision on their next save', async () => {
   const seed = createSeedDataset();
   const legacy = {
     buyers: seed.buyers,
@@ -214,16 +212,16 @@ test('Repository: upgrades legacy snapshots with a revision on their next save',
 
   const repository = new LocalStorageRepository();
   const loaded = repository.loadState();
-  repository.saveState(loaded);
+  await repository.saveState(loaded);
 
   assert.equal(JSON.parse(behavior.value!)._revision, 1);
 });
 
-test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', () => {
+test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', async () => {
   const behavior: StorageBehavior = { value: '{corrupted snapshot' };
   installStorage(behavior);
 
-  const fresh = new LocalStorageRepository().resetToDemo();
+  const fresh = await new LocalStorageRepository().resetToDemo();
   const persisted = JSON.parse(behavior.value!);
 
   assert.ok(Array.isArray(fresh.orders));
@@ -232,7 +230,7 @@ test('Repository: explicit demo reset can recover malformed JSON without a prior
 });
 
 
-test('Repository: refuses to recreate a snapshot removed after this tab loaded it', () => {
+test('Repository: refuses to recreate a snapshot removed after this tab loaded it', async () => {
   const seed = createSeedDataset();
   const behavior: StorageBehavior = {
     value: JSON.stringify({ ...seed, payments: [], settings: DEFAULT_SETTINGS }),
@@ -243,7 +241,7 @@ test('Repository: refuses to recreate a snapshot removed after this tab loaded i
   const loaded = repository.loadState();
   behavior.value = null;
 
-  assert.throws(
+  await assert.rejects(
     () => repository.saveState(loaded),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'conflict'
@@ -251,7 +249,7 @@ test('Repository: refuses to recreate a snapshot removed after this tab loaded i
   assert.equal(behavior.value, null);
 });
 
-test('Repository: refuses to increment an exhausted safe revision counter', () => {
+test('Repository: refuses to increment an exhausted safe revision counter', async () => {
   const seed = createSeedDataset();
   const behavior: StorageBehavior = {
     value: JSON.stringify({
@@ -266,7 +264,7 @@ test('Repository: refuses to increment an exhausted safe revision counter', () =
   const repository = new LocalStorageRepository();
   const loaded = repository.loadState();
 
-  assert.throws(
+  await assert.rejects(
     () => repository.saveState(loaded),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'validate'
@@ -274,7 +272,7 @@ test('Repository: refuses to increment an exhausted safe revision counter', () =
   assert.equal(JSON.parse(behavior.value!)._revision, Number.MAX_SAFE_INTEGER);
 });
 
-test('Repository: confirmed reset refuses to overflow an exhausted safe revision counter', () => {
+test('Repository: confirmed reset refuses to overflow an exhausted safe revision counter', async () => {
   const seed = createSeedDataset();
   const behavior: StorageBehavior = {
     value: JSON.stringify({
@@ -286,10 +284,71 @@ test('Repository: confirmed reset refuses to overflow an exhausted safe revision
   };
   installStorage(behavior);
 
-  assert.throws(
+  await assert.rejects(
     () => new LocalStorageRepository().resetToDemo(),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'validate'
   );
   assert.equal(JSON.parse(behavior.value!)._revision, Number.MAX_SAFE_INTEGER);
+});
+
+
+test('Repository: Web Locks serialize concurrent tab writes before revision checks', async () => {
+  const behavior: StorageBehavior = { value: null };
+  installStorage(behavior);
+
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let lockTail: Promise<void> = Promise.resolve();
+  let lockCalls = 0;
+  const locks = {
+    request: async (_name: string, callback: () => Promise<unknown>) => {
+      lockCalls += 1;
+      const previous = lockTail;
+      let release!: () => void;
+      lockTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        return await callback();
+      } finally {
+        release();
+      }
+    },
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks },
+  });
+
+  try {
+    const firstTab = new LocalStorageRepository();
+    const secondTab = new LocalStorageRepository();
+    const firstSnapshot = firstTab.loadState();
+    const secondSnapshot = secondTab.loadState();
+
+    const results = await Promise.allSettled([
+      firstTab.saveState({
+        ...firstSnapshot,
+        settings: { ...firstSnapshot.settings, hostName: 'First tab' },
+      }),
+      secondTab.saveState({
+        ...secondSnapshot,
+        settings: { ...secondSnapshot.settings, hostName: 'Second tab' },
+      }),
+    ]);
+
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    assert.ok(rejected && rejected.status === 'rejected');
+    assert.ok(rejected.reason instanceof RepositoryStorageError);
+    assert.equal(rejected.reason.operation, 'conflict');
+    assert.ok(['First tab', 'Second tab'].includes(JSON.parse(behavior.value!).settings.hostName));
+    assert.equal(JSON.parse(behavior.value!)._revision, 2);
+
+    await firstTab.resetToDemo();
+    assert.equal(lockCalls, 3, 'both saves and the explicit reset use the same lock');
+    assert.equal(JSON.parse(behavior.value!)._revision, 3);
+  } finally {
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  }
 });

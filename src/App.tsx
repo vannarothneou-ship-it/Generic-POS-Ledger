@@ -97,13 +97,11 @@ export default function App() {
   // Persist all state changes
   useEffect(() => {
     if (storageError) return;
-    try {
-      repository.saveState(appState);
-    } catch (error) {
+    void repository.saveState(appState).catch((error: unknown) => {
       setStorageError(
         error instanceof Error ? error : new Error('Unable to save application data.')
       );
-    }
+    });
   }, [appState, storageError]);
 
   // A different tab changing or clearing the main snapshot makes this tab
@@ -549,9 +547,9 @@ export default function App() {
     });
   }, []);
 
-  const handleResetDemoData = useCallback(() => {
+  const handleResetDemoData = useCallback(async () => {
     try {
-      const fresh = repository.resetToDemo();
+      const fresh = await repository.resetToDemo();
       setAppState(fresh);
       setStorageError(null);
       setSelectedDate(getTodayISO());
