@@ -32,7 +32,7 @@ const FX_RATE_SCALE = 100_000_000n;
 const USD_CENTS_PER_DOLLAR = 100n;
 
 function parseFxRateScaled(rate: string): bigint {
-  if (!/^\\d{1,12}(?:\\.\\d{1,8})?$/.test(rate)) {
+  if (!/^\d{1,12}(?:\.\d{1,8})?$/.test(rate)) {
     throw new JournalValidationError('FX rate must be a positive decimal string with at most 8 fractional digits.');
   }
   const [whole, fraction = ''] = rate.split('.');
