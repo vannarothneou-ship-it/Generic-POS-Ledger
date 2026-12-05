@@ -59,7 +59,7 @@ jobs:
       - name: Run PostgreSQL integration tests
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_13_ledger_integration.sql
 
-      - name: Prepare deterministic concurrent posting test
+      - name: Run Phase 15 reversal, allocation, and reconciliation tests\n        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase_15_reversal_allocation_reconciliation.sql\n\n      - name: Prepare deterministic concurrent posting test
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/concurrent_idempotency_setup.sql
 
       - name: Verify concurrent idempotent posting serializes
