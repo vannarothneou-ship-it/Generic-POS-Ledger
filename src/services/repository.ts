@@ -24,7 +24,7 @@ export interface StorageRepository {
   resetToDemo(): AppStateSnapshot;
 }
 
-export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write';
+export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write' | 'conflict';
 
 export class RepositoryStorageError extends Error {
   readonly operation: RepositoryStorageOperation;
@@ -42,7 +42,7 @@ export class RepositoryStorageError extends Error {
   }
 }
 
-const STORAGE_KEY = 'generic_pos_pro_v2';
+export const STORAGE_KEY = 'generic_pos_pro_v2';
 
 function migratePostId(p: string): PostId {
   if (p === 'HO' || p === 'ហូ') return 'HO';
@@ -112,6 +112,8 @@ function isAppStateSnapshot(value: unknown): value is Partial<AppStateSnapshot> 
 }
 
 export class LocalStorageRepository implements StorageRepository {
+  private lastRevision: number | null = null;
+
   loadState(): AppStateSnapshot {
     let raw: string | null;
     try {
@@ -152,6 +154,18 @@ export class LocalStorageRepository implements StorageRepository {
         'Saved application data has an invalid structure. It was left untouched for recovery.'
       );
     }
+
+    const storedRevision = (parsed as Record<string, unknown>)._revision;
+    if (
+      storedRevision !== undefined &&
+      (!Number.isSafeInteger(storedRevision) || (storedRevision as number) < 0)
+    ) {
+      throw new RepositoryStorageError(
+        'validate',
+        'Saved application data has invalid revision metadata. It was left untouched for recovery.'
+      );
+    }
+    this.lastRevision = typeof storedRevision === 'number' ? storedRevision : 0;
 
     try {
       const migratedBuyers = [...parsed.buyers];
@@ -196,8 +210,53 @@ export class LocalStorageRepository implements StorageRepository {
   }
 
   saveState(state: AppStateSnapshot): void {
+    let currentRaw: string | null;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      currentRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      throw new RepositoryStorageError(
+        'read',
+        'Unable to verify the latest saved data before writing. Your changes were not saved.',
+        error
+      );
+    }
+
+    let currentRevision = 0;
+    if (currentRaw !== null) {
+      try {
+        const current: unknown = JSON.parse(currentRaw);
+        if (!isRecord(current)) throw new Error('Invalid snapshot envelope');
+        const revision = current._revision;
+        if (revision !== undefined && (!Number.isSafeInteger(revision) || (revision as number) < 0)) {
+          throw new Error('Invalid snapshot revision');
+        }
+        currentRevision = typeof revision === 'number' ? revision : 0;
+      } catch (error) {
+        throw new RepositoryStorageError(
+          'conflict',
+          'Saved data changed or became unreadable. Reload and reconcile before saving again.',
+          error
+        );
+      }
+    }
+
+    if (
+      (this.lastRevision === null && currentRaw !== null) ||
+      (this.lastRevision !== null && currentRevision !== this.lastRevision)
+    ) {
+      throw new RepositoryStorageError(
+        'conflict',
+        'Another tab or session changed the saved data. This tab is now read-only to prevent overwriting newer transactions. Reload before continuing.'
+      );
+    }
+
+    const nextRevision = currentRevision + 1;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ ...state, _revision: nextRevision })
+      );
+      this.lastRevision = nextRevision;
     } catch (error) {
       throw new RepositoryStorageError(
         'write',
@@ -213,7 +272,45 @@ export class LocalStorageRepository implements StorageRepository {
       ...seed,
       settings: DEFAULT_SETTINGS,
     };
-    this.saveState(fresh);
+
+    // This method is reached only after the operator explicitly confirms a
+    // destructive demo reset. It must remain usable even when the old
+    // snapshot is malformed or unreadable.
+    let nextRevision = 1;
+    let raw: string | null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      throw new RepositoryStorageError(
+        'write',
+        'Unable to access application storage for the confirmed demo reset.',
+        error
+      );
+    }
+    if (raw !== null) {
+      try {
+        const current: unknown = JSON.parse(raw);
+        if (
+          isRecord(current) &&
+          Number.isSafeInteger(current._revision) &&
+          (current._revision as number) >= 0
+        ) {
+          nextRevision = (current._revision as number) + 1;
+        }
+      } catch {
+        // A confirmed reset is the explicit recovery path for malformed JSON.
+      }
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...fresh, _revision: nextRevision }));
+      this.lastRevision = nextRevision;
+    } catch (error) {
+      throw new RepositoryStorageError(
+        'write',
+        'Unable to reset application data. Existing saved data has not been confirmed as replaced.',
+        error
+      );
+    }
     return fresh;
   }
 }

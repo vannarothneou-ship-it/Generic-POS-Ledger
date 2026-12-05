@@ -72,8 +72,10 @@ test('Repository: initializes demo state only when no saved value exists', () =>
   assert.ok(Array.isArray(loaded.orders));
   assert.ok(loaded.settings);
   assert.ok(behavior.value, 'initial state should be persisted');
-  // JSON storage omits optional properties whose value is undefined.
-  assert.deepEqual(JSON.parse(behavior.value!), JSON.parse(JSON.stringify(loaded)));
+  // The persisted envelope also carries a private revision counter.
+  const persisted = JSON.parse(behavior.value!);
+  delete persisted._revision;
+  assert.deepEqual(persisted, JSON.parse(JSON.stringify(loaded)));
 });
 
 test('Repository: saves and reloads the existing snapshot', () => {
@@ -168,4 +170,63 @@ test('Repository: demo reset reports persistence failure instead of claiming suc
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
+});
+
+test('Repository: detects stale writes from another tab instead of overwriting newer snapshots', () => {
+  const behavior: StorageBehavior = { value: null };
+  installStorage(behavior);
+
+  const firstTab = new LocalStorageRepository();
+  const secondTab = new LocalStorageRepository();
+  const firstSnapshot = firstTab.loadState();
+  const secondSnapshot = secondTab.loadState();
+
+  firstTab.saveState({
+    ...firstSnapshot,
+    settings: { ...firstSnapshot.settings, hostName: 'First tab' },
+  });
+
+  assert.throws(
+    () => secondTab.saveState({
+      ...secondSnapshot,
+      settings: { ...secondSnapshot.settings, hostName: 'Stale second tab' },
+    }),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'conflict'
+  );
+
+  const persisted = JSON.parse(behavior.value!);
+  assert.equal(persisted.settings.hostName, 'First tab');
+  assert.equal(persisted._revision, 2);
+});
+
+test('Repository: upgrades legacy snapshots with a revision on their next save', () => {
+  const seed = createSeedDataset();
+  const legacy = {
+    buyers: seed.buyers,
+    orders: seed.orders,
+    windowResults: seed.windowResults,
+    payments: [],
+    settings: DEFAULT_SETTINGS,
+  };
+  const behavior: StorageBehavior = { value: JSON.stringify(legacy) };
+  installStorage(behavior);
+
+  const repository = new LocalStorageRepository();
+  const loaded = repository.loadState();
+  repository.saveState(loaded);
+
+  assert.equal(JSON.parse(behavior.value!)._revision, 1);
+});
+
+test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', () => {
+  const behavior: StorageBehavior = { value: '{corrupted snapshot' };
+  installStorage(behavior);
+
+  const fresh = new LocalStorageRepository().resetToDemo();
+  const persisted = JSON.parse(behavior.value!);
+
+  assert.ok(Array.isArray(fresh.orders));
+  assert.equal(persisted._revision, 1);
+  assert.ok(Array.isArray(persisted.orders));
 });

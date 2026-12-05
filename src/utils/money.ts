@@ -92,8 +92,8 @@ export function calculateLineGrossKHR(
       throw new RangeError(`${label} must be a non-negative safe integer.`);
     }
   }
-  if (expandedNumberCount > 0 && slotCount > 0 && unitRateKHR < 0) {
-    throw new RangeError('Unit rate cannot be negative.');
+  if (!Number.isFinite(unitRateKHR) || unitRateKHR < 0) {
+    throw new RangeError('Unit rate must be a finite, non-negative amount.');
   }
   return multiplyKHR(unitRateKHR, expandedNumberCount, slotCount);
 }

@@ -170,24 +170,34 @@ export function parseInlineAmount(
 
   const numericStr = trimmed
     .toLowerCase()
-    .replace(/[$៛,\s]|usd|khr/g, '');
-  if (!numericStr) return null;
+    .replace(/[$៛\s]|usd|khr/g, '');
+  // Accept either ungrouped digits or correctly grouped thousands. Do not
+  // silently reinterpret malformed values such as "1,2" as "12".
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?k?$/.test(numericStr)) {
+    return null;
+  }
 
+  const normalized = numericStr.replace(/,/g, '');
   let value = Number.NaN;
-  if (numericStr.endsWith('k')) {
-    const num = Number(numericStr.slice(0, -1));
-    if (!Number.isNaN(num)) value = num * 1000;
+  if (normalized.endsWith('k')) {
+    const num = Number(normalized.slice(0, -1));
+    if (Number.isFinite(num)) value = num * 1000;
   } else {
-    value = Number(numericStr);
+    value = Number(normalized);
   }
 
   if (!Number.isFinite(value) || value <= 0) return null;
 
   const originalAmount =
     currency === 'USD' ? Math.round(value * 100) / 100 : Math.round(value);
-  const unitRateKHR = convertToKHR(originalAmount, currency, rate);
-
-  return { currency, originalAmount, unitRateKHR };
+  try {
+    const unitRateKHR = convertToKHR(originalAmount, currency, rate);
+    return { currency, originalAmount, unitRateKHR };
+  } catch {
+    // Invalid exchange rates and unsafe converted totals are input errors,
+    // not uncaught parser failures.
+    return null;
+  }
 }
 
 function isStandaloneCodeExprToken(tok: string): boolean {
