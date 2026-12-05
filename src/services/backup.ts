@@ -207,18 +207,48 @@ function getSnapshotValidationIssue(value: unknown): string | null {
   for (const order of value.orders) {
     if (orderIds.has(order.id)) return 'order IDs are duplicated';
     orderIds.add(order.id);
+    if (!buyerIds.has(order.buyerId)) {
+      return `order ${order.id} references a missing customer`;
+    }
   }
 
   const paymentIds = new Set<string>();
   for (const payment of value.payments) {
     if (paymentIds.has(payment.id)) return 'payment IDs are duplicated';
     paymentIds.add(payment.id);
-    if (
-      payment.allocations &&
-      payment.allocations.reduce((sum, allocation) => sum + allocation.amountKHR, 0) !==
-        (payment.direction === 'COLLECT_CREDIT' ? payment.amountKHR : 0)
-    ) {
-      return 'payment allocation totals are inconsistent';
+    if (!buyerIds.has(payment.buyerId)) {
+      return `payment ${payment.id} references a missing customer`;
+    }
+
+    if (payment.allocations?.length) {
+      const allocationTotal = payment.allocations.reduce(
+        (sum, allocation) => sum + allocation.amountKHR,
+        0
+      );
+      const expectedAllocationTotal =
+        payment.direction === 'COLLECT_CREDIT'
+          ? payment.amountKHR
+          : payment.direction === 'PAY_SETTLEMENT'
+            ? Math.abs(payment.amountKHR)
+            : null;
+      if (
+        expectedAllocationTotal === null ||
+        !Number.isSafeInteger(allocationTotal) ||
+        allocationTotal !== expectedAllocationTotal
+      ) {
+        return 'payment allocation totals are inconsistent';
+      }
+      if (
+        payment.allocations.some((allocation) => {
+          const linkedOrder = (value.orders as unknown[]).find(
+            (order: unknown): order is Record<string, unknown> =>
+              isRecord(order) && order.id === allocation.orderId
+          );
+          return !linkedOrder || linkedOrder.buyerId !== payment.buyerId;
+        })
+      ) {
+        return 'payment allocation references a missing order or another customer';
+      }
     }
     if (payment.allocations?.some((allocation) => !orderIds.has(allocation.orderId))) {
       return 'payment allocation references a missing order';
