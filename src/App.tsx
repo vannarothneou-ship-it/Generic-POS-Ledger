@@ -329,8 +329,21 @@ export default function App() {
       setAppState((prev) => {
         const nowISO = new Date().toISOString();
         const isCollection = direction === 'COLLECT_CREDIT';
+        const priorUnallocatedCollectionsKHR = prev.payments
+          .filter(
+            (payment) =>
+              payment.buyerId === buyer.id &&
+              payment.direction === 'COLLECT_CREDIT' &&
+              (!payment.allocations || payment.allocations.length === 0)
+          )
+          .reduce((sum, payment) => sum + payment.amountKHR, 0);
         const allocationResult = isCollection
-          ? allocateCreditPayment(prev.tickets, buyer.id, amountKHR)
+          ? allocateCreditPayment(
+              prev.tickets,
+              buyer.id,
+              amountKHR,
+              priorUnallocatedCollectionsKHR
+            )
           : null;
         const payment = {
           id: `pay_${Date.now()}_${prev.payments.length}`,
