@@ -68,7 +68,7 @@ begin
   v_failed := false;
   begin
     perform public.ledger_allocate_payment(v_receipt,'POS_ORDER','order-15',
-      'ALLOCATE',1000,40000,'alloc-15-3','alloc-fp-15-3');
+      'ALLOCATE',1001,40040,'alloc-15-3','alloc-fp-15-3');
   exception when others then v_failed := true;
   end;
   if not v_failed then raise exception 'Over-allocation was accepted'; end if;
