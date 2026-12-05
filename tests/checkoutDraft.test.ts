@@ -87,5 +87,5 @@ test('Checkout draft: clear removes only the scoped draft', () => {
 });
 
 test('Checkout draft: accepts a submitted marker for post-refresh duplicate protection', () => {
-  assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: 'PM-0009' }), true);
+  assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: 'PM-0009', submittedOrderCreatedAt: '2026-12-05T02:01:00.000Z' }), true);
 });
