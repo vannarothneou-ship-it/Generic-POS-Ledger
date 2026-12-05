@@ -115,6 +115,9 @@ function isPayment(value: unknown): value is LedgerPayment {
     ['COLLECT_CREDIT', 'PAY_SETTLEMENT', 'ROLLOVER_APPLIED', 'REVERSAL'].includes(
       String(value.direction)
     ) &&
+    (value.direction !== 'COLLECT_CREDIT' || (value.amountKHR as number) > 0) &&
+    (value.direction !== 'PAY_SETTLEMENT' || (value.amountKHR as number) < 0) &&
+    (value.direction !== 'REVERSAL' || value.amountKHR === 0) &&
     (value.reversalOfPaymentId === undefined || isNonEmptyString(value.reversalOfPaymentId)) &&
     (value.reversalReason === undefined || typeof value.reversalReason === 'string') &&
     (value.allocations === undefined ||
