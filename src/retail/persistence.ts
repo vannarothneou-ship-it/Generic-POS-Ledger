@@ -297,8 +297,7 @@ export class RetailLocalStorageRepository {
 
     if (
       (this.lastRevision === null && currentRaw !== null) ||
-      (this.lastRevision !== null && currentRevision !== this.lastRevision) ||
-      (this.lastRevision !== null && currentRaw === null)
+      (this.lastRevision !== null && currentRevision !== this.lastRevision)
     ) {
       throw new RetailPersistenceError('conflict', 'Retail data changed in another tab or session. Reload before saving.');
     }
