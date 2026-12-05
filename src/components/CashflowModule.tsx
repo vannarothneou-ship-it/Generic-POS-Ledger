@@ -687,8 +687,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 </label>
                 <input
                   type="number"
-                  min={100}
-                  step={1000}
+                  min={1}
+                  step={1}
                   value={settleAmountInput}
                   onChange={(e) => setSettleAmountInput(e.target.value)}
                   className="min-h-[44px] w-full rounded-[11px] border border-[#dce1e8] dark:border-[#374151] bg-[#fafbfc] dark:bg-[#1f2634] px-3 py-2 font-mono-digits text-base font-semibold text-[#111827] dark:text-white focus:border-[#0071e3] focus:outline-none"
