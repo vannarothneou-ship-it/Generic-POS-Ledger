@@ -4,10 +4,12 @@ on:
   pull_request:
     branches:
       - main
+      - refactor/phase-05-payment-reversals
   push:
     branches:
       - main
       - refactor/phase-01-persistence-safety
+      - feature/phase-06-reconciliation
 
 permissions:
   contents: read
