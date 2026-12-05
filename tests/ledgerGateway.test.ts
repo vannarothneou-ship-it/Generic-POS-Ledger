@@ -223,7 +223,7 @@ test('Supabase gateway surfaces RPC failures and rejects missing journal IDs', a
       return { data: null, error: { message: 'permission denied', code: '42501' } };
     },
   });
-  await assert.rejects(failing.postJournal('entity-uuid', entry()), /permission denied/);
+  await assert.rejects(failing.postJournal(ENTITY_ID, entry()), /permission denied/);
 
   const empty = new SupabaseLedgerGateway({
     async rpc() {
