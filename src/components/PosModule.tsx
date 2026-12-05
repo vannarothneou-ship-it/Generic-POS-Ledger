@@ -120,6 +120,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [manualLinesOverride, setManualLinesOverride] = useState<OrderLine[] | null>(null);
   const [expandedLineIds, setExpandedLineIds] = useState<Record<string, boolean>>({});
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(() => new Set());
+  const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
   const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string>('');
   const lastRestoredScope = useRef<string | null>(null);
@@ -261,6 +263,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [rawText, selectedPosts, inputCurrency, rate, targetMode]);
 
   const activeLines = manualLinesOverride ?? parsedBatch.lines;
+  const selectedLineCount = activeLines.filter((line) => selectedLineIds.has(line.id)).length;
+  const allActiveLinesSelected = activeLines.length > 0 && selectedLineCount === activeLines.length;
 
   const totals = useMemo(() => {
     return computeBatchBreakdownTotals(activeLines, selectedBuyer?.discountPercent ?? 0);
@@ -304,6 +308,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const syncLinesAndShorthand = (updatedLines: OrderLine[]) => {
     setManualLinesOverride(updatedLines);
     setRawText(formatLinesToShorthand(updatedLines, selectedPosts));
+    setSelectedLineIds(new Set());
+    setConfirmBulkRemove(false);
   };
 
   const handleSelectBuyer = (buyerId: string) => {
@@ -506,6 +512,26 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleDeleteLine = (lineId: string) => {
     const updated = activeLines.filter((l) => l.id !== lineId);
     syncLinesAndShorthand(updated);
+  };
+
+  const handleToggleLineSelection = (lineId: string, checked: boolean) => {
+    setSelectedLineIds((previous) => {
+      const next = new Set(previous);
+      if (checked) next.add(lineId);
+      else next.delete(lineId);
+      return next;
+    });
+    setConfirmBulkRemove(false);
+  };
+
+  const handleSelectAllLines = (checked: boolean) => {
+    setSelectedLineIds(checked ? new Set(activeLines.map((line) => line.id)) : new Set());
+    setConfirmBulkRemove(false);
+  };
+
+  const handleBulkRemoveLines = () => {
+    if (selectedLineCount === 0) return;
+    syncLinesAndShorthand(activeLines.filter((line) => !selectedLineIds.has(line.id)));
   };
 
   const handleCapToRemainingBudget = () => {
@@ -1214,6 +1240,58 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
             </div>
 
+            {activeLines.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#222730] px-4 py-2">
+                <label className="inline-flex min-h-8 items-center gap-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                  <input
+                    type="checkbox"
+                    checked={allActiveLinesSelected}
+                    onChange={(event) => handleSelectAllLines(event.target.checked)}
+                    aria-label="Select all order lines"
+                    className="h-4 w-4 accent-[#0066cc] dark:accent-[#C9A86A]"
+                  />
+                  Select all lines
+                  <span className="font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
+                    {selectedLineCount > 0 ? `${selectedLineCount} selected` : ''}
+                  </span>
+                </label>
+                {selectedLineCount > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {confirmBulkRemove ? (
+                      <>
+                        <span role="status" className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">
+                          Remove {selectedLineCount} selected line{selectedLineCount === 1 ? '' : 's'}?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBulkRemove(false)}
+                          className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] px-2 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleBulkRemoveLines}
+                          className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white"
+                        >
+                          Confirm remove
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkRemove(true)}
+                        className="apple-btn-press h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#DC2626]/40 px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#F87171]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Remove selected
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeLines.length === 0 ? (
               <div className="flex-1 px-5 py-12 text-center text-sm text-[#6b7280] dark:text-[#7D8590]">
                 Enter codes on the left (e.g.{' '}
@@ -1235,6 +1313,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <table className="w-full min-w-[460px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+                      <th className="w-8 py-2 pr-1">
+                        <span className="sr-only">Select</span>
+                      </th>
                       <th className="py-2 pr-2">Code</th>
                       <th className="py-2 px-2">Channels</th>
                       <th className="py-2 px-2">Unit Rate</th>
@@ -1254,6 +1335,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       return (
                         <React.Fragment key={line.id}>
                           <tr className="h-[46px] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]/70 transition-colors">
+                            <td className="py-1.5 pr-1 align-middle">
+                              <input
+                                type="checkbox"
+                                checked={selectedLineIds.has(line.id)}
+                                onChange={(event) => handleToggleLineSelection(line.id, event.target.checked)}
+                                aria-label={`Select line ${line.normalizedCode}`}
+                                className="h-4 w-4 accent-[#0066cc] dark:accent-[#C9A86A]"
+                              />
+                            </td>
                             {/* Column 1: Bold CODE + variant count + Pinned indicator */}
                             <td className="py-1.5 pr-2 whitespace-nowrap align-middle">
                               <div className="flex items-center gap-1.5">
@@ -1438,7 +1528,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           {/* Inline Expanded Variant Sub-row */}
                           {isExpandedOpen && line.expandedNumbers.length > 1 && (
                             <tr className="bg-[#f4f6f9] dark:bg-[#0B0D10]">
-                              <td colSpan={4} className="px-2 py-2">
+                              <td colSpan={5} className="px-2 py-2">
                                 <div className="flex flex-wrap gap-1">
                                   {line.expandedNumbers.map((num) => (
                                     <span
