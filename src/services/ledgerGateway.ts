@@ -56,8 +56,14 @@ interface LocalLedgerEnvelope {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function requireEntityId(entityId: string): void {
-  if (!UUID_PATTERN.test(entityId)) {
-    throw new LedgerGatewayError('A valid ledger entity UUID is required.');
+  if (typeof entityId !== 'string' || entityId.trim().length === 0) {
+    throw new LedgerGatewayError('A ledger entity ID is required.');
+  }
+}
+
+function requireUuid(value: string, label: string): void {
+  if (!UUID_PATTERN.test(value)) {
+    throw new LedgerGatewayError(`${label} must be a UUID for Supabase posting.`);
   }
 }
 
@@ -160,6 +166,7 @@ export class SupabaseLedgerGateway implements LedgerGateway {
 
   async postJournal(entityId: string, entry: JournalEntry): Promise<LedgerGatewayResult> {
     requireEntityId(entityId);
+    requireUuid(entityId, 'Ledger entity ID');
     validateJournalEntry(entry);
 
     if (entry.id.length > 64) {
@@ -169,9 +176,7 @@ export class SupabaseLedgerGateway implements LedgerGateway {
         entry.idempotencyKey.length > 160 || entry.payloadHash.length > 256) {
       throw new LedgerGatewayError('Journal identity fields exceed the database length limits.');
     }
-    if (entry.reversalOfEntryId && !UUID_PATTERN.test(entry.reversalOfEntryId)) {
-      throw new LedgerGatewayError('Supabase reversal target must be a journal UUID.');
-    }
+    if (entry.reversalOfEntryId) requireUuid(entry.reversalOfEntryId, 'Reversal target ID');
 
     const lines = entry.lines.map((line) => {
       if (!UUID_PATTERN.test(line.accountId)) {
