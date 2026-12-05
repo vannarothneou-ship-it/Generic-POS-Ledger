@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { lazy } from 'react';
 import { InvoiceModal } from './components/InvoiceModal';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 
