@@ -72,7 +72,8 @@ test('Repository: initializes demo state only when no saved value exists', () =>
   assert.ok(Array.isArray(loaded.tickets));
   assert.ok(loaded.settings);
   assert.ok(behavior.value, 'initial state should be persisted');
-  assert.deepEqual(JSON.parse(behavior.value!), loaded);
+  // JSON storage omits optional properties whose value is undefined.
+  assert.deepEqual(JSON.parse(behavior.value!), JSON.parse(JSON.stringify(loaded)));
 });
 
 test('Repository: saves and reloads the existing snapshot', () => {
@@ -101,7 +102,7 @@ test('Repository: defaults missing legacy payments to an empty array', () => {
     buyers: seed.buyers,
     tickets: seed.tickets,
     drawResults: seed.drawResults,
-    settings: seed.settings,
+    settings: DEFAULT_SETTINGS,
   };
   behavior.value = JSON.stringify(legacySnapshot);
 
