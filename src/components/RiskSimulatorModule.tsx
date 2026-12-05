@@ -42,8 +42,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   );
 
   const monteCarlo = useMemo(() => {
-    void simSeed;
-    return runMonteCarloSimulation(sessionOrders, 10000);
+    return runMonteCarloSimulation(sessionOrders, 10000, simSeed);
   }, [sessionOrders, simSeed]);
 
   const stressOutput = useMemo(
