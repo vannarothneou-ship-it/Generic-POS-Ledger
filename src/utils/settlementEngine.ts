@@ -777,6 +777,22 @@ export function computeOutstandingSettlementByOrder(
   const activePayouts = payments.filter(
     (payment) => payment.direction === 'PAY_SETTLEMENT' && !reversedIds.has(payment.id)
   );
+  const legacyCollectionsByBuyer = new Map<string, number>();
+  for (const payment of payments) {
+    if (
+      payment.direction === 'COLLECT_CREDIT' &&
+      !reversedIds.has(payment.id) &&
+      (!payment.allocations || payment.allocations.length === 0)
+    ) {
+      if (!Number.isSafeInteger(payment.amountKHR) || payment.amountKHR <= 0) {
+        throw new Error(`Legacy credit collection ${payment.id} has an invalid amount.`);
+      }
+      legacyCollectionsByBuyer.set(
+        payment.buyerId,
+        addKHR(legacyCollectionsByBuyer.get(payment.buyerId) ?? 0, payment.amountKHR)
+      );
+    }
+  }
   const allocatedByOrder = new Map<string, number>();
 
   for (const payment of activePayouts) {
@@ -823,9 +839,13 @@ export function computeOutstandingSettlementByOrder(
   const dueByOrder = new Map(rebateByOrder);
   const buyerIds = new Set(activeOrders.map((order) => order.buyerId));
   for (const buyerId of buyerIds) {
-    let creditRemaining = sumKHR(activeOrders
+    const outstandingCredit = sumKHR(activeOrders
       .filter((order) => order.buyerId === buyerId && order.paymentMode === 'CREDIT')
       .map((order) => subtractKHR(order.netTotalKHR, order.paidAmountKHR)));
+    let creditRemaining = Math.max(
+      0,
+      subtractKHR(outstandingCredit, legacyCollectionsByBuyer.get(buyerId) ?? 0)
+    );
     const eligible = activeOrders
       .filter((order) => order.buyerId === buyerId && (dueByOrder.get(order.id) ?? 0) > 0)
       .sort((a, b) =>
