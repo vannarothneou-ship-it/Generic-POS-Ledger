@@ -28,6 +28,32 @@ function requireDate(value: string, label: string): void {
   }
 }
 
+const FX_RATE_SCALE = 100_000_000n;
+const USD_CENTS_PER_DOLLAR = 100n;
+
+function parseFxRateScaled(rate: string): bigint {
+  if (!/^\d{1,12}(?:\.\d{1,8})?$/.test(rate)) {
+    throw new JournalValidationError('FX rate must be a positive decimal string with at most 8 fractional digits.');
+  }
+  const [whole, fraction = ''] = rate.split('.');
+  const scaled = BigInt(whole) * FX_RATE_SCALE + BigInt(fraction.padEnd(8, '0'));
+  if (scaled <= 0n) {
+    throw new JournalValidationError('FX rate must be greater than zero.');
+  }
+  return scaled;
+}
+
+function expectedKhrFromUsdCents(amountCents: number, rate: string): number {
+  const numerator = BigInt(amountCents) * parseFxRateScaled(rate);
+  const denominator = USD_CENTS_PER_DOLLAR * FX_RATE_SCALE;
+  // Match PostgreSQL round(numeric, 0): nearest whole riel, halves away from zero.
+  const rounded = (numerator + denominator / 2n) / denominator;
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new JournalValidationError('Converted KHR amount exceeds the safe integer range.');
+  }
+  return Number(rounded);
+}
+
 function addSafe(total: number, amount: number, label: string): number {
   const next = total + amount;
   if (!Number.isSafeInteger(next)) {
@@ -56,6 +82,8 @@ export function validateJournalEntry(entry: JournalEntry): void {
   const lineIds = new Set<string>();
   let debits = 0;
   let credits = 0;
+  let functionalDebitsKHR = 0;
+  let functionalCreditsKHR = 0;
   for (const line of entry.lines) {
     requireText(line.id, 'Journal line ID');
     requireText(line.accountId, 'Account ID');
@@ -69,16 +97,58 @@ export function validateJournalEntry(entry: JournalEntry): void {
     if (!Number.isSafeInteger(line.amountMinor) || line.amountMinor <= 0) {
       throw new JournalValidationError('Journal line amounts must be positive safe integers in minor units.');
     }
+
+    const fxFields = [line.fxRateKhrPerUSD, line.fxRateSource, line.fxRateAt];
+    if (line.currency === 'KHR') {
+      if (fxFields.some((value) => value !== undefined)) {
+        throw new JournalValidationError('KHR source lines must not carry FX evidence.');
+      }
+      if (
+        line.functionalAmountKHR !== undefined &&
+        (!Number.isSafeInteger(line.functionalAmountKHR) ||
+          line.functionalAmountKHR !== line.amountMinor)
+      ) {
+        throw new JournalValidationError('KHR functional amount must equal the whole-riel source amount.');
+      }
+    } else {
+      if (!Number.isSafeInteger(line.functionalAmountKHR) || (line.functionalAmountKHR ?? 0) <= 0) {
+        throw new JournalValidationError('USD source lines require a positive whole-KHR functional amount.');
+      }
+      requireText(line.fxRateKhrPerUSD, 'USD FX rate');
+      requireText(line.fxRateSource, 'USD FX rate source');
+      requireText(line.fxRateAt, 'USD FX rate timestamp');
+      if (
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(line.fxRateAt) ||
+        Number.isNaN(Date.parse(line.fxRateAt))
+      ) {
+        throw new JournalValidationError('USD FX rate timestamp must be an ISO date-time with an explicit timezone.');
+      }
+      const expectedKhr = expectedKhrFromUsdCents(line.amountMinor, line.fxRateKhrPerUSD);
+      if (line.functionalAmountKHR !== expectedKhr) {
+        throw new JournalValidationError(
+          `USD line KHR carrying amount must equal the FX snapshot result (${expectedKhr}).`
+        );
+      }
+    }
+
+    const functionalAmountKHR = line.functionalAmountKHR ?? line.amountMinor;
     if (line.side === 'DEBIT') {
       debits = addSafe(debits, line.amountMinor, 'Journal debit total');
+      functionalDebitsKHR = addSafe(functionalDebitsKHR, functionalAmountKHR, 'Journal KHR debit total');
     } else if (line.side === 'CREDIT') {
       credits = addSafe(credits, line.amountMinor, 'Journal credit total');
+      functionalCreditsKHR = addSafe(functionalCreditsKHR, functionalAmountKHR, 'Journal KHR credit total');
     } else {
       throw new JournalValidationError('Journal line side must be DEBIT or CREDIT.');
     }
   }
   if (debits !== credits) {
     throw new JournalValidationError(`Journal entry is unbalanced: debits ${debits}, credits ${credits}.`);
+  }
+  if (functionalDebitsKHR !== functionalCreditsKHR) {
+    throw new JournalValidationError(
+      `Journal entry is unbalanced in functional KHR: debits ${functionalDebitsKHR}, credits ${functionalCreditsKHR}.`
+    );
   }
   if (entry.reversalOfEntryId !== undefined) {
     requireText(entry.reversalOfEntryId, 'Reversed journal entry ID');
@@ -161,7 +231,16 @@ export function validateJournalReversal(
   }
 
   const signature = (lines: readonly JournalLine[]) =>
-    lines.map((line) => `${line.accountId}|${line.currency}|${line.side}|${line.amountMinor}`).sort();
+    lines.map((line) => [
+      line.accountId,
+      line.currency,
+      line.side,
+      line.amountMinor,
+      line.functionalAmountKHR ?? line.amountMinor,
+      line.fxRateKhrPerUSD ?? '',
+      line.fxRateSource ?? '',
+      line.fxRateAt ?? '',
+    ].join('|')).sort();
   const expected = signature(original.lines.map((line) => ({
     ...line,
     side: line.side === 'DEBIT' ? 'CREDIT' : 'DEBIT',
