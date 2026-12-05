@@ -18,6 +18,29 @@
   --text-secondary: #374151;
   --text-muted: #6b7280;
   --accent-primary: #0066cc;
+  --surface-raised: #ffffff;
+  --surface-inset: #eef1f5;
+  --text-tertiary: #6b7280;
+  --focus-ring: #0066cc;
+  --radius-control: 5px;
+  --radius-panel: 6px;
+  --type-xs: 0.6875rem;
+  --type-sm: 0.75rem;
+  --type-body: 0.8125rem;
+  --type-section: 0.9375rem;
+  --type-display: 1.5rem;
+  --status-success-bg: #e8f3ee;
+  --status-success-fg: #176b4a;
+  --status-success-border: #b8d8c7;
+  --status-warning-bg: #fff4df;
+  --status-warning-fg: #875a13;
+  --status-warning-border: #ead2a2;
+  --status-danger-bg: #fcebec;
+  --status-danger-fg: #9c3434;
+  --status-danger-border: #e8b9bc;
+  --status-neutral-bg: #eef1f5;
+  --status-neutral-fg: #374151;
+  --status-neutral-border: #cfd6df;
 }
 
 html.dark {
@@ -30,6 +53,22 @@ html.dark {
   --text-secondary: #D1D5DB;
   --text-muted: #7D8590;
   --accent-primary: #C9A86A;
+  --surface-raised: #171B22;
+  --surface-inset: #0e1116;
+  --text-tertiary: #9aa3af;
+  --focus-ring: #C9A86A;
+  --status-success-bg: rgba(52, 211, 153, 0.12);
+  --status-success-fg: #6ee7b7;
+  --status-success-border: rgba(52, 211, 153, 0.42);
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-fg: #fbbf24;
+  --status-warning-border: rgba(245, 158, 11, 0.42);
+  --status-danger-bg: rgba(248, 113, 113, 0.12);
+  --status-danger-fg: #fca5a5;
+  --status-danger-border: rgba(248, 113, 113, 0.42);
+  --status-neutral-bg: #202630;
+  --status-neutral-fg: #d1d5db;
+  --status-neutral-border: #394252;
 }
 
 html {
@@ -171,6 +210,63 @@ input[inputmode="numeric"] {
 .ledger-card {
   background-color: var(--bg-surface);
   border-color: var(--border-hairline);
+}
+
+/* Shared semantic states: communicate meaning with label, tone and border. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--status-neutral-border);
+  border-radius: var(--radius-control);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-fg);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.status-badge--success,
+.status-panel--positive {
+  border-color: var(--status-success-border);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+.status-badge--warning {
+  border-color: var(--status-warning-border);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+}
+.status-badge--danger,
+.status-badge--reversal,
+.status-panel--negative {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+
+/* Right-aligned table columns are financial/quantitative by convention. */
+table :is(th, td).text-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* The batch-entry surface is used at a physical counter: keep controls tappable. */
+.pos-workspace :is(button, input:not([type="checkbox"]), select) {
+  min-height: 44px;
+}
+.pos-workspace button {
+  min-width: 44px;
+  touch-action: manipulation;
+}
+.pos-workspace input[type="checkbox"] {
+  min-width: 20px;
+  min-height: 20px;
+}
+.pos-workspace :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* High contrast structural reinforcement */

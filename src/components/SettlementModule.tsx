@@ -454,10 +454,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         </div>
 
         <div
-          className={`ledger-card rounded-[6px] border p-4 ${
-            netMarginKHR >= 0
-              ? 'border-[#1F8F7A]/45 bg-[#1F8F7A]/10'
-              : 'border-[#DC2626]/45 bg-[#DC2626]/10'
+          className={`ledger-card status-panel rounded-[6px] border p-4 ${
+            netMarginKHR >= 0 ? 'status-panel--positive' : 'status-panel--negative'
           }`}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
@@ -466,8 +464,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           <div
             className={`mt-1.5 font-mono-digits text-2xl font-bold ${
               netMarginKHR >= 0
-                ? 'text-[#1F8F7A] dark:text-[#34D399]'
-                : 'text-[#DC2626] dark:text-[#FCA5A5]'
+                ? 'text-[var(--status-success-fg)]'
+                : 'text-[var(--status-danger-fg)]'
             }`}
           >
             {formatMoney(netMarginKHR, rate, settings.currencyDisplay)}
@@ -832,8 +830,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               No active orders in this session yet.
             </div>
           ) : (
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066cc] dark:focus-visible:outline-[#C9A86A]" role="region" aria-label="Customer and partner settlement preview table" tabIndex={0}>
               <table className="w-full min-w-[740px] text-left text-[13px]">
+                <caption className="pb-2 text-left text-[10px] font-medium normal-case tracking-normal text-[#6b7280] dark:text-[#7D8590] md:hidden">Swipe horizontally to view all columns</caption>
                 <thead>
                   <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
                     <th className="py-2 pr-3">Customer / Partner</th>
@@ -908,8 +907,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               No matching codes found across {activeOrders.length} active orders. Operator retains 100% of Net Billed Sales.
             </div>
           ) : (
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066cc] dark:focus-visible:outline-[#C9A86A]" role="region" aria-label="Matched orders and settlements table" tabIndex={0}>
               <table className="w-full min-w-[780px] text-left text-[13px]">
+                <caption className="pb-2 text-left text-[10px] font-medium normal-case tracking-normal text-[#6b7280] dark:text-[#7D8590] md:hidden">Swipe horizontally to view all columns</caption>
                 <thead>
                   <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
                     <th className="py-2 pr-3">Order #</th>
