@@ -135,7 +135,7 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
   if (!isRecord(value) || !isRecord(value.posts)) return false;
   const expectedPosts = ALL_POSTS;
   const validPosts = expectedPosts.every((post) => {
-    const codes = value.posts?.[post];
+    const codes: unknown = Reflect.get(value.posts as object, post);
     return (
       isRecord(codes) &&
       typeof codes.twoDigit === 'string' &&
