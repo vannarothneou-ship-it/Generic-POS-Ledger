@@ -19,7 +19,7 @@ concurrency:
 jobs:
   verify:
     name: Test, typecheck, and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -41,3 +41,26 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Install Chromium smoke-test browser
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Start production preview
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/generic-pos-preview.log 2>&1 &
+          echo $! > /tmp/generic-pos-preview.pid
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/generic-pos-preview.log
+          exit 1
+
+      - name: Run Chromium browser reliability smoke test
+        run: node tests/browser-smoke.mjs
+        env:
+          PREVIEW_URL: http://127.0.0.1:4173
