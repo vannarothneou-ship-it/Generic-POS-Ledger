@@ -95,6 +95,12 @@ export default function App() {
 
   const { buyers, orders, windowResults, payments, settings } = appState;
 
+  // Keep assistive technology and browser language tools aligned with the
+  // operator's current language preference (BILINGUAL uses English as primary).
+  useEffect(() => {
+    document.documentElement.lang = settings.languageMode === 'KM' ? 'km' : 'en';
+  }, [settings.languageMode]);
+
   // Persist all state changes
   useEffect(() => {
     if (storageError) return;

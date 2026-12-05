@@ -116,6 +116,8 @@ export interface OrderLine {
   expandedNumbers: string[];
   currency: OrderCurrency;
   originalAmount: number; // e.g. 2 for 2$, 500 for 500 KHR
+  /** Exchange rate used when a USD amount was converted; absent on legacy lines and KHR lines. */
+  exchangeRateKHRPerUSD?: number;
   unitRateKHR: number;
   hasExplicitAmount?: boolean;
   rateOrigin?: 'EXPLICIT' | 'INHERITED' | 'QUICK_PRICE';

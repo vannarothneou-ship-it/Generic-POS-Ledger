@@ -11,8 +11,23 @@ test('Backup: serializes and verifies a complete versioned snapshot round trip',
   const parsed = parseBackup(raw);
 
   assert.equal(parsed.format, 'generic-pos-ledger-backup');
-  assert.equal(parsed.version, 1);
+  assert.equal(parsed.version, 2);
   assert.deepEqual(parsed.snapshot, JSON.parse(JSON.stringify(snapshot)));
+});
+
+
+test('Backup: migrates version 1 envelopes to version 2 without changing historical snapshot values', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const v2 = JSON.parse(serializeBackup(snapshot, '2026-12-05T03:00:00.000Z'));
+  const legacyLine = v2.snapshot.orders[0]?.lines[0];
+  if (legacyLine) delete legacyLine.exchangeRateKHRPerUSD;
+  const v1 = { ...v2, version: 1 };
+
+  const migrated = parseBackup(JSON.stringify(v1));
+  assert.equal(migrated.version, 2);
+  assert.deepEqual(migrated.snapshot, v1.snapshot);
+  assert.equal(migrated.snapshot.orders[0].grossTotalKHR, snapshot.orders[0].grossTotalKHR);
 });
 
 test('Backup: rejects malformed JSON and unsupported envelope versions', () => {
