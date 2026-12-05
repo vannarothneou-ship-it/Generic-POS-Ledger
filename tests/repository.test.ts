@@ -169,3 +169,50 @@ test('Repository: demo reset reports persistence failure instead of claiming suc
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
 });
+
+test('Repository: detects stale writes from another tab instead of overwriting newer snapshots', () => {
+  const behavior: StorageBehavior = { value: null };
+  installStorage(behavior);
+
+  const firstTab = new LocalStorageRepository();
+  const secondTab = new LocalStorageRepository();
+  const firstSnapshot = firstTab.loadState();
+  const secondSnapshot = secondTab.loadState();
+
+  firstTab.saveState({
+    ...firstSnapshot,
+    settings: { ...firstSnapshot.settings, hostName: 'First tab' },
+  });
+
+  assert.throws(
+    () => secondTab.saveState({
+      ...secondSnapshot,
+      settings: { ...secondSnapshot.settings, hostName: 'Stale second tab' },
+    }),
+    (error: unknown) =>
+      error instanceof RepositoryStorageError && error.operation === 'conflict'
+  );
+
+  const persisted = JSON.parse(behavior.value!);
+  assert.equal(persisted.settings.hostName, 'First tab');
+  assert.equal(persisted._revision, 2);
+});
+
+test('Repository: upgrades legacy snapshots with a revision on their next save', () => {
+  const seed = createSeedDataset();
+  const legacy = {
+    buyers: seed.buyers,
+    orders: seed.orders,
+    windowResults: seed.windowResults,
+    payments: [],
+    settings: DEFAULT_SETTINGS,
+  };
+  const behavior: StorageBehavior = { value: JSON.stringify(legacy) };
+  installStorage(behavior);
+
+  const repository = new LocalStorageRepository();
+  const loaded = repository.loadState();
+  repository.saveState(loaded);
+
+  assert.equal(JSON.parse(behavior.value!)._revision, 1);
+});
