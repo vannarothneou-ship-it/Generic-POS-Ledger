@@ -39,3 +39,86 @@ test('Backup: refuses incomplete snapshots and invalid export timestamps', () =>
     /invalid application snapshot/
   );
 });
+
+
+test('Backup: rejects malformed nested buyer, order, and settings values', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      buyers: [{ ...snapshot.buyers[0], discountPercent: 150 }],
+    }),
+    /invalid application snapshot/
+  );
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      orders: [{ ...snapshot.orders[0], paidAmountKHR: snapshot.orders[0].netTotalKHR + 1 }],
+    }),
+    /invalid application snapshot/
+  );
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      settings: { ...DEFAULT_SETTINGS, exchangeRateKHRPerUSD: 0 },
+    }),
+    /invalid application snapshot/
+  );
+});
+
+test('Backup: rejects duplicate entity IDs and malformed window reference records', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const firstBuyer = snapshot.buyers[0];
+
+  assert.throws(
+    () => serializeBackup({ ...snapshot, buyers: [...snapshot.buyers, { ...firstBuyer }] }),
+    /invalid application snapshot/
+  );
+  const [windowKey, windowRecord] = Object.entries(snapshot.windowResults)[0];
+  assert.ok(windowKey);
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      windowResults: {
+        ...snapshot.windowResults,
+        [windowKey]: { ...windowRecord, posts: {} },
+      },
+    }),
+    /invalid application snapshot/
+  );
+});
+
+test('Backup: rejects allocations with mismatched totals or missing order references', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const orderId = snapshot.orders[0].id;
+  const payment = {
+    id: 'backup-payment-1',
+    date: '2026-12-05',
+    buyerId: snapshot.buyers[0].id,
+    buyerName: snapshot.buyers[0].name,
+    amountKHR: 1000,
+    direction: 'COLLECT_CREDIT' as const,
+    allocations: [{ orderId, amountKHR: 500 }],
+    note: 'Backup validation fixture',
+    createdAt: '2026-12-05T03:00:00.000Z',
+  };
+
+  assert.throws(
+    () => serializeBackup({ ...snapshot, payments: [payment] }),
+    /invalid application snapshot/
+  );
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      payments: [{
+        ...payment,
+        allocations: [{ orderId: 'missing-order', amountKHR: 1000 }],
+      }],
+    }),
+    /invalid application snapshot/
+  );
+});
