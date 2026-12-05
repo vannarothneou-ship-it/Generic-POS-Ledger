@@ -128,3 +128,15 @@ test('Ledger summary: allocated collections are not deducted twice; legacy unall
   assert.equal(legacySummary.unpaidCreditKHR, 4500);
   assert.equal(legacySummary.netBalanceDueFromBuyerKHR, 4500);
 });
+
+test('Payment allocation: legacy unallocated collections reserve the oldest ticket balance first', () => {
+  const first = ticket('PM-0001', 5000, '2026-12-04T08:00:00.000Z');
+  const second = ticket('PM-0002', 5000, '2026-12-04T09:00:00.000Z');
+  const result = allocateCreditPayment([first, second], buyer.id, 4000, 2000);
+  assert.deepEqual(result.allocations, [
+    { ticketId: 'PM-0001', amountKHR: 3000 },
+    { ticketId: 'PM-0002', amountKHR: 1000 },
+  ]);
+  assert.equal(result.tickets[0].paidAmountKHR, 3000);
+  assert.equal(result.tickets[1].paidAmountKHR, 1000);
+});
