@@ -97,6 +97,24 @@ test('journal: rounds USD cents to whole riel using integer half-up arithmetic',
   })), /FX snapshot result \(41\)/);
 });
 
+
+test('journal: rejects source-balanced USD lines that do not balance in functional KHR', () => {
+  const debit = {
+    id: 'usd-debit', accountId: 'cash-usd', side: 'DEBIT' as const,
+    amountMinor: 100, currency: 'USD' as const, functionalAmountKHR: 4000,
+    fxRateKhrPerUSD: '4000', fxRateSource: 'rate-source',
+    fxRateAt: '2026-12-05T10:00:00.000Z',
+  };
+  const credit = {
+    ...debit, id: 'usd-credit', accountId: 'sales-usd', side: 'CREDIT' as const,
+    functionalAmountKHR: 4010, fxRateKhrPerUSD: '4010',
+  };
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: [debit, credit],
+  })), /unbalanced in functional KHR/);
+});
+
 test('journal: KHR source lines reject FX metadata and mismatched carrying amounts', () => {
   assert.throws(() => validateJournalEntry(entry({
     lines: entry().lines.map((line) => ({ ...line, fxRateSource: 'not-applicable' })),
