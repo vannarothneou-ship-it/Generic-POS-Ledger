@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Banknote, CheckCircle2, Download, RotateCcw } from 'lucide-react';
 import {
   ALL_POSTS,
   AppSettings,
@@ -24,6 +24,7 @@ import {
   getDrawKey,
 } from '../utils/settlementEngine';
 import { reconcileLedger } from '../utils/ledgerReconciliation';
+import { buildFinancialReport, financialReportToCsv } from '../utils/financialReporting';
 
 interface CashflowModuleProps {
   selectedDate: string;
@@ -63,6 +64,9 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [settleAmountInput, setSettleAmountInput] = useState<string>('');
   const [settleNoteInput, setSettleNoteInput] = useState<string>('');
   const [settleError, setSettleError] = useState<string | null>(null);
+  const [reportFromDate, setReportFromDate] = useState(() => offsetDateISO(selectedDate, -6));
+  const [reportToDate, setReportToDate] = useState(selectedDate);
+  const [openingCashInput, setOpeningCashInput] = useState('');
 
   const pmMetrics = useMemo(
     () =>
@@ -203,6 +207,25 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     () => reconcileLedger(buyers, tickets, payments),
     [buyers, tickets, payments]
   );
+  const openingCashValue = openingCashInput.trim() === '' ? undefined : Number(openingCashInput);
+  const openingCashValid = openingCashValue === undefined ||
+    (Number.isSafeInteger(openingCashValue) && openingCashValue >= 0);
+  const financialReport = useMemo(() => {
+    if (reportFromDate > reportToDate || !openingCashValid) return null;
+    return buildFinancialReport(tickets, payments, reportFromDate, reportToDate, openingCashValue);
+  }, [tickets, payments, reportFromDate, reportToDate, openingCashValue, openingCashValid]);
+  const handleExportFinancialReport = () => {
+    if (!financialReport) return;
+    const blob = new Blob([financialReportToCsv(financialReport)], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `financial-report-${reportFromDate}-to-${reportToDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
@@ -262,6 +285,75 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         <p className="mt-4 text-xs text-[#6b7280] dark:text-[#94a3b8]">
           This scan never edits tickets, payments, or customer balances. Legacy unallocated entries require manual review.
         </p>
+      </section>
+
+      {/* Date-range financial and cash movement report */}
+      <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-white">
+              Financial & Cash Movement Report
+            </h3>
+            <p className="mt-1 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+              Sales are separated from actual recorded cash receipts and payouts
+            </p>
+          </div>
+          <button type="button" onClick={handleExportFinancialReport} disabled={!financialReport}
+            className="apple-btn-press inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#dce1e8] dark:border-[#374151] px-3 text-xs font-semibold text-[#374151] dark:text-[#e2e8f0] disabled:opacity-40">
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="text-xs font-medium text-[#6b7280] dark:text-[#94a3b8]">From date
+            <input type="date" value={reportFromDate} max={reportToDate} onChange={(event) => setReportFromDate(event.target.value)} className="mt-1 block min-h-[42px] w-full rounded-lg border border-[#dce1e8] dark:border-[#374151] bg-transparent px-3 text-sm text-[#111827] dark:text-white" />
+          </label>
+          <label className="text-xs font-medium text-[#6b7280] dark:text-[#94a3b8]">To date
+            <input type="date" value={reportToDate} min={reportFromDate} onChange={(event) => setReportToDate(event.target.value)} className="mt-1 block min-h-[42px] w-full rounded-lg border border-[#dce1e8] dark:border-[#374151] bg-transparent px-3 text-sm text-[#111827] dark:text-white" />
+          </label>
+          <label className="text-xs font-medium text-[#6b7280] dark:text-[#94a3b8]">Opening cash (optional · KHR)
+            <input type="number" min="0" step="1" value={openingCashInput} onChange={(event) => setOpeningCashInput(event.target.value)} placeholder="Enter counted opening cash" className="mt-1 block min-h-[42px] w-full rounded-lg border border-[#dce1e8] dark:border-[#374151] bg-transparent px-3 text-sm text-[#111827] dark:text-white" />
+          </label>
+        </div>
+        {!openingCashValid && <p className="mt-2 text-xs text-red-600 dark:text-red-300">Opening cash must be a non-negative whole-riel amount.</p>}
+        {reportFromDate > reportToDate && <p className="mt-2 text-xs text-red-600 dark:text-red-300">The start date must be on or before the end date.</p>}
+        {financialReport && <>
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[
+              ['Net sales', financialReport.totals.netSalesKHR],
+              ['Cash sales', financialReport.totals.cashSalesKHR],
+              ['Credit sales', financialReport.totals.creditSalesKHR],
+              ['Customer collections', financialReport.totals.customerCollectionsKHR],
+              ['Payouts paid', financialReport.totals.payoutsPaidKHR],
+              ['Cash inflows', financialReport.totals.cashInflowsKHR],
+              ['Cash outflows', financialReport.totals.cashOutflowsKHR],
+              ['Net cash movement', financialReport.totals.netCashMovementKHR],
+            ].map(([label, value]) => <div key={label} className="rounded-xl border border-[#edf0f5] dark:border-[#2A303C] p-3">
+              <div className="text-xs text-[#6b7280] dark:text-[#94a3b8]">{label}</div>
+              <div className="mt-1 font-mono-digits text-sm font-semibold text-[#111827] dark:text-white">{formatKHR(Number(value))}</div>
+            </div>)}
+          </div>
+          {financialReport.closingCashEstimateKHR !== null && <div className="mt-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/20 p-3">
+            <div className="text-xs text-emerald-800 dark:text-emerald-300">Estimated closing cash · Opening cash + net cash movement</div>
+            <div className="mt-1 font-mono-digits text-lg font-semibold text-emerald-900 dark:text-emerald-200">{formatKHR(financialReport.closingCashEstimateKHR)}</div>
+          </div>}
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead><tr className="border-b border-[#edf0f5] dark:border-[#2A303C] text-[#6b7280] dark:text-[#94a3b8]">
+                <th className="py-2 pr-3">Date</th><th className="py-2 pr-3 text-right">Net sales</th><th className="py-2 pr-3 text-right">Collections</th><th className="py-2 pr-3 text-right">Payouts</th><th className="py-2 text-right">Net cash movement</th>
+              </tr></thead>
+              <tbody>{financialReport.days.map((day) => <tr key={day.date} className="border-b border-[#edf0f5] dark:border-[#2A303C]">
+                <td className="py-2 pr-3 font-medium text-[#111827] dark:text-white">{day.date}</td>
+                <td className="py-2 pr-3 text-right font-mono-digits">{formatKHR(day.netSalesKHR)}</td>
+                <td className="py-2 pr-3 text-right font-mono-digits">{formatKHR(day.customerCollectionsKHR)}</td>
+                <td className="py-2 pr-3 text-right font-mono-digits">{formatKHR(day.payoutsPaidKHR)}</td>
+                <td className="py-2 text-right font-mono-digits font-semibold">{formatKHR(day.netCashMovementKHR)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+            Cash inflows = cash-mode ticket sales + recorded customer collections. Credit sales are receivables, not cash. Payouts reduce cash; rollover entries are non-cash. Closing cash is an estimate based on the opening balance entered here, not a bank or drawer reconciliation.
+          </p>
+        </>}
       </section>
 
       {/* Scope Switcher */}
