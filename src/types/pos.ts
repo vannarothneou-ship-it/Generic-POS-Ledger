@@ -200,7 +200,7 @@ export interface LedgerPayment {
   reversalOfPaymentId?: string;
   /** Required operator explanation stored on the reversal event. */
   reversalReason?: string;
-  /** Order-level allocation for newly recorded credit collections. Legacy payments may omit this. */
+  /** Order-level allocation for credit collections and settlement payouts. Legacy payments may omit this. */
   allocations?: PaymentAllocation[];
   note: string;
   createdAt: string;

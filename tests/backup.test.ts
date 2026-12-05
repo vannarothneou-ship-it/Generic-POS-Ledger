@@ -164,3 +164,43 @@ test('Backup: rejects payment amounts whose signs contradict their direction', (
     snapshot: { ...envelope.snapshot, payments: [validLegacyCollection, validSettlement] },
   })));
 });
+
+
+test('Backup: round-trips order-linked outgoing settlement allocations', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const order = snapshot.orders[0];
+  const payment = {
+    id: 'backup-settlement-allocated',
+    date: order.date,
+    buyerId: order.buyerId,
+    buyerName: order.buyerName,
+    amountKHR: -1000,
+    direction: 'PAY_SETTLEMENT' as const,
+    allocations: [{ orderId: order.id, amountKHR: 1000 }],
+    note: 'Allocated settlement payout',
+    createdAt: '2026-12-05T03:00:00.000Z',
+  };
+
+  const raw = serializeBackup({ ...snapshot, payments: [payment] });
+  const parsed = parseBackup(raw);
+  assert.deepEqual(parsed.snapshot.payments, [payment]);
+
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      payments: [{ ...payment, allocations: [{ orderId: order.id, amountKHR: 999 }] }],
+    }),
+    /invalid application snapshot/
+  );
+  assert.throws(
+    () => serializeBackup({
+      ...snapshot,
+      payments: [{
+        ...payment,
+        buyerId: 'another-customer',
+      }],
+    }),
+    /invalid application snapshot/
+  );
+});
