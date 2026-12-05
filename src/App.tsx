@@ -420,13 +420,14 @@ export default function App() {
               payment.direction === 'COLLECT_CREDIT' &&
               (!payment.allocations || payment.allocations.length === 0)
           )
-          .reduce((sum, payment) => sum + payment.amountKHR, 0);
+          ;
+        const priorUnallocatedTotalKHR = sumKHR(priorUnallocatedCollectionsKHR);
         const allocationResult = isCollection
           ? allocateCreditPayment(
               prev.orders,
               buyer.id,
               amountKHR,
-              priorUnallocatedCollectionsKHR
+              priorUnallocatedTotalKHR
             )
           : null;
         const payment = {
