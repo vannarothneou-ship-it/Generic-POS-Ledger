@@ -355,7 +355,7 @@ export default function App() {
       }));
       return newOrder;
     },
-    [selectedDate, selectedSession, orders]
+    [selectedDate, selectedSession, orders, payments]
   );
 
   const handleVoidOrder = useCallback((orderId: string, reason: string) => {
