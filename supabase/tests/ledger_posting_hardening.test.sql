@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -204,6 +204,17 @@ select ok(
 reset role;
 
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+set local role authenticated;
+select is(
+  (select count(*)::int
+   from public.ledger_journal_entries
+   where entity_id = (select entity_id from test_ledger_ids)),
+  3,
+  'operator member can read source identities but has no posting permission'
+);
+reset role;
+
+
 
 select throws_ok($$
   select public.ledger_post_journal(
