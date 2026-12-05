@@ -131,7 +131,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (lastRestoredScope.current === checkoutScopeKey) return;
     lastRestoredScope.current = checkoutScopeKey;
     let draft = loadCheckoutDraft(checkoutScopeKey);
-    if (draft?.submittedOrderId && sessionOrders.some((order) => order.id === draft?.submittedOrderId)) {
+    if (draft?.submittedOrderId && sessionOrders.some((order) => order.id === draft?.submittedOrderId && order.createdAt === draft?.submittedOrderCreatedAt)) {
       clearCheckoutDraft(checkoutScopeKey);
       draft = null;
     }
@@ -574,6 +574,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         paymentMode,
         savedAt: new Date().toISOString(),
         submittedOrderId: saved.id,
+        submittedOrderCreatedAt: saved.createdAt,
       });
       setDraftNotice(recoveryMarkerSaved
         ? ''
