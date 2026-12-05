@@ -14,14 +14,11 @@ const OTHER_ENTITY_ID = '33333333-3333-4333-8333-333333333333';
 const CREATED_AT = '2026-12-05T10:00:00.000Z';
 
 function queryResult(data: unknown[], error: { message: string } | null = null) {
-  const result = {
-    select: () => result,
-    in: () => result,
-    order: () => result,
-    then: (resolve: (value: { data: unknown[]; error: { message: string } | null }) => unknown, reject?: (reason: unknown) => unknown) =>
-      Promise.resolve({ data, error }).then(resolve, reject),
-  };
-  return result;
+  return Object.assign(Promise.resolve({ data, error }), {
+    select: () => queryResult(data, error),
+    in: () => queryResult(data, error),
+    order: () => queryResult(data, error),
+  });
 }
 
 function client(options: {
