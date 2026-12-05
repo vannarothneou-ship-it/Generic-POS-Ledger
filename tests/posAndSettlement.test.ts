@@ -12,6 +12,7 @@ import {
   groupOrderLinesForReceipt,
 } from '../src/utils/invoiceFormatter.ts';
 import {
+  computeCustomerLedgerSummaries,
   computeCustomerSettlementPreviews,
   computeSessionMetrics,
   derivePostsFromRegions,
@@ -27,6 +28,8 @@ import {
   ABCD_POSTS,
   ALL_POSTS,
   BatchOrder,
+  BuyerProfile,
+  LedgerPayment,
   RegionCycleColumn,
   WindowReferenceRecord,
 } from '../src/types/pos.ts';
@@ -420,5 +423,36 @@ test('Session metrics use safe KHR aggregation and reject overflow instead of si
   assert.throws(
     () => computeSessionMetrics('2026-12-05', 'PM_1630', [first, second]),
     /safe integer/
+  );
+});
+
+
+test('Customer ledger rejects settlement payouts recorded with the wrong sign', () => {
+  const buyer: BuyerProfile = {
+    id: 'buyer-guard',
+    name: 'Guard Test',
+    role: 'AGENT',
+    discountPercent: 0,
+    rateFactorT2: 80,
+    rateFactorT3: 700,
+    defaultPaymentMode: 'CREDIT',
+    allowCreditOverflow: false,
+    sessionBudgetLimitKHR: null,
+    createdAt: '2026-12-05T00:00:00.000Z',
+  };
+  const invalidPayout: LedgerPayment = {
+    id: 'pay-invalid-payout',
+    date: '2026-12-05',
+    buyerId: buyer.id,
+    buyerName: buyer.name,
+    amountKHR: 5000,
+    direction: 'PAY_SETTLEMENT',
+    note: 'Invalid positive payout',
+    createdAt: '2026-12-05T00:00:00.000Z',
+  };
+
+  assert.throws(
+    () => computeCustomerLedgerSummaries([buyer], [], {}, [invalidPayout]),
+    /must have a negative amount/
   );
 });
