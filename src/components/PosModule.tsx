@@ -122,11 +122,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
   const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string>('');
+  const lastRestoredScope = useRef<string | null>(null);
   const checkoutScopeKey = checkoutDraftKey(selectedDate, selectedSession);
 
   // Restore only an unfinished new-order draft. Existing-order edits are
   // deliberately excluded because their source order may have changed.
   useEffect(() => {
+    if (lastRestoredScope.current === checkoutScopeKey) return;
+    lastRestoredScope.current = checkoutScopeKey;
     const draft = loadCheckoutDraft(checkoutScopeKey);
     if (draft) {
       setSelectedBuyerId(buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
