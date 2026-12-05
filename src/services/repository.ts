@@ -21,7 +21,7 @@ export interface AppStateSnapshot {
 export interface StorageRepository {
   loadState(): AppStateSnapshot;
   saveState(state: AppStateSnapshot): Promise<void>;
-  resetToDemo(): AppStateSnapshot;
+  resetToDemo(): Promise<AppStateSnapshot>;
 }
 
 export type RepositoryStorageOperation = 'read' | 'parse' | 'validate' | 'write' | 'conflict';
@@ -293,7 +293,8 @@ export class LocalStorageRepository implements StorageRepository {
     }
   }
 
-  resetToDemo(): AppStateSnapshot {
+  async resetToDemo(): Promise<AppStateSnapshot> {
+    const reset = async (): Promise<AppStateSnapshot> => {
     const seed = createSeedDataset();
     const fresh: AppStateSnapshot = {
       ...seed,
@@ -346,6 +347,12 @@ export class LocalStorageRepository implements StorageRepository {
       );
     }
     return fresh;
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return navigator.locks.request(STORAGE_WRITE_LOCK, reset);
+    }
+    return reset();
   }
 }
 
