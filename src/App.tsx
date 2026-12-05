@@ -28,6 +28,10 @@ import { AppStateSnapshot, repository } from './services/repository';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { allocateCreditPayment } from './utils/paymentAllocation';
 import { reverseCreditCollection } from './utils/paymentReversal';
+import {
+  assertOrderCanBeEdited,
+  assertOrderCanBeVoided,
+} from './utils/orderFinancialGuards';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -242,6 +246,7 @@ export default function App() {
       if (params.editingOrderId) {
         const existing = orders.find((o) => o.id === params.editingOrderId);
         if (existing) {
+          assertOrderCanBeEdited(existing, payments, params.buyer.id);
           const updatedOrder: BatchOrder = {
             ...existing,
             buyerId: params.buyer.id,
@@ -325,6 +330,9 @@ export default function App() {
   );
 
   const handleVoidOrder = useCallback((orderId: string, reason: string) => {
+    const existing = orders.find((order) => order.id === orderId);
+    if (!existing) throw new Error('The selected order could not be found.');
+    assertOrderCanBeVoided(existing, payments, reason);
     const nowISO = new Date().toISOString();
     setAppState((prev) => ({
       ...prev,
@@ -340,7 +348,7 @@ export default function App() {
           : o
       ),
     }));
-  }, []);
+  }, [orders, payments]);
 
   const handleSaveWindowResult = useCallback((record: WindowReferenceRecord) => {
     setAppState((prev) => ({
@@ -391,6 +399,14 @@ export default function App() {
       direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT',
       note: string
     ) => {
+      if (!buyer.id.trim()) throw new Error('A valid customer is required.');
+      if (!Number.isSafeInteger(amountKHR) || amountKHR <= 0) {
+        throw new Error('Payment amount must be a positive whole-riel amount.');
+      }
+      const paymentId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `pay_${crypto.randomUUID()}`
+          : `pay_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       setAppState((prev) => {
         const nowISO = new Date().toISOString();
         const isCollection = direction === 'COLLECT_CREDIT';
@@ -411,7 +427,7 @@ export default function App() {
             )
           : null;
         const payment = {
-          id: `pay_${Date.now()}_${prev.payments.length}`,
+          id: paymentId,
           date: selectedDate,
           buyerId: buyer.id,
           buyerName: buyer.name,
@@ -433,14 +449,16 @@ export default function App() {
 
   const handleReversePayment = useCallback(
     (paymentId: string, reason: string) => {
-      const result = reverseCreditCollection(appState.payments, appState.orders, paymentId, reason);
-      setAppState({
-        ...appState,
-        payments: result.payments,
-        orders: result.orders,
+      setAppState((prev) => {
+        const result = reverseCreditCollection(prev.payments, prev.orders, paymentId, reason);
+        return {
+          ...prev,
+          payments: result.payments,
+          orders: result.orders,
+        };
       });
     },
-    [appState]
+    []
   );
 
   const handleSaveBuyer = useCallback((buyer: BuyerProfile) => {
