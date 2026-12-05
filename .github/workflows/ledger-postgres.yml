@@ -56,15 +56,20 @@ jobs:
           wait "$pid_a"
           wait "$pid_b"
 
-          journal_a="$(tail -n 1 /tmp/ledger-post-a.out)"
-          journal_b="$(tail -n 1 /tmp/ledger-post-b.out)"
-          test -n "$journal_a"
-          test "$journal_a" = "$journal_b"
+          cat /tmp/ledger-post-a.out
+          cat /tmp/ledger-post-b.out
+          journal_a="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' /tmp/ledger-post-a.out | tail -n 1)"
+          journal_b="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' /tmp/ledger-post-b.out | tail -n 1)"
+          echo "Concurrent journal IDs: A=$journal_a B=$journal_b"
+          test -n "$journal_a" || { echo "First posting returned no journal UUID"; exit 1; }
+          test -n "$journal_b" || { echo "Second posting returned no journal UUID"; exit 1; }
+          test "$journal_a" = "$journal_b" || { echo "Concurrent requests returned different journal IDs"; exit 1; }
 
           journal_count="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             --no-align --tuples-only --set ON_ERROR_STOP=1 \
             --command "select count(*) from public.ledger_journal_entries where entity_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and idempotency_key = 'ci:concurrent:one'")"
-          test "$journal_count" = "1"
+          echo "Persisted matching journals: $journal_count"
+          test "$journal_count" = "1" || { echo "Expected one journal for concurrent idempotency key"; exit 1; }
 
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             --set ON_ERROR_STOP=1 \
