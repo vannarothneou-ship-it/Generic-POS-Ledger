@@ -405,6 +405,29 @@ export const PosModule: React.FC<PosModuleProps> = ({
     });
   };
 
+  const handleWorkspaceKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const target = e.target as HTMLElement;
+      if (
+        target.isContentEditable ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT'
+      ) {
+        return;
+      }
+      e.preventDefault();
+      textareaRef.current?.focus();
+      return;
+    }
+
+    // Escape exits the batch editor without discarding its contents.
+    if (e.key === 'Escape' && e.target === textareaRef.current) {
+      e.preventDefault();
+      textareaRef.current?.blur();
+    }
+  };
+
   const handleShorthandKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -748,7 +771,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       : 0;
 
   return (
-    <div className="pos-workspace space-y-4">
+    <div className="pos-workspace space-y-4" onKeyDown={handleWorkspaceKeyDown}>
       {draftNotice && (
         <div role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
           {draftNotice}
@@ -1213,6 +1236,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <textarea
                 ref={textareaRef}
                 id="shorthand-batch-input"
+                aria-label="Batch order shorthand entry"
                 rows={6}
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -1220,7 +1244,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 value={rawText}
                 onChange={handleShorthandInputChange}
                 onKeyDown={handleShorthandKeyDown}
-                aria-keyshortcuts="Control+Enter Meta+Enter"
+                aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
                 aria-describedby="pos-shortcut-hint"
                 placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
                 className="font-mono-digits block w-full rounded-t-[6px] rounded-b-none border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3 text-base font-medium leading-relaxed text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:bg-white dark:focus:bg-[#171B22] focus:outline-none"
@@ -1248,7 +1272,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   ))}
                 </div>
                 <span id="pos-shortcut-hint" className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
-                  / or * → x · Ctrl/⌘ + Enter → issue
+                  F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter issue
                 </span>
               </div>
 
@@ -1276,7 +1300,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
 
               {parsedBatch.errors.length > 0 && !manualLinesOverride && (
-                <div className="mt-2 rounded-[6px] border border-[#DC2626]/45 bg-[#DC2626]/10 p-2.5 text-xs text-[#DC2626] dark:text-[#FCA5A5] space-y-1">
+                <div role="alert" aria-live="assertive" className="mt-2 rounded-[6px] border border-[#DC2626]/45 bg-[#DC2626]/10 p-2.5 text-xs text-[#DC2626] dark:text-[#FCA5A5] space-y-1">
                   {parsedBatch.errors.map((err) => (
                     <div key={err.lineNumber} className="font-medium">
                       Line {err.lineNumber} (“{err.rawLine}”): {err.error}
