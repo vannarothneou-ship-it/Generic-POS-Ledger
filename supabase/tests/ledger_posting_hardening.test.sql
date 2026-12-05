@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(10);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -27,6 +27,22 @@ create temporary table test_ledger_ids (
 
 insert into test_ledger_ids(entity_id)
 select public.ledger_create_entity('Ledger integration test');
+
+insert into public.ledger_entity_members(entity_id, user_id, member_role)
+select entity_id, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'OPERATOR'
+from test_ledger_ids
+on conflict (entity_id, user_id) do nothing;
+
+insert into public.ledger_entities(id, name)
+values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'Isolated entity test')
+on conflict (id) do nothing;
+
+insert into public.ledger_entity_members(entity_id, user_id, member_role)
+values (
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'OWNER'
+) on conflict (entity_id, user_id) do nothing;
 
 update test_ledger_ids
 set cash_account_id = public.ledger_create_account(
@@ -149,6 +165,38 @@ select throws_ok($$
     t.original_entry_id
   ) from test_ledger_ids t
 $$, '23505', 'Journal entry has already been reversed', 'a journal can be reversed only once');
+
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+
+select throws_ok($
+  select public.ledger_post_journal(
+    t.entity_id, 'TEST-OPERATOR-001', current_date, 'TEST', 'operator-source', 'sale',
+    'test:operator:post', 'fingerprint-operator', 'operator must not post',
+    '[]'::jsonb
+  ) from test_ledger_ids t
+$, '42501', 'Not authorized to post to this ledger entity',
+  'operator role cannot post journals');
+
+select set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', true);
+set local role authenticated;
+do $
+declare
+  v_own_count bigint;
+  v_foreign_count bigint;
+begin
+  select count(*) into v_own_count
+  from public.ledger_entities
+  where id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  select count(*) into v_foreign_count
+  from public.ledger_entities
+  where id = (select entity_id from test_ledger_ids);
+  if v_own_count <> 1 or v_foreign_count <> 0 then
+    raise exception 'Cross-entity RLS isolation failed';
+  end if;
+end;
+$;
+reset role;
+select pass('RLS restricts members to their own ledger entities');
 
 select ok(
   not has_table_privilege('authenticated', 'public.ledger_journal_entries', 'INSERT')
