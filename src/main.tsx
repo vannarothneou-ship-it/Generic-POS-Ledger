@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { WorkspaceShell } from './components/WorkspaceShell';
+import OriginalWorkspaceShell from './components/OriginalWorkspaceShell';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<WorkspaceShell />);
+createRoot(document.getElementById('root')!).render(<OriginalWorkspaceShell />);
