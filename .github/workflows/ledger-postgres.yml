@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - "feat/phase-15-reversals-allocations-reconciliation"
     paths:
       - "supabase/**"
       - ".github/workflows/ledger-postgres.yml"
