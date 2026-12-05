@@ -129,6 +129,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [ticketSearch, setTicketSearch] = useState<string>('');
   const [voidPromptId, setVoidPromptId] = useState<string | null>(null);
   const [voidReasonInput, setVoidReasonInput] = useState<string>('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [historyModalTicket, setHistoryModalTicket] = useState<Ticket | null>(null);
   const [buyerModalOpen, setBuyerModalOpen] = useState<boolean>(false);
   const [editingBuyerProfile, setEditingBuyerProfile] = useState<BuyerProfile | null>(null);
@@ -480,22 +481,44 @@ export const PosModule: React.FC<PosModuleProps> = ({
   );
 
   const handleSaveAndIssue = () => {
-    if (!selectedBuyer || activeLines.length === 0 || hasInvalidEmptyPostsLine || isLocked) return;
-    const saved = onSaveTicket({
-      editingTicketId,
-      buyer: selectedBuyer,
-      paymentMode,
-      lines: activeLines,
-      editReason: editingTicketId ? editReason || 'Adjusted lines/stakes before draw' : undefined,
-      rolloverFromTicketId: rolloverSourceId,
-    });
-    setEditingTicketId(null);
-    setEditReason('');
-    setRolloverSourceId(undefined);
-    setManualLinesOverride(null);
-    setAmountDrafts({});
-    setRawText('');
-    onViewInvoice(saved);
+    setSaveError(null);
+    if (isLocked) return;
+    if (!selectedBuyer) {
+      setSaveError('Select a customer before issuing this ticket.');
+      return;
+    }
+    if (parsedBatch.errors.length > 0 && !manualLinesOverride) {
+      setSaveError(`Fix the ${parsedBatch.errors.length} invalid input line(s) before issuing this ticket.`);
+      return;
+    }
+    if (activeLines.length === 0) {
+      setSaveError('Add at least one valid ticket line before issuing.');
+      return;
+    }
+    if (hasInvalidEmptyPostsLine) {
+      setSaveError('Each POST line needs at least one channel selected.');
+      return;
+    }
+
+    try {
+      const saved = onSaveTicket({
+        editingTicketId,
+        buyer: selectedBuyer,
+        paymentMode,
+        lines: activeLines,
+        editReason: editingTicketId ? editReason || 'Adjusted lines/stakes before draw' : undefined,
+        rolloverFromTicketId: rolloverSourceId,
+      });
+      setEditingTicketId(null);
+      setEditReason('');
+      setRolloverSourceId(undefined);
+      setManualLinesOverride(null);
+      setAmountDrafts({});
+      setRawText('');
+      onViewInvoice(saved);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Ticket could not be saved. Check the entries and try again.');
+    }
   };
 
   const handleStartEditTicket = (ticket: Ticket) => {
