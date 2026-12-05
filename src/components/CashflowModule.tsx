@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   ALL_POSTS,
   AppSettings,
@@ -23,6 +23,7 @@ import {
   computeSessionMetrics,
   getDrawKey,
 } from '../utils/settlementEngine';
+import { reconcileLedger } from '../utils/ledgerReconciliation';
 
 interface CashflowModuleProps {
   selectedDate: string;
@@ -198,9 +199,71 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const activeModalBuyerSummary = buyerSummaries.find(
     (b) => b.buyer.id === settleModalBuyerId
   );
+  const reconciliation = useMemo(
+    () => reconcileLedger(buyers, tickets, payments),
+    [buyers, tickets, payments]
+  );
 
   return (
     <div className="space-y-6">
+      {/* Read-only Ledger Reconciliation */}
+      <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-white">
+              Ledger Reconciliation
+            </h3>
+            <p className="mt-1 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+              Read-only integrity scan · Last calculated {new Date(reconciliation.checkedAt).toLocaleTimeString()}
+            </p>
+          </div>
+          <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${reconciliation.healthy ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'}`}>
+            {reconciliation.healthy ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+            {reconciliation.healthy ? 'No discrepancies found' : `${reconciliation.errorCount} errors · ${reconciliation.warningCount} warnings`}
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-[#edf0f5] dark:border-[#2A303C] p-3">
+            <div className="text-xs text-[#6b7280] dark:text-[#94a3b8]">Active credit outstanding</div>
+            <div className="mt-1 font-mono-digits text-base font-semibold text-[#111827] dark:text-white">{formatKHR(reconciliation.totals.activeCreditOutstandingKHR)}</div>
+          </div>
+          <div className="rounded-xl border border-[#edf0f5] dark:border-[#2A303C] p-3">
+            <div className="text-xs text-[#6b7280] dark:text-[#94a3b8]">Allocated collections</div>
+            <div className="mt-1 font-mono-digits text-base font-semibold text-[#111827] dark:text-white">{formatKHR(reconciliation.totals.allocatedCollectionsKHR)}</div>
+          </div>
+          <div className="rounded-xl border border-[#edf0f5] dark:border-[#2A303C] p-3">
+            <div className="text-xs text-[#6b7280] dark:text-[#94a3b8]">Legacy unallocated collections</div>
+            <div className="mt-1 font-mono-digits text-base font-semibold text-[#111827] dark:text-white">{formatKHR(reconciliation.totals.legacyUnallocatedCollectionsKHR)}</div>
+          </div>
+        </div>
+        {reconciliation.findings.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#94a3b8]">
+              Findings ({reconciliation.findings.length})
+            </div>
+            {reconciliation.findings.slice(0, 8).map((finding) => (
+              <div key={finding.id} className="flex items-start justify-between gap-3 rounded-lg border border-[#edf0f5] dark:border-[#2A303C] p-3">
+                <div className="min-w-0">
+                  <div className={`text-sm font-semibold ${finding.severity === 'ERROR' ? 'text-red-700 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                    {finding.title}
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#94a3b8]">{finding.detail}</p>
+                </div>
+                <span className="shrink-0 text-[10px] font-semibold tracking-wide text-[#6b7280] dark:text-[#94a3b8]">{finding.severity}</span>
+              </div>
+            ))}
+            {reconciliation.findings.length > 8 && (
+              <p className="text-xs text-[#6b7280] dark:text-[#94a3b8]">
+                Showing 8 of {reconciliation.findings.length} findings. Review the full report before making corrections.
+              </p>
+            )}
+          </div>
+        )}
+        <p className="mt-4 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+          This scan never edits tickets, payments, or customer balances. Legacy unallocated entries require manual review.
+        </p>
+      </section>
+
       {/* Scope Switcher */}
       <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
