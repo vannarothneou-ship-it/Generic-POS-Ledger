@@ -716,7 +716,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                               owesOperator ? 'Collected credit balance' : 'Paid out settlement'
                             );
                           }}
-                          className="apple-btn-press h-8 inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                          className="apple-btn-press h-8 min-h-[44px] inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                         >
                           <Banknote className="h-3.5 w-3.5" />
                           <span>{owesOperator ? 'Collect Credit' : 'Pay Balance'}</span>
@@ -822,6 +822,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           }}
                           required
                           maxLength={240}
+                          aria-label="Reason for reversing payment"
                           placeholder="Enter reversal reason..."
                           className="h-8 min-h-[44px] flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#12151A] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none sm:min-h-0"
                         />
@@ -857,7 +858,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         </button>
                       </div>
                       {reverseError && (
-                        <p className="mt-1.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
+                        <p role="alert" aria-live="assertive" className="mt-1.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
                           {reverseError}
                         </p>
                       )}
@@ -929,7 +930,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         setSettleAmountInput(String(amount));
                         setSettleError(null);
                       }}
-                      className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                      className="apple-btn-press h-7 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
                     >
                       {fraction === 1 ? 'Full balance' : String(fraction * 100) + '%'}
                     </button>
@@ -988,7 +989,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setSettleModalBuyerId(null)}
-                className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
               >
                 Cancel
               </button>
@@ -1024,7 +1025,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   }
                 }}
                 disabled={!activeModalAmountValid}
-                className="apple-btn-primary h-9 px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                className="apple-btn-primary h-9 min-h-[44px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
                   ? 'Record Collection'

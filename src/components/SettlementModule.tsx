@@ -979,7 +979,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => onMarkSettlementCleared(os.order.id)}
-                              className="apple-btn-press h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-semibold text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                              className="apple-btn-press h-8 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-semibold text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                             >
                               Mark Settled
                             </button>
@@ -989,7 +989,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => onRolloverToEvening(os)}
-                              className="apple-btn-primary h-8 inline-flex items-center gap-1 px-2.5 text-xs font-semibold"
+                              className="apple-btn-primary h-8 min-h-[44px] inline-flex items-center gap-1 px-2.5 text-xs font-semibold"
                             >
                               <span>Roll Over to 6:30 PM</span>
                               <ArrowRightCircle className="h-3.5 w-3.5" />
@@ -1030,7 +1030,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                 type="button"
                 autoFocus
                 onClick={() => setShowResetConfirm(false)}
-                className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-xs font-semibold text-[#374151] dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#D1D5DB]"
+                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-xs font-semibold text-[#374151] dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#D1D5DB]"
               >
                 Keep data
               </button>
@@ -1040,7 +1040,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                   handleResetToUnentered();
                   setShowResetConfirm(false);
                 }}
-                className="apple-btn-press h-9 rounded-[6px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c]"
+                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c]"
               >
                 Clear reference data
               </button>
