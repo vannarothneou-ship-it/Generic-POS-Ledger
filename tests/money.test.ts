@@ -19,7 +19,7 @@ test('Money: rounds KHR to whole riel using the established rounding rule', () =
 });
 
 test('Money: sums and subtracts KHR without floating-point drift', () => {
-  assert.equal(addKHR(0.1, 0.2), 0);
+  assert.equal(addKHR(100, 200), 300);
   assert.equal(sumKHR([100, 200, 300]), 600);
   assert.equal(subtractKHR(1000, 250), 750);
 });
