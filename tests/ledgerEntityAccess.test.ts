@@ -157,3 +157,30 @@ test('fails closed on malformed journal source identities and RLS/query errors',
     /RLS denied/
   );
 });
+
+
+test('paginates more than 500 ledger source identities without truncation', async () => {
+  const rows = Array.from({ length: 501 }, (_, index) => ({
+    source_type: 'POS_ORDER',
+    source_id: `order-${String(index).padStart(4, '0')}`,
+  }));
+  const pagedQuery = (data: unknown[], error: { message: string } | null = null) =>
+    Object.assign(Promise.resolve({ data, error }), {
+      select: () => pagedQuery(data, error),
+      in: () => pagedQuery(data, error),
+      order: () => pagedQuery(data, error),
+      range: (from: number, to: number) => pagedQuery(data.slice(from, to + 1), error),
+    });
+  const base = client();
+  const pagedClient: AuthenticatedLedgerClient = {
+    ...base,
+    from: (table: string) => table === 'ledger_journal_entries'
+      ? pagedQuery(rows)
+      : base.from(table),
+  };
+
+  const result = await listMyLedgerSourceReferences(pagedClient, ENTITY_ID);
+  assert.equal(result.length, 501);
+  assert.equal(result[0].sourceId, 'order-0000');
+  assert.equal(result[500].sourceId, 'order-0500');
+});
