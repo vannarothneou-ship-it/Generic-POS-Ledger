@@ -1,0 +1,24 @@
+# Documentation index
+
+This folder contains the product's architecture decisions and engineering notes.
+
+## Architecture decisions
+
+- [KHR functional-currency ledger](./LEDGER_ARCHITECTURE_KHR.md) — the current
+  accounting design decision: KHR functional currency, USD source-currency
+  evidence, immutable journals, posting controls, and rollout gates.
+- [Phase 12 double-entry ledger architecture](./phase-12-double-entry-ledger-architecture.md)
+  — the earlier general-ledger model, candidate account/event mappings,
+  reconciliation invariants, and staged implementation plan.
+
+The KHR-specific decision is the more current reference for functional currency
+and monetary representation. Where the documents overlap, use the KHR-specific
+decision and treat all proposed account mappings and recognition rules as
+subject to owner/accountant approval.
+
+## Repository and operations
+
+See the [project README](../README.md) for application setup, workflow, and
+operational context. See [the Supabase ledger guide](../supabase/README.md) for
+the isolated database foundation, migration boundary, test commands, and
+production-readiness caveats.
