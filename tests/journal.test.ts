@@ -80,6 +80,10 @@ test('journal: validates USD cents against an exact decimal FX snapshot and KHR 
     currency: 'USD',
     lines: usdLines.map((line) => ({ ...line, fxRateKhrPerUSD: '4e3' })),
   })), /positive decimal string/);
+  assert.throws(() => validateJournalEntry(entry({
+    currency: 'USD',
+    lines: usdLines.map((line) => ({ ...line, fxRateAt: '2026-12-05T10:00:00' })),
+  })), /explicit timezone/);
 });
 
 test('journal: rounds USD cents to whole riel using integer half-up arithmetic', () => {
@@ -172,6 +176,37 @@ test('journal: builds and validates an exact reversal', () => {
     ],
   }), [original]), /exactly invert/);
   assert.throws(() => validateJournalReversal(original, reversal, [original, reversal]), /already been reversed/);
+});
+
+
+test('journal: exact USD reversal must preserve the original FX evidence', () => {
+  const originalLines = [
+    {
+      id: 'usd-original-debit', accountId: 'cash-usd', side: 'DEBIT' as const,
+      amountMinor: 100, currency: 'USD' as const, functionalAmountKHR: 4000,
+      fxRateKhrPerUSD: '4000', fxRateSource: 'rate-source',
+      fxRateAt: '2026-12-05T10:00:00.000Z',
+    },
+    {
+      id: 'usd-original-credit', accountId: 'sales-usd', side: 'CREDIT' as const,
+      amountMinor: 100, currency: 'USD' as const, functionalAmountKHR: 4000,
+      fxRateKhrPerUSD: '4000', fxRateSource: 'rate-source',
+      fxRateAt: '2026-12-05T10:00:00.000Z',
+    },
+  ];
+  const original = entry({ id: 'original-usd', currency: 'USD', lines: originalLines });
+  const reversalLines = invertJournalLines(originalLines, (_line, index) => `reverse-usd-${index}`);
+  const reversal = entry({
+    id: 'reversal-usd', currency: 'USD', sourceType: 'REVERSAL',
+    sourceId: original.id, idempotencyKey: 'reverse-usd',
+    reversalOfEntryId: original.id, lines: reversalLines,
+  });
+  assert.doesNotThrow(() => validateJournalReversal(original, reversal, [original]));
+  const altered = {
+    ...reversal,
+    lines: reversal.lines.map((line) => ({ ...line, fxRateSource: 'different-rate-source' })),
+  };
+  assert.throws(() => validateJournalReversal(original, altered, [original]), /exactly invert/);
 });
 
 test('journal: validates effective dates and reversal references', () => {
