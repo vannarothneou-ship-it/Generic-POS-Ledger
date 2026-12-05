@@ -86,6 +86,9 @@ function assertValidPaymentHistory(payments: LedgerPayment[]): void {
     if (typeof payment.buyerId !== 'string' || !payment.buyerId.trim()) {
       throw new Error(`Payment ${payment.id} has an invalid customer ID.`);
     }
+    if (!Number.isSafeInteger(payment.amountKHR)) {
+      throw new RangeError(`Payment ${payment.id} amount must be a safe whole-riel amount.`);
+    }
     assertNonNegativeSafeKHR(Math.abs(payment.amountKHR), `Payment ${payment.id} amount`);
     if (payment.direction === 'COLLECT_CREDIT' && payment.amountKHR <= 0) {
       throw new Error(`Credit collection ${payment.id} must have a positive amount.`);
@@ -113,6 +116,9 @@ function assertValidPaymentHistory(payments: LedgerPayment[]): void {
     }
     if (payment.amountKHR !== 0) {
       throw new Error(`Reversal ${payment.id} must have a zero ledger amount.`);
+    }
+    if (typeof payment.reversalReason !== 'string' || !payment.reversalReason.trim() || payment.reversalReason.length > 240) {
+      throw new Error(`Reversal ${payment.id} must have a valid reason of 240 characters or fewer.`);
     }
     if (reversedIds.has(originalId)) {
       throw new Error(`Payment ${originalId} has multiple reversal events.`);
