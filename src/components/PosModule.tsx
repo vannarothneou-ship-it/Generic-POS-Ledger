@@ -21,7 +21,6 @@ import { BuyerEditorModal } from './BuyerEditorModal';
 import {
   ABCD_POSTS,
   ALL_POSTS,
-  ALL_REGIONS,
   AllocationMode,
   AppSettings,
   BatchOrder,
@@ -53,6 +52,13 @@ import { getDefaultRegionIds } from '../utils/settlementEngine';
 import { checkoutDraftKey, clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from '../services/checkoutDraft';
 import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
 import { filterBuyers, getBuyerSessionStats } from '../utils/posSelectors';
+import {
+  toggleLineCurrency,
+  toggleLinePost,
+  toggleLineStandardMode,
+  toggleLineStandardRegion,
+  stepLineRate,
+} from '../utils/posLineEdits';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -408,60 +414,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleToggleLinePost = (lineId: string, post: PostId) => {
-    const updated = activeLines.map((l) => {
-      if (l.id !== lineId) return l;
-      const basePosts = l.allocationMode === 'STANDARD' ? [] : l.posts;
-      const exists = basePosts.includes(post);
-      const nextPosts = exists
-        ? basePosts.filter((p) => p !== post)
-        : ALL_POSTS.filter((p) => basePosts.includes(p) || p === post);
-      return recalcLineSubtotal(
-        { ...l, allocationMode: 'CHANNEL', posts: nextPosts, standardRegions: undefined },
-        rate
-      );
-    });
-    syncLinesAndShorthand(updated);
+    syncLinesAndShorthand(toggleLinePost(activeLines, lineId, post, rate));
   };
 
   const handleToggleLineStandardMode = (lineId: string) => {
-    const updated = activeLines.map((l) => {
-      if (l.id !== lineId) return l;
-      if (l.allocationMode === 'STANDARD') {
-        const restoredPosts =
-          l.posts.length > 0
-            ? l.posts
-            : selectedPosts.length > 0
-            ? [...selectedPosts]
-            : [...ABCD_POSTS];
-        return recalcLineSubtotal(
-          { ...l, allocationMode: 'CHANNEL', posts: restoredPosts, standardRegions: undefined },
-          rate
-        );
-      }
-      return recalcLineSubtotal(
-        { ...l, allocationMode: 'STANDARD', posts: [], standardRegions: ['S1'] },
-        rate
-      );
-    });
-    syncLinesAndShorthand(updated);
+    syncLinesAndShorthand(toggleLineStandardMode(activeLines, lineId, selectedPosts, rate));
   };
 
   const handleToggleLineStandardRegion = (lineId: string, regionId: RegionId) => {
-    const updated = activeLines.map((l) => {
-      if (l.id !== lineId) return l;
-      const current: RegionId[] =
-        l.standardRegions && l.standardRegions.length > 0 ? l.standardRegions : ['S1'];
-      const exists = current.includes(regionId);
-      const next = exists
-        ? current.filter((s) => s !== regionId)
-        : ALL_REGIONS.filter((s) => current.includes(s) || s === regionId);
-      if (next.length === 0) return l;
-      return recalcLineSubtotal(
-        { ...l, allocationMode: 'STANDARD', posts: [], standardRegions: next },
-        rate
-      );
-    });
-    syncLinesAndShorthand(updated);
+    syncLinesAndShorthand(toggleLineStandardRegion(activeLines, lineId, regionId, rate));
   };
 
   const handleShorthandInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -472,21 +433,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleStepLineRate = (lineId: string, direction: -1 | 1) => {
-    const updated = activeLines.map((l) => {
-      if (l.id !== lineId) return l;
-      if (l.currency === 'USD') {
-        const nextAmt = Math.max(1, Math.round((l.originalAmount + direction * 1) * 100) / 100);
-        return recalcLineSubtotal({ ...l, originalAmount: nextAmt, hasExplicitAmount: true }, rate);
-      }
-      const step =
-        l.originalAmount > 10000 || (l.originalAmount === 10000 && direction > 0)
-          ? 1000
-          : l.originalAmount > 1000 || (l.originalAmount === 1000 && direction > 0)
-          ? 500
-          : 100;
-      const nextAmt = Math.max(100, l.originalAmount + direction * step);
-      return recalcLineSubtotal({ ...l, originalAmount: nextAmt, hasExplicitAmount: true }, rate);
-    });
+    const updated = stepLineRate(activeLines, lineId, direction, rate);
     setAmountDrafts((prev) => {
       const next = { ...prev };
       delete next[lineId];
@@ -496,21 +443,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleToggleLineCurrency = (lineId: string) => {
-    const updated = activeLines.map((l) => {
-      if (l.id !== lineId) return l;
-      if (l.currency === 'KHR') {
-        const usdAmt = Math.max(1, Math.round((l.originalAmount / rate) * 100) / 100);
-        return recalcLineSubtotal(
-          { ...l, currency: 'USD', originalAmount: usdAmt, hasExplicitAmount: true },
-          rate
-        );
-      }
-      const khrAmt = Math.max(100, Math.round((l.originalAmount * rate) / 100) * 100);
-      return recalcLineSubtotal(
-        { ...l, currency: 'KHR', originalAmount: khrAmt, hasExplicitAmount: true },
-        rate
-      );
-    });
+    const updated = toggleLineCurrency(activeLines, lineId, rate);
     setAmountDrafts((prev) => {
       const next = { ...prev };
       delete next[lineId];
