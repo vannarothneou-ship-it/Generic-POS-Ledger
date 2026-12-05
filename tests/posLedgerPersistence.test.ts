@@ -2,8 +2,7 @@ import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { LocalStorageRepository, RepositoryStorageError, STORAGE_KEY } from '../src/services/repository.ts';
-import { createSeedDataset, DEFAULT_SETTINGS } from '../src/data/seedData.ts';
-import { LedgerPayment } from '../src/types/pos.ts';
+import type { LedgerPayment } from '../src/types/pos.ts';
 
 type StorageBehavior = {
   value: string | null;
