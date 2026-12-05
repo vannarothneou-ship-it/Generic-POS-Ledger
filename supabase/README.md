@@ -20,9 +20,15 @@ the Supabase CLI or SQL editor after reviewing the SQL. The migration expects th
 standard Supabase `auth.users`, `auth.uid()`, and `authenticated` / `anon` roles.
 
 ```sh
-supabase db reset
-supabase db lint
+supabase db reset --local
+supabase test db --local
 ```
+
+The repository's GitHub Actions workflow runs these commands for pull requests
+and pushes that change `supabase/**` or this workflow file. Run the same commands
+locally when changing migrations or database tests. A passing CI run is evidence
+for the tested migration suite, not a substitute for production-version, RLS,
+backup, restore, and operational review.
 
 Do not apply to production until the SQL has been executed and tested against the
 actual Supabase/PostgreSQL version, RLS policies have been reviewed, and backups
@@ -66,10 +72,10 @@ The supplied rate, source, and timestamp are retained with each USD line.
 The pgTAP suite in `supabase/tests/ledger_posting_hardening.test.sql` covers
 entity-owner provisioning, balanced KHR posting, idempotent retries, valid and
 invalid USD conversion, exact reversal, duplicate reversal rejection, and the
-absence of direct authenticated journal-header writes. Run it with `supabase test db`
-against a disposable local Supabase stack; it has not yet been executed in this
-repository workflow. Additional integration tests remain required for true
-concurrent sessions, rollback injection, cross-entity RLS, account deactivation,
-allocation over-application, and backup/restore. Confirm the business's chart of
-accounts, revenue/settlement recognition, tax treatment, FX policy, and opening
-balances with an accountant. Do not grant service-role credentials to a browser client.
+absence of direct authenticated journal-header writes. Run it with
+`supabase test db --local` against a disposable local Supabase stack. Additional
+integration tests remain required for true concurrent sessions, rollback
+injection, cross-entity RLS, account deactivation, allocation over-application,
+and backup/restore. Confirm the business's chart of accounts, revenue/settlement
+recognition, tax treatment, FX policy, and opening balances with an accountant.
+Do not grant service-role credentials to a browser client.
