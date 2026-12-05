@@ -376,6 +376,10 @@ begin
       if v_rate is null or v_rate <= 0 or v_rate_source is null or v_rate_at is null then
         raise exception 'USD lines require a positive immutable rate, source, and timestamp';
       end if;
+      if (case when v_debit > 0 then v_debit else v_credit end)
+          <> round((v_source_amount::numeric * v_rate) / 100)::bigint then
+        raise exception 'USD line % KHR value does not match its cents and captured rate', v_line_number;
+      end if;
     else
       raise exception 'Unsupported source currency on line %', v_line_number;
     end if;
