@@ -27,3 +27,6 @@ See the [project README](../README.md) for application setup, workflow, and oper
 - [Phase 5C — retail domain foundation](./PHASE_05C_RETAIL_DOMAIN_FOUNDATION.md)
 - [Phase 5D — isolated retail persistence](./PHASE_05D_RETAIL_PERSISTENCE.md)
 - [Phase 5E — product catalogue and inventory](./PHASE_05E_PRODUCT_CATALOGUE_INVENTORY.md)
+## Rollback notes
+
+- [Safe rollback to Phase 5A](./SAFE_ROLLBACK_PHASE_05A.md) — paused active workspace, preserved data, and disabled wagering-specific operations.
