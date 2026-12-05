@@ -21,6 +21,70 @@ import {
 } from '../types/pos';
 import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money';
 
+function assertNonNegativeSafeKHR(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${label} must be a non-negative safe whole-riel amount.`);
+  }
+}
+
+function assertValidSettlementOrder(order: BatchOrder): void {
+  if (!order.id?.trim() || !order.buyerId?.trim()) {
+    throw new Error('Settlement order must have a valid order and customer ID.');
+  }
+  if (!Array.isArray(order.lines)) {
+    throw new Error(`Order ${order.id} has invalid line data.`);
+  }
+
+  assertNonNegativeSafeKHR(order.grossTotalKHR, `Order ${order.id} gross total`);
+  assertNonNegativeSafeKHR(order.discountAmountKHR, `Order ${order.id} discount`);
+  assertNonNegativeSafeKHR(order.netTotalKHR, `Order ${order.id} net total`);
+  assertNonNegativeSafeKHR(order.paidAmountKHR, `Order ${order.id} paid amount`);
+
+  if (order.discountAmountKHR > order.grossTotalKHR ||
+      subtractKHR(order.grossTotalKHR, order.discountAmountKHR) !== order.netTotalKHR) {
+    throw new Error(`Order ${order.id} has inconsistent gross, discount, and net totals.`);
+  }
+  if (order.paidAmountKHR > order.netTotalKHR) {
+    throw new Error(`Order ${order.id} is overpaid; settlement was stopped.`);
+  }
+  if (order.paymentMode === 'CASH' && order.paidAmountKHR !== order.netTotalKHR) {
+    throw new Error(`Cash order ${order.id} must be fully paid before settlement.`);
+  }
+  for (const [factor, label] of [
+    [order.rateFactorT2, 'Tier-2 rate factor'],
+    [order.rateFactorT3, 'Tier-3 rate factor'],
+  ] as const) {
+    if (!Number.isFinite(factor) || factor < 0) {
+      throw new RangeError(`Order ${order.id} ${label} must be finite and non-negative.`);
+    }
+  }
+
+  const lineIds = new Set<string>();
+  for (const line of order.lines) {
+    if (!line.id?.trim() || lineIds.has(line.id)) {
+      throw new Error(`Order ${order.id} contains a missing or duplicate line ID.`);
+    }
+    lineIds.add(line.id);
+    assertNonNegativeSafeKHR(line.unitRateKHR, `Order ${order.id} line rate`);
+    assertNonNegativeSafeKHR(line.lineGrossKHR, `Order ${order.id} line gross`);
+    if (!Array.isArray(line.expandedNumbers) ||
+        line.expandedNumbers.some((number) => typeof number !== 'string' || !number.trim())) {
+      throw new Error(`Order ${order.id} contains invalid expanded line numbers.`);
+    }
+  }
+}
+
+function assertUniqueActiveOrderIds(orders: BatchOrder[]): void {
+  const ids = new Set<string>();
+  for (const order of orders) {
+    if (ids.has(order.id)) {
+      throw new Error(`Duplicate active order ID ${order.id}; settlement was stopped.`);
+    }
+    ids.add(order.id);
+  }
+}
+
+
 export interface BatchTierSpec {
   key: BatchTierKey;
   label: string;
@@ -378,6 +442,15 @@ export function settleSession(
   totalSettlementKHR: number;
 } {
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  assertUniqueActiveOrderIds(activeOrders);
+  activeOrders.forEach(assertValidSettlementOrder);
+  if (windowResult) {
+    for (const order of activeOrders) {
+      if (order.date !== windowResult.date || order.session !== windowResult.session) {
+        throw new Error(`Order ${order.id} does not belong to the selected settlement window.`);
+      }
+    }
+  }
   if (!windowResult || windowResult.status === 'UNENTERED') {
     return {
       settlements: activeOrders.map((o) => ({
@@ -386,7 +459,7 @@ export function settleSession(
         matchCount: 0,
         totalRebateKHR: 0,
         unpaidCostKHR:
-          o.paymentMode === 'CREDIT' ? Math.max(0, subtractKHR(o.netTotalKHR, o.paidAmountKHR)) : 0,
+          o.paymentMode === 'CREDIT' ? subtractKHR(o.netTotalKHR, o.paidAmountKHR) : 0,
         netSettlementDueKHR: 0,
       })),
       matchedOrders: [],
@@ -467,11 +540,21 @@ export function settleSession(
     const totalRebateKHR = sumKHR(matches.map((m) => m.settlementKHR));
     const unpaidCostKHR =
       order.paymentMode === 'CREDIT'
-        ? Math.max(0, subtractKHR(order.netTotalKHR, order.paidAmountKHR))
+        ? subtractKHR(order.netTotalKHR, order.paidAmountKHR)
         : 0;
     const netSettlementDueKHR = subtractKHR(totalRebateKHR, unpaidCostKHR);
 
-    totalMatches += matches.reduce((s, m) => s + (m.matchMultiplierCount ?? 1), 0);
+    const orderMatchCount = matches.reduce((total, match) => {
+      const next = total + (match.matchMultiplierCount ?? 1);
+      if (!Number.isSafeInteger(next)) {
+        throw new RangeError('Settlement match count exceeds the safe integer range.');
+      }
+      return next;
+    }, 0);
+    totalMatches += orderMatchCount;
+    if (!Number.isSafeInteger(totalMatches)) {
+      throw new RangeError('Total settlement match count exceeds the safe integer range.');
+    }
     totalSettlementKHR = addKHR(totalSettlementKHR, totalRebateKHR);
 
     settlements.push({
@@ -626,22 +709,23 @@ export function computeSessionMetrics(
   const active = sessionOrders.filter((o) => o.status === 'ACTIVE');
   const voided = sessionOrders.filter((o) => o.status === 'VOIDED');
 
-  const grossSalesKHR = active.reduce((s, o) => s + o.grossTotalKHR, 0);
-  const discountTotalKHR = active.reduce((s, o) => s + o.discountAmountKHR, 0);
-  const netCollectedKHR = active.reduce((s, o) => s + o.netTotalKHR, 0);
-  const cashCollectedKHR = active.reduce(
-    (s, o) => s + (o.paymentMode === 'CASH' ? o.netTotalKHR : o.paidAmountKHR),
-    0
-  );
-  const creditIssuedKHR = active.reduce(
-    (s, o) => s + (o.paymentMode === 'CREDIT' ? Math.max(0, o.netTotalKHR - o.paidAmountKHR) : 0),
-    0
-  );
+  assertUniqueActiveOrderIds(active);
+  active.forEach(assertValidSettlementOrder);
+
+  const grossSalesKHR = sumKHR(active.map((o) => o.grossTotalKHR));
+  const discountTotalKHR = sumKHR(active.map((o) => o.discountAmountKHR));
+  const netCollectedKHR = sumKHR(active.map((o) => o.netTotalKHR));
+  const cashCollectedKHR = sumKHR(active.map((o) =>
+    o.paymentMode === 'CASH' ? o.netTotalKHR : o.paidAmountKHR
+  ));
+  const creditIssuedKHR = sumKHR(active.map((o) =>
+    o.paymentMode === 'CREDIT' ? subtractKHR(o.netTotalKHR, o.paidAmountKHR) : 0
+  ));
 
   const isSettled = Boolean(windowResult && windowResult.status === 'CONFIRMED');
   const settlement = isSettled ? settleSession(active, windowResult) : null;
   const totalSettlementKHR = settlement ? settlement.totalSettlementKHR : 0;
-  const netProfitKHR = netCollectedKHR - totalSettlementKHR;
+  const netProfitKHR = subtractKHR(netCollectedKHR, totalSettlementKHR);
 
   return {
     date,
@@ -679,6 +763,19 @@ export function computeCustomerLedgerSummaries(
   payments: LedgerPayment[]
 ): CustomerLedgerSummary[] {
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  assertUniqueActiveOrderIds(activeOrders);
+  activeOrders.forEach(assertValidSettlementOrder);
+
+  // Validate ledger direction/sign invariants before calculating customer balances.
+  for (const payment of payments) {
+    assertNonNegativeSafeKHR(Math.abs(payment.amountKHR), `Payment ${payment.id} amount`);
+    if (payment.direction === 'COLLECT_CREDIT' && payment.amountKHR <= 0) {
+      throw new Error(`Credit collection ${payment.id} must have a positive amount.`);
+    }
+    if (payment.direction === 'PAY_SETTLEMENT' && payment.amountKHR >= 0) {
+      throw new Error(`Settlement payout ${payment.id} must have a negative amount.`);
+    }
+  }
 
   // Pre-compute rebates per order across confirmed windows
   const orderRebateMap = new Map<string, number>();
@@ -699,19 +796,18 @@ export function computeCustomerLedgerSummaries(
 
   return buyers.map((buyer) => {
     const bOrders = activeOrders.filter((o) => o.buyerId === buyer.id);
-    const totalNetVolumeKHR = bOrders.reduce((s, o) => s + o.netTotalKHR, 0);
-    const unpaidCreditKHR = bOrders.reduce(
-      (s, o) => s + (o.paymentMode === 'CREDIT' ? Math.max(0, o.netTotalKHR - o.paidAmountKHR) : 0),
-      0
-    );
+    const totalNetVolumeKHR = sumKHR(bOrders.map((o) => o.netTotalKHR));
+    const unpaidCreditKHR = sumKHR(bOrders.map((o) =>
+      o.paymentMode === 'CREDIT' ? subtractKHR(o.netTotalKHR, o.paidAmountKHR) : 0
+    ));
 
     let totalRebateKHR = 0;
     let unsettledCreditKHR = 0;
     for (const o of bOrders) {
       const rebate = orderRebateMap.get(o.id) ?? 0;
-      totalRebateKHR += rebate;
+      totalRebateKHR = addKHR(totalRebateKHR, rebate);
       if (rebate > 0 && !o.settlementCleared) {
-        unsettledCreditKHR += rebate;
+        unsettledCreditKHR = addKHR(unsettledCreditKHR, rebate);
       }
     }
 
@@ -720,22 +816,22 @@ export function computeCustomerLedgerSummaries(
     );
     const paymentsCollectedKHR = bPayments
       .filter((p) => p.direction === 'COLLECT_CREDIT')
-      .reduce((sum, payment) => sum + payment.amountKHR, 0);
+      .reduce((sum, payment) => addKHR(sum, payment.amountKHR), 0);
     const legacyUnallocatedCollectionsKHR = bPayments
       .filter(
         (payment) =>
           payment.direction === 'COLLECT_CREDIT' &&
           (!payment.allocations || payment.allocations.length === 0)
       )
-      .reduce((sum, payment) => sum + payment.amountKHR, 0);
+      .reduce((sum, payment) => addKHR(sum, payment.amountKHR), 0);
     const settlementsPaidKHR = bPayments
       .filter((p) => p.direction === 'PAY_SETTLEMENT')
-      .reduce((sum, p) => sum + Math.abs(p.amountKHR), 0);
+      .reduce((sum, p) => addKHR(sum, Math.abs(p.amountKHR)), 0);
 
     // New collections already reduce order.paidAmountKHR through allocations.
     // Only legacy unallocated collections are deducted at customer-ledger level.
-    const remainingCreditKHR = Math.max(0, unpaidCreditKHR - legacyUnallocatedCollectionsKHR);
-    const netBalanceDueFromBuyerKHR = remainingCreditKHR - unsettledCreditKHR;
+    const remainingCreditKHR = Math.max(0, subtractKHR(unpaidCreditKHR, legacyUnallocatedCollectionsKHR));
+    const netBalanceDueFromBuyerKHR = subtractKHR(remainingCreditKHR, unsettledCreditKHR);
 
     return {
       buyer,

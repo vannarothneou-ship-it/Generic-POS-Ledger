@@ -134,8 +134,9 @@ function isPayment(value: unknown): value is LedgerPayment {
 function isWindowResult(value: unknown, key: string): value is WindowReferenceRecord {
   if (!isRecord(value) || !isRecord(value.posts)) return false;
   const expectedPosts = ALL_POSTS;
+  const posts = value.posts as Record<string, unknown>;
   const validPosts = expectedPosts.every((post) => {
-    const codes = value.posts?.[post];
+    const codes = posts[post];
     return (
       isRecord(codes) &&
       typeof codes.twoDigit === 'string' &&
