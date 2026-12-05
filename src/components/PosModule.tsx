@@ -51,6 +51,7 @@ import {
 } from '../utils/parser';
 import { getDefaultRegionIds } from '../utils/settlementEngine';
 import { checkoutDraftKey, clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from '../services/checkoutDraft';
+import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -122,6 +123,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
   const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionGateRef = useRef(new CheckoutSubmissionGate());
+  const unlockSubmission = () => {
+    submissionGateRef.current.release();
+    setIsSubmitting(false);
+  };
   const lastRestoredScope = useRef<string | null>(null);
   const checkoutScopeKey = checkoutDraftKey(selectedDate, selectedSession);
 
@@ -317,6 +324,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [selectedBuyer, sessionOrders, editingOrderId, totals.netTotalKHR]);
 
   const syncLinesAndShorthand = (updatedLines: OrderLine[]) => {
+    unlockSubmission();
     setManualLinesOverride(updatedLines);
     setRawText(formatLinesToShorthand(updatedLines, selectedPosts));
     setSelectedLineIds(new Set());
@@ -351,6 +359,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const insertTokenAtCursor = (snippet: string) => {
+    unlockSubmission();
     const el = textareaRef.current;
     if (!el) {
       setManualLinesOverride(null);
@@ -442,6 +451,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleShorthandInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    unlockSubmission();
     setManualLinesOverride(null);
     setAmountDrafts({});
     setRawText(e.target.value);
@@ -598,21 +608,34 @@ export const PosModule: React.FC<PosModuleProps> = ({
   );
 
   const handleSaveAndIssue = () => {
+    if (!submissionGateRef.current.tryAcquire()) return;
     if (
       !selectedBuyer ||
       activeLines.length === 0 ||
       hasInvalidEmptyPostsLine ||
       hasInvalidBatchInput ||
       isLocked
-    ) return;
-    const saved = onSaveOrder({
-      editingOrderId,
-      buyer: selectedBuyer,
-      paymentMode,
-      lines: activeLines,
-      editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
-      rolloverFromOrderId: rolloverSourceId,
-    });
+    ) {
+      submissionGateRef.current.release();
+      return;
+    }
+    setIsSubmitting(true);
+    let saved: BatchOrder;
+    try {
+      saved = onSaveOrder({
+        editingOrderId,
+        buyer: selectedBuyer,
+        paymentMode,
+        lines: activeLines,
+        editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
+        rolloverFromOrderId: rolloverSourceId,
+      });
+    } catch (error) {
+      submissionGateRef.current.release();
+      setIsSubmitting(false);
+      setDraftNotice(error instanceof Error ? `Order was not saved: ${error.message}` : 'Order was not saved. Please review the checkout and try again.');
+      return;
+    }
     if (!editingOrderId) {
       const recoveryMarkerSaved = saveCheckoutDraft(checkoutScopeKey, {
         version: 1,
@@ -641,6 +664,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleStartEditOrder = (order: BatchOrder) => {
+    unlockSubmission();
     setEditingOrderId(order.id);
     setSelectedBuyerId(order.buyerId);
     setPaymentMode(order.paymentMode);
@@ -660,6 +684,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleCancelEdit = () => {
+    unlockSubmission();
     setEditingOrderId(null);
     setEditReason('');
     setManualLinesOverride(null);
@@ -1131,6 +1156,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      unlockSubmission();
                       setManualLinesOverride(null);
                       setAmountDrafts({});
                       setRawText(DEFAULT_SAMPLE_INPUT);
@@ -1142,6 +1168,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      unlockSubmission();
                       setManualLinesOverride(null);
                       setAmountDrafts({});
                       setRawText('');
@@ -1597,6 +1624,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 type="button"
                 disabled={
                   isLocked ||
+                  isSubmitting ||
                   activeLines.length === 0 ||
                   hasInvalidEmptyPostsLine ||
                   hasInvalidBatchInput ||
@@ -1608,9 +1636,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
               >
                 <Receipt className="h-4 w-4" />
                 <span>
-                  {editingOrderId
-                    ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
-                    : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
+                  {isSubmitting
+                    ? bi('Order submitted', 'បានរក្សាទុកការបញ្ជាទិញ', lang)
+                    : editingOrderId
+                      ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
+                      : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
                 </span>
               </button>
             </div>
