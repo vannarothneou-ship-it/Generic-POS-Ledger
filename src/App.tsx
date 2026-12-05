@@ -29,6 +29,7 @@ import { serializeBackup } from './services/backup';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { allocateCreditPayment } from './utils/paymentAllocation';
 import { reverseCreditCollection } from './utils/paymentReversal';
+import { assertOrderCanBeEdited, assertOrderCanBeVoided } from './utils/orderFinancialGuards';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -270,6 +271,10 @@ export default function App() {
 
       if (params.editingOrderId) {
         const existing = orders.find((o) => o.id === params.editingOrderId);
+        if (!existing) {
+          throw new Error('The order being edited could not be found. No new order was created.');
+        }
+        assertOrderCanBeEdited(existing, payments, params.buyer.id);
         if (existing) {
           const updatedOrder: BatchOrder = {
             ...existing,
@@ -354,6 +359,9 @@ export default function App() {
   );
 
   const handleVoidOrder = useCallback((orderId: string, reason: string) => {
+    const existing = orders.find((order) => order.id === orderId);
+    if (!existing) throw new Error('The selected order could not be found.');
+    assertOrderCanBeVoided(existing, payments, reason);
     const nowISO = new Date().toISOString();
     setAppState((prev) => ({
       ...prev,
@@ -369,7 +377,7 @@ export default function App() {
           : o
       ),
     }));
-  }, []);
+  }, [orders, payments]);
 
   const handleSaveWindowResult = useCallback((record: WindowReferenceRecord) => {
     setAppState((prev) => ({
@@ -446,15 +454,19 @@ export default function App() {
             priorUnallocatedCollectionsKHR
           )
         : null;
+      const paymentId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `pay_${crypto.randomUUID()}`
+          : `pay_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const payment = {
-        id: `pay_${Date.now()}_${appState.payments.length}`,
+        id: paymentId,
         date: selectedDate,
         buyerId: buyer.id,
         buyerName: buyer.name,
         amountKHR: isCollection ? amountKHR : -amountKHR,
         direction,
         ...(allocationResult ? { allocations: allocationResult.allocations } : {}),
-        note: note.trim() || 'Cash settlement',
+        note: (typeof note === 'string' ? note.trim() : '') || 'Cash settlement',
         createdAt: nowISO,
       };
       setAppState({
