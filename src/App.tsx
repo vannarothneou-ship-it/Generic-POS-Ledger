@@ -166,7 +166,7 @@ export default function App() {
 
       const totals = validateTicketDraft({
         buyer: params.buyer,
-        paymentMode: paidAmountKHR >= netTotalKHR ? 'CASH' : 'CREDIT',
+        paymentMode: params.paymentMode,
         lines: params.lines,
         existingTicket: existing,
         rolloverFromTicketId: params.rolloverFromTicketId,
