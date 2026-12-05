@@ -130,7 +130,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
   useEffect(() => {
     if (lastRestoredScope.current === checkoutScopeKey) return;
     lastRestoredScope.current = checkoutScopeKey;
-    const draft = loadCheckoutDraft(checkoutScopeKey);
+    let draft = loadCheckoutDraft(checkoutScopeKey);
+    if (draft?.submittedOrderId && sessionOrders.some((order) => order.id === draft?.submittedOrderId)) {
+      clearCheckoutDraft(checkoutScopeKey);
+      draft = null;
+    }
     if (draft) {
       setSelectedBuyerId(buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
         ? draft.selectedBuyerId
@@ -140,7 +144,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
       setInputCurrency(draft.inputCurrency);
       setRawText(draft.rawText);
       setPaymentMode(draft.paymentMode);
-      setDraftNotice('Recovered an unfinished checkout draft. Review it before saving the order.');
+      setDraftNotice(draft.submittedOrderId
+        ? 'Recovered a checkout whose previous save could not be confirmed. Verify the order ledger before submitting again.'
+        : 'Recovered an unfinished checkout draft. Review it before saving the order.');
     } else {
       setSelectedBuyerId(buyers[0]?.id ?? '');
       setSelectedPosts([...ABCD_POSTS]);
@@ -151,14 +157,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
       setDraftNotice('');
     }
     setRestoredDraftScope(checkoutScopeKey);
-  }, [checkoutScopeKey, buyers]);
+  }, [checkoutScopeKey, buyers, sessionOrders]);
 
   useEffect(() => {
     if (restoredDraftScope !== checkoutScopeKey || editingOrderId !== null) return;
-    if (!rawText.trim()) {
-      setDraftNotice('');
-      return;
-    }
+    if (!rawText.trim()) return;
     const saved = saveCheckoutDraft(checkoutScopeKey, {
       version: 1,
       selectedBuyerId,
@@ -560,8 +563,22 @@ export const PosModule: React.FC<PosModuleProps> = ({
       editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
       rolloverFromOrderId: rolloverSourceId,
     });
-    if (!editingOrderId) clearCheckoutDraft(checkoutScopeKey);
-    setDraftNotice('');
+    if (!editingOrderId) {
+      const recoveryMarkerSaved = saveCheckoutDraft(checkoutScopeKey, {
+        version: 1,
+        selectedBuyerId,
+        selectedPosts,
+        targetMode,
+        inputCurrency,
+        rawText,
+        paymentMode,
+        savedAt: new Date().toISOString(),
+        submittedOrderId: saved.id,
+      });
+      setDraftNotice(recoveryMarkerSaved
+        ? ''
+        : 'Order submitted, but its recovery marker could not be saved. Verify the order ledger before retrying.');
+    }
     setEditingOrderId(null);
     setEditReason('');
     setRolloverSourceId(undefined);
