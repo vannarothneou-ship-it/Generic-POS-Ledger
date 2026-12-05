@@ -11,6 +11,7 @@ Creates:
 - Entity membership and role records.
 - Entity-scoped chart-of-account records.
 - Journal headers and lines with KHR integer debit/credit values.
+- Per-account, per-currency debit/credit quantity totals with corresponding KHR carrying-value totals, updated atomically with each posted journal line.
 - Immutable source-event links and idempotency records.
 - Read-only, entity-membership RLS policies.
 - Append-only guards for posted journal headers and lines.
@@ -24,6 +25,7 @@ Creates:
 - USD line KHR debit/credit must equal PostgreSQL `round(source_amount_minor * rate / 100)`. This is positive half-away-from-zero rounding; amounts are positive by constraint.
 - KHR lines must not include FX metadata.
 - Journal debit and credit totals are checked inside the database posting transaction; a row-level CHECK cannot enforce a cross-row sum.
+- The currency totals retain debit and credit quantities separately (not a misleading net number), alongside KHR carrying values, so multi-currency cash/bank accounts can be reconciled by currency.
 - The RPC accepts the converted KHR line amount but independently verifies USD source cents × captured rate before posting.
 
 ## Access and provisioning
