@@ -44,3 +44,4 @@ production-readiness caveats.
 - [Phase 4J — journal source identity RLS tests](./PHASE_04J_JOURNAL_RLS_TESTS.md)
 
 - [Phase 5C — retail domain foundation](./PHASE_05C_RETAIL_DOMAIN_FOUNDATION.md) — isolated retail types, validators, integer-minor-unit calculations, and migration boundaries.
+- [Phase 5D — isolated retail persistence](./PHASE_05D_RETAIL_PERSISTENCE.md) — separate versioned retail storage, validation, backup format, and legacy-data preservation.
