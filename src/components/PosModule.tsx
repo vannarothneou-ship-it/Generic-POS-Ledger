@@ -187,6 +187,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     inputCurrency,
     rawText,
     paymentMode,
+    rolloverSourceId,
   ]);
 
   // Searchable Customer / Partner Combobox state
