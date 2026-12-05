@@ -1065,7 +1065,7 @@ export default function App() {
             {activeModule === 'settings' && (
               <>
                 {ledgerAccessUiEnabled && (
-                  <LedgerAccessPanel languageMode={settings.languageMode} />
+                  <LedgerAccessPanel languageMode={settings.languageMode} orders={orders} payments={payments} />
                 )}
                 <BuyersSettingsModule
                 buyers={buyers}
