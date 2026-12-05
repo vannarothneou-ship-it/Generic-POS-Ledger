@@ -24,7 +24,7 @@ try {
   assert.equal(await page.getByRole('button').count(), 0, 'paused workspace must not expose operational controls');
 
   const storageBeforeReload = await page.evaluate(() => {
-    const snapshot: Record<string, string | null> = {};
+    const snapshot = {};
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
       if (key) snapshot[key] = localStorage.getItem(key);
@@ -38,7 +38,7 @@ try {
     timeout: 15000,
   });
   const storageAfterReload = await page.evaluate(() => {
-    const snapshot: Record<string, string | null> = {};
+    const snapshot = {};
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
       if (key) snapshot[key] = localStorage.getItem(key);
