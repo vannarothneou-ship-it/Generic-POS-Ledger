@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckoutSubmissionGate } from '../src/services/checkoutSubmissionGate';
+import { CheckoutSubmissionGate } from '../src/services/checkoutSubmissionGate.ts;
 
 test('checkout submission gate rejects a second submit while the first is active', () => {
   const gate = new CheckoutSubmissionGate();
