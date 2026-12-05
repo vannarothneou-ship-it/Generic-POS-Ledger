@@ -63,7 +63,7 @@ export function reverseCreditCollection(
   const allocationTotals = new Map<string, number>();
   let allocatedTotal = 0;
   for (const allocation of original.allocations) {
-    if (!allocation.orderId || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
+    if (typeof allocation.orderId !== 'string' || !allocation.orderId.trim() || !Number.isSafeInteger(allocation.amountKHR) || allocation.amountKHR <= 0) {
       throw new PaymentReversalError('The original payment contains an invalid allocation.');
     }
     const nextOrderTotal = (allocationTotals.get(allocation.orderId) ?? 0) + allocation.amountKHR;
@@ -93,6 +93,8 @@ export function reverseCreditCollection(
       throw new PaymentReversalError('A linked order is missing or belongs to another customer.');
     }
     if (
+      !Number.isSafeInteger(order.netTotalKHR) ||
+      order.netTotalKHR < 0 ||
       !Number.isSafeInteger(order.paidAmountKHR) ||
       order.paidAmountKHR < amountKHR ||
       order.paidAmountKHR > order.netTotalKHR
