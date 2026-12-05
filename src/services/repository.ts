@@ -242,7 +242,7 @@ export class LocalStorageRepository implements StorageRepository {
 
     if (
       (this.lastRevision === null && currentRaw !== null) ||
-      (this.lastRevision !== null && currentRevision !== this.lastRevision)
+      (this.lastRevision !== null && (currentRaw === null || currentRevision !== this.lastRevision))
     ) {
       throw new RepositoryStorageError(
         'conflict',
@@ -250,6 +250,12 @@ export class LocalStorageRepository implements StorageRepository {
       );
     }
 
+    if (currentRevision >= Number.MAX_SAFE_INTEGER) {
+      throw new RepositoryStorageError(
+        'validate',
+        'Saved data revision has reached its safe limit. Export a backup and migrate storage before continuing.'
+      );
+    }
     const nextRevision = currentRevision + 1;
     try {
       localStorage.setItem(
@@ -295,9 +301,16 @@ export class LocalStorageRepository implements StorageRepository {
           Number.isSafeInteger(current._revision) &&
           (current._revision as number) >= 0
         ) {
+          if ((current._revision as number) >= Number.MAX_SAFE_INTEGER) {
+            throw new RepositoryStorageError(
+              'validate',
+              'Saved data revision has reached its safe limit. Export a backup before resetting storage.'
+            );
+          }
           nextRevision = (current._revision as number) + 1;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof RepositoryStorageError) throw error;
         // A confirmed reset is the explicit recovery path for malformed JSON.
       }
     }
