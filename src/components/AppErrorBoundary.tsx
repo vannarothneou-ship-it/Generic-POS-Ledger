@@ -16,7 +16,7 @@ export class AppErrorBoundary extends React.Component<
 > {
   state: AppErrorBoundaryState = { hasError: false };
 
-  static getDerivedStateFromError(): AppErrorBoundaryState {
+  static getDerivedStateFromError(_error: unknown): AppErrorBoundaryState {
     return { hasError: true };
   }
 
