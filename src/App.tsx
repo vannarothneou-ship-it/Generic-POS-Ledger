@@ -167,9 +167,9 @@ function App() {
         <aside className={`app-sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
           <div className="border-b border-[#222730] px-5 py-6">
             <div className="flex items-center gap-3">
-              <div className="brand-mark">R</div>
+              <div className="brand-mark">G</div>
               <div>
-                <div className="text-sm font-semibold tracking-wide">MERIDIAN</div>
+                <div className="text-sm font-semibold tracking-wide">GENERIC POS</div>
                 <div className="mt-0.5 text-[10px] uppercase tracking-[0.18em] text-[#7F8793]">Retail · Ledger</div>
               </div>
             </div>
@@ -380,7 +380,7 @@ function App() {
               </section>
             )}
           </div>
-          <footer className="page-footer"><span>MERIDIAN RETAIL LEDGER</span><span>Local workspace · 1 USD = 4,000 KHR</span></footer>
+          <footer className="page-footer"><span>GENERIC POS RETAIL LEDGER</span><span>Local workspace · 1 USD = 4,000 KHR</span></footer>
         </main>
       </div>
     </div>

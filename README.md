@@ -1,4 +1,4 @@
-# Meridian Retail POS & Ledger
+# Generic Retail POS & Ledger
 
 A compact retail point-of-sale and double-entry accounting workspace for product sales, inventory, customer accounts, invoices, and financial reporting.
 

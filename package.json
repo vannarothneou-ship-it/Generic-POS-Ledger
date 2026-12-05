@@ -1,5 +1,5 @@
 {
-  "name": "meridian-retail-pos-ledger",
+  "name": "generic-retail-pos-ledger",
   "private": true,
   "version": "1.0.0",
   "type": "module",
