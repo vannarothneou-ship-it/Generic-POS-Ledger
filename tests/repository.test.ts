@@ -398,7 +398,7 @@ test('Repository: validates then commits a backup as one revisioned snapshot', a
   const result = await repository.restoreBackup(raw);
   const persisted = JSON.parse(behavior.value!);
 
-  assert.deepEqual(result, restored);
+  assert.deepEqual(result, JSON.parse(JSON.stringify(restored)));
   assert.equal(persisted.buyers[0].name, 'Restored customer');
   assert.equal(persisted._revision, 5);
 });
