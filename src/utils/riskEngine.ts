@@ -10,6 +10,7 @@ import {
   StationId,
   Ticket,
 } from '../types/lottery';
+import { addKHR, multiplyKHR, sumKHR } from './money';
 
 const POST_INDEX: Record<PostId, number> = {
   HO: 0,
@@ -68,9 +69,9 @@ export function computeSessionExposure(
               };
               map.set(key, entry);
             }
-            entry.totalUnitStakeKHR += line.unitBetKHR;
+            entry.totalUnitStakeKHR = addKHR(entry.totalUnitStakeKHR, line.unitBetKHR);
             // Conservative 1-hit liability display for Lo
-            entry.potentialPayoutKHR += line.unitBetKHR * mult;
+            entry.potentialPayoutKHR = addKHR(entry.potentialPayoutKHR, multiplyKHR(line.unitBetKHR, mult));
             entry.ticketIds.add(ticket.id);
           }
         }
@@ -127,7 +128,7 @@ export function runMonteCarloSimulation(
 ): MonteCarloResult {
   const t0 = performance.now();
   const activeTickets = tickets.filter((t) => t.status === 'ACTIVE');
-  const totalNetCollectedKHR = activeTickets.reduce((acc, t) => acc + t.netTotalKHR, 0);
+  const totalNetCollectedKHR = sumKHR(activeTickets.map((ticket) => ticket.netTotalKHR));
 
   const postCount = ALL_POSTS.length; // 6 posts: HO, A, B, C, D, F
   const payout2D = Array.from({ length: postCount }, () => new Float64Array(100));
@@ -143,7 +144,7 @@ export function runMonteCarloSimulation(
   for (const ticket of activeTickets) {
     for (const line of ticket.lines) {
       const mult = line.betType === '2D' ? ticket.multiplier2D : ticket.multiplier3D;
-      const linePayout = line.unitBetKHR * mult;
+      const linePayout = multiplyKHR(line.unitBetKHR, mult);
 
       if (line.betMode === 'LO') {
         const stations: StationId[] =

@@ -10,6 +10,7 @@ import {
   StationId,
   TicketLine,
 } from '../types/lottery';
+import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
 
 export function getUniquePermutations(digits: string): string[] {
   const results = new Set<string>();
@@ -159,8 +160,7 @@ export function parseInlineAmount(
 
   const originalAmount =
     currency === 'USD' ? Math.round(value * 100) / 100 : Math.round(value);
-  const unitBetKHR =
-    currency === 'USD' ? Math.round(originalAmount * rate) : Math.round(originalAmount);
+  const unitBetKHR = convertToKHR(originalAmount, currency, rate);
 
   return { currency, originalAmount, unitBetKHR };
 }
@@ -384,10 +384,11 @@ export function parseSingleBetLine(
     | { ok: false; error: string };
 
   const resolveRestTokens = (rest: string[]): ResolvedRest => {
-    const fallbackUnitKHR =
-      fallbackStake.currency === 'USD'
-        ? Math.round(fallbackStake.originalAmount * exchangeRate)
-        : Math.round(fallbackStake.originalAmount);
+    const fallbackUnitKHR = convertToKHR(
+      fallbackStake.originalAmount,
+      fallbackStake.currency,
+      exchangeRate
+    );
     const fallbackResolved = {
       currency: fallbackStake.currency,
       originalAmount: fallbackStake.originalAmount,
@@ -523,7 +524,11 @@ export function parseSingleBetLine(
 
     const expandedNumbers = Array.from(expandedSet);
     const betType: BetType = digitLen === 3 ? '3D' : '2D';
-    const lineGrossKHR = expandedNumbers.length * parsedAmount.unitBetKHR * multiplierSlots;
+    const lineGrossKHR = calculateLineGrossKHR(
+      expandedNumbers.length,
+      parsedAmount.unitBetKHR,
+      multiplierSlots
+    );
 
     return {
       hasExplicitChannel,
@@ -709,10 +714,7 @@ export function parseShorthandBatch(
 }
 
 export function recalcLineSubtotal(line: TicketLine, exchangeRate: number = 4000): TicketLine {
-  const unitBetKHR =
-    line.currency === 'USD'
-      ? Math.round(line.originalAmount * exchangeRate)
-      : Math.round(line.originalAmount);
+  const unitBetKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
   const slotCount =
     line.betMode === 'LO'
       ? Math.max(1, line.loStations?.length ?? 1)
@@ -720,7 +722,7 @@ export function recalcLineSubtotal(line: TicketLine, exchangeRate: number = 4000
   return {
     ...line,
     unitBetKHR,
-    lineGrossKHR: line.expandedNumbers.length * unitBetKHR * slotCount,
+    lineGrossKHR: calculateLineGrossKHR(line.expandedNumbers.length, unitBetKHR, slotCount),
   };
 }
 
@@ -737,8 +739,8 @@ export function computeBatchBreakdownTotals(
     const slotCount = l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length;
     return s + l.expandedNumbers.length * slotCount;
   }, 0);
-  const grossTotalKHR = lines.reduce((s, l) => s + l.lineGrossKHR, 0);
-  const discountAmountKHR = Math.round((grossTotalKHR * discountPercent) / 100);
+  const grossTotalKHR = sumKHR(lines.map((line) => line.lineGrossKHR));
+  const discountAmountKHR = calculateDiscountKHR(grossTotalKHR, discountPercent);
   const netTotalKHR = grossTotalKHR - discountAmountKHR;
   return {
     totalExpandedEntries,

@@ -24,6 +24,7 @@ import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, repository } from './services/repository';
+import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
@@ -164,9 +165,10 @@ export default function App() {
             (l.betMode === 'LO' ? Math.max(1, l.loStations?.length ?? 1) : l.posts.length),
         0
       );
-      const grossTotalKHR = params.lines.reduce((s, l) => s + l.lineGrossKHR, 0);
-      const discountAmountKHR = Math.round(
-        (grossTotalKHR * params.buyer.discountPercent) / 100
+      const grossTotalKHR = sumKHR(params.lines.map((line) => line.lineGrossKHR));
+      const discountAmountKHR = calculateDiscountKHR(
+        grossTotalKHR,
+        params.buyer.discountPercent
       );
       const netTotalKHR = grossTotalKHR - discountAmountKHR;
       const paidAmountKHR = params.paymentMode === 'CASH' ? netTotalKHR : 0;

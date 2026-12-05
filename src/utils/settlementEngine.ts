@@ -19,6 +19,7 @@ import {
   TicketHitDetail,
   TicketSettlement,
 } from '../types/lottery';
+import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money';
 
 export interface PrizeTierSpec {
   key: PrizeTierKey;
@@ -385,7 +386,7 @@ export function settleSession(
         hitCount: 0,
         totalWinningsKHR: 0,
         unpaidCostKHR:
-          t.paymentMode === 'CREDIT' ? Math.max(0, t.netTotalKHR - t.paidAmountKHR) : 0,
+          t.paymentMode === 'CREDIT' ? Math.max(0, subtractKHR(t.netTotalKHR, t.paidAmountKHR)) : 0,
         netPayoutDueKHR: 0,
       })),
       winners: [],
@@ -416,7 +417,7 @@ export function settleSession(
           for (const num of line.expandedNumbers) {
             const hitCount = countLoHitsForStation(stationCol, line.betType, num);
             if (hitCount > 0) {
-              const payoutKHR = hitCount * line.unitBetKHR * mult;
+              const payoutKHR = multiplyKHR(line.unitBetKHR, hitCount, mult);
               hits.push({
                 lineId: line.id,
                 rawInput: line.rawInput,
@@ -446,7 +447,7 @@ export function settleSession(
 
         for (const num of line.expandedNumbers) {
           if (num === targetWinNum) {
-            const payoutKHR = line.unitBetKHR * mult;
+            const payoutKHR = multiplyKHR(line.unitBetKHR, mult);
             hits.push({
               lineId: line.id,
               rawInput: line.rawInput,
@@ -463,13 +464,15 @@ export function settleSession(
       }
     }
 
-    const totalWinningsKHR = hits.reduce((s, h) => s + h.payoutKHR, 0);
+    const totalWinningsKHR = sumKHR(hits.map((hit) => hit.payoutKHR));
     const unpaidCostKHR =
-      ticket.paymentMode === 'CREDIT' ? Math.max(0, ticket.netTotalKHR - ticket.paidAmountKHR) : 0;
-    const netPayoutDueKHR = totalWinningsKHR - unpaidCostKHR;
+      ticket.paymentMode === 'CREDIT'
+        ? Math.max(0, subtractKHR(ticket.netTotalKHR, ticket.paidAmountKHR))
+        : 0;
+    const netPayoutDueKHR = subtractKHR(totalWinningsKHR, unpaidCostKHR);
 
     totalHits += hits.reduce((s, h) => s + (h.hitMultiplierCount ?? 1), 0);
-    totalPaybackKHR += totalWinningsKHR;
+    totalPaybackKHR = addKHR(totalPaybackKHR, totalWinningsKHR);
 
     settlements.push({
       ticket,
@@ -519,20 +522,20 @@ export function computeBuyerSettlementPreviews(
     }
 
     entry.ticketCount += 1;
-    entry.grossCollectedKHR += t.grossTotalKHR;
-    entry.discountKHR += t.discountAmountKHR;
-    entry.netBilledKHR += t.netTotalKHR;
-    entry.unpaidCreditKHR += st.unpaidCostKHR;
+    entry.grossCollectedKHR = addKHR(entry.grossCollectedKHR, t.grossTotalKHR);
+    entry.discountKHR = addKHR(entry.discountKHR, t.discountAmountKHR);
+    entry.netBilledKHR = addKHR(entry.netBilledKHR, t.netTotalKHR);
+    entry.unpaidCreditKHR = addKHR(entry.unpaidCreditKHR, st.unpaidCostKHR);
 
     for (const h of st.hits) {
       if (h.betMode === 'LO') {
-        entry.loWinningsKHR += h.payoutKHR;
+        entry.loWinningsKHR = addKHR(entry.loWinningsKHR, h.payoutKHR);
       } else {
-        entry.postWinningsKHR += h.payoutKHR;
+        entry.postWinningsKHR = addKHR(entry.postWinningsKHR, h.payoutKHR);
       }
     }
-    entry.totalWinningsKHR += st.totalWinningsKHR;
-    entry.netPayableToBuyerKHR = entry.totalWinningsKHR - entry.unpaidCreditKHR;
+    entry.totalWinningsKHR = addKHR(entry.totalWinningsKHR, st.totalWinningsKHR);
+    entry.netPayableToBuyerKHR = subtractKHR(entry.totalWinningsKHR, entry.unpaidCreditKHR);
   }
 
   return Array.from(map.values()).sort(
