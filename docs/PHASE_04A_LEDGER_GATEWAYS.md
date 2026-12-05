@@ -20,21 +20,19 @@ collections, payouts, or settlement calculations to it.
 The ordered Phase 13A/13B migrations already provide the isolated KHR ledger
 schema, RLS, immutable journal records, idempotent posting RPC, FX checks, and
 one-time exact reversal checks. Do not create a duplicate ledger schema or edit
-those applied migrations. The disposable Supabase integration workflow has
-previously passed migration reset, pgTAP tests, and concurrent idempotency
-verification.
+those applied migrations.
 
 The POS still uses `LocalStorageRepository`; it does not currently use an
-authenticated Supabase client. This batch therefore injects the RPC client
-rather than adding a second authentication implementation or embedding secrets.
+authenticated Supabase client. This batch injects the RPC client rather than
+adding a second authentication implementation or embedding secrets.
 
 ## Explicit safety limits
 
 1. The canonical SQL ledger is KHR-functional: each posted line carries a KHR
    debit/credit and source-currency evidence.
-2. The existing TypeScript `JournalEntry` model still represents a whole
-   entry in either KHR or USD and has no FX rate source/timestamp or KHR carrying
-   amount. The Supabase adapter rejects USD entries instead of inventing FX data.
+2. Phase 4B aligns the TypeScript journal model with the KHR-functional SQL
+   contract. USD source lines require explicit FX rate, source, timestamp, and
+   KHR carrying amount; the adapter never invents conversion evidence.
 3. The local gateway is only for shadow/testing. It is not a multi-user,
    cross-device, or production financial authority.
 4. The RPC adapter returns `replayed: null` because the current SQL RPC returns
@@ -54,13 +52,12 @@ The caller must pass the configured mode to `createLedgerGateway`:
 - `local`: requires an injected `StorageLike`.
 - `supabase`: requires an injected authenticated RPC client.
 
-Do not enable the Supabase mode in the operational app until authentication,
-entity membership provisioning, account mapping, KHR/FX model alignment, and
-shadow reconciliation are complete.
+Do not enable Supabase mode in the operational app until authentication,
+entity membership provisioning, account mapping, and shadow reconciliation
+are complete.
 
 ## Next gates
 
-- Add an authenticated Supabase client/session and entity selection without\n  exposing service-role credentials in the browser.
 - Add an authenticated Supabase client/session and entity selection without
   exposing service-role credentials in the browser.
 - Obtain approval for chart-of-account and source-event recognition mappings.
