@@ -17,7 +17,7 @@ export function hasRegionReferenceData(
     const column = regions[regionId];
     if (!column) return false;
     return Object.values(column.tiers).some((values) =>
-      values?.some((value) => value.replace(/\\D/g, '').length >= 2)
+      values?.some((value) => value.replace(/\D/g, '').length >= 2)
     );
   });
 }
