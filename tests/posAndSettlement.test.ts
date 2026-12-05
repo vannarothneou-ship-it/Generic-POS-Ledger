@@ -13,6 +13,7 @@ import {
 } from '../src/utils/invoiceFormatter.ts';
 import {
   computeCustomerSettlementPreviews,
+  computeSessionMetrics,
   derivePostsFromRegions,
   extractStandardPool,
   settleSession,
@@ -353,4 +354,71 @@ test('Reference derivation (distinct HO & F), Standard pool, multi-match settlem
   assert.equal(mc.runs, 500);
   assert.equal(mc.totalNetCollectedKHR, 3000);
   assert.ok(mc.buckets.length > 0);
+});
+
+
+function createSettlementGuardOrder(overrides: Partial<BatchOrder> = {}): BatchOrder {
+  const line = parseSingleOrderLine('68-1000 HO', ALL_POSTS, 'KHR', 4000, 'settlement-guard-line').line!;
+  return {
+    id: 'PM-GUARD-1',
+    date: '2026-12-05',
+    session: 'PM_1630',
+    buyerId: 'buyer-guard',
+    buyerName: 'Guard Test',
+    discountPercent: 0,
+    rateFactorT2: 80,
+    rateFactorT3: 700,
+    paymentMode: 'CREDIT',
+    lines: [line],
+    totalExpandedEntries: 1,
+    grossTotalKHR: 1000,
+    discountAmountKHR: 0,
+    netTotalKHR: 1000,
+    paidAmountKHR: 0,
+    status: 'ACTIVE',
+    version: 1,
+    revisions: [],
+    createdAt: '2026-12-05T00:00:00.000Z',
+    updatedAt: '2026-12-05T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test('Settlement integrity rejects overpaid credit orders instead of masking the corrupt balance', () => {
+  const order = createSettlementGuardOrder({ paidAmountKHR: 1001 });
+  assert.throws(
+    () => settleSession([order], undefined),
+    /overpaid/
+  );
+});
+
+test('Settlement integrity rejects duplicate active order IDs before calculating liabilities', () => {
+  const first = createSettlementGuardOrder();
+  const duplicate = createSettlementGuardOrder({ buyerId: 'another-buyer' });
+  assert.throws(
+    () => settleSession([first, duplicate], undefined),
+    /Duplicate active order ID/
+  );
+});
+
+test('Session metrics use safe KHR aggregation and reject overflow instead of silently rounding', () => {
+  const amount = 5_000_000_000_000_000;
+  const first = createSettlementGuardOrder({
+    id: 'PM-LARGE-1',
+    paymentMode: 'CASH',
+    grossTotalKHR: amount,
+    netTotalKHR: amount,
+    paidAmountKHR: amount,
+  });
+  const second = createSettlementGuardOrder({
+    id: 'PM-LARGE-2',
+    paymentMode: 'CASH',
+    grossTotalKHR: amount,
+    netTotalKHR: amount,
+    paidAmountKHR: amount,
+  });
+  assert.throws(
+    () => computeSessionMetrics('2026-12-05', 'PM_1630', [first, second]),
+    /safe integer/
+  );
 });
