@@ -19,7 +19,11 @@ function requireText(value: unknown, label: string): asserts value is string {
 }
 
 function requireDate(value: string, label: string): void {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new JournalValidationError(`${label} must be a valid YYYY-MM-DD date.`);
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new JournalValidationError(`${label} must be a valid YYYY-MM-DD date.`);
   }
 }
@@ -127,14 +131,14 @@ export function validateJournalPostingSet(
 
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const reversed = new Set<string>();
-  for (const entry of entries) {
-    if (!entry.reversalOfEntryId) continue;
-    const original = byId.get(entry.reversalOfEntryId);
-    if (!original) continue; // The original may be in the persisted history; validateJournalReversal handles that case.
-    validateJournalReversal(original, entry, [...entries, ...entries].filter((candidate) => candidate.id !== entry.id));
+  for (const reversal of entries) {
+    if (!reversal.reversalOfEntryId) continue;
+    const original = byId.get(reversal.reversalOfEntryId);
+    if (!original) continue; // For persisted originals, call validateJournalReversal with the loaded original and history.
     if (reversed.has(original.id)) {
       throw new JournalValidationError('A journal entry cannot be reversed more than once.');
     }
+    validateJournalReversal(original, reversal, entries.filter((candidate) => candidate.id !== reversal.id));
     reversed.add(original.id);
   }
 }
@@ -157,7 +161,7 @@ export function validateJournalReversal(
   }
 
   const signature = (lines: readonly JournalLine[]) =>
-    lines.map((line) => `${line.accountId}| ${line.currency}| ${line.side}| ${line.amountMinor}`).sort();
+    lines.map((line) => `${line.accountId}|${line.currency}|${line.side}|${line.amountMinor}`).sort();
   const expected = signature(original.lines.map((line) => ({
     ...line,
     side: line.side === 'DEBIT' ? 'CREDIT' : 'DEBIT',
