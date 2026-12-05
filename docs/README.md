@@ -34,3 +34,5 @@ production-readiness caveats.
 - [Phase 4E — Supabase browser configuration boundary](./PHASE_04E_SUPABASE_CONFIGURATION.md)
 
 - [Phase 4F — Supabase browser client integration](./PHASE_04F_SUPABASE_BROWSER_CLIENT.md)
+
+- [Phase 4G — optional authentication and entity-selection UI](./PHASE_04G_AUTH_ENTITY_UI.md)
