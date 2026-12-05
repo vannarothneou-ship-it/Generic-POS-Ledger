@@ -195,7 +195,11 @@ export interface LedgerPayment {
   buyerId: string;
   buyerName: string;
   amountKHR: number; // positive = buyer paid debt, negative = host paid winnings
-  direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS' | 'ROLLOVER_APPLIED';
+  direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS' | 'ROLLOVER_APPLIED' | 'REVERSAL';
+  /** Original payment referenced by an immutable reversal event. */
+  reversalOfPaymentId?: string;
+  /** Required operator explanation stored on the reversal event. */
+  reversalReason?: string;
   /** Ticket-level allocation for newly recorded credit collections. Legacy payments may omit this. */
   allocations?: PaymentAllocation[];
   note: string;

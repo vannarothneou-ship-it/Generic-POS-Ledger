@@ -694,6 +694,10 @@ export function computeBuyerLedgerSummaries(
     }
   }
 
+  const reversedPaymentIds = new Set(
+    payments.map((payment) => payment.reversalOfPaymentId).filter((id): id is string => Boolean(id))
+  );
+
   return buyers.map((buyer) => {
     const bTickets = activeTickets.filter((t) => t.buyerId === buyer.id);
     const totalNetVolumeKHR = bTickets.reduce((s, t) => s + t.netTotalKHR, 0);
@@ -712,7 +716,9 @@ export function computeBuyerLedgerSummaries(
       }
     }
 
-    const bPayments = payments.filter((p) => p.buyerId === buyer.id);
+    const bPayments = payments.filter(
+      (payment) => payment.buyerId === buyer.id && !reversedPaymentIds.has(payment.id)
+    );
     const paymentsCollectedKHR = bPayments
       .filter((p) => p.direction === 'COLLECT_CREDIT')
       .reduce((sum, payment) => sum + payment.amountKHR, 0);

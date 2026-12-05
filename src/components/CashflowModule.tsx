@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Banknote, CheckCircle2 } from 'lucide-react';
+import { Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   ALL_POSTS,
   AppSettings,
@@ -37,6 +37,7 @@ interface CashflowModuleProps {
     direction: 'COLLECT_CREDIT' | 'PAY_WINNINGS',
     note: string
   ) => void;
+  onReversePayment: (paymentId: string, reason: string) => void;
 }
 
 type CashflowScope = 'PM_1630' | 'EV_1830' | 'COMBINED';
@@ -49,6 +50,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   payments,
   settings,
   onRecordPayment,
+  onReversePayment,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -662,6 +664,78 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Immutable payment and reversal history */}
+      <section className="ledger-card rounded-[18px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#181e29] p-5">
+        <div className="border-b border-[#edf0f5] dark:border-[#2A303C] pb-3">
+          <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-white">
+            Payment History
+          </h3>
+          <p className="mt-1 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+            Original entries remain visible. Corrections are recorded as separate reversal events.
+          </p>
+        </div>
+        {payments.length === 0 ? (
+          <p className="py-5 text-sm text-[#6b7280] dark:text-[#94a3b8]">No payments recorded yet.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {payments.slice(0, 12).map((payment) => {
+              const reversed = payment.direction === 'REVERSAL';
+              const reversedBy = payments.find((entry) => entry.reversalOfPaymentId === payment.id);
+              const canReverse =
+                payment.direction === 'COLLECT_CREDIT' &&
+                Boolean(payment.allocations?.length) &&
+                !reversedBy;
+              return (
+                <div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#edf0f5] dark:border-[#2A303C] p-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#111827] dark:text-white">
+                      {payment.buyerName} · {reversed ? 'Reversal' : payment.direction === 'COLLECT_CREDIT' ? 'Credit collection' : payment.direction === 'PAY_WINNINGS' ? 'Payout' : 'Rollover'}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+                      {payment.id} · {payment.date} · {payment.note}
+                    </div>
+                    {payment.reversalReason && (
+                      <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                        Reason: {payment.reversalReason}
+                      </div>
+                    )}
+                    {reversedBy && (
+                      <div className="mt-1 text-xs text-red-700 dark:text-red-300">
+                        Reversed by {reversedBy.id}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono-digits text-sm font-semibold text-[#111827] dark:text-white">
+                      {reversed ? '—' : formatKHR(payment.amountKHR)}
+                    </span>
+                    {canReverse && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const reason = window.prompt('Reason for reversing this collection:');
+                          if (reason === null) return;
+                          try {
+                            onReversePayment(payment.id, reason);
+                          } catch (error) {
+                            window.alert(error instanceof Error ? error.message : 'Unable to reverse this payment.');
+                          }
+                        }}
+                        className="apple-btn-press inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#dce1e8] dark:border-[#374151] px-3 text-xs font-semibold text-red-700 dark:text-red-300"
+                        aria-label={`Reverse payment ${payment.id}`}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reverse
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Settlement Collection Modal */}
