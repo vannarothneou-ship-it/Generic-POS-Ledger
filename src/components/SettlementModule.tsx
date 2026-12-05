@@ -935,9 +935,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                       </td>
                       <td className="py-2.5 pr-3 align-top">
                         <div className="flex flex-wrap gap-1.5">
-                          {os.matches.map((m, idx) => (
+                          {os.matches.map((m) => (
                             <span
-                              key={idx}
+                              key={`${m.lineId}:${m.allocationMode}:${m.post}:${m.regionId ?? ''}:${m.matchedNumber}`}
                               className="km-label rounded-[5px] border border-[#1F8F7A]/40 bg-[#1F8F7A]/12 px-2 py-0.5 text-xs font-semibold text-[#1F8F7A] dark:text-[#34D399]"
                             >
                               <span className="font-code-condensed text-sm font-extrabold tracking-wide">

@@ -52,6 +52,7 @@ import {
 import { getDefaultRegionIds } from '../utils/settlementEngine';
 import { checkoutDraftKey, clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from '../services/checkoutDraft';
 import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
+import { filterBuyers, getBuyerSessionStats } from '../utils/posSelectors';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -241,16 +242,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
     [buyers, selectedBuyerId]
   );
 
-  const filteredBuyers = useMemo(() => {
-    const q = buyerQuery.trim().toLowerCase();
-    if (!q) return buyers;
-    return buyers.filter((b) => {
-      const matchName = b.name.toLowerCase().includes(q);
-      const matchPhone = (b.phone ?? '').toLowerCase().includes(q);
-      const matchCode = b.id.toLowerCase().includes(q) || b.role.toLowerCase().includes(q);
-      return matchName || matchPhone || matchCode;
-    });
-  }, [buyers, buyerQuery]);
+  const filteredBuyers = useMemo(
+    () => filterBuyers(buyers, buyerQuery),
+    [buyers, buyerQuery]
+  );
 
   useEffect(() => {
     if (!buyerComboOpen) return;
@@ -314,39 +309,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
   }, [activeLines, selectedBuyer]);
 
   // Customer session budget tracking
-  const buyerSessionStats = useMemo(() => {
-    if (!selectedBuyer) {
-      return {
-        alreadySpentKHR: 0,
-        limitKHR: null,
-        remainingBeforeDraftKHR: Infinity,
-        projectedTotalKHR: 0,
-        overByKHR: 0,
-      };
-    }
-    const alreadySpentKHR = sessionOrders
-      .filter(
-        (o) =>
-          o.status === 'ACTIVE' &&
-          o.buyerId === selectedBuyer.id &&
-          o.id !== editingOrderId
-      )
-      .reduce((s, o) => s + o.netTotalKHR, 0);
-
-    const limitKHR = selectedBuyer.sessionBudgetLimitKHR;
-    const projectedTotalKHR = alreadySpentKHR + totals.netTotalKHR;
-    const remainingBeforeDraftKHR =
-      limitKHR !== null ? Math.max(0, limitKHR - alreadySpentKHR) : Infinity;
-    const overByKHR = limitKHR !== null ? Math.max(0, projectedTotalKHR - limitKHR) : 0;
-
-    return {
-      alreadySpentKHR,
-      limitKHR,
-      remainingBeforeDraftKHR,
-      projectedTotalKHR,
-      overByKHR,
-    };
-  }, [selectedBuyer, sessionOrders, editingOrderId, totals.netTotalKHR]);
+  const buyerSessionStats = useMemo(
+    () => getBuyerSessionStats(selectedBuyer, sessionOrders, editingOrderId, totals.netTotalKHR),
+    [selectedBuyer, sessionOrders, editingOrderId, totals.netTotalKHR]
+  );
 
   const syncLinesAndShorthand = (updatedLines: OrderLine[]) => {
     unlockSubmission();
