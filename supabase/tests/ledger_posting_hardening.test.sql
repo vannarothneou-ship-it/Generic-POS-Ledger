@@ -12,6 +12,14 @@ insert into auth.users (
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   'authenticated', 'authenticated', 'ledger-test@example.invalid', '',
   now(), '{}'::jsonb, '{}'::jsonb, now(), now()
+), (
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'authenticated', 'authenticated', 'ledger-operator@example.invalid', '',
+  now(), '{}'::jsonb, '{}'::jsonb, now(), now()
+), (
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'authenticated', 'authenticated', 'ledger-other-entity@example.invalid', '',
+  now(), '{}'::jsonb, '{}'::jsonb, now(), now()
 ) on conflict (id) do nothing;
 
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
@@ -168,18 +176,18 @@ $$, '23505', 'Journal entry has already been reversed', 'a journal can be revers
 
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
 
-select throws_ok($
+select throws_ok($$
   select public.ledger_post_journal(
     t.entity_id, 'TEST-OPERATOR-001', current_date, 'TEST', 'operator-source', 'sale',
     'test:operator:post', 'fingerprint-operator', 'operator must not post',
     '[]'::jsonb
   ) from test_ledger_ids t
-$, '42501', 'Not authorized to post to this ledger entity',
+$$, '42501', 'Not authorized to post to this ledger entity',
   'operator role cannot post journals');
 
 select set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', true);
 set local role authenticated;
-do $
+do $$
 declare
   v_own_count bigint;
   v_foreign_count bigint;
@@ -189,12 +197,12 @@ begin
   where id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   select count(*) into v_foreign_count
   from public.ledger_entities
-  where id = (select entity_id from test_ledger_ids);
+  where name = 'Ledger integration test';
   if v_own_count <> 1 or v_foreign_count <> 0 then
     raise exception 'Cross-entity RLS isolation failed';
   end if;
 end;
-$;
+$$;
 reset role;
 select pass('RLS restricts members to their own ledger entities');
 
