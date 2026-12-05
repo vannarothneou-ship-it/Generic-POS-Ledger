@@ -28,3 +28,5 @@ production-readiness caveats.
 - [Phase 2 persistence decision](./PHASE_02_PERSISTENCE_DECISION.md) — IndexedDB evaluation and storage migration criteria.
 
 - [Phase 4C — authenticated ledger entity access](./PHASE_04C_ENTITY_ACCESS.md)
+
+- [Phase 4D — Supabase authentication session lifecycle](./PHASE_04D_AUTH_SESSION_LIFECYCLE.md)
