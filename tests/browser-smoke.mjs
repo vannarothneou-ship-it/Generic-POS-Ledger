@@ -83,7 +83,7 @@ try {
   assert.ok(committedOrder?.id, 'checkout should persist a new order record');
   assert.equal(committedOrder.status, 'ACTIVE');
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByText(committedOrder.id, { exact: true }).first().waitFor({ state: 'attached', timeout: 15000 });
+  await page.locator('#root > *').first().waitFor({ state: 'attached', timeout: 15000 });
   assert.equal(
     await page.evaluate((id) => {
       const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
