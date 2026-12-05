@@ -224,3 +224,16 @@ test('payment reversal: rejects reversal event ID collisions and corrupt order b
     /invalid/
   );
 });
+
+
+test('payment reversal: rejects invalid billed totals before restoring a payment', () => {
+  assert.throws(
+    () => reverseCreditCollection(
+      [collection],
+      [{ ...sampleOrder, netTotalKHR: Number.NaN }],
+      collection.id,
+      'Invalid order total'
+    ),
+    /payment balance has changed or is invalid/
+  );
+});

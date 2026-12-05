@@ -1889,11 +1889,21 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                onVoidOrder(
-                                  o.id,
-                                  voidReasonInput.trim() || 'Voided by operator before cutoff'
-                                );
-                                setVoidPromptId(null);
+                                setDraftNotice('');
+                                try {
+                                  onVoidOrder(
+                                    o.id,
+                                    voidReasonInput.trim() || 'Voided by operator before cutoff'
+                                  );
+                                  setVoidPromptId(null);
+                                  setVoidReasonInput('');
+                                } catch (error) {
+                                  setDraftNotice(
+                                    error instanceof Error
+                                      ? error.message
+                                      : 'Unable to void this order safely.'
+                                  );
+                                }
                               }}
                               className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#b91c1c]"
                             >

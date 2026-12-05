@@ -17,13 +17,26 @@ export function allocateCreditPayment(
   orders: BatchOrder[],
   buyerId: string,
   amountKHR: number,
-  priorUnallocatedCollectionsKHR = 0
+  priorUnallocatedCollectionsKHR = 0,
+  now = new Date().toISOString()
 ): CreditAllocationResult {
-  if (!buyerId.trim()) {
+  if (typeof buyerId !== 'string' || !buyerId.trim()) {
     throw new PaymentAllocationError('A valid customer is required.');
   }
   if (!Number.isSafeInteger(amountKHR) || amountKHR <= 0) {
     throw new PaymentAllocationError('Payment amount must be a positive whole-riel amount.');
+  }
+
+  if (!Number.isSafeInteger(priorUnallocatedCollectionsKHR) || priorUnallocatedCollectionsKHR < 0) {
+    throw new PaymentAllocationError('Previously recorded collections are invalid.');
+  }
+
+  const allOrderIds = new Set<string>();
+  for (const order of orders) {
+    if (typeof order.id !== 'string' || !order.id.trim() || allOrderIds.has(order.id)) {
+      throw new PaymentAllocationError('Order records contain a missing or duplicate order ID.');
+    }
+    allOrderIds.add(order.id);
   }
 
   const eligibleOrders = orders.filter(
@@ -61,10 +74,6 @@ export function allocateCreditPayment(
       return createdOrder !== 0 ? createdOrder : a.order.id.localeCompare(b.order.id);
     });
 
-  if (!Number.isSafeInteger(priorUnallocatedCollectionsKHR) || priorUnallocatedCollectionsKHR < 0) {
-    throw new PaymentAllocationError('Previously recorded collections are invalid.');
-  }
-
   // Apply legacy unallocated collections virtually in the same FIFO order so
   // later allocations do not assign the same outstanding amount twice.
   let legacyRemaining = priorUnallocatedCollectionsKHR;
@@ -75,9 +84,18 @@ export function allocateCreditPayment(
     legacyRemaining -= offset;
   }
 
-  const totalOutstanding = eligible.reduce((sum, entry) => sum + entry.outstanding, 0);
-  if (!Number.isSafeInteger(totalOutstanding)) {
-    throw new PaymentAllocationError('Customer outstanding balance exceeds the supported amount.');
+  if (legacyRemaining > 0) {
+    throw new PaymentAllocationError(
+      'Previously recorded unallocated collections exceed the customer’s outstanding credit. Reconcile the ledger before recording another payment.'
+    );
+  }
+
+  let totalOutstanding = 0;
+  for (const entry of eligible) {
+    totalOutstanding += entry.outstanding;
+    if (!Number.isSafeInteger(totalOutstanding)) {
+      throw new PaymentAllocationError('Customer outstanding balance exceeds the supported amount.');
+    }
   }
   if (amountKHR > totalOutstanding) {
     throw new PaymentAllocationError(
@@ -104,10 +122,16 @@ export function allocateCreditPayment(
   const updatedOrders = orders.map((order) => {
     const allocation = allocatedByOrder.get(order.id);
     if (allocation === undefined) return order;
+    const paidAmountKHR = order.paidAmountKHR + allocation;
+    if (!Number.isSafeInteger(paidAmountKHR) || paidAmountKHR > order.netTotalKHR) {
+      throw new PaymentAllocationError(
+        `Payment allocation would exceed the supported balance for order ${order.id}.`
+      );
+    }
     return {
       ...order,
-      paidAmountKHR: order.paidAmountKHR + allocation,
-      updatedAt: new Date().toISOString(),
+      paidAmountKHR,
+      updatedAt: now,
     };
   });
 
