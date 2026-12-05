@@ -24,6 +24,7 @@ import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, repository } from './services/repository';
+import { createSeedDataset, DEFAULT_SETTINGS } from './data/seedData';
 import {
   ABCD_POSTS,
   AppSettings,
@@ -44,7 +45,19 @@ import { getDrawKey } from './utils/settlementEngine';
 type NavModule = 'pos' | 'exposure' | 'simulator' | 'settlement' | 'cashflow' | 'settings';
 
 export default function App() {
-  const [appState, setAppState] = useState<AppStateSnapshot>(() => repository.loadState());
+  const [initialLoad] = useState(() => {
+    try {
+      return { snapshot: repository.loadState(), error: null as Error | null };
+    } catch (error) {
+      const seed = createSeedDataset();
+      return {
+        snapshot: { ...seed, settings: DEFAULT_SETTINGS } as AppStateSnapshot,
+        error: error instanceof Error ? error : new Error('Unable to load saved application data.'),
+      };
+    }
+  });
+  const [appState, setAppState] = useState<AppStateSnapshot>(initialLoad.snapshot);
+  const [storageError, setStorageError] = useState<Error | null>(initialLoad.error);
   const [activeModule, setActiveModule] = useState<NavModule>('pos');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
   const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
@@ -69,8 +82,15 @@ export default function App() {
 
   // Persist all state changes
   useEffect(() => {
-    repository.saveState(appState);
-  }, [appState]);
+    if (storageError) return;
+    try {
+      repository.saveState(appState);
+    } catch (error) {
+      setStorageError(
+        error instanceof Error ? error : new Error('Unable to save application data.')
+      );
+    }
+  }, [appState, storageError]);
 
   useEffect(() => {
     try {
@@ -332,9 +352,16 @@ export default function App() {
   }, []);
 
   const handleResetDemoData = useCallback(() => {
-    const fresh = repository.resetToDemo();
-    setAppState(fresh);
-    setSelectedDate(getTodayISO());
+    try {
+      const fresh = repository.resetToDemo();
+      setAppState(fresh);
+      setStorageError(null);
+      setSelectedDate(getTodayISO());
+    } catch (error) {
+      setStorageError(
+        error instanceof Error ? error : new Error('Unable to reset application data.')
+      );
+    }
   }, []);
 
   const navItems: Array<{
@@ -352,6 +379,38 @@ export default function App() {
   ];
 
   const isDark = settings.themeMode === 'dark';
+
+  if (storageError) {
+    return (
+      <main
+        role="alert"
+        className="min-h-screen bg-[#f4f6f9] dark:bg-[#111620] text-[#111827] dark:text-white flex items-center justify-center p-6"
+      >
+        <section className="w-full max-w-xl rounded-2xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#181e29] p-6 shadow-sm">
+          <h1 className="text-xl font-semibold">Saved data needs attention</h1>
+          <p className="mt-3 text-sm text-[#4b5563] dark:text-[#cbd5e1]">
+            The application could not safely load or save its local data. Your existing
+            saved value has not been automatically replaced. The application is paused
+            to prevent new changes from being mistaken for saved transactions.
+          </p>
+          <p className="mt-3 rounded-lg bg-[#f4f6f9] dark:bg-[#111620] p-3 text-sm">
+            {storageError.message}
+          </p>
+          <p className="mt-3 text-xs text-[#6b7280] dark:text-[#94a3b8]">
+            If you choose to continue with demo data, the current local application data
+            will be replaced. Do not choose this if you need to recover existing records.
+          </p>
+          <button
+            type="button"
+            onClick={handleResetDemoData}
+            className="mt-5 min-h-11 rounded-lg bg-[#111827] px-4 py-2 text-sm font-semibold text-white hover:bg-[#263244] dark:bg-white dark:text-[#111827]"
+          >
+            Replace with demo data and continue
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#111620] text-[#111827] dark:text-[#f8fafc] flex flex-col md:flex-row">
