@@ -12,7 +12,9 @@ import {
   groupOrderLinesForReceipt,
 } from '../src/utils/invoiceFormatter.ts';
 import {
+  allocateSettlementPayout,
   computeCustomerLedgerSummaries,
+  computeOutstandingSettlementByOrder,
   computeCustomerSettlementPreviews,
   computeSessionMetrics,
   derivePostsFromRegions,
@@ -454,5 +456,116 @@ test('Customer ledger rejects settlement payouts recorded with the wrong sign', 
   assert.throws(
     () => computeCustomerLedgerSummaries([buyer], [], {}, [invalidPayout]),
     /must have a negative amount/
+  );
+});
+
+
+test('Settlement payouts allocate only confirmed net due and reduce the customer ledger once', () => {
+  const order = createSettlementGuardOrder();
+  const buyer: BuyerProfile = {
+    id: 'buyer-guard',
+    name: 'Guard Test',
+    role: 'AGENT',
+    discountPercent: 0,
+    rateFactorT2: 80,
+    rateFactorT3: 700,
+    defaultPaymentMode: 'CREDIT',
+    allowCreditOverflow: false,
+    sessionBudgetLimitKHR: null,
+    createdAt: '2026-12-05T00:00:00.000Z',
+  };
+  const posts = Object.fromEntries(
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'HO' ? '68' : '', threeDigit: '' }])
+  ) as WindowReferenceRecord['posts'];
+  const windowResult: WindowReferenceRecord = {
+    key: '2026-12-05_PM_1630',
+    date: '2026-12-05',
+    session: 'PM_1630',
+    posts,
+    status: 'CONFIRMED',
+  };
+  const windows = { [windowResult.key]: windowResult };
+
+  const initialDue = computeOutstandingSettlementByOrder([order], windows, []);
+  assert.equal(initialDue.get(order.id), 79_000);
+
+  const partial = allocateSettlementPayout([order], windows, [], buyer.id, 20_000);
+  assert.deepEqual(partial.allocations, [{ orderId: order.id, amountKHR: 20_000 }]);
+  const partialPayment: LedgerPayment = {
+    id: 'payout-partial',
+    date: '2026-12-05',
+    buyerId: buyer.id,
+    buyerName: buyer.name,
+    amountKHR: -20_000,
+    direction: 'PAY_SETTLEMENT',
+    allocations: partial.allocations,
+    note: 'Partial settlement',
+    createdAt: '2026-12-05T01:00:00.000Z',
+  };
+  const remaining = computeOutstandingSettlementByOrder([order], windows, [partialPayment]);
+  assert.equal(remaining.get(order.id), 59_000);
+
+  const summary = computeCustomerLedgerSummaries(
+    [buyer],
+    [order],
+    windows,
+    [partialPayment]
+  )[0];
+  assert.equal(summary.unsettledCreditKHR, 59_000);
+  assert.equal(summary.settlementsPaidKHR, 20_000);
+  assert.equal(summary.netBalanceDueFromBuyerKHR, -59_000);
+
+  assert.throws(
+    () => allocateSettlementPayout([order], windows, [partialPayment], buyer.id, 59_001),
+    /exceeds/
+  );
+  assert.throws(
+    () => allocateSettlementPayout([order], windows, [partialPayment], 'another-buyer', 1),
+    /exceeds/
+  );
+});
+
+test('Legacy unallocated settlement payouts offset open liability FIFO without crossing customers', () => {
+  const order = createSettlementGuardOrder();
+  const buyer: BuyerProfile = {
+    id: 'buyer-guard',
+    name: 'Guard Test',
+    role: 'AGENT',
+    discountPercent: 0,
+    rateFactorT2: 80,
+    rateFactorT3: 700,
+    defaultPaymentMode: 'CREDIT',
+    allowCreditOverflow: false,
+    sessionBudgetLimitKHR: null,
+    createdAt: '2026-12-05T00:00:00.000Z',
+  };
+  const posts = Object.fromEntries(
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'HO' ? '68' : '', threeDigit: '' }])
+  ) as WindowReferenceRecord['posts'];
+  const windowResult: WindowReferenceRecord = {
+    key: '2026-12-05_PM_1630',
+    date: '2026-12-05',
+    session: 'PM_1630',
+    posts,
+    status: 'CONFIRMED',
+  };
+  const legacyPayout: LedgerPayment = {
+    id: 'legacy-payout',
+    date: '2026-12-05',
+    buyerId: buyer.id,
+    buyerName: buyer.name,
+    amountKHR: -9_000,
+    direction: 'PAY_SETTLEMENT',
+    note: 'Legacy payout',
+    createdAt: '2026-12-05T01:00:00.000Z',
+  };
+  assert.equal(
+    computeOutstandingSettlementByOrder([order], { [windowResult.key]: windowResult }, [legacyPayout]).get(order.id),
+    70_000
+  );
+  const clearedOrder = { ...order, settlementCleared: true };
+  assert.equal(
+    computeOutstandingSettlementByOrder([clearedOrder], { [windowResult.key]: windowResult }, [legacyPayout]).get(order.id),
+    undefined
   );
 });
