@@ -72,8 +72,10 @@ export function reconcileLedger(
 
   const paymentById = new Map<string, LedgerPayment>();
   for (const payment of payments) {
-    if (paymentById.has(payment.id)) add('ERROR', 'DUPLICATE_PAYMENT_ID', 'Duplicate payment ID', `Payment ID ${payment.id} appears more than once.`, payment.id);
-    else paymentById.set(payment.id, payment);
+    if (!paymentById.has(payment.id)) paymentById.set(payment.id, payment);
+  }
+  for (const payment of payments) {
+    if (payments.indexOf(payment) !== payments.findIndex((entry) => entry.id === payment.id)) add('ERROR', 'DUPLICATE_PAYMENT_ID', 'Duplicate payment ID', `Payment ID ${payment.id} appears more than once.`, payment.id);
     if (!buyerIds.has(payment.buyerId)) add('ERROR', 'ORPHAN_PAYMENT_BUYER', 'Payment has no customer', `Payment ${payment.id} references missing customer ${payment.buyerId}.`, payment.id);
 
     if (!Number.isSafeInteger(payment.amountKHR) || payment.amountKHR < 0 && payment.direction !== 'PAY_WINNINGS') {
