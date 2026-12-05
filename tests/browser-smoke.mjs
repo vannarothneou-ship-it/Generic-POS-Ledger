@@ -64,22 +64,22 @@ try {
     const snapshot = JSON.parse(raw);
     return Array.isArray(snapshot.orders);
   }, null, { timeout: 15000 });
-  const initialOrderCount = await page.evaluate(() => {
+  const initialOrderIds = await page.evaluate(() => {
     const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
-    return Array.isArray(snapshot.orders) ? snapshot.orders.length : 0;
+    return Array.isArray(snapshot.orders) ? snapshot.orders.map((order) => order.id) : [];
   });
   const saveOrderButton = page.getByRole('button', { name: /Save & Issue Invoice/ });
   await saveOrderButton.waitFor({ state: 'visible', timeout: 10000 });
   assert.equal(await saveOrderButton.isEnabled(), true, 'default valid checkout should be submittable');
   await saveOrderButton.click();
-  await page.waitForFunction((count) => {
+  await page.waitForFunction((knownIds) => {
     const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
-    return Array.isArray(snapshot.orders) && snapshot.orders.length > count;
-  }, initialOrderCount, { timeout: 15000 });
-  const committedOrder = await page.evaluate((count) => {
+    return Array.isArray(snapshot.orders) && snapshot.orders.some((order) => !knownIds.includes(order.id));
+  }, initialOrderIds, { timeout: 15000 });
+  const committedOrder = await page.evaluate((knownIds) => {
     const snapshot = JSON.parse(localStorage.getItem('generic_pos_pro_v2') ?? '{}');
-    return snapshot.orders.slice(count).at(-1) ?? null;
-  }, initialOrderCount);
+    return snapshot.orders.find((order) => !knownIds.includes(order.id)) ?? null;
+  }, initialOrderIds);
   assert.ok(committedOrder?.id, 'checkout should persist a new order record');
   assert.equal(committedOrder.status, 'ACTIVE');
   await page.reload({ waitUntil: 'domcontentloaded' });
