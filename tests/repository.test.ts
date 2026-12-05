@@ -160,10 +160,10 @@ test('Repository: failed writes are surfaced to the caller', async () => {
   );
 });
 
-test('Repository: demo reset reports persistence failure instead of claiming success', () => {
+test('Repository: demo reset reports persistence failure instead of claiming success', async () => {
   installStorage({ value: null, failWrite: true });
 
-  assert.throws(
+  await assert.rejects(
     () => new LocalStorageRepository().resetToDemo(),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
@@ -217,11 +217,11 @@ test('Repository: upgrades legacy snapshots with a revision on their next save',
   assert.equal(JSON.parse(behavior.value!)._revision, 1);
 });
 
-test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', () => {
+test('Repository: explicit demo reset can recover malformed JSON without a prior successful load', async () => {
   const behavior: StorageBehavior = { value: '{corrupted snapshot' };
   installStorage(behavior);
 
-  const fresh = new LocalStorageRepository().resetToDemo();
+  const fresh = await new LocalStorageRepository().resetToDemo();
   const persisted = JSON.parse(behavior.value!);
 
   assert.ok(Array.isArray(fresh.orders));
@@ -272,7 +272,7 @@ test('Repository: refuses to increment an exhausted safe revision counter', asyn
   assert.equal(JSON.parse(behavior.value!)._revision, Number.MAX_SAFE_INTEGER);
 });
 
-test('Repository: confirmed reset refuses to overflow an exhausted safe revision counter', () => {
+test('Repository: confirmed reset refuses to overflow an exhausted safe revision counter', async () => {
   const seed = createSeedDataset();
   const behavior: StorageBehavior = {
     value: JSON.stringify({
@@ -284,7 +284,7 @@ test('Repository: confirmed reset refuses to overflow an exhausted safe revision
   };
   installStorage(behavior);
 
-  assert.throws(
+  await assert.rejects(
     () => new LocalStorageRepository().resetToDemo(),
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'validate'
