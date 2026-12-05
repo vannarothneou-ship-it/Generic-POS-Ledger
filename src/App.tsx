@@ -24,7 +24,7 @@ import { PosModule } from './components/PosModule';
 import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
-import { AppStateSnapshot, repository } from './services/repository';
+import { AppStateSnapshot, RepositoryStorageError, repository, STORAGE_KEY } from './services/repository';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { allocateCreditPayment } from './utils/paymentAllocation';
 import { reverseCreditCollection } from './utils/paymentReversal';
@@ -98,6 +98,21 @@ export default function App() {
       );
     }
   }, [appState, storageError]);
+
+  // A different tab changing or clearing the main snapshot makes this tab
+  // stale. Pause writes immediately instead of waiting for the next mutation.
+  useEffect(() => {
+    const handleExternalStorageChange = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      if (event.key === STORAGE_KEY && event.newValue === event.oldValue) return;
+      setStorageError(new RepositoryStorageError(
+        'conflict',
+        'Another browser tab changed the saved application data. This tab is paused to prevent overwriting newer transactions. Reload to continue with the latest snapshot.'
+      ));
+    };
+    window.addEventListener('storage', handleExternalStorageChange);
+    return () => window.removeEventListener('storage', handleExternalStorageChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -508,6 +523,13 @@ export default function App() {
             If you choose to continue with demo data, the current local application data
             will be replaced. Do not choose this if you need to recover existing records.
           </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 mr-2 min-h-[40px] rounded-[6px] border border-[#cbd5e1] px-4 py-2 text-sm font-semibold text-[#111827] hover:bg-[#f4f6f9] dark:border-[#3b4554] dark:text-[#F3F4F6]"
+          >
+            Reload saved data
+          </button>
           <button
             type="button"
             onClick={handleResetDemoData}
