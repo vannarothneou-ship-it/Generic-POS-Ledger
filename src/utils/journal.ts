@@ -115,8 +115,11 @@ export function validateJournalEntry(entry: JournalEntry): void {
       requireText(line.fxRateKhrPerUSD, 'USD FX rate');
       requireText(line.fxRateSource, 'USD FX rate source');
       requireText(line.fxRateAt, 'USD FX rate timestamp');
-      if (Number.isNaN(Date.parse(line.fxRateAt))) {
-        throw new JournalValidationError('USD FX rate timestamp must be a valid date-time.');
+      if (
+        !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(line.fxRateAt) ||
+        Number.isNaN(Date.parse(line.fxRateAt))
+      ) {
+        throw new JournalValidationError('USD FX rate timestamp must be an ISO date-time with an explicit timezone.');
       }
       const expectedKhr = expectedKhrFromUsdCents(line.amountMinor, line.fxRateKhrPerUSD);
       if (line.functionalAmountKHR !== expectedKhr) {
