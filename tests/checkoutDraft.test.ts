@@ -86,6 +86,16 @@ test('Checkout draft: clear removes only the scoped draft', () => {
   assert.equal(checkoutDraftKey('2026-12-05', 'EV_1830'), 'generic_pos_checkout_draft_v1:2026-12-05:EV_1830');
 });
 
+test('Checkout draft: preserves rollover source linkage across refresh', () => {
+  installStorage();
+  const rolloverDraft = {
+    ...validDraft,
+    rolloverFromOrderId: 'PM-0042',
+  };
+  assert.equal(saveCheckoutDraft(KEY, rolloverDraft), true);
+  assert.equal(loadCheckoutDraft(KEY)?.rolloverFromOrderId, 'PM-0042');
+});
+
 test('Checkout draft: accepts a submitted marker for post-refresh duplicate protection', () => {
   assert.equal(isCheckoutDraft({ ...validDraft, submittedOrderId: 'PM-0009', submittedOrderCreatedAt: '2026-12-05T02:01:00.000Z' }), true);
 });
