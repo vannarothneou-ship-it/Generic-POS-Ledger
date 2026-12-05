@@ -288,6 +288,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleShorthandKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      handleSaveAndIssue();
+      return;
+    }
     // External numpad mapping: / and * insert 'x' for fast variant expansion
     if (e.key === '/' || e.key === '*') {
       e.preventDefault();
@@ -480,6 +485,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const hasInvalidEmptyPostsLine = activeLines.some(
     (l) => l.allocationMode !== 'STANDARD' && l.posts.length === 0
   );
+  // Do not issue a partial order when one or more raw input lines failed parsing.
+  const hasInvalidBatchInput = !manualLinesOverride && parsedBatch.errors.length > 0;
 
   const sessionRegions = useMemo(
     () => getDefaultRegionIds(selectedSession),
@@ -487,7 +494,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
   );
 
   const handleSaveAndIssue = () => {
-    if (!selectedBuyer || activeLines.length === 0 || hasInvalidEmptyPostsLine || isLocked) return;
+    if (
+      !selectedBuyer ||
+      activeLines.length === 0 ||
+      hasInvalidEmptyPostsLine ||
+      hasInvalidBatchInput ||
+      isLocked
+    ) return;
     const saved = onSaveOrder({
       editingOrderId,
       buyer: selectedBuyer,
@@ -1049,7 +1062,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   ))}
                 </div>
                 <span className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
-                  / or * → x
+                  / or * → x · Ctrl/⌘ + Enter → issue
                 </span>
               </div>
 
@@ -1417,9 +1430,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <button
                 type="button"
                 disabled={
-                  isLocked || activeLines.length === 0 || hasInvalidEmptyPostsLine || !selectedBuyer
+                  isLocked ||
+                  activeLines.length === 0 ||
+                  hasInvalidEmptyPostsLine ||
+                  hasInvalidBatchInput ||
+                  !selectedBuyer
                 }
                 onClick={handleSaveAndIssue}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 className="apple-btn-primary h-11 w-full inline-flex items-center justify-center gap-2 px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[#d2d2d7] dark:disabled:bg-[#222730] disabled:text-[#6b7280] dark:disabled:text-[#7D8590]"
               >
                 <Receipt className="h-4 w-4" />
