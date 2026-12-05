@@ -570,6 +570,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   return (
     <div className="space-y-6">
+      {saveError && (
+        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+          {saveError}
+        </div>
+      )}
       {/* Main POS Entry & Live Breakdown Grid (Tablet & Desktop parity at md+) */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
         {/* Left Column: Customer, Channels & Fast Batch Input */}
