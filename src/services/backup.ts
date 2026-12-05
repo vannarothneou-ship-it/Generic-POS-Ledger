@@ -88,7 +88,7 @@ function isOrderLine(value: unknown): value is OrderLine {
 function getOrderValidationIssue(value: unknown): string | null {
   if (!isRecord(value)) return 'not an object';
   const checks: Array<[string, boolean]> = [
-    ['identity/date/session/customer', isNonEmptyString(value.id) && typeof value.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) && Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) && isNonEmptyString(value.buyerId) && isNonEmptyString(value.buyerName)],
+    ['identity/date/session/customer', isNonEmptyString(value.id) && typeof value.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.date) && Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) && isNonEmptyString(value.buyerId) && isNonEmptyString(value.buyerName)],
     ['discount/rates', typeof value.discountPercent === 'number' && Number.isFinite(value.discountPercent) && value.discountPercent >= 0 && value.discountPercent <= 100 && typeof value.rateFactorT2 === 'number' && Number.isFinite(value.rateFactorT2) && value.rateFactorT2 >= 0 && typeof value.rateFactorT3 === 'number' && Number.isFinite(value.rateFactorT3) && value.rateFactorT3 >= 0],
     ['payment mode/lines', ['CASH', 'CREDIT'].includes(String(value.paymentMode)) && Array.isArray(value.lines)],
     ['order line records', Array.isArray(value.lines) && value.lines.every(isOrderLine)],
@@ -108,7 +108,7 @@ function isPayment(value: unknown): value is LedgerPayment {
   return (
     isNonEmptyString(value.id) &&
     typeof value.date === 'string' &&
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
     isNonEmptyString(value.buyerId) &&
     isNonEmptyString(value.buyerName) &&
     Number.isSafeInteger(value.amountKHR) &&
@@ -145,7 +145,7 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
   return (
     value.key === key &&
     typeof value.date === 'string' &&
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
     Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
     validPosts &&
     ['UNENTERED', 'DRAFT', 'CONFIRMED'].includes(String(value.status)) &&
