@@ -454,10 +454,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         </div>
 
         <div
-          className={`ledger-card rounded-[6px] border p-4 ${
-            netMarginKHR >= 0
-              ? 'border-[#1F8F7A]/45 bg-[#1F8F7A]/10'
-              : 'border-[#DC2626]/45 bg-[#DC2626]/10'
+          className={`ledger-card status-panel rounded-[6px] border p-4 ${
+            netMarginKHR >= 0 ? 'status-panel--positive' : 'status-panel--negative'
           }`}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
@@ -466,8 +464,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           <div
             className={`mt-1.5 font-mono-digits text-2xl font-bold ${
               netMarginKHR >= 0
-                ? 'text-[#1F8F7A] dark:text-[#34D399]'
-                : 'text-[#DC2626] dark:text-[#FCA5A5]'
+                ? 'text-[var(--status-success-fg)]'
+                : 'text-[var(--status-danger-fg)]'
             }`}
           >
             {formatMoney(netMarginKHR, rate, settings.currencyDisplay)}
