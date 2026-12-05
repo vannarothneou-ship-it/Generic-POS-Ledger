@@ -124,10 +124,29 @@ export function computeSessionExposure(
   return list;
 }
 
+export function createSeededRandom(seed: number): () => number {
+  if (!Number.isSafeInteger(seed)) {
+    throw new RangeError('Simulation seed must be a safe integer.');
+  }
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
 export function runMonteCarloSimulation(
   orders: BatchOrder[],
-  runs: number = 10000
+  runs: number = 10000,
+  seed: number = 1
 ): MonteCarloResult {
+  if (!Number.isSafeInteger(runs) || runs <= 0) {
+    throw new RangeError('Simulation runs must be a positive safe integer.');
+  }
+  const random = createSeededRandom(seed);
   const t0 = performance.now();
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
   const totalNetCollectedKHR = sumKHR(activeOrders.map((order) => order.netTotalKHR));
@@ -199,8 +218,8 @@ export function runMonteCarloSimulation(
   for (let i = 0; i < runs; i++) {
     let cycleSettlement = 0;
     for (let p = 0; p < postCount; p++) {
-      const d2 = Math.floor(Math.random() * 100);
-      const d3 = Math.floor(Math.random() * 1000);
+      const d2 = Math.floor(random() * 100);
+      const d3 = Math.floor(random() * 1000);
       cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
     }
 
@@ -208,12 +227,12 @@ export function runMonteCarloSimulation(
       for (let s = 0; s < 3; s++) {
         if (hasStdT2) {
           for (let k = 0; k < 18; k++) {
-            cycleSettlement += stdLiabilityT2[s][Math.floor(Math.random() * 100)];
+            cycleSettlement += stdLiabilityT2[s][Math.floor(random() * 100)];
           }
         }
         if (hasStdT3) {
           for (let k = 0; k < 17; k++) {
-            cycleSettlement += stdLiabilityT3[s][Math.floor(Math.random() * 1000)];
+            cycleSettlement += stdLiabilityT3[s][Math.floor(random() * 1000)];
           }
         }
       }
