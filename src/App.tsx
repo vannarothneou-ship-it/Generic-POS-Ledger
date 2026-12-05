@@ -547,9 +547,9 @@ export default function App() {
     });
   }, []);
 
-  const handleResetDemoData = useCallback(() => {
+  const handleResetDemoData = useCallback(async () => {
     try {
-      const fresh = repository.resetToDemo();
+      const fresh = await repository.resetToDemo();
       setAppState(fresh);
       setStorageError(null);
       setSelectedDate(getTodayISO());
