@@ -15,7 +15,7 @@ try {
   await page.getByRole('heading', { name: 'Original interface restored' }).waitFor({ state: 'visible', timeout: 15000 });
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-  assert.equal(await page.locator('html > body > #root > div').count(), 0, 'theme toggle remains inside the app root');
+  assert.equal(await page.locator('#root > div.dark').count(), 1, 'dark theme class should be applied to the shell');
   assert.equal(await page.getByRole('button', { name: 'Switch to light theme' }).count(), 1);
   assert.doesNotMatch(await page.locator('#root').innerText(), /Products & inventory|Add product|Adjust stock|Workspace temporarily unavailable/);
   assert.equal(await page.getByRole('button', { name: /Checkout|Place bet|Settle/ }).count(), 0, 'no operational transaction controls are exposed');
