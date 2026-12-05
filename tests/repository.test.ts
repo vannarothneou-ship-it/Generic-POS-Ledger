@@ -5,7 +5,7 @@ import {
   LocalStorageRepository,
   RepositoryStorageError,
 } from '../src/services/repository.ts';
-import { createSeedDataset } from '../src/data/seedData.ts';
+import { createSeedDataset, DEFAULT_SETTINGS } from '../src/data/seedData.ts';
 
 const STORAGE_KEY = 'generic_pos_pro_v2';
 
@@ -81,7 +81,7 @@ test('Repository: saves and reloads the existing snapshot', () => {
 
   const repository = new LocalStorageRepository();
   const initial = createSeedDataset();
-  const snapshot = { ...initial, payments: [], settings: initial.settings };
+  const snapshot = { ...initial, payments: [], settings: DEFAULT_SETTINGS };
 
   repository.saveState(snapshot);
   const loaded = repository.loadState();
@@ -150,7 +150,7 @@ test('Repository: failed writes are surfaced to the caller', () => {
   installStorage({ value: null, failWrite: true });
 
   assert.throws(
-    () => new LocalStorageRepository().saveState(createSeedDataset() as never),
+    () => {\n      const seed = createSeedDataset();\n      new LocalStorageRepository().saveState({ ...seed, settings: DEFAULT_SETTINGS });\n    },
     (error: unknown) =>
       error instanceof RepositoryStorageError && error.operation === 'write'
   );
