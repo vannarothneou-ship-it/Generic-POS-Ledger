@@ -1,3 +1,13 @@
+import {
+  ALL_POSTS,
+  SESSION_CONFIGS,
+  type AppSettings,
+  type BatchOrder,
+  type BuyerProfile,
+  type LedgerPayment,
+  type OrderLine,
+  type WindowReferenceRecord,
+} from '../types/pos';
 import { AppStateSnapshot } from './repository';
 
 export interface BackupEnvelope {
@@ -11,15 +21,259 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isSnapshot(value: unknown): value is AppStateSnapshot {
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function isSafeAmount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function isBuyer(value: unknown): value is BuyerProfile {
+  if (!isRecord(value)) return false;
   return (
-    isRecord(value) &&
-    Array.isArray(value.buyers) &&
-    Array.isArray(value.orders) &&
-    isRecord(value.windowResults) &&
-    Array.isArray(value.payments) &&
-    isRecord(value.settings)
+    isNonEmptyString(value.id) &&
+    isNonEmptyString(value.name) &&
+    ['AGENT', 'WALK_IN', 'VIP'].includes(String(value.role)) &&
+    typeof value.discountPercent === 'number' &&
+    Number.isFinite(value.discountPercent) &&
+    value.discountPercent >= 0 &&
+    value.discountPercent <= 100 &&
+    typeof value.rateFactorT2 === 'number' &&
+    Number.isFinite(value.rateFactorT2) &&
+    value.rateFactorT2 >= 0 &&
+    typeof value.rateFactorT3 === 'number' &&
+    Number.isFinite(value.rateFactorT3) &&
+    value.rateFactorT3 >= 0 &&
+    ['CASH', 'CREDIT'].includes(String(value.defaultPaymentMode)) &&
+    typeof value.allowCreditOverflow === 'boolean' &&
+    (value.sessionBudgetLimitKHR === null || isSafeAmount(value.sessionBudgetLimitKHR)) &&
+    isDate(value.createdAt)
   );
+}
+
+function isOrderLine(value: unknown): value is OrderLine {
+  if (!isRecord(value)) return false;
+  return (
+    isNonEmptyString(value.id) &&
+    typeof value.rawInput === 'string' &&
+    isNonEmptyString(value.normalizedCode) &&
+    ['TIER_2', 'TIER_3'].includes(String(value.skuTier)) &&
+    (value.allocationMode === undefined ||
+      ['CHANNEL', 'STANDARD'].includes(String(value.allocationMode))) &&
+    typeof value.isVariantSet === 'boolean' &&
+    typeof value.isSequence === 'boolean' &&
+    Array.isArray(value.expandedNumbers) &&
+    value.expandedNumbers.every((entry) => typeof entry === 'string') &&
+    ['KHR', 'USD'].includes(String(value.currency)) &&
+    typeof value.originalAmount === 'number' &&
+    Number.isFinite(value.originalAmount) &&
+    value.originalAmount >= 0 &&
+    typeof value.unitRateKHR === 'number' &&
+    Number.isFinite(value.unitRateKHR) &&
+    value.unitRateKHR >= 0 &&
+    Array.isArray(value.posts) &&
+    value.posts.length > 0 &&
+    value.posts.every((post) => ALL_POSTS.includes(post as (typeof ALL_POSTS)[number])) &&
+    (value.standardRegions === undefined ||
+      (Array.isArray(value.standardRegions) &&
+        value.standardRegions.every((region) => ['S1', 'S2', 'S3'].includes(String(region))))) &&
+    isSafeAmount(value.lineGrossKHR)
+  );
+}
+
+function isOrder(value: unknown): value is BatchOrder {
+  if (!isRecord(value)) return false;
+  return (
+    isNonEmptyString(value.id) &&
+    typeof value.date === 'string' &&
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
+    Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
+    isNonEmptyString(value.buyerId) &&
+    isNonEmptyString(value.buyerName) &&
+    typeof value.discountPercent === 'number' &&
+    Number.isFinite(value.discountPercent) &&
+    value.discountPercent >= 0 &&
+    value.discountPercent <= 100 &&
+    typeof value.rateFactorT2 === 'number' &&
+    Number.isFinite(value.rateFactorT2) &&
+    value.rateFactorT2 >= 0 &&
+    typeof value.rateFactorT3 === 'number' &&
+    Number.isFinite(value.rateFactorT3) &&
+    value.rateFactorT3 >= 0 &&
+    ['CASH', 'CREDIT'].includes(String(value.paymentMode)) &&
+    Array.isArray(value.lines) &&
+    value.lines.every(isOrderLine) &&
+    isSafeAmount(value.totalExpandedEntries) &&
+    isSafeAmount(value.grossTotalKHR) &&
+    isSafeAmount(value.discountAmountKHR) &&
+    isSafeAmount(value.netTotalKHR) &&
+    isSafeAmount(value.paidAmountKHR) &&
+    value.discountAmountKHR <= value.grossTotalKHR &&
+    value.netTotalKHR === value.grossTotalKHR - value.discountAmountKHR &&
+    value.paidAmountKHR <= value.netTotalKHR &&
+    ['ACTIVE', 'VOIDED'].includes(String(value.status)) &&
+    Number.isSafeInteger(value.version) &&
+    (value.version as number) > 0 &&
+    Array.isArray(value.revisions) &&
+    value.revisions.every(
+      (revision) =>
+        isRecord(revision) &&
+        Number.isSafeInteger(revision.version) &&
+        isDate(revision.editedAt) &&
+        isNonEmptyString(revision.reason) &&
+        isSafeAmount(revision.previousGrossKHR) &&
+        isSafeAmount(revision.newGrossKHR) &&
+        isSafeAmount(revision.previousNetKHR) &&
+        isSafeAmount(revision.newNetKHR)
+    ) &&
+    (value.voidReason === undefined || typeof value.voidReason === 'string') &&
+    (value.voidedAt === undefined || isDate(value.voidedAt)) &&
+    (value.rolloverFromOrderId === undefined || isNonEmptyString(value.rolloverFromOrderId)) &&
+    (value.settlementCleared === undefined || typeof value.settlementCleared === 'boolean') &&
+    (value.settlementClearedAt === undefined || isDate(value.settlementClearedAt)) &&
+    isDate(value.createdAt) &&
+    isDate(value.updatedAt)
+  );
+}
+
+function isPayment(value: unknown): value is LedgerPayment {
+  if (!isRecord(value)) return false;
+  return (
+    isNonEmptyString(value.id) &&
+    typeof value.date === 'string' &&
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
+    isNonEmptyString(value.buyerId) &&
+    isNonEmptyString(value.buyerName) &&
+    Number.isSafeInteger(value.amountKHR) &&
+    ['COLLECT_CREDIT', 'PAY_SETTLEMENT', 'ROLLOVER_APPLIED', 'REVERSAL'].includes(
+      String(value.direction)
+    ) &&
+    (value.reversalOfPaymentId === undefined || isNonEmptyString(value.reversalOfPaymentId)) &&
+    (value.reversalReason === undefined || typeof value.reversalReason === 'string') &&
+    (value.allocations === undefined ||
+      (Array.isArray(value.allocations) &&
+        value.allocations.every(
+          (allocation) =>
+            isRecord(allocation) &&
+            isNonEmptyString(allocation.orderId) &&
+            Number.isSafeInteger(allocation.amountKHR) &&
+            (allocation.amountKHR as number) > 0
+        ))) &&
+    typeof value.note === 'string' &&
+    isDate(value.createdAt)
+  );
+}
+
+function isWindowResult(value: unknown, key: string): value is WindowReferenceRecord {
+  if (!isRecord(value) || !isRecord(value.posts)) return false;
+  const expectedPosts = ALL_POSTS;
+  const validPosts = expectedPosts.every((post) => {
+    const codes = value.posts?.[post];
+    return (
+      isRecord(codes) &&
+      typeof codes.twoDigit === 'string' &&
+      typeof codes.threeDigit === 'string'
+    );
+  });
+  return (
+    value.key === key &&
+    typeof value.date === 'string' &&
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(value.date) &&
+    Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
+    validPosts &&
+    ['UNENTERED', 'DRAFT', 'CONFIRMED'].includes(String(value.status)) &&
+    (value.sourceLabel === undefined || typeof value.sourceLabel === 'string') &&
+    (value.fetchedAt === undefined || isDate(value.fetchedAt)) &&
+    (value.confirmedAt === undefined || isDate(value.confirmedAt))
+  );
+}
+
+function isSettings(value: unknown): value is AppSettings {
+  if (!isRecord(value)) return false;
+  return (
+    isNonEmptyString(value.hostName) &&
+    typeof value.exchangeRateKHRPerUSD === 'number' &&
+    Number.isFinite(value.exchangeRateKHRPerUSD) &&
+    value.exchangeRateKHRPerUSD > 0 &&
+    typeof value.defaultRateFactorT2 === 'number' &&
+    Number.isFinite(value.defaultRateFactorT2) &&
+    value.defaultRateFactorT2 >= 0 &&
+    typeof value.defaultRateFactorT3 === 'number' &&
+    Number.isFinite(value.defaultRateFactorT3) &&
+    value.defaultRateFactorT3 >= 0 &&
+    isSafeAmount(value.riskAlertThresholdKHR) &&
+    isSafeAmount(value.maxAcceptableSessionLossKHR) &&
+    ['100', '125', '150', '175'].includes(String(value.displayScale)) &&
+    typeof value.highContrast === 'boolean' &&
+    ['light', 'dark'].includes(String(value.themeMode)) &&
+    ['KHR', 'USD', 'BOTH'].includes(String(value.currencyDisplay)) &&
+    ['BILINGUAL', 'EN', 'KM'].includes(String(value.languageMode)) &&
+    typeof value.hostOverrideCutoff === 'boolean'
+  );
+}
+
+function isSnapshot(value: unknown): value is AppStateSnapshot {
+  if (!isRecord(value)) return false;
+  if (
+    !Array.isArray(value.buyers) ||
+    !value.buyers.every(isBuyer) ||
+    !Array.isArray(value.orders) ||
+    !value.orders.every(isOrder) ||
+    !isRecord(value.windowResults) ||
+    !Array.isArray(value.payments) ||
+    !value.payments.every(isPayment) ||
+    !isSettings(value.settings)
+  ) {
+    return false;
+  }
+
+  const buyerIds = new Set<string>();
+  for (const buyer of value.buyers) {
+    if (buyerIds.has(buyer.id)) return false;
+    buyerIds.add(buyer.id);
+  }
+
+  const orderIds = new Set<string>();
+  for (const order of value.orders) {
+    if (orderIds.has(order.id)) return false;
+    orderIds.add(order.id);
+  }
+
+  const paymentIds = new Set<string>();
+  for (const payment of value.payments) {
+    if (paymentIds.has(payment.id)) return false;
+    paymentIds.add(payment.id);
+    if (
+      payment.allocations &&
+      payment.allocations.reduce((sum, allocation) => sum + allocation.amountKHR, 0) !==
+        (payment.direction === 'COLLECT_CREDIT' ? payment.amountKHR : 0)
+    ) {
+      return false;
+    }
+    if (
+      payment.allocations?.some((allocation) => !orderIds.has(allocation.orderId))
+    ) {
+      return false;
+    }
+    if (
+      payment.reversalOfPaymentId !== undefined &&
+      !paymentIds.has(payment.reversalOfPaymentId) &&
+      !value.payments.some((candidate) => candidate.id === payment.reversalOfPaymentId)
+    ) {
+      return false;
+    }
+  }
+
+  for (const [key, result] of Object.entries(value.windowResults)) {
+    if (!isWindowResult(result, key)) return false;
+  }
+
+  return true;
 }
 
 export function serializeBackup(
