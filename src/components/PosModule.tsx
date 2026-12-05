@@ -623,12 +623,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
     let saved: BatchOrder;
     try {
       saved = onSaveOrder({
-      editingOrderId,
-      buyer: selectedBuyer,
-      paymentMode,
-      lines: activeLines,
-      editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
-      rolloverFromOrderId: rolloverSourceId,
+        editingOrderId,
+        buyer: selectedBuyer,
+        paymentMode,
+        lines: activeLines,
+        editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
+        rolloverFromOrderId: rolloverSourceId,
       });
     } catch (error) {
       submissionGateRef.current.release();
@@ -1156,6 +1156,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      unlockSubmission();
                       setManualLinesOverride(null);
                       setAmountDrafts({});
                       setRawText(DEFAULT_SAMPLE_INPUT);
@@ -1167,6 +1168,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      unlockSubmission();
                       setManualLinesOverride(null);
                       setAmountDrafts({});
                       setRawText('');
