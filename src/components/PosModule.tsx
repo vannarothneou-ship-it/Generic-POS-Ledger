@@ -1893,7 +1893,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                 try {
                                   onVoidOrder(
                                     o.id,
-                                    voidReasonInput.trim() || 'Voided by operator before cutoff'
+                                    voidReasonInput.trim()
                                   );
                                   setVoidPromptId(null);
                                   setVoidReasonInput('');
@@ -1905,7 +1905,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                   );
                                 }
                               }}
-                              className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#b91c1c]"
+                              disabled={!voidReasonInput.trim()}
+                              className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Confirm Void
                             </button>
