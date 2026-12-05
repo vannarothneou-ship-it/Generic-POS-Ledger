@@ -130,3 +130,32 @@ export function buildFinancialReport(
     days,
   };
 }
+
+export function financialReportToCsv(report: FinancialReport): string {
+  const columns: Array<[keyof DailyFinancialSummary, string]> = [
+    ['date', 'Date'],
+    ['grossSalesKHR', 'Gross sales (KHR)'],
+    ['discountsKHR', 'Discounts (KHR)'],
+    ['netSalesKHR', 'Net sales (KHR)'],
+    ['cashSalesKHR', 'Cash sales (KHR)'],
+    ['creditSalesKHR', 'Credit sales (KHR)'],
+    ['customerCollectionsKHR', 'Customer collections (KHR)'],
+    ['payoutsPaidKHR', 'Payouts paid (KHR)'],
+    ['cashInflowsKHR', 'Cash inflows (KHR)'],
+    ['cashOutflowsKHR', 'Cash outflows (KHR)'],
+    ['netCashMovementKHR', 'Net cash movement (KHR)'],
+  ];
+  const escape = (value: string | number) => {
+    const text = String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const rows = [
+    columns.map(([, label]) => escape(label)).join(','),
+    ...report.days.map((day) => columns.map(([key]) => escape(day[key])).join(',')),
+    columns.map(([, label]) => escape(label)).join(','),
+    columns.map(([key]) => escape(key === 'date' ? 'TOTAL' : report.totals[key])).join(','),
+    escape('Opening cash (KHR)') + ',' + escape(report.openingCashKHR ?? 'Not entered'),
+    escape('Estimated closing cash (KHR)') + ',' + escape(report.closingCashEstimateKHR ?? 'Not calculated'),
+  ];
+  return rows.join('\n');
+}
