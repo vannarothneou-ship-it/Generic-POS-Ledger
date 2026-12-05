@@ -38,3 +38,5 @@ production-readiness caveats.
 - [Phase 4G — optional authentication and entity-selection UI](./PHASE_04G_AUTH_ENTITY_UI.md)
 
 - [Phase 4H — read-only POS source inventory and coverage preflight](./PHASE_04H_POS_SOURCE_INVENTORY.md)
+
+- [Phase 4I — read-only POS ↔ cloud ledger source coverage](./PHASE_04I_READONLY_LEDGER_COVERAGE.md)

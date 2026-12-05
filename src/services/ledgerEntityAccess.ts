@@ -19,6 +19,7 @@ interface SupabaseQuery<T> extends PromiseLike<SupabaseQueryResult<T>> {
   select(columns: string): SupabaseQuery<T>;
   in(column: string, values: readonly string[]): SupabaseQuery<T>;
   order(column: string, options?: { ascending?: boolean }): SupabaseQuery<T>;
+  range(from: number, to: number): SupabaseQuery<T>;
 }
 
 export interface AuthenticatedLedgerClient {
@@ -189,4 +190,69 @@ export function resolveMyLedgerEntity(
 ): LedgerEntitySummary | null {
   if (!selectedEntityId || !UUID_PATTERN.test(selectedEntityId)) return null;
   return entities.find((entity) => entity.id === selectedEntityId) ?? null;
+}
+
+
+export interface LedgerSourceReference {
+  sourceType: string;
+  sourceId: string;
+}
+
+/**
+ * Reads source identities for one currently accessible entity. Every page is
+ * scoped by entity_id and remains subject to the database's membership RLS.
+ * No journal amounts, account mappings, or posting operations are requested.
+ */
+export async function listMyLedgerSourceReferences(
+  client: AuthenticatedLedgerClient,
+  entityId: string,
+): Promise<LedgerSourceReference[]> {
+  await requireAuthenticatedUser(client);
+  requireUuid(entityId, 'Ledger entity ID');
+
+  const memberships = await listMyLedgerEntities(client);
+  if (!resolveMyLedgerEntity(memberships, entityId)) {
+    throw new LedgerEntityAccessError('The selected ledger entity is not in the current user membership list.');
+  }
+
+  const pageSize = 500;
+  const references: LedgerSourceReference[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const result = await client
+      .from('ledger_journal_entries')
+      .select('source_type, source_id')
+      .in('entity_id', [entityId])
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (result.error) {
+      throw new LedgerEntityAccessError(
+        `Unable to load ledger source identities: ${result.error.message}`,
+        result.error
+      );
+    }
+    if (!Array.isArray(result.data)) {
+      throw new LedgerEntityAccessError('Ledger source identity response was invalid.');
+    }
+
+    for (const value of result.data) {
+      if (
+        !isRecord(value) ||
+        typeof value.source_type !== 'string' ||
+        value.source_type.trim().length === 0 ||
+        typeof value.source_id !== 'string' ||
+        value.source_id.trim().length === 0
+      ) {
+        throw new LedgerEntityAccessError('A ledger source identity record was invalid.');
+      }
+      references.push({
+        sourceType: value.source_type.trim(),
+        sourceId: value.source_id.trim(),
+      });
+    }
+
+    if (result.data.length < pageSize) break;
+  }
+
+  return references;
 }

@@ -4,6 +4,7 @@ import {
   createMyLedgerEntity,
   LedgerEntityAccessError,
   listMyLedgerEntities,
+  listMyLedgerSourceReferences,
   resolveMyLedgerEntity,
   type AuthenticatedLedgerClient,
 } from '../src/services/ledgerEntityAccess.ts';
@@ -18,6 +19,7 @@ function queryResult(data: unknown[], error: { message: string } | null = null) 
     select: () => queryResult(data, error),
     in: () => queryResult(data, error),
     order: () => queryResult(data, error),
+    range: () => queryResult(data, error),
   });
 }
 
@@ -29,6 +31,8 @@ function client(options: {
   entityError?: { message: string } | null;
   rpcData?: unknown;
   rpcError?: { message: string } | null;
+  journalRows?: unknown[];
+  journalError?: { message: string } | null;
 } = {}): AuthenticatedLedgerClient {
   const memberships = options.memberships ?? [{ entity_id: ENTITY_ID, member_role: 'OWNER' }];
   const entities = options.entities ?? [{
@@ -47,6 +51,7 @@ function client(options: {
     from: (table: string) => {
       if (table === 'ledger_entity_members') return queryResult(memberships, options.membershipError ?? null);
       if (table === 'ledger_entities') return queryResult(entities, options.entityError ?? null);
+      if (table === 'ledger_journal_entries') return queryResult(options.journalRows ?? [], options.journalError ?? null);
       throw new Error(`Unexpected table ${table}`);
     },
     rpc: async () => ({ data: options.rpcData ?? ENTITY_ID, error: options.rpcError ?? null }),
@@ -112,4 +117,70 @@ test('selected entity is retained only while present in the current membership l
   assert.equal(resolveMyLedgerEntity(entities, OTHER_ENTITY_ID), null);
   assert.equal(resolveMyLedgerEntity(entities, 'invalid'), null);
   assert.equal(resolveMyLedgerEntity(entities, null), null);
+});
+
+
+test('reads only source identities for an entity in the current membership list', async () => {
+  const refs = await listMyLedgerSourceReferences(client({
+    journalRows: [
+      { source_type: 'POS_ORDER', source_id: 'order-1' },
+      { source_type: 'POS_PAYMENT', source_id: 'payment-1' },
+    ],
+  }), ENTITY_ID);
+  assert.deepEqual(refs, [
+    { sourceType: 'POS_ORDER', sourceId: 'order-1' },
+    { sourceType: 'POS_PAYMENT', sourceId: 'payment-1' },
+  ]);
+});
+
+test('rejects an entity outside the current membership list before querying journals', async () => {
+  let journalQueryCalled = false;
+  const base = client();
+  const guarded = {
+    ...base,
+    from: (table: string) => {
+      if (table === 'ledger_journal_entries') journalQueryCalled = true;
+      return base.from(table);
+    },
+  } satisfies AuthenticatedLedgerClient;
+  await assert.rejects(listMyLedgerSourceReferences(guarded, OTHER_ENTITY_ID), /not in the current user membership list/);
+  assert.equal(journalQueryCalled, false);
+});
+
+test('fails closed on malformed journal source identities and RLS/query errors', async () => {
+  await assert.rejects(
+    listMyLedgerSourceReferences(client({ journalRows: [{ source_type: 'POS_ORDER', source_id: '' }] }), ENTITY_ID),
+    /source identity record was invalid/
+  );
+  await assert.rejects(
+    listMyLedgerSourceReferences(client({ journalError: { message: 'RLS denied' } }), ENTITY_ID),
+    /RLS denied/
+  );
+});
+
+
+test('paginates more than 500 ledger source identities without truncation', async () => {
+  const rows = Array.from({ length: 501 }, (_, index) => ({
+    source_type: 'POS_ORDER',
+    source_id: `order-${String(index).padStart(4, '0')}`,
+  }));
+  const pagedQuery = (data: unknown[], error: { message: string } | null = null) =>
+    Object.assign(Promise.resolve({ data, error }), {
+      select: () => pagedQuery(data, error),
+      in: () => pagedQuery(data, error),
+      order: () => pagedQuery(data, error),
+      range: (from: number, to: number) => pagedQuery(data.slice(from, to + 1), error),
+    });
+  const base = client();
+  const pagedClient: AuthenticatedLedgerClient = {
+    ...base,
+    from: (table: string) => table === 'ledger_journal_entries'
+      ? pagedQuery(rows)
+      : base.from(table),
+  };
+
+  const result = await listMyLedgerSourceReferences(pagedClient, ENTITY_ID);
+  assert.equal(result.length, 501);
+  assert.equal(result[0].sourceId, 'order-0000');
+  assert.equal(result[500].sourceId, 'order-0500');
 });
