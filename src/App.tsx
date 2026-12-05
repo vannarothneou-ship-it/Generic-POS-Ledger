@@ -585,6 +585,7 @@ export default function App() {
             onClick={() => setMobileNavOpen(false)}
           />
           <aside
+            id="mobile-nav-dialog"
             ref={mobileNavRef}
             role="dialog"
             aria-modal="true"
@@ -645,6 +646,8 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open navigation menu"
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-nav-dialog"
                 className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#dce1e8] dark:border-[#374151] bg-white dark:bg-[#181e29] text-[#111827] dark:text-white"
               >
                 <Menu className="h-5 w-5" />
