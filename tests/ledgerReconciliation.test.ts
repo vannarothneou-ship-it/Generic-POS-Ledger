@@ -48,7 +48,9 @@ test('posting coverage is stable under input ordering for generated event sets',
   }));
   const journals = sources
     .filter((_, index) => index % 2 === 0)
-    .map((source, index) =>\n      entry(`journal-${index.toString().padStart(3, '0')}`, source.sourceId, source.sourceType)\n    );
+    .map((source, index) =>
+      entry(`journal-${index.toString().padStart(3, '0')}`, source.sourceId, source.sourceType)
+    );
 
   const forward = reconcilePostingCoverage(sources, journals);
   const reversed = reconcilePostingCoverage([...sources].reverse(), [...journals].reverse());
