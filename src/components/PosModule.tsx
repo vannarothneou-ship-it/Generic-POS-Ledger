@@ -1584,15 +1584,30 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         <span className="text-[11px] font-semibold text-[#DC2626] dark:text-[#F87171]">
                           VOIDED
                         </span>
-                      ) : o.paymentMode === 'CASH' ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1F8F7A] dark:text-[#34D399]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          CASH
-                        </span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-[#D97706] dark:text-[#F59E0B]">
-                          CREDIT
-                        </span>
+                        <div className="flex flex-col items-start gap-0.5">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                              o.paidAmountKHR >= o.netTotalKHR
+                                ? 'text-[#1F8F7A] dark:text-[#34D399]'
+                                : 'text-[#D97706] dark:text-[#F59E0B]'
+                            }`}
+                          >
+                            {o.paidAmountKHR >= o.netTotalKHR ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : null}
+                            {o.paidAmountKHR >= o.netTotalKHR
+                              ? `PAID · ${o.paymentMode}`
+                              : o.paidAmountKHR > 0
+                              ? 'PARTIAL · CREDIT'
+                              : 'UNPAID · CREDIT'}
+                          </span>
+                          {o.paymentMode === 'CREDIT' && (
+                            <span className="font-mono-digits text-[10px] text-[#6b7280] dark:text-[#7D8590]">
+                              {formatKHR(o.paidAmountKHR)} / {formatKHR(o.netTotalKHR)}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="py-1.5 pr-3 text-right align-middle font-mono-digits whitespace-nowrap">
