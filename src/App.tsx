@@ -400,6 +400,10 @@ export default function App() {
       }
 
       const nowISO = new Date().toISOString();
+      const paymentId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `pay_${crypto.randomUUID()}`
+          : `pay_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const isCollection = direction === 'COLLECT_CREDIT';
       const priorUnallocatedCollectionsKHR = appState.payments
         .filter(
@@ -418,7 +422,7 @@ export default function App() {
           )
         : null;
       const payment = {
-        id: `pay_${Date.now()}_${appState.payments.length}`,
+        id: paymentId,
         date: selectedDate,
         buyerId: buyer.id,
         buyerName: buyer.name,
