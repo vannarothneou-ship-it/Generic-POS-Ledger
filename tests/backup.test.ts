@@ -122,3 +122,45 @@ test('Backup: rejects allocations with mismatched totals or missing order refere
     /invalid application snapshot/
   );
 });
+
+
+test('Backup: rejects payment amounts whose signs contradict their direction', () => {
+  const seed = createSeedDataset();
+  const snapshot = { ...seed, payments: [], settings: DEFAULT_SETTINGS };
+  const envelope = JSON.parse(serializeBackup(snapshot, '2026-12-05T03:00:00.000Z'));
+
+  const payment = (direction: string, amountKHR: number) => ({
+    id: `backup-${direction.toLowerCase()}`,
+    date: '2026-12-05',
+    buyerId: snapshot.buyers[0].id,
+    buyerName: snapshot.buyers[0].name,
+    amountKHR,
+    direction,
+    note: 'Backup direction validation fixture',
+    createdAt: '2026-12-05T03:00:00.000Z',
+  });
+
+  const invalidPayments = [
+    payment('COLLECT_CREDIT', -100),
+    payment('PAY_SETTLEMENT', 100),
+    payment('REVERSAL', 1),
+  ];
+
+  for (const invalidPayment of invalidPayments) {
+    const candidate = {
+      ...envelope,
+      snapshot: { ...envelope.snapshot, payments: [invalidPayment] },
+    };
+    assert.throws(
+      () => parseBackup(JSON.stringify(candidate)),
+      /unsupported version or invalid data structure/
+    );
+  }
+
+  const validLegacyCollection = payment('COLLECT_CREDIT', 100);
+  const validSettlement = payment('PAY_SETTLEMENT', -100);
+  assert.doesNotThrow(() => parseBackup(JSON.stringify({
+    ...envelope,
+    snapshot: { ...envelope.snapshot, payments: [validLegacyCollection, validSettlement] },
+  })));
+});
