@@ -95,7 +95,7 @@ try {
   );
   await page.evaluate(() => window.__phase13ReleaseLock?.());
   await Promise.all([
-    page.waitForFunction(() => localStorage.getItem('phase13-browser-lock-order') === 'first-finished'),
+    page.waitForFunction(() => (localStorage.getItem('phase13-browser-lock-order') ?? '').startsWith('first-finished')),
     secondLock,
   ]);
   assert.equal(
