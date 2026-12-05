@@ -25,6 +25,7 @@ import { RiskSimulatorModule } from './components/RiskSimulatorModule';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { SettlementModule } from './components/SettlementModule';
 import { AppStateSnapshot, RepositoryStorageError, repository, STORAGE_KEY } from './services/repository';
+import { serializeBackup } from './services/backup';
 import { calculateDiscountKHR, sumKHR } from './utils/money';
 import { allocateCreditPayment } from './utils/paymentAllocation';
 import { reverseCreditCollection } from './utils/paymentReversal';
@@ -205,6 +206,19 @@ export default function App() {
       settings: { ...prev.settings, ...patch },
     }));
   }, []);
+
+  const handleExportBackup = useCallback(() => {
+    const backup = serializeBackup(appState);
+    const blob = new Blob([backup], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `generic-pos-ledger-backup-${getTodayISO()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, [appState]);
 
   // Session-isolated orders
   const sessionOrders = useMemo(() => {
@@ -941,6 +955,7 @@ export default function App() {
                 onSaveBuyer={handleSaveBuyer}
                 onUpdateSettings={updateSettings}
                 onResetDemoData={handleResetDemoData}
+                onExportBackup={handleExportBackup}
               />
             )}
           </AppErrorBoundary>
