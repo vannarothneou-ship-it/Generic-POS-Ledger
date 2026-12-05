@@ -33,6 +33,9 @@ create temporary table test_ledger_ids (
   reversal_entry_id uuid
 );
 
+-- RLS assertions switch to the authenticated role and still need fixture IDs.
+grant select on test_ledger_ids to authenticated;
+
 insert into test_ledger_ids(entity_id)
 select public.ledger_create_entity('Ledger integration test');
 
