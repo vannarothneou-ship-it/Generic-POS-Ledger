@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import type { JournalEntry } from '../src/types/accounting.ts';
+import {
+  invertJournalLines,
+  JournalValidationError,
+  validateJournalEntry,
+  validateJournalPostingSet,
+  validateJournalReversal,
+} from '../src/utils/journal.ts';
+
+function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
+  return {
+    id: 'je-1',
+    effectiveDate: '2026-12-05',
+    postedAt: '2026-12-05T12:00:00.000Z',
+    currency: 'KHR',
+    sourceType: 'ORDER',
+    sourceId: 'order-1',
+    idempotencyKey: 'order:order-1:v1',
+    payloadHash: 'hash-1',
+    lines: [
+      { id: 'line-1', accountId: 'cash-khr', side: 'DEBIT', amountMinor: 10000, currency: 'KHR' },
+      { id: 'line-2', accountId: 'sales-khr', side: 'CREDIT', amountMinor: 10000, currency: 'KHR' },
+    ],
+    ...overrides,
+  };
+}
+
+test('journal: accepts balanced entries with integer minor-unit amounts', () => {
+  assert.doesNotThrow(() => validateJournalEntry(entry()));
+});
+
+test('journal: rejects unbalanced entries and one-line entries', () => {
+  assert.throws(() => validateJournalEntry(entry({
+    lines: [entry().lines[0], { ...entry().lines[1], amountMinor: 9999 }],
+  })), /unbalanced/);
+  assert.throws(() => validateJournalEntry(entry({ lines: [entry().lines[0]] })), /at least two lines/);
+});
+
+test('journal: rejects mixed currencies, non-positive values, and fractional minor units', () => {
+  assert.throws(() => validateJournalEntry(entry({
+    lines: [entry().lines[0], { ...entry().lines[1], currency: 'USD' }],
+  })), /mixed-currency/);
+  for (const amountMinor of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => validateJournalEntry(entry({
+      lines: [ { ...entry().lines[0], amountMinor }, entry().lines[1] ],
+    })), JournalValidationError);
+  }
+});
+
+test('journal: rejects duplicate line IDs and unsafe aggregate totals', () => {
+  assert.throws(() => validateJournalEntry(entry({
+    lines: [entry().lines[0], { ...entry().lines[1], id: 'line-1' }],
+  })), /Duplicate journal line ID/);
+  assert.throws(() => validateJournalEntry(entry({
+    lines: [
+      { id: 'a', accountId: 'cash', side: 'DEBIT', amountMinor: Number.MAX_SAFE_INTEGER, currency: 'KHR' },
+      { id: 'b', accountId: 'cash2', side: 'DEBIT', amountMinor: 1, currency: 'KHR' },
+      { id: 'c', accountId: 'sales', side: 'CREDIT', amountMinor: Number.MAX_SAFE_INTEGER, currency: 'KHR' },
+      { id: 'd', accountId: 'sales2', side: 'CREDIT', amountMinor: 1, currency: 'KHR' },
+    ],
+  })), /safe integer/);
+});
+
+test('journal: rejects duplicate IDs, source postings, and idempotency collisions', () => {
+  assert.throws(() => validateJournalPostingSet([entry(), entry({ id: 'je-2', idempotencyKey: 'other' })]), /source event/);
+  assert.throws(() => validateJournalPostingSet([entry(), entry({ sourceId: 'order-2', id: 'je-2' })]), /idempotency key/);
+  assert.throws(() => validateJournalPostingSet([entry()], [
+    { idempotencyKey: 'order:order-1:v1', payloadHash: 'different-hash', entryId: 'je-old' },
+  ]), /different payload/);
+  assert.throws(() => validateJournalPostingSet([entry()], [
+    { idempotencyKey: 'order:order-1:v1', payloadHash: 'hash-1', entryId: 'je-old' },
+  ]), /already been posted/);
+});
+
+test('journal: builds and validates an exact reversal', () => {
+  const original = entry();
+  const lines = invertJournalLines(original.lines, (_line, index) => `reverse-${index + 1}`);
+  const reversal = entry({
+    id: 'je-reversal-1',
+    sourceType: 'REVERSAL',
+    sourceId: 'je-1',
+    idempotencyKey: 'reversal:je-1',
+    payloadHash: 'reversal-hash',
+    reversalOfEntryId: original.id,
+    lines,
+  });
+  assert.doesNotThrow(() => validateJournalReversal(original, reversal, [original]));
+  assert.throws(() => validateJournalReversal(original, entry({
+    id: 'je-bad-reversal',
+    reversalOfEntryId: original.id,
+    lines: [ { ...original.lines[0], id: 'x', side: 'CREDIT' }, { ...original.lines[1], id: 'y' } ],
+  }), [original]), /exactly invert/);
+  assert.throws(() => validateJournalReversal(original, reversal, [original, reversal]), /already been reversed/);
+});
+
+test('journal: validates effective dates and reversal references', () => {
+  assert.throws(() => validateJournalEntry(entry({ effectiveDate: '05-12-2026' })), /YYYY-MM-DD/);
+  assert.throws(() => validateJournalEntry(entry({ reversalOfEntryId: 'je-1' })), /cannot reverse itself/);
+});
