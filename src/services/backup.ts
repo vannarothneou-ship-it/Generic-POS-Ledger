@@ -8,7 +8,7 @@ import {
   type OrderLine,
   type WindowReferenceRecord,
 } from '../types/pos';
-import { AppStateSnapshot } from './repository';
+import type { AppStateSnapshot } from './repository';
 
 export interface BackupEnvelope {
   format: 'generic-pos-ledger-backup';
