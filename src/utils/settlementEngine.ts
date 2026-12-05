@@ -766,7 +766,6 @@ export function computeOutstandingSettlementByOrder(
     const { settlements } = settleSession(windowOrders, windowResult);
     for (const settlement of settlements) {
       const order = settlement.order;
-      if (order.settlementCleared) continue;
       const due = Math.max(0, settlement.netSettlementDueKHR);
       assertNonNegativeSafeKHR(due, `Order ${order.id} settlement due`);
       if (due > 0) dueByOrder.set(order.id, due);
@@ -820,6 +819,14 @@ export function computeOutstandingSettlementByOrder(
       throw new Error(`Settlement payouts exceed the confirmed payable amount for order ${orderId}.`);
     }
     dueByOrder.set(orderId, due - allocated);
+  }
+
+  // A cleared flag without an allocated payout is a legacy manual clearance.
+  // New clearances retain their allocation above and therefore reconcile to zero.
+  for (const order of activeOrders) {
+    if (order.settlementCleared && !allocatedByOrder.has(order.id)) {
+      dueByOrder.delete(order.id);
+    }
   }
 
   // Older manual payouts were not linked to orders. Offset them FIFO against
