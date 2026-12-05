@@ -26,3 +26,5 @@ production-readiness caveats.
 - [Phase 4A ledger gateway foundation](./PHASE_04A_LEDGER_GATEWAYS.md) — gateway boundaries, feature-gate behavior, and non-production safety limits.
 - [Phase 4B KHR/FX journal model](./PHASE_04B_KHR_FX_JOURNAL_MODEL.md) — source amounts, functional KHR carrying values, immutable FX evidence, and exact conversion validation.
 - [Phase 2 persistence decision](./PHASE_02_PERSISTENCE_DECISION.md) — IndexedDB evaluation and storage migration criteria.
+
+- [Phase 4C — authenticated ledger entity access](./PHASE_04C_ENTITY_ACCESS.md)
