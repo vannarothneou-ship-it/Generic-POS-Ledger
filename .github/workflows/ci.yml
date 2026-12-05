@@ -5,11 +5,13 @@ on:
     branches:
       - main
       - refactor/phase-05-payment-reversals
+      - feature/phase-06-reconciliation
   push:
     branches:
       - main
       - refactor/phase-01-persistence-safety
       - feature/phase-06-reconciliation
+      - feature/phase-07-financial-reporting
 
 permissions:
   contents: read
