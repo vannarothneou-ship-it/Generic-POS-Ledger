@@ -5,6 +5,7 @@ import {
   AppSettings,
   BatchOrder,
   BuyerProfile,
+  EV_POSTS,
   LedgerPayment,
   POST_LABELS,
   PostId,
@@ -68,15 +69,18 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [reverseReasonInput, setReverseReasonInput] = useState<string>('');
   const [reverseError, setReverseError] = useState<string | null>(null);
 
+  const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
+
   const pmMetrics = useMemo(
     () =>
       computeSessionMetrics(
         selectedDate,
         'PM_1630',
         orders,
-        windowResults[getWindowKey(selectedDate, 'PM_1630')]
+        windowResults[getWindowKey(selectedDate, 'PM_1630')],
+        loRuleInput
       ),
-    [selectedDate, orders, windowResults]
+    [selectedDate, orders, windowResults, loRuleInput]
   );
 
   const evMetrics = useMemo(
@@ -85,9 +89,10 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         selectedDate,
         'EV_1830',
         orders,
-        windowResults[getWindowKey(selectedDate, 'EV_1830')]
+        windowResults[getWindowKey(selectedDate, 'EV_1830')],
+        loRuleInput
       ),
-    [selectedDate, orders, windowResults]
+    [selectedDate, orders, windowResults, loRuleInput]
   );
 
   const activeMetrics = useMemo(() => {
@@ -126,13 +131,15 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         dISO,
         'PM_1630',
         orders,
-        windowResults[getWindowKey(dISO, 'PM_1630')]
+        windowResults[getWindowKey(dISO, 'PM_1630')],
+        loRuleInput
       );
       const ev = computeSessionMetrics(
         dISO,
         'EV_1830',
         orders,
-        windowResults[getWindowKey(dISO, 'EV_1830')]
+        windowResults[getWindowKey(dISO, 'EV_1830')],
+        loRuleInput
       );
       days.push({
         date: dISO,
@@ -145,7 +152,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       });
     }
     return days;
-  }, [chartWindowDays, selectedDate, orders, windowResults]);
+  }, [chartWindowDays, selectedDate, orders, windowResults, loRuleInput]);
 
   const maxChartVal = Math.max(
     10_000,
@@ -158,8 +165,15 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   );
 
   const buyerSummaries = useMemo(
-    () => computeCustomerLedgerSummaries(buyers, orders, windowResults, payments),
-    [buyers, orders, windowResults, payments]
+    () =>
+      computeCustomerLedgerSummaries(
+        buyers,
+        orders,
+        windowResults,
+        payments,
+        loRuleInput
+      ),
+    [buyers, orders, windowResults, payments, loRuleInput]
   );
 
   const visibleBuyerSummaries = useMemo(() => {
@@ -252,16 +266,16 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
             {(
               [
-                { id: 'PM_1630', label: '4:30 PM Afternoon' },
-                { id: 'EV_1830', label: '6:30 PM Evening' },
-                { id: 'COMBINED', label: 'Daily Combined (4:30 + 6:30)' },
+                { id: 'PM_1630', label: bi('4:30 PM Afternoon', 'ម៉ោង 4:30 រសៀល', lang) },
+                { id: 'EV_1830', label: bi('6:30 PM Evening', 'ម៉ោង 6:30 ល្ងាច', lang) },
+                { id: 'COMBINED', label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang) },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setScope(opt.id)}
-                className={`apple-btn-press h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
+                className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
                   scope === opt.id
                     ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
                     : 'text-[#374151] dark:text-[#7D8590]'
@@ -483,20 +497,23 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
         </section>
 
-        {/* Sales Breakdown by Post (ហូ, A, B, C, D, Lo) & 2D / 3D Mix */}
+        {/* Sales Breakdown by Post & 2D / 3D Mix */}
         <section className="md:col-span-4 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5 space-y-4">
           <div>
             <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              Volume by Post (ហូ, A, B, C, D, Lo)
+              {scope === 'EV_1830'
+                ? 'Volume by Post (A, B, C, D, Lo)'
+                : 'Volume by Post (ហូ, A–D, F, I, N, Lo)'}
             </h3>
             <div className="mt-3 space-y-2">
               {(() => {
+                const visiblePosts = scope === 'EV_1830' ? EV_POSTS : ALL_POSTS;
                 const totalChannelSum =
                   Object.values(breakdown.byPost).reduce((a, b) => a + b, 0) +
                   breakdown.loVolumeKHR;
                 return (
                   <>
-                    {ALL_POSTS.map((p) => {
+                    {visiblePosts.map((p) => {
                       const val = breakdown.byPost[p];
                       const pct =
                         totalChannelSum > 0 ? Math.round((val / totalChannelSum) * 100) : 0;
@@ -624,13 +641,13 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <caption className="pb-2 text-left text-[10px] font-medium normal-case tracking-normal text-[#6b7280] dark:text-[#7D8590] md:hidden">Swipe horizontally to view all columns</caption>
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-                <th className="py-2 pr-3">Customer / Partner</th>
-                <th className="py-2 pr-3 text-right">Total Volume</th>
-                <th className="km-label py-2 pr-3 text-right">Unpaid Credit (ជំពាក់)</th>
-                <th className="py-2 pr-3 text-right">Unsettled Rebates</th>
-                <th className="py-2 pr-3 text-right">Net Balance</th>
-                <th className="py-2 text-right">Action</th>
+              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+                <th className="py-2 pr-3">{bi('Customer / Partner', 'អតិថិជន / ដៃគូ', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Total Volume', 'ទំហំលក់សរុប', lang)}</th>
+                <th className="km-label py-2 pr-3 text-right">{bi('Unpaid Credit', 'ប្រាក់ជំពាក់មិនទាន់បង់', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Unsettled Rebates', 'ប្រាក់ត្រូវសងអតិថិជន', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Net Balance', 'សមតុល្យសុទ្ធ', lang)}</th>
+                <th className="py-2 text-right">{bi('Action', 'សកម្មភាព', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">

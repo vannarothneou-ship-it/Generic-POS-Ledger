@@ -3,14 +3,17 @@ import {
   ALL_POSTS,
   ALL_REGIONS,
   AllocationMode,
+  getSessionPosts,
   OrderCurrency,
   OrderLine,
   ParsedLineResult,
   PostId,
   RegionId,
+  SessionId,
   SkuTier,
 } from '../types/pos';
 import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
+import { getLoDrawSlotCount, type LoRuleInput } from './settlementEngine';
 
 const variantCache = new Map<string, string[]>();
 
@@ -44,9 +47,14 @@ export function getUniqueVariants(digits: string): string[] {
 
 /**
  * Parses channel/post tokens such as "HO", "ហូ", "A", "B", "CD", "BCD", "ABCD",
- * "HOABCD", "ALL5", "ALL". Canonical posts are strictly ['ហូ', 'A', 'B', 'C', 'D'].
+ * "FIN", "HOABCD", "ALL8", "ALL". Canonical posts are ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N']
+ * at 4:30 PM and ['A', 'B', 'C', 'D'] at 6:30 PM (excluding 'ហូ', 'F', 'I', 'N').
  */
-export function parsePostTokens(rawToken: string): PostId[] | null {
+export function parsePostTokens(
+  rawToken: string,
+  session: SessionId = 'PM_1630'
+): PostId[] | null {
+  const sessionPosts = getSessionPosts(session);
   const cleaned = rawToken
     .trim()
     .replace(/[:=]/g, '')
@@ -54,19 +62,20 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
     .toUpperCase();
   if (!cleaned) return null;
 
-  if (
-    cleaned === 'ALL' ||
-    cleaned === 'ALL5' ||
-    cleaned === 'ALL 5' ||
-    cleaned === 'HOABCD'
-  ) {
-    return [...ALL_POSTS];
+  if (cleaned === 'ALL' || cleaned === 'ALL8' || cleaned === 'ALL 8' || cleaned === 'ALL5' || cleaned === 'ALL 5') {
+    return [...sessionPosts];
+  }
+  if (cleaned === 'HOABCD') {
+    return session === 'EV_1830' ? null : ['ហូ', 'A', 'B', 'C', 'D'];
   }
   if (cleaned === 'ABCD') {
     return [...ABCD_POSTS];
   }
+  if (cleaned === 'FIN') {
+    return session === 'EV_1830' ? null : ['F', 'I', 'N'];
+  }
   if (cleaned === 'HO') {
-    return ['ហូ'];
+    return session === 'EV_1830' ? null : ['ហូ'];
   }
 
   // Must not look like a multi-digit code
@@ -79,11 +88,13 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
 
   for (const tok of tokens) {
     if (tok === 'HO') {
+      if (session === 'EV_1830') return null;
       if (!found.includes('ហូ')) found.push('ហូ');
-    } else if (/^(?:HO|[ABCD])+$/.test(tok)) {
-      const parts = tok.match(/HO|[ABCD]/g) ?? [];
+    } else if (/^(?:HO|[ABCDFIN])+$/.test(tok)) {
+      const parts = tok.match(/HO|[ABCDFIN]/g) ?? [];
       for (const part of parts) {
         const p: PostId = part === 'HO' ? 'ហូ' : (part as PostId);
+        if (!sessionPosts.includes(p)) return null;
         if (!found.includes(p)) found.push(p);
       }
     } else {
@@ -92,7 +103,7 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
   }
 
   if (found.length === 0) return null;
-  return ALL_POSTS.filter((p) => found.includes(p));
+  return sessionPosts.filter((p) => found.includes(p));
 }
 
 function isLoChannelToken(tok: string): boolean {
@@ -107,7 +118,8 @@ function parseLoRegionToken(tok: string): RegionId[] | null {
 }
 
 export function parsePostHeader(
-  rawLine: string
+  rawLine: string,
+  session: SessionId = 'PM_1630'
 ): { mode: AllocationMode; posts?: PostId[] } | null {
   const trimmed = rawLine.trim();
   if (!trimmed) return null;
@@ -115,10 +127,10 @@ export function parsePostHeader(
   if (isLoChannelToken(stripped)) {
     return { mode: 'LO' };
   }
-  if (/\d{2,}/.test(trimmed) && !/ALL\s*5/i.test(trimmed)) {
+  if (/\d{2,}/.test(trimmed) && !/ALL\s*[58]/i.test(trimmed)) {
     return null;
   }
-  const posts = parsePostTokens(trimmed);
+  const posts = parsePostTokens(trimmed, session);
   return posts ? { mode: 'CHANNEL', posts } : null;
 }
 
@@ -143,10 +155,10 @@ const RE_STRIP_CURRENCY = /[$៛\s]|usd|khr/g;
 const RE_VALID_AMOUNT = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?k?$/;
 const RE_CODE_SINGLE = /^(\d{2,3})([xX*+])?$/;
 const RE_CODE_SEQ = /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/;
-const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcd])+)$/i;
-const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
-const RE_PLUS_ATTACHED = /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
-const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
+const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcdfin])+)$/i;
+const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
+const RE_PLUS_ATTACHED = /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
+const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
 const RE_PURE_DIGITS = /^\d+$/;
 
 export function parseInlineAmount(
@@ -285,19 +297,25 @@ export function parseSingleOrderLine(
   exchangeRate: number = 4000,
   idPrefix: string = 'line',
   defaultQuickRate?: QuickRateOption,
-  defaultMode: AllocationMode = 'CHANNEL'
+  defaultMode: AllocationMode = 'CHANNEL',
+  session: SessionId = 'PM_1630',
+  loRuleInput?: LoRuleInput
 ): { line?: OrderLine; hasExplicitChannel?: boolean; error?: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) return { error: 'Empty line' };
 
-  let activePosts = [...defaultPosts];
+  const allowedPosts = getSessionPosts(session);
+  let activePosts = defaultPosts.filter((p) => allowedPosts.includes(p));
+  if (activePosts.length === 0 && defaultMode === 'CHANNEL') {
+    activePosts = [...ABCD_POSTS];
+  }
   let expr = trimmed;
   let allocationMode: AllocationMode = defaultMode;
   let hasExplicitChannel = false;
   const loRegions: RegionId[] = ['S1'];
   let customLoRegions: RegionId[] | null = null;
 
-  // 1) Support colon prefix e.g. "CD: 34 1,000", "HO: 55 2$", "ហូ: 55 2$", "Lo: 68 500"
+  // 1) Support colon prefix e.g. "CD: 34 1,000", "HO: 55 2$", "FIN: 68 500", "Lo: 68 500"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx).trim();
@@ -306,12 +324,17 @@ export function parseSingleOrderLine(
       hasExplicitChannel = true;
       expr = trimmed.slice(colonIdx + 1).trim();
     } else {
-      const headerPosts = parsePostTokens(maybeHeader);
+      const headerPosts = parsePostTokens(maybeHeader, session);
       if (headerPosts) {
         allocationMode = 'CHANNEL';
         activePosts = headerPosts;
         hasExplicitChannel = true;
         expr = trimmed.slice(colonIdx + 1).trim();
+      } else if (session === 'EV_1830' && parsePostTokens(maybeHeader, 'PM_1630') !== null) {
+        return {
+          error:
+            'ប៉ុស្តិ៍ ហូ, F, I, N មានតែនៅវគ្គ ៤:៣០ ល្ងាចប៉ុណ្ណោះ (Ho, F, I, N are only available at 4:30 PM).',
+        };
       }
     }
   }
@@ -398,7 +421,7 @@ export function parseSingleOrderLine(
       };
     }
 
-    const restAsPosts = parsePostTokens(rest.join(' '));
+    const restAsPosts = parsePostTokens(rest.join(' '), session);
     if (restAsPosts) {
       return {
         ok: true,
@@ -406,6 +429,14 @@ export function parseSingleOrderLine(
         hasExplicitAmount: false,
         overridePosts: restAsPosts,
         postTokensList: [],
+      };
+    }
+
+    if (session === 'EV_1830' && parsePostTokens(rest.join(' '), 'PM_1630') !== null) {
+      return {
+        ok: false,
+        error:
+          'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
       };
     }
 
@@ -424,9 +455,16 @@ export function parseSingleOrderLine(
   } else {
     const codeIdx = tokens.findIndex((t) => isStandaloneCodeExprToken(t));
     if (codeIdx > 0) {
-      const prefixPosts = parsePostTokens(tokens.slice(0, codeIdx).join(' '));
+      const prefixStr = tokens.slice(0, codeIdx).join(' ');
+      const prefixPosts = parsePostTokens(prefixStr, session);
       if (!prefixPosts) {
-        return { error: `Unrecognized post selector "${tokens.slice(0, codeIdx).join(' ')}"` };
+        if (session === 'EV_1830' && parsePostTokens(prefixStr, 'PM_1630') !== null) {
+          return {
+            error:
+              'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
+          };
+        }
+        return { error: `Unrecognized post selector "${prefixStr}"` };
       }
       allocationMode = 'CHANNEL';
       activePosts = prefixPosts;
@@ -453,10 +491,17 @@ export function parseSingleOrderLine(
   }
 
   if (resolvedResult.postTokensList.length > 0) {
-    const inlinePosts = parsePostTokens(resolvedResult.postTokensList.join(' '));
+    const inlineRaw = resolvedResult.postTokensList.join(' ');
+    const inlinePosts = parsePostTokens(inlineRaw, session);
     if (!inlinePosts) {
+      if (session === 'EV_1830' && parsePostTokens(inlineRaw, 'PM_1630') !== null) {
+        return {
+          error:
+            'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
+        };
+      }
       return {
-        error: `Invalid posts "${resolvedResult.postTokensList.join(' ')}". Use ហូ/ho, A, B, C, D, or lo.`,
+        error: `Invalid posts "${inlineRaw}". Use ${session === 'PM_1630' ? 'ហូ/ho, A, B, C, D, F, I, N' : 'A, B, C, D'}, or lo.`,
       };
     }
     allocationMode = 'CHANNEL';
@@ -465,12 +510,12 @@ export function parseSingleOrderLine(
   }
 
   if (allocationMode === 'CHANNEL' && activePosts.length === 0) {
-    return { error: 'Select at least 1 post (ហូ, A, B, C, D, or Lo).' };
+    return {
+      error: `Select at least 1 post (${session === 'PM_1630' ? 'ហូ, A, B, C, D, F, I, N' : 'A, B, C, D'}, or Lo).`,
+    };
   }
 
   const resolvedRegions = customLoRegions ?? loRegions;
-  const multiplierSlots =
-    allocationMode === 'LO' ? resolvedRegions.length : activePosts.length;
 
   // Case 1: Sequence syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
   const sequenceMatch = codeToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
@@ -508,6 +553,12 @@ export function parseSingleOrderLine(
 
     const expandedNumbers = Array.from(expandedSet);
     const skuTier: SkuTier = digitLen === 3 ? 'TIER_3' : 'TIER_2';
+    const loSlotCount =
+      allocationMode === 'LO'
+        ? getLoDrawSlotCount(session, skuTier, loRuleInput)
+        : undefined;
+    const multiplierSlots =
+      allocationMode === 'LO' ? (loSlotCount ?? 1) : activePosts.length;
     const lineGrossKHR = calculateLineGrossKHR(
       expandedNumbers.length,
       parsedAmount.unitRateKHR,
@@ -534,6 +585,7 @@ export function parseSingleOrderLine(
         channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
         posts: allocationMode === 'LO' ? [] : activePosts,
         loRegions: allocationMode === 'LO' ? resolvedRegions : undefined,
+        ...(loSlotCount !== undefined ? { loSlotCount } : {}),
         lineGrossKHR,
       },
     };
@@ -552,6 +604,12 @@ export function parseSingleOrderLine(
   const isVariant = Boolean(suffix);
   const skuTier: SkuTier = baseDigits.length === 3 ? 'TIER_3' : 'TIER_2';
   const expandedNumbers = isVariant ? getUniqueVariants(baseDigits) : [baseDigits];
+  const loSlotCount =
+    allocationMode === 'LO'
+      ? getLoDrawSlotCount(session, skuTier, loRuleInput)
+      : undefined;
+  const multiplierSlots =
+    allocationMode === 'LO' ? (loSlotCount ?? 1) : activePosts.length;
   const lineGrossKHR = calculateLineGrossKHR(
     expandedNumbers.length,
     parsedAmount.unitRateKHR,
@@ -578,6 +636,7 @@ export function parseSingleOrderLine(
       channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
       posts: allocationMode === 'LO' ? [] : activePosts,
       loRegions: allocationMode === 'LO' ? resolvedRegions : undefined,
+      ...(loSlotCount !== undefined ? { loSlotCount } : {}),
       lineGrossKHR,
     },
   };
@@ -589,7 +648,9 @@ export function parseShorthandBatch(
   defaultCurrency: OrderCurrency = 'KHR',
   exchangeRate: number = 4000,
   defaultQuickRate?: QuickRateOption,
-  selectedMode: AllocationMode = 'CHANNEL'
+  selectedMode: AllocationMode = 'CHANNEL',
+  session: SessionId = 'PM_1630',
+  loRuleInput?: LoRuleInput
 ): {
   lines: OrderLine[];
   results: ParsedLineResult[];
@@ -597,8 +658,12 @@ export function parseShorthandBatch(
   pinnedPosts: PostId[];
   pinnedMode: AllocationMode;
 } {
+  const allowedPosts = getSessionPosts(session);
   const rawLines = rawText.split(/\r?\n/);
-  let currentPosts: PostId[] = [...selectedPosts];
+  let currentPosts: PostId[] = selectedPosts.filter((p) => allowedPosts.includes(p));
+  if (currentPosts.length === 0) {
+    currentPosts = [...ABCD_POSTS];
+  }
   let currentMode: AllocationMode = selectedMode;
   let hasPinnedOverride = false;
   let lastValidAmount: QuickRateOption | undefined = undefined;
@@ -611,7 +676,7 @@ export function parseShorthandBatch(
     const trimmed = rawLines[idx].trim();
     if (!trimmed) continue;
 
-    const headerTarget = parsePostHeader(trimmed);
+    const headerTarget = parsePostHeader(trimmed, session);
     if (headerTarget) {
       currentMode = headerTarget.mode;
       if (headerTarget.posts) {
@@ -636,7 +701,9 @@ export function parseShorthandBatch(
       exchangeRate,
       `ln_${idx + 1}`,
       activeFallback,
-      currentMode
+      currentMode,
+      session,
+      loRuleInput
     );
 
     if (parsed.line) {
@@ -700,14 +767,28 @@ export function parseShorthandBatch(
   };
 }
 
-export function recalcLineSubtotal(line: OrderLine, exchangeRate: number = 4000): OrderLine {
+export function recalcLineSubtotal(
+  line: OrderLine,
+  exchangeRate: number = 4000,
+  session: SessionId = 'PM_1630',
+  loRuleInput?: LoRuleInput
+): OrderLine {
   const unitRateKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
+  const loSlotCount =
+    line.allocationMode === 'LO'
+      ? loRuleInput
+        ? getLoDrawSlotCount(session, line.skuTier, loRuleInput)
+        : (line.loSlotCount ?? getLoDrawSlotCount(session, line.skuTier))
+      : undefined;
   const slotCount =
     line.allocationMode === 'LO'
-      ? Math.max(1, line.loRegions?.length ?? ALL_REGIONS.length)
+      ? (loSlotCount ?? Math.max(1, line.loRegions?.length ?? ALL_REGIONS.length))
       : line.posts.length;
   return {
     ...line,
+    ...(line.allocationMode === 'LO'
+      ? { loSlotCount }
+      : { loSlotCount: undefined }),
     exchangeRateKHRPerUSD: line.currency === 'USD' ? exchangeRate : undefined,
     unitRateKHR,
     lineGrossKHR: calculateLineGrossKHR(line.expandedNumbers.length, unitRateKHR, slotCount),
@@ -726,7 +807,7 @@ export function computeBatchBreakdownTotals(
   const totalExpandedEntries = lines.reduce((s, l) => {
     const slotCount =
       l.allocationMode === 'LO'
-        ? Math.max(1, l.loRegions?.length ?? ALL_REGIONS.length)
+        ? (l.loSlotCount ?? Math.max(1, l.loRegions?.length ?? ALL_REGIONS.length))
         : l.posts.length;
     return s + l.expandedNumbers.length * slotCount;
   }, 0);

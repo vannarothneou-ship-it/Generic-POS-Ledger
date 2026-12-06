@@ -1,14 +1,20 @@
 import {
   ALL_POSTS,
   ALL_REGIONS,
+  getSessionPosts,
+  PM_STATION_REGIONS,
+} from '../types/pos.ts';
+import type {
   BatchOrder,
   BatchTierKey,
   BuyerProfile,
   ChannelMatrixMap,
   ChannelReferenceCodes,
   CustomerSettlementPreview,
+  FinMappingMode,
   LedgerPayment,
   LoPoolEntry,
+  LoRuleConfig,
   OrderMatchDetail,
   OrderSettlement,
   PostId,
@@ -18,8 +24,8 @@ import {
   SessionSummaryMetrics,
   SkuTier,
   WindowReferenceRecord,
-} from '../types/pos';
-import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money';
+} from '../types/pos.ts';
+import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money.ts';
 
 function assertNonNegativeSafeKHR(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -146,20 +152,21 @@ export interface BatchTierSpec {
   key: BatchTierKey;
   label: string;
   kmLabel: string;
+  prizeTag?: string;
   digits: number;
   count: number;
 }
 
 export const PM_CYCLE_TIERS: BatchTierSpec[] = [
-  { key: 'tier8', label: 'G.8', kmLabel: 'រង្វាន់ទី ៨', digits: 2, count: 1 },
-  { key: 'tier7', label: 'G.7', kmLabel: 'រង្វាន់ទី ៧', digits: 3, count: 1 },
-  { key: 'tier6', label: 'G.6', kmLabel: 'រង្វាន់ទី ៦', digits: 4, count: 3 },
-  { key: 'tier5', label: 'G.5', kmLabel: 'រង្វាន់ទី ៥', digits: 4, count: 1 },
-  { key: 'tier4', label: 'G.4', kmLabel: 'រង្វាន់ទី ៤', digits: 5, count: 7 },
-  { key: 'tier3', label: 'G.3', kmLabel: 'រង្វាន់ទី ៣', digits: 5, count: 2 },
-  { key: 'tier2', label: 'G.2', kmLabel: 'រង្វាន់ទី ២', digits: 5, count: 1 },
-  { key: 'tier1', label: 'G.1', kmLabel: 'រង្វាន់ទី ១', digits: 5, count: 1 },
-  { key: 'primary', label: 'Special', kmLabel: 'រង្វាន់ពិសេស', digits: 6, count: 1 },
+  { key: 'tier8', label: 'G.8', kmLabel: 'រង្វាន់ទី ៨', prizeTag: '200N', digits: 2, count: 1 },
+  { key: 'tier7', label: 'G.7', kmLabel: 'រង្វាន់ទី ៧', prizeTag: '500N', digits: 3, count: 1 },
+  { key: 'tier6', label: 'G.6', kmLabel: 'រង្វាន់ទី ៦', prizeTag: '1.5Tr', digits: 4, count: 3 },
+  { key: 'tier5', label: 'G.5', kmLabel: 'រង្វាន់ទី ៥', prizeTag: '5Tr', digits: 4, count: 1 },
+  { key: 'tier4', label: 'G.4', kmLabel: 'រង្វាន់ទី ៤', prizeTag: '8Tr', digits: 5, count: 7 },
+  { key: 'tier3', label: 'G.3', kmLabel: 'រង្វាន់ទី ៣', prizeTag: '12Tr', digits: 5, count: 2 },
+  { key: 'tier2', label: 'G.2', kmLabel: 'រង្វាន់ទី ២', prizeTag: '15Tr', digits: 5, count: 1 },
+  { key: 'tier1', label: 'G.1', kmLabel: 'រង្វាន់ទី ១', prizeTag: '30Tr', digits: 5, count: 1 },
+  { key: 'primary', label: 'Special', kmLabel: 'រង្វាន់ពិសេស', prizeTag: '2Tỷ', digits: 6, count: 1 },
 ];
 
 export const EV_CYCLE_TIERS: BatchTierSpec[] = [
@@ -183,16 +190,16 @@ export interface EveningSequenceSlot {
 
 /**
  * Maps the 19 multi-digit regular draw slots in 6:30 PM (EV_1830) from 19 down to 1:
- * G.5 (4D x 6 => 19..14), G.4 (4D x 4 => 13..10), G.3 (5D x 6 => 9..4),
- * G.2 (5D x 2 => 3..2), G.1 (5D x 1 => 1).
+ * G.1 (5D x 1 => 19), G.2 (5D x 2 => 18..17), G.3 (5D x 6 => 16..11),
+ * G.4 (4D x 4 => 10..7), G.5 (4D x 6 => 6..1).
  */
 export const EV_SEQUENCE_SLOTS: EveningSequenceSlot[] = (() => {
   const tiers: Array<{ key: BatchTierKey; label: string; digits: number; count: number }> = [
-    { key: 'tier5', label: 'G.5', digits: 4, count: 6 },
-    { key: 'tier4', label: 'G.4', digits: 4, count: 4 },
-    { key: 'tier3', label: 'G.3', digits: 5, count: 6 },
-    { key: 'tier2', label: 'G.2', digits: 5, count: 2 },
     { key: 'tier1', label: 'G.1', digits: 5, count: 1 },
+    { key: 'tier2', label: 'G.2', digits: 5, count: 2 },
+    { key: 'tier3', label: 'G.3', digits: 5, count: 6 },
+    { key: 'tier4', label: 'G.4', digits: 4, count: 4 },
+    { key: 'tier5', label: 'G.5', digits: 4, count: 6 },
   ];
   const slots: EveningSequenceSlot[] = [];
   let seq = 19;
@@ -225,13 +232,88 @@ export function getCycleTierSchema(session: SessionId): BatchTierSpec[] {
   return session === 'PM_1630' ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 
-export function getDefaultRegionIds(_session: SessionId): RegionId[] {
-  return ['S1'];
+export const DEFAULT_PM_LO_RULE_CONFIG: LoRuleConfig = {
+  preset: 'ALL_TIERS',
+  includedTiers: ['tier8', 'tier7', 'tier6', 'tier5', 'tier4', 'tier3', 'tier2', 'tier1', 'primary'],
+  channelLabel: 'S1 · 4:30 PM (18× 2D / 17× 3D)',
+  allow2D: true,
+  allow3D: true,
+  billingMode: 'PER_DRAW',
+};
+
+export const DEFAULT_EV_LO_RULE_CONFIG: LoRuleConfig = {
+  preset: 'ALL_TIERS',
+  includedTiers: ['tier7', 'tier6', 'tier5', 'tier4', 'tier3', 'tier2', 'tier1', 'primary'],
+  channelLabel: 'S1 · 6:30 PM (27× 2D / 23× 3D)',
+  allow2D: true,
+  allow3D: true,
+  billingMode: 'PER_DRAW',
+};
+
+export const DEFAULT_LO_RULE_BY_SESSION: Record<SessionId, LoRuleConfig> = {
+  PM_1630: DEFAULT_PM_LO_RULE_CONFIG,
+  EV_1830: DEFAULT_EV_LO_RULE_CONFIG,
+};
+
+export type LoRuleInput = LoRuleConfig | Partial<Record<SessionId, LoRuleConfig>>;
+
+export function getSessionLoRuleConfig(
+  loRuleInput: LoRuleInput | undefined,
+  session: SessionId
+): LoRuleConfig {
+  const base = DEFAULT_LO_RULE_BY_SESSION[session];
+  if (!loRuleInput) return base;
+  const validKeys = new Set(getCycleTierSchema(session).map((t) => t.key));
+
+  if ('preset' in loRuleInput) {
+    const filtered = loRuleInput.includedTiers.filter((k) => validKeys.has(k));
+    return {
+      ...base,
+      ...loRuleInput,
+      includedTiers: filtered.length > 0 ? filtered : base.includedTiers,
+      billingMode: loRuleInput.billingMode ?? base.billingMode,
+    };
+  }
+
+  const perSession = loRuleInput[session];
+  if (!perSession) return base;
+  const filtered = perSession.includedTiers.filter((k) => validKeys.has(k));
+  return {
+    ...base,
+    ...perSession,
+    includedTiers: filtered.length > 0 ? filtered : base.includedTiers,
+    billingMode: perSession.billingMode ?? base.billingMode,
+  };
+}
+
+export function getLoDrawSlotCount(
+  session: SessionId,
+  skuTier: SkuTier,
+  loRuleInput?: LoRuleInput
+): number {
+  const cfg = getSessionLoRuleConfig(loRuleInput, session);
+  if (cfg.billingMode === 'FLAT_UNIT') return 1;
+
+  const minDigits = skuTier === 'TIER_3' ? 3 : 2;
+  const included = new Set(cfg.includedTiers);
+  const total = getCycleTierSchema(session).reduce((sum, spec) => {
+    if (!included.has(spec.key) || spec.digits < minDigits) return sum;
+    return sum + spec.count;
+  }, 0);
+
+  return Math.max(1, total);
+}
+
+export function getDefaultRegionIds(session: SessionId): RegionId[] {
+  return session === 'PM_1630' ? [...PM_STATION_REGIONS] : ['S1'];
 }
 
 export function getDefaultRegionNames(session: SessionId): Record<RegionId, string> {
   return {
-    S1: session === 'PM_1630' ? 'S1 Draw Sheet (4:30 PM)' : 'S1 Draw Sheet (6:30 PM)',
+    S1: session === 'PM_1630' ? 'XSMN · S1 (4:30 PM)' : 'XSMB · S1 (6:30 PM)',
+    F: 'Station F (S2)',
+    I: 'Station I (S3)',
+    N: 'Station N (S4)',
   };
 }
 
@@ -242,6 +324,9 @@ export function createEmptyChannelMatrixMap(): ChannelMatrixMap {
     B: { twoDigit: '', threeDigit: '' },
     C: { twoDigit: '', threeDigit: '' },
     D: { twoDigit: '', threeDigit: '' },
+    F: { twoDigit: '', threeDigit: '' },
+    I: { twoDigit: '', threeDigit: '' },
+    N: { twoDigit: '', threeDigit: '' },
   };
 }
 
@@ -280,6 +365,33 @@ function getTierDigits(
   return raw.replace(/\D/g, '');
 }
 
+/**
+ * Extracts verified B, C, D 2D & 3D post splits from the 5-digit tail of Special/G.ĐB:
+ * - B: 2D = db5[0..1], 3D = db5[2..4]
+ * - C: 2D = db5[3..4], 3D = db5[0..2]
+ * - D: 2D = db5[0]+db5[4], 3D = db5[1..3]
+ */
+export function extractDbSplits(specialDigits: string): {
+  B: ChannelReferenceCodes;
+  C: ChannelReferenceCodes;
+  D: ChannelReferenceCodes;
+} {
+  const clean = specialDigits.replace(/\D/g, '');
+  if (clean.length < 5) {
+    return {
+      B: { twoDigit: '', threeDigit: '' },
+      C: { twoDigit: '', threeDigit: '' },
+      D: { twoDigit: '', threeDigit: '' },
+    };
+  }
+  const db5 = clean.slice(-5);
+  return {
+    B: { twoDigit: db5.slice(0, 2), threeDigit: db5.slice(2, 5) },
+    C: { twoDigit: db5.slice(3, 5), threeDigit: db5.slice(0, 3) },
+    D: { twoDigit: `${db5[0]}${db5[4]}`, threeDigit: db5.slice(1, 4) },
+  };
+}
+
 export function getPostDerivationHint(session: SessionId, post: PostId): string {
   if (session === 'PM_1630') {
     switch (post) {
@@ -288,57 +400,100 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
       case 'A':
         return 'S1 · G.8 (2D) & G.7 (3D)';
       case 'B':
-        return 'S1 · G.6[1] tail (2D/3D)';
+        return 'S1 · ĐB₅ [0–1] / [2–4]';
       case 'C':
-        return 'S1 · G.6[2] tail (2D/3D)';
+        return 'S1 · ĐB₅ [3–4] / [0–2]';
       case 'D':
-        return 'S1 · Special tail (2D/3D)';
+        return 'S1 · ĐB₅ [0+4] / [1–3]';
+      case 'F':
+        return 'Station F (S2) · G.8 (2D) & G.7 (3D)';
+      case 'I':
+        return 'Station I (S3) · G.8 (2D) & G.7 (3D)';
+      case 'N':
+        return 'Station N (S4) · G.8/G.7 (or S2 ĐB₅ B-split)';
     }
   }
   switch (post) {
     case 'ហូ':
-      return 'S1 · G.1 tail (2D/3D)';
+      return 'មិនប្រើនៅវគ្គ ៦:៣០ ល្ងាច (Disabled at 6:30 PM)';
     case 'A':
-      return 'S1 · G.7[1] (2D) & G.6[1] (3D)';
+      return 'S1 · 4× G.7 (2D) & 3× G.6 (3D)';
     case 'B':
-      return 'S1 · G.7[2] (2D) & G.6[2] (3D)';
+      return 'S1 · G.ĐB [0–1] / [2–4]';
     case 'C':
-      return 'S1 · G.7[3] (2D) & G.6[3] (3D)';
+      return 'S1 · G.ĐB [3–4] / [0–2]';
     case 'D':
-      return 'S1 · G.7[4] (2D) & G.ĐB tail (3D)';
+      return 'S1 · G.ĐB [0+4] / [1–3]';
+    case 'F':
+    case 'I':
+    case 'N':
+      return 'មានតែនៅវគ្គ ៤:៣០ ល្ងាច (4:30 PM only)';
   }
 }
 
 export function getSourcePostsForCell(
   session: SessionId,
   tierKey: BatchTierKey,
-  idx: number
+  idx: number,
+  regionId: RegionId = 'S1'
 ): PostId[] {
   if (session === 'PM_1630') {
+    if (regionId === 'F') {
+      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['F'];
+      return [];
+    }
+    if (regionId === 'I') {
+      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['I'];
+      return [];
+    }
+    if (regionId === 'N') {
+      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['N'];
+      return [];
+    }
     if (tierKey === 'tier1' && idx === 0) return ['ហូ'];
     if (tierKey === 'tier8' && idx === 0) return ['A'];
     if (tierKey === 'tier7' && idx === 0) return ['A'];
-    if (tierKey === 'tier6' && idx === 0) return ['B'];
-    if (tierKey === 'tier6' && idx === 1) return ['C'];
-    if (tierKey === 'primary' && idx === 0) return ['D'];
+    if (tierKey === 'primary' && idx === 0) return ['B', 'C', 'D'];
     return [];
   }
-  if (tierKey === 'tier1' && idx === 0) return ['ហូ'];
-  if ((tierKey === 'tier7' && idx === 0) || (tierKey === 'tier6' && idx === 0)) return ['A'];
-  if ((tierKey === 'tier7' && idx === 1) || (tierKey === 'tier6' && idx === 1)) return ['B'];
-  if ((tierKey === 'tier7' && idx === 2) || (tierKey === 'tier6' && idx === 2)) return ['C'];
-  if ((tierKey === 'tier7' && idx === 3) || (tierKey === 'primary' && idx === 0)) return ['D'];
+  if (regionId !== 'S1') return [];
+  // 6:30 PM (EV_1830): Ho/F/I/N excluded; A = 4x G.7 & 3x G.6; B, C, D = splits of G.ĐB
+  if (tierKey === 'tier7' && idx >= 0 && idx < 4) return ['A'];
+  if (tierKey === 'tier6' && idx >= 0 && idx < 3) return ['A'];
+  if (tierKey === 'primary' && idx === 0) return ['B', 'C', 'D'];
   return [];
 }
 
+function splitOverrideTargets(raw: string, expectedLen: 2 | 3): string[] {
+  const parts = raw
+    .split(/[\s,·/]+/)
+    .map((tok) => tok.replace(/\D/g, ''))
+    .filter((tok) => tok.length === expectedLen);
+  return parts;
+}
+
+function deriveStationG8G7(col: RegionCycleColumn | undefined): ChannelReferenceCodes {
+  const tier8 = getTierDigits(col, 'tier8', 0);
+  const tier7 = getTierDigits(col, 'tier7', 0);
+  return {
+    twoDigit: tier8.length >= 2 ? tier8.slice(-2) : '',
+    threeDigit: tier7.length >= 3 ? tier7.slice(-3) : '',
+  };
+}
+
 /**
- * Deterministically derives winning 2D & 3D codes for Posts ['ហូ', 'A', 'B', 'C', 'D']
- * from the active S1 draw sheet, while honoring any manual postOverrides.
+ * Deterministically derives winning 2D & 3D codes from draw sheets:
+ * - PM_1630 (4:30 PM): Posts ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N']
+ *   - ហូ = S1.G.1[-2/-3], A = S1.G.8/G.7, B/C/D = db5 splits of S1.ĐB
+ *   - F/I/N = Station G8/G7 ('STATION_G8_G7') or S2 Mirror ('SLIP_S2_MIRROR')
+ * - EV_1830 (6:30 PM): Posts ['A', 'B', 'C', 'D'] (NO ហូ/F/I/N)
+ *   - A = 4x G.7 (2D) & 3x G.6 (3D), B/C/D = db5 splits of G.ĐB
  */
 export function derivePostsFromRegions(
   regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
   session: SessionId,
-  postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>
+  postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>,
+  finMappingMode: FinMappingMode = 'STATION_G8_G7'
 ): ChannelMatrixMap {
   const derived = createEmptyChannelMatrixMap();
 
@@ -349,9 +504,8 @@ export function derivePostsFromRegions(
       const s1Tier1 = getTierDigits(s1, 'tier1', 0);
       const s1Tier8 = getTierDigits(s1, 'tier8', 0);
       const s1Tier7 = getTierDigits(s1, 'tier7', 0);
-      const s1Tier6_0 = getTierDigits(s1, 'tier6', 0);
-      const s1Tier6_1 = getTierDigits(s1, 'tier6', 1);
       const s1Primary = getTierDigits(s1, 'primary', 0);
+      const dbSplits = extractDbSplits(s1Primary);
 
       derived['ហូ'] = {
         twoDigit: s1Tier1.length >= 2 ? s1Tier1.slice(-2) : '',
@@ -361,59 +515,93 @@ export function derivePostsFromRegions(
         twoDigit: s1Tier8.length >= 2 ? s1Tier8.slice(-2) : '',
         threeDigit: s1Tier7.length >= 3 ? s1Tier7.slice(-3) : '',
       };
-      derived.B = {
-        twoDigit: s1Tier6_0.length >= 2 ? s1Tier6_0.slice(-2) : '',
-        threeDigit: s1Tier6_0.length >= 3 ? s1Tier6_0.slice(-3) : '',
-      };
-      derived.C = {
-        twoDigit: s1Tier6_1.length >= 2 ? s1Tier6_1.slice(-2) : '',
-        threeDigit: s1Tier6_1.length >= 3 ? s1Tier6_1.slice(-3) : '',
-      };
-      derived.D = {
-        twoDigit: s1Primary.length >= 2 ? s1Primary.slice(-2) : '',
-        threeDigit: s1Primary.length >= 3 ? s1Primary.slice(-3) : '',
-      };
+      derived.B = dbSplits.B;
+      derived.C = dbSplits.C;
+      derived.D = dbSplits.D;
+
+      const fStation = deriveStationG8G7(regions.F);
+      const iStation = deriveStationG8G7(regions.I);
+      const nStation = deriveStationG8G7(regions.N);
+
+      if (finMappingMode === 'SLIP_S2_MIRROR') {
+        const s2Col = regions.F;
+        const s2Primary = getTierDigits(s2Col, 'primary', 0);
+        const s2Splits = extractDbSplits(s2Primary);
+        derived.F = fStation.twoDigit || fStation.threeDigit ? fStation : iStation;
+        derived.I = iStation.twoDigit || iStation.threeDigit ? iStation : derived.F;
+        derived.N = s2Splits.B.twoDigit || s2Splits.B.threeDigit ? s2Splits.B : nStation;
+      } else {
+        derived.F = fStation;
+        derived.I = iStation;
+        derived.N = nStation;
+      }
     } else {
       const primary0 = getTierDigits(s1, 'primary', 0);
-      const tier1_0 = getTierDigits(s1, 'tier1', 0);
-      const tier7_0 = getTierDigits(s1, 'tier7', 0);
-      const tier7_1 = getTierDigits(s1, 'tier7', 1);
-      const tier7_2 = getTierDigits(s1, 'tier7', 2);
-      const tier7_3 = getTierDigits(s1, 'tier7', 3);
-      const tier6_0 = getTierDigits(s1, 'tier6', 0);
-      const tier6_1 = getTierDigits(s1, 'tier6', 1);
-      const tier6_2 = getTierDigits(s1, 'tier6', 2);
+      const dbSplits = extractDbSplits(primary0);
+      const g7TwoDigits = [0, 1, 2, 3]
+        .map((i) => getTierDigits(s1, 'tier7', i))
+        .map((d) => (d.length >= 2 ? d.slice(-2) : ''))
+        .filter(Boolean);
+      const g6ThreeDigits = [0, 1, 2]
+        .map((i) => getTierDigits(s1, 'tier6', i))
+        .map((d) => (d.length >= 3 ? d.slice(-3) : ''))
+        .filter(Boolean);
 
-      derived['ហូ'] = {
-        twoDigit: tier1_0.length >= 2 ? tier1_0.slice(-2) : '',
-        threeDigit: tier1_0.length >= 3 ? tier1_0.slice(-3) : '',
-      };
+      // Ho, F, I, N are strictly excluded on 6:30 PM (EV_1830)
+      derived['ហូ'] = { twoDigit: '', threeDigit: '' };
+      derived.F = { twoDigit: '', threeDigit: '' };
+      derived.I = { twoDigit: '', threeDigit: '' };
+      derived.N = { twoDigit: '', threeDigit: '' };
+
+      // Post A: 4x 2-digit 7th prizes & 3x 3-digit 6th prizes
       derived.A = {
-        twoDigit: tier7_0.length >= 2 ? tier7_0.slice(-2) : '',
-        threeDigit: tier6_0.length >= 3 ? tier6_0.slice(-3) : '',
+        twoDigit: g7TwoDigits[0] ?? '',
+        threeDigit: g6ThreeDigits[0] ?? '',
+        twoDigits: g7TwoDigits,
+        threeDigits: g6ThreeDigits,
       };
-      derived.B = {
-        twoDigit: tier7_1.length >= 2 ? tier7_1.slice(-2) : '',
-        threeDigit: tier6_1.length >= 3 ? tier6_1.slice(-3) : '',
-      };
-      derived.C = {
-        twoDigit: tier7_2.length >= 2 ? tier7_2.slice(-2) : '',
-        threeDigit: tier6_2.length >= 3 ? tier6_2.slice(-3) : '',
-      };
-      derived.D = {
-        twoDigit: tier7_3.length >= 2 ? tier7_3.slice(-2) : '',
-        threeDigit: primary0.length >= 3 ? primary0.slice(-3) : '',
-      };
+
+      derived.B = dbSplits.B;
+      derived.C = dbSplits.C;
+      derived.D = dbSplits.D;
     }
   }
 
   if (postOverrides) {
+    const allowed = getSessionPosts(session);
     for (const p of ALL_POSTS) {
+      if (!allowed.includes(p)) continue;
       const ov = postOverrides[p];
       if (!ov) continue;
+      const twoDigit = ov.twoDigit !== undefined ? ov.twoDigit : derived[p].twoDigit;
+      const threeDigit = ov.threeDigit !== undefined ? ov.threeDigit : derived[p].threeDigit;
+      const parsedTwoDigits =
+        ov.twoDigits ??
+        (ov.twoDigit !== undefined
+          ? splitOverrideTargets(ov.twoDigit, 2)
+          : derived[p].twoDigits);
+      const parsedThreeDigits =
+        ov.threeDigits ??
+        (ov.threeDigit !== undefined
+          ? splitOverrideTargets(ov.threeDigit, 3)
+          : derived[p].threeDigits);
+      const includeTwoDigits =
+        ov.twoDigits !== undefined ||
+        (parsedTwoDigits !== undefined && parsedTwoDigits.length > 1);
+      const includeThreeDigits =
+        ov.threeDigits !== undefined ||
+        (parsedThreeDigits !== undefined && parsedThreeDigits.length > 1);
       derived[p] = {
-        twoDigit: ov.twoDigit !== undefined ? ov.twoDigit : derived[p].twoDigit,
-        threeDigit: ov.threeDigit !== undefined ? ov.threeDigit : derived[p].threeDigit,
+        twoDigit:
+          parsedTwoDigits && parsedTwoDigits.length > 0 ? parsedTwoDigits[0] : twoDigit,
+        threeDigit:
+          parsedThreeDigits && parsedThreeDigits.length > 0 ? parsedThreeDigits[0] : threeDigit,
+        ...(includeTwoDigits && parsedTwoDigits && parsedTwoDigits.length > 0
+          ? { twoDigits: parsedTwoDigits }
+          : {}),
+        ...(includeThreeDigits && parsedThreeDigits && parsedThreeDigits.length > 0
+          ? { threeDigits: parsedThreeDigits }
+          : {}),
       };
     }
   }
@@ -596,14 +784,21 @@ export function parseSessionPrizeText(
 }
 
 /**
- * Extracts all 2D and 3D ending codes across all tiers on S1,
+ * Extracts all 2D and 3D ending codes across included S1 tiers,
  * accumulating exact match counts and source tier coordinates for Lo (ឡូ) settlement.
  */
 export function extractLoPool(
   regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
-  filterRegions?: RegionId[]
+  filterRegions?: RegionId[],
+  loRuleConfig?: LoRuleConfig
 ): LoPoolEntry[] {
   if (!regions) return [];
+
+  const allowedTiers = loRuleConfig?.includedTiers?.length
+    ? new Set<BatchTierKey>(loRuleConfig.includedTiers)
+    : null;
+  const allow2D = loRuleConfig ? loRuleConfig.allow2D : true;
+  const allow3D = loRuleConfig ? loRuleConfig.allow3D : true;
 
   const map = new Map<string, LoPoolEntry>();
   const regionOrder = filterRegions ?? ALL_REGIONS;
@@ -615,10 +810,11 @@ export function extractLoPool(
     for (const [tierKey, values] of Object.entries(col.tiers)) {
       if (!values) continue;
       const tier = tierKey as BatchTierKey;
+      if (allowedTiers && !allowedTiers.has(tier)) continue;
 
       values.forEach((rawVal, idx) => {
         const digits = (rawVal ?? '').replace(/\D/g, '');
-        if (digits.length >= 2) {
+        if (allow2D && digits.length >= 2) {
           const end2 = digits.slice(-2);
           const key2 = `${rid}_T2_${end2}`;
           let entry2 = map.get(key2);
@@ -636,7 +832,7 @@ export function extractLoPool(
           entry2.sources.push({ tier, index: idx, fullCode: digits });
         }
 
-        if (digits.length >= 3) {
+        if (allow3D && digits.length >= 3) {
           const end3 = digits.slice(-3);
           const key3 = `${rid}_T3_${end3}`;
           let entry3 = map.get(key3);
@@ -666,14 +862,23 @@ export function extractLoPool(
 export function countLoMatchesForStation(
   regionCol: RegionCycleColumn | undefined,
   skuTier: SkuTier,
-  targetNumber: string
+  targetNumber: string,
+  loRuleConfig?: LoRuleConfig
 ): number {
   if (!regionCol) return 0;
+  if (loRuleConfig) {
+    if (skuTier === 'TIER_2' && !loRuleConfig.allow2D) return 0;
+    if (skuTier === 'TIER_3' && !loRuleConfig.allow3D) return 0;
+  }
+  const allowedTiers = loRuleConfig?.includedTiers?.length
+    ? new Set<BatchTierKey>(loRuleConfig.includedTiers)
+    : null;
   const suffixLen = skuTier === 'TIER_2' ? 2 : 3;
   let matches = 0;
 
-  for (const values of Object.values(regionCol.tiers)) {
+  for (const [tierKey, values] of Object.entries(regionCol.tiers)) {
     if (!values) continue;
+    if (allowedTiers && !allowedTiers.has(tierKey as BatchTierKey)) continue;
     for (const rawVal of values) {
       const digits = (rawVal ?? '').replace(/\D/g, '');
       if (digits.length >= suffixLen && digits.slice(-suffixLen) === targetNumber) {
@@ -697,16 +902,45 @@ export function getEffectiveChannelPosts(windowResult: WindowReferenceRecord): C
       return derivePostsFromRegions(
         windowResult.regions,
         windowResult.session,
-        windowResult.postOverrides
+        windowResult.postOverrides,
+        windowResult.finMappingMode ?? 'STATION_G8_G7'
       );
     }
   }
-  return windowResult.posts;
+  if (windowResult.session === 'EV_1830') {
+    return {
+      ...windowResult.posts,
+      'ហូ': { twoDigit: '', threeDigit: '' },
+      F: { twoDigit: '', threeDigit: '' },
+      I: { twoDigit: '', threeDigit: '' },
+      N: { twoDigit: '', threeDigit: '' },
+    };
+  }
+  return {
+    ...createEmptyChannelMatrixMap(),
+    ...windowResult.posts,
+  };
+}
+
+function getChannelTargets(channelRef: ChannelReferenceCodes, skuTier: SkuTier): string[] {
+  if (skuTier === 'TIER_2') {
+    if (channelRef.twoDigits && channelRef.twoDigits.length > 0) {
+      return channelRef.twoDigits.map((d) => d.trim()).filter(Boolean);
+    }
+    const single = channelRef.twoDigit.trim();
+    return single ? [single] : [];
+  }
+  if (channelRef.threeDigits && channelRef.threeDigits.length > 0) {
+    return channelRef.threeDigits.map((d) => d.trim()).filter(Boolean);
+  }
+  const single = channelRef.threeDigit.trim();
+  return single ? [single] : [];
 }
 
 export function settleSession(
   orders: BatchOrder[],
-  windowResult: WindowReferenceRecord | undefined
+  windowResult: WindowReferenceRecord | undefined,
+  loRuleInput?: LoRuleInput
 ): {
   settlements: OrderSettlement[];
   matchedOrders: OrderSettlement[];
@@ -741,6 +975,8 @@ export function settleSession(
   }
 
   const effectivePosts = getEffectiveChannelPosts(windowResult);
+  const allowedSessionPosts = getSessionPosts(windowResult.session);
+  const resolvedLoRule = getSessionLoRuleConfig(loRuleInput, windowResult.session);
   const settlements: OrderSettlement[] = [];
   let totalMatches = 0;
   let totalSettlementKHR = 0;
@@ -756,14 +992,14 @@ export function settleSession(
         if (!s1Col) continue;
 
         for (const num of line.expandedNumbers) {
-          const matchCount = countLoMatchesForStation(s1Col, line.skuTier, num);
+          const matchCount = countLoMatchesForStation(s1Col, line.skuTier, num, resolvedLoRule);
           if (matchCount > 0) {
             const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
             matches.push({
               lineId: line.id,
               rawInput: line.rawInput,
               allocationMode: 'LO',
-              post: 'ហូ',
+              post: 'A',
               regionId: 'S1',
               matchMultiplierCount: matchCount,
               skuTier: line.skuTier,
@@ -778,21 +1014,23 @@ export function settleSession(
       }
 
       for (const post of line.posts) {
+        if (!allowedSessionPosts.includes(post)) continue;
         const channelRef = effectivePosts[post];
         if (!channelRef) continue;
 
-        const targetRefNum =
-          line.skuTier === 'TIER_2' ? channelRef.twoDigit.trim() : channelRef.threeDigit.trim();
-        if (!targetRefNum) continue;
+        const targetNums = getChannelTargets(channelRef, line.skuTier);
+        if (targetNums.length === 0) continue;
 
         for (const num of line.expandedNumbers) {
-          if (num === targetRefNum) {
-            const settlementKHR = multiplyKHR(line.unitRateKHR, factor);
+          const hitCount = targetNums.filter((target) => target === num).length;
+          if (hitCount > 0) {
+            const settlementKHR = multiplyKHR(line.unitRateKHR, hitCount, factor);
             matches.push({
               lineId: line.id,
               rawInput: line.rawInput,
               allocationMode: 'CHANNEL',
               post,
+              ...(hitCount > 1 ? { matchMultiplierCount: hitCount } : {}),
               skuTier: line.skuTier,
               matchedNumber: num,
               unitRateKHR: line.unitRateKHR,
@@ -970,7 +1208,8 @@ export function computeSessionMetrics(
   date: string,
   session: SessionId,
   allOrders: BatchOrder[],
-  windowResult?: WindowReferenceRecord
+  windowResult?: WindowReferenceRecord,
+  loRuleInput?: LoRuleInput
 ): SessionSummaryMetrics {
   const sessionOrders = allOrders.filter((o) => o.date === date && o.session === session);
   const active = sessionOrders.filter((o) => o.status === 'ACTIVE');
@@ -990,7 +1229,7 @@ export function computeSessionMetrics(
   ));
 
   const isSettled = Boolean(windowResult && windowResult.status === 'CONFIRMED');
-  const settlement = isSettled ? settleSession(active, windowResult) : null;
+  const settlement = isSettled ? settleSession(active, windowResult, loRuleInput) : null;
   const totalSettlementKHR = settlement ? settlement.totalSettlementKHR : 0;
   const netProfitKHR = subtractKHR(netCollectedKHR, totalSettlementKHR);
 
@@ -1018,7 +1257,8 @@ export function computeSessionMetrics(
 export function computeOutstandingSettlementByOrder(
   orders: BatchOrder[],
   windowResults: Record<string, WindowReferenceRecord>,
-  payments: LedgerPayment[]
+  payments: LedgerPayment[],
+  loRuleInput?: LoRuleInput
 ): Map<string, number> {
   const activeOrders = orders.filter((order) => order.status === 'ACTIVE');
   assertUniqueActiveOrderIds(activeOrders);
@@ -1030,7 +1270,7 @@ export function computeOutstandingSettlementByOrder(
     const windowOrders = activeOrders.filter(
       (order) => order.date === windowResult.date && order.session === windowResult.session
     );
-    const { settlements } = settleSession(windowOrders, windowResult);
+    const { settlements } = settleSession(windowOrders, windowResult, loRuleInput);
     for (const settlement of settlements) {
       if (settlement.totalRebateKHR > 0) {
         rebateByOrder.set(settlement.order.id, settlement.totalRebateKHR);
@@ -1145,13 +1385,14 @@ export function allocateSettlementPayout(
   windowResults: Record<string, WindowReferenceRecord>,
   payments: LedgerPayment[],
   buyerId: string,
-  amountKHR: number
+  amountKHR: number,
+  loRuleInput?: LoRuleInput
 ): { allocations: Array<{ orderId: string; amountKHR: number }>; allocatedAmountKHR: number } {
   if (!buyerId?.trim()) throw new Error('A valid customer is required.');
   assertNonNegativeSafeKHR(amountKHR, 'Settlement payout amount');
   if (amountKHR === 0) throw new Error('Settlement payout must be greater than zero.');
 
-  const outstanding = computeOutstandingSettlementByOrder(orders, windowResults, payments);
+  const outstanding = computeOutstandingSettlementByOrder(orders, windowResults, payments, loRuleInput);
   const eligible = orders
     .filter((order) => order.status === 'ACTIVE' && order.buyerId === buyerId)
     .map((order) => ({ order, due: outstanding.get(order.id) ?? 0 }))
@@ -1196,7 +1437,8 @@ export function computeCustomerLedgerSummaries(
   buyers: BuyerProfile[],
   orders: BatchOrder[],
   windowResults: Record<string, WindowReferenceRecord>,
-  payments: LedgerPayment[]
+  payments: LedgerPayment[],
+  loRuleInput?: LoRuleInput
 ): CustomerLedgerSummary[] {
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
   assertUniqueActiveOrderIds(activeOrders);
@@ -1207,14 +1449,14 @@ export function computeCustomerLedgerSummaries(
 
   // Validate and calculate remaining order-level payout capacity without changing
   // the established customer-level net balance formula.
-  computeOutstandingSettlementByOrder(activeOrders, windowResults, payments);
+  computeOutstandingSettlementByOrder(activeOrders, windowResults, payments, loRuleInput);
   const orderRebateMap = new Map<string, number>();
   const confirmedWindows = Object.values(windowResults).filter((w) => w.status === 'CONFIRMED');
   for (const winRef of confirmedWindows) {
     const sessionOrders = activeOrders.filter(
       (o) => o.date === winRef.date && o.session === winRef.session
     );
-    const { settlements } = settleSession(sessionOrders, winRef);
+    const { settlements } = settleSession(sessionOrders, winRef, loRuleInput);
     for (const st of settlements) orderRebateMap.set(st.order.id, st.totalRebateKHR);
   }
 

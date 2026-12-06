@@ -298,7 +298,7 @@ export default function App() {
           s +
           l.expandedNumbers.length *
             (l.allocationMode === 'LO'
-              ? Math.max(1, l.loRegions?.length ?? 1)
+              ? (l.loSlotCount ?? Math.max(1, l.loRegions?.length ?? 1))
               : l.posts.length),
         0
       );
@@ -438,7 +438,8 @@ export default function App() {
     const outstanding = computeOutstandingSettlementByOrder(
       appState.orders,
       appState.windowResults,
-      appState.payments
+      appState.payments,
+      appState.settings.loRuleBySession ?? appState.settings.loRuleConfig
     ).get(orderId) ?? 0;
     const hasLinkedPayout = appState.payments.some(
       (payment) =>
@@ -535,7 +536,8 @@ export default function App() {
             appState.windowResults,
             appState.payments,
             buyer.id,
-            amountKHR
+            amountKHR,
+            appState.settings.loRuleBySession ?? appState.settings.loRuleConfig
           )
         : null;
       const paymentId =
@@ -729,8 +731,8 @@ export default function App() {
           </nav>
 
           <div className="border-t border-[#edf0f5] dark:border-[#262B36] px-4 py-3 text-xs text-[#6b7280] dark:text-[#7D8590] space-y-0.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-              FX Reference
+            <div className="km-label text-[11px] font-medium uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              {bi('FX Reference', 'អត្រាប្តូរប្រាក់', settings.languageMode)}
             </div>
             <div className="font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6]">
               1 USD = {settings.exchangeRateKHRPerUSD.toLocaleString()} KHR
@@ -844,12 +846,12 @@ export default function App() {
                 {sidebarCollapsed ? (
                   <>
                     <PanelLeftOpen className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
-                    <span className="hidden lg:inline">Panel</span>
+                    <span className="km-label hidden lg:inline">{bi('Panel', 'បើកម៉ឺនុយ', settings.languageMode)}</span>
                   </>
                 ) : (
                   <>
                     <PanelLeftClose className="h-4 w-4" />
-                    <span className="hidden lg:inline">Hide</span>
+                    <span className="km-label hidden lg:inline">{bi('Hide', 'លាក់ម៉ឺនុយ', settings.languageMode)}</span>
                   </>
                 )}
               </button>
@@ -865,7 +867,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Global Language Switcher (EN | ខ្មែរ | BOTH), Light/Dark, Scale, High Contrast */}
+            {/* Global Language Switcher (ខ្មែរ | EN | BOTH), Light/Dark, Scale, High Contrast */}
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
@@ -874,8 +876,8 @@ export default function App() {
               >
                 {(
                   [
-                    { id: 'EN', label: 'EN' },
                     { id: 'KM', label: 'ខ្មែរ' },
+                    { id: 'EN', label: 'EN' },
                     { id: 'BILINGUAL', label: 'BOTH' },
                   ] as Array<{ id: LanguageMode; label: string }>
                 ).map((mode) => {
@@ -946,7 +948,7 @@ export default function App() {
                 }`}
               >
                 <Contrast className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">Contrast</span>
+                <span className="km-label hidden sm:inline">{bi('Contrast', 'កម្រិតច្បាស់', settings.languageMode)}</span>
               </button>
             </div>
           </div>
@@ -960,9 +962,9 @@ export default function App() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-6 text-sm text-[#6b7280] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#A1A1AA]"
+                  className="ledger-card km-label rounded-[6px] border border-[#dce1e8] bg-white p-6 text-sm text-[#6b7280] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#A1A1AA]"
                 >
-                  Loading module…
+                  {bi('Loading module…', 'កំពុងផ្ទុកទំព័រ…', settings.languageMode)}
                 </div>
               }
             >
@@ -1018,6 +1020,7 @@ export default function App() {
 
             {activeModule === 'exposure' && (
               <ExposureModule
+                selectedSession={selectedSession}
                 sessionOrders={sessionOrders}
                 settings={settings}
                 onUpdateThreshold={(thresholdKHR) =>
@@ -1028,6 +1031,7 @@ export default function App() {
 
             {activeModule === 'simulator' && (
               <RiskSimulatorModule
+                selectedSession={selectedSession}
                 sessionOrders={sessionOrders}
                 settings={settings}
                 onUpdateMaxLoss={(maxLossKHR) =>
@@ -1046,6 +1050,7 @@ export default function App() {
                 onSaveWindowResult={handleSaveWindowResult}
                 onMarkSettlementCleared={handleMarkSettlementCleared}
                 onRolloverToEvening={handleRolloverToEvening}
+                onUpdateSettings={updateSettings}
               />
             )}
 

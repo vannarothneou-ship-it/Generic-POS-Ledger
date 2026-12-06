@@ -14,7 +14,20 @@ import {
 } from '../types/pos';
 import { getTodayISO, offsetDateISO } from '../utils/formatters';
 import { parseSingleOrderLine } from '../utils/parser';
-import { getWindowKey } from '../utils/settlementEngine';
+import {
+  DEFAULT_EV_LO_RULE_CONFIG,
+  DEFAULT_LO_RULE_BY_SESSION,
+  DEFAULT_PM_LO_RULE_CONFIG,
+  getWindowKey,
+} from '../utils/settlementEngine';
+
+export {
+  DEFAULT_PM_LO_RULE_CONFIG,
+  DEFAULT_EV_LO_RULE_CONFIG,
+  DEFAULT_LO_RULE_BY_SESSION,
+};
+
+export const DEFAULT_LO_RULE_CONFIG = DEFAULT_PM_LO_RULE_CONFIG;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   hostName: 'Generic-POS-Ledger',
@@ -25,14 +38,26 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxAcceptableSessionLossKHR: 400_000,
   displayScale: '100',
   highContrast: false,
-  themeMode: 'dark',
+  themeMode: 'light',
   currencyDisplay: 'BOTH',
-  languageMode: 'BILINGUAL',
+  languageMode: 'KM',
   hostOverrideCutoff: true,
+  loRuleConfig: DEFAULT_PM_LO_RULE_CONFIG,
+  loRuleBySession: DEFAULT_LO_RULE_BY_SESSION,
 };
 
-function buildLine(raw: string, posts: PostId[]): OrderLine {
-  const res = parseSingleOrderLine(raw, posts, 'KHR', 4000, 'seed');
+function buildLine(raw: string, posts: PostId[], session: SessionId): OrderLine {
+  const res = parseSingleOrderLine(
+    raw,
+    posts,
+    'KHR',
+    4000,
+    'seed',
+    undefined,
+    'CHANNEL',
+    session,
+    DEFAULT_LO_RULE_BY_SESSION
+  );
   if (!res.line) {
     throw new Error(`Invalid seed line: ${raw}`);
   }
@@ -53,13 +78,13 @@ function buildOrder(params: {
   voidedAt?: string;
   createdAtOffsetMin?: number;
 }): BatchOrder {
-  const lines = params.entries.map((e) => buildLine(e.raw, e.posts));
+  const lines = params.entries.map((e) => buildLine(e.raw, e.posts, params.session));
   const totalExpandedEntries = lines.reduce(
     (s, l) =>
       s +
       l.expandedNumbers.length *
         (l.allocationMode === 'LO'
-          ? Math.max(1, l.loRegions?.length ?? 1)
+          ? (l.loSlotCount ?? Math.max(1, l.loRegions?.length ?? 1))
           : l.posts.length),
     0
   );
@@ -481,7 +506,7 @@ export function createSeedDataset(): {
       ],
     }),
 
-    // ================= TODAY 6:30 PM EVENING SESSION (10 orders) =================
+    // ================= TODAY 6:30 PM EVENING SESSION (10 orders, NO Ho) =================
     buildOrder({
       id: 'EV-0001',
       date: today,
@@ -491,7 +516,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 95,
       entries: [
         { raw: '123x200', posts: ABCD_POSTS },
-        { raw: '86x1000', posts: ALL_POSTS },
+        { raw: '86x1000', posts: ABCD_POSTS },
         { raw: '777-500', posts: ABCD_POSTS },
       ],
     }),
@@ -516,7 +541,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 70,
       entries: [
         { raw: '28x1500', posts: ABCD_POSTS },
-        { raw: '228x500hoAB', posts: ['ហូ', 'A', 'B'] },
+        { raw: '228x500AB', posts: ['A', 'B'] },
       ],
     }),
     buildOrder({
@@ -527,7 +552,7 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 58,
       entries: [
-        { raw: '91x1000', posts: ALL_POSTS },
+        { raw: '91x1000', posts: ABCD_POSTS },
         { raw: '911x500', posts: ABCD_POSTS },
       ],
     }),
@@ -551,7 +576,7 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 36,
       entries: [
-        { raw: '16x1000', posts: ALL_POSTS },
+        { raw: '16x1000', posts: ABCD_POSTS },
         { raw: '888-1000ABCD', posts: ['A', 'B', 'C', 'D'] },
       ],
     }),
@@ -575,8 +600,8 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 20,
       entries: [
-        { raw: '86-1500hoAB', posts: ['ហូ', 'A', 'B'] },
-        { raw: '52x1000', posts: ALL_POSTS },
+        { raw: '86-1500AB', posts: ['A', 'B'] },
+        { raw: '52x1000', posts: ABCD_POSTS },
       ],
     }),
     buildOrder({
@@ -588,7 +613,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 12,
       entries: [
         { raw: '18-2000', posts: ABCD_POSTS },
-        { raw: '81-1500hoA', posts: ['ហូ', 'A'] },
+        { raw: '81-1500A', posts: ['A'] },
       ],
     }),
     buildOrder({
@@ -601,7 +626,6 @@ export function createSeedDataset(): {
       entries: [
         { raw: '70~79-400AB', posts: ['A', 'B'] },
         { raw: '108x200', posts: ABCD_POSTS },
-        { raw: '68-500lo', posts: [] },
       ],
     }),
   ];
@@ -672,7 +696,7 @@ export function createSeedDataset(): {
       })
     );
 
-    // EV historical orders
+    // EV historical orders (no Ho at 6:30 PM)
     orders.push(
       buildOrder({
         id: `EV-H${d}A`,
@@ -681,7 +705,7 @@ export function createSeedDataset(): {
         buyer: byId.b_vanna,
         paymentMode: 'CASH',
         entries: [
-          { raw: `86x ${pat.evVol}`, posts: ALL_POSTS },
+          { raw: `86x ${pat.evVol}`, posts: ABCD_POSTS },
           { raw: `389x ${Math.round(pat.evVol / 4)}`, posts: ABCD_POSTS },
         ],
       }),
@@ -704,7 +728,7 @@ export function createSeedDataset(): {
       date: dateISO,
       session: 'PM_1630',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · S1 (4:30 PM)',
+      sourceLabel: 'Settled Archive · XSMN (4:30 PM)',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
         'ហូ': { twoDigit: pat.pmMatch ? '68' : '07', threeDigit: '407' },
@@ -712,6 +736,9 @@ export function createSeedDataset(): {
         B: { twoDigit: '93', threeDigit: '193' },
         C: { twoDigit: pat.pmMatch ? '34' : '42', threeDigit: '642' },
         D: { twoDigit: '71', threeDigit: '871' },
+        F: { twoDigit: '25', threeDigit: '413' },
+        I: { twoDigit: '38', threeDigit: '738' },
+        N: { twoDigit: '53', threeDigit: '843' },
       },
     };
 
@@ -720,14 +747,17 @@ export function createSeedDataset(): {
       date: dateISO,
       session: 'EV_1830',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · S1 (6:30 PM)',
+      sourceLabel: 'Settled Archive · XSMB (6:30 PM)',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
-        'ហូ': { twoDigit: '05', threeDigit: '305' },
+        'ហូ': { twoDigit: '', threeDigit: '' },
         A: { twoDigit: pat.evMatch ? '86' : '61', threeDigit: '761' },
         B: { twoDigit: '73', threeDigit: '273' },
         C: { twoDigit: '90', threeDigit: '490' },
         D: { twoDigit: '11', threeDigit: '511' },
+        F: { twoDigit: '', threeDigit: '' },
+        I: { twoDigit: '', threeDigit: '' },
+        N: { twoDigit: '', threeDigit: '' },
       },
     };
   }

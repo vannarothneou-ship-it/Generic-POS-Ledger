@@ -1,5 +1,7 @@
 import {
   ALL_POSTS,
+  FIN_REGION_IDS,
+  PM_STATION_REGIONS,
   SESSION_CONFIGS,
   type AppSettings,
   type BatchOrder,
@@ -83,7 +85,11 @@ function isOrderLine(value: unknown): value is OrderLine {
         value.posts.every((post) => ALL_POSTS.includes(post as (typeof ALL_POSTS)[number])) &&
     (value.loRegions === undefined ||
       (Array.isArray(value.loRegions) &&
-        value.loRegions.every((region) => region === 'S1'))) &&
+        value.loRegions.every((region) =>
+          PM_STATION_REGIONS.includes(region as (typeof PM_STATION_REGIONS)[number])
+        ))) &&
+    (value.loSlotCount === undefined ||
+      (isSafeAmount(value.loSlotCount) && (value.loSlotCount as number) >= 1)) &&
     isSafeAmount(value.lineGrossKHR)
   );
 }
@@ -137,16 +143,38 @@ function isPayment(value: unknown): value is LedgerPayment {
   );
 }
 
+function isOfficialSourceMeta(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.provider === 'string' &&
+    ['LIVE', 'CACHED', 'MANUAL', 'UNAVAILABLE'].includes(String(value.feedStatus)) &&
+    (value.cached === undefined || typeof value.cached === 'boolean') &&
+    (value.regionLabel === undefined || typeof value.regionLabel === 'string') &&
+    (value.warning === undefined || typeof value.warning === 'string')
+  );
+}
+
 function isWindowResult(value: unknown, key: string): value is WindowReferenceRecord {
   if (!isRecord(value) || !isRecord(value.posts)) return false;
   const expectedPosts = ALL_POSTS;
   const posts = value.posts as Record<string, unknown>;
   const validPosts = expectedPosts.every((post) => {
     const codes = posts[post];
+    if (
+      codes === undefined &&
+      FIN_REGION_IDS.includes(post as (typeof FIN_REGION_IDS)[number])
+    ) {
+      return true;
+    }
     return (
       isRecord(codes) &&
       typeof codes.twoDigit === 'string' &&
-      typeof codes.threeDigit === 'string'
+      typeof codes.threeDigit === 'string' &&
+      (codes.twoDigits === undefined ||
+        (Array.isArray(codes.twoDigits) && codes.twoDigits.every((d) => typeof d === 'string'))) &&
+      (codes.threeDigits === undefined ||
+        (Array.isArray(codes.threeDigits) && codes.threeDigits.every((d) => typeof d === 'string')))
     );
   });
   return (
@@ -155,10 +183,28 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
     /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
     Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
     validPosts &&
+    (value.finMappingMode === undefined ||
+      ['STATION_G8_G7', 'SLIP_S2_MIRROR'].includes(String(value.finMappingMode))) &&
     ['UNENTERED', 'DRAFT', 'CONFIRMED'].includes(String(value.status)) &&
     (value.sourceLabel === undefined || typeof value.sourceLabel === 'string') &&
     (value.fetchedAt === undefined || isDate(value.fetchedAt)) &&
-    (value.confirmedAt === undefined || isDate(value.confirmedAt))
+    (value.confirmedAt === undefined || isDate(value.confirmedAt)) &&
+    isOfficialSourceMeta(value.officialSourceMeta)
+  );
+}
+
+function isLoRuleConfig(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  return (
+    ['ALL_TIERS', 'TOP_PRIZES_ONLY', 'CUSTOM_TIERS'].includes(String(value.preset)) &&
+    Array.isArray(value.includedTiers) &&
+    value.includedTiers.every((t) => typeof t === 'string') &&
+    (value.channelLabel === undefined || typeof value.channelLabel === 'string') &&
+    typeof value.allow2D === 'boolean' &&
+    typeof value.allow3D === 'boolean' &&
+    (value.billingMode === undefined ||
+      ['PER_DRAW', 'FLAT_UNIT'].includes(String(value.billingMode)))
   );
 }
 
@@ -182,7 +228,12 @@ function isSettings(value: unknown): value is AppSettings {
     ['light', 'dark'].includes(String(value.themeMode)) &&
     ['KHR', 'USD', 'BOTH'].includes(String(value.currencyDisplay)) &&
     ['BILINGUAL', 'EN', 'KM'].includes(String(value.languageMode)) &&
-    typeof value.hostOverrideCutoff === 'boolean'
+    typeof value.hostOverrideCutoff === 'boolean' &&
+    isLoRuleConfig(value.loRuleConfig) &&
+    (value.loRuleBySession === undefined ||
+      (isRecord(value.loRuleBySession) &&
+        isLoRuleConfig(value.loRuleBySession.PM_1630) &&
+        isLoRuleConfig(value.loRuleBySession.EV_1830)))
   );
 }
 

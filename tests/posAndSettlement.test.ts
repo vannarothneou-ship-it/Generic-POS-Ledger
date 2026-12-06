@@ -77,11 +77,13 @@ test('Parser: supports zero-space tokens, exact (-) vs perm (x/*/+), canonical �
     assert.equal(loRes.line.unitRateKHR, 500);
     assert.deepEqual(loRes.line.posts, []);
     assert.deepEqual(loRes.line.loRegions, ['S1']);
-    assert.equal(loRes.line.lineGrossKHR, 500);
+    assert.equal(loRes.line.loSlotCount, 18);
+    assert.equal(loRes.line.lineGrossKHR, 9000);
   }
 
-  // Legacy 'F' and 'S' tokens are rejected
-  assert.ok(parseSingleOrderLine('55 2$ F', ALL_POSTS, 'KHR', 4000, 'badF').error);
+  // 'F' is allowed in PM_1630, rejected in EV_1830; legacy 'S' is rejected everywhere
+  assert.ok(parseSingleOrderLine('55 2$ F', ALL_POSTS, 'KHR', 4000, 'pmF', undefined, 'CHANNEL', 'PM_1630').line);
+  assert.ok(parseSingleOrderLine('55 2$ F', ABCD_POSTS, 'KHR', 4000, 'evF', undefined, 'CHANNEL', 'EV_1830').error);
   assert.ok(parseSingleOrderLine('68-500S', ALL_POSTS, 'KHR', 4000, 'badS').error);
 });
 
@@ -163,15 +165,24 @@ test('Parser: inherits pinned channel and previous valid unit rate, falling back
   assert.ok(elapsedMs < 2, `Expected warm batch parse < 2ms, took ${elapsedMs.toFixed(2)}ms`);
 });
 
-test('Breakdown totals: computes entries, gross, discount, and net across 5 canonical posts accurately', () => {
-  const batch = parseShorthandBatch('542-500 ALL\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
-  const totals = computeBatchBreakdownTotals(batch.lines, 20);
+test('Breakdown totals: computes entries, gross, discount, and net across 8 PM posts and HOABCD accurately', () => {
+  const batchAll = parseShorthandBatch('542-500 ALL\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
+  const totalsAll = computeBatchBreakdownTotals(batchAll.lines, 20);
+  // Line 1: 1 * 500 * 8 (ហូ, A, B, C, D, F, I, N) = 4,000 (8 entries)
+  // Line 2: 6 * 500 * 2 (C, D) = 6,000 (12 entries)
+  assert.equal(totalsAll.totalExpandedEntries, 20);
+  assert.equal(totalsAll.grossTotalKHR, 10000);
+  assert.equal(totalsAll.discountAmountKHR, 2000);
+  assert.equal(totalsAll.netTotalKHR, 8000);
+
+  const batchHoAbcd = parseShorthandBatch('542-500 HOABCD\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
+  const totalsHoAbcd = computeBatchBreakdownTotals(batchHoAbcd.lines, 20);
   // Line 1: 1 * 500 * 5 (ហូ, A, B, C, D) = 2,500 (5 entries)
   // Line 2: 6 * 500 * 2 (C, D) = 6,000 (12 entries)
-  assert.equal(totals.totalExpandedEntries, 17);
-  assert.equal(totals.grossTotalKHR, 8500);
-  assert.equal(totals.discountAmountKHR, 1700);
-  assert.equal(totals.netTotalKHR, 6800);
+  assert.equal(totalsHoAbcd.totalExpandedEntries, 17);
+  assert.equal(totalsHoAbcd.grossTotalKHR, 8500);
+  assert.equal(totalsHoAbcd.discountAmountKHR, 1700);
+  assert.equal(totalsHoAbcd.netTotalKHR, 6800);
 });
 
 test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and formats monospace lines cleanly', () => {
@@ -184,7 +195,7 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
 
   const groups = groupOrderLinesForReceipt(batch.lines);
   assert.equal(groups.length, 3);
-  assert.equal(groups[0].headerLabel, '[ POST: ហូ, A, B, C, D ]');
+  assert.equal(groups[0].headerLabel, '[ POST: ហូ, A, B, C, D, F, I, N ]');
   assert.equal(groups[0].lines.length, 2);
   assert.equal(groups[1].headerLabel, '[ POST: C, D ]');
   assert.equal(groups[2].headerLabel, '[ Lo (ឡូ) ]');
@@ -194,6 +205,7 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
   assert.equal(formatReceiptLineLeft(batch.lines[2]), '34 x 1,000');
   assert.equal(formatReceiptLineLeft(batch.lines[3]), '68 x 500');
 
+  const computed = computeBatchBreakdownTotals(batch.lines, 20);
   const discountedOrder: BatchOrder = {
     id: 'PM-0099',
     date: '2026-12-04',
@@ -205,10 +217,10 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
     rateFactorT3: 700,
     paymentMode: 'CREDIT',
     lines: batch.lines,
-    totalExpandedEntries: 38,
-    grossTotalKHR: 20000,
-    discountAmountKHR: 4000,
-    netTotalKHR: 16000,
+    totalExpandedEntries: computed.totalExpandedEntries,
+    grossTotalKHR: computed.grossTotalKHR,
+    discountAmountKHR: computed.discountAmountKHR,
+    netTotalKHR: computed.netTotalKHR,
     paidAmountKHR: 0,
     status: 'ACTIVE',
     version: 1,
@@ -219,14 +231,14 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
 
   const txtDiscounted = buildGroupedPlainTextReceipt(discountedOrder, 'POS & Lottery Ledger', 4000);
   assert.ok(txtDiscounted.includes('Invoice #PM-0099 · 4:30 PM'));
-  assert.ok(txtDiscounted.includes('[ POST: ហូ, A, B, C, D ]'));
+  assert.ok(txtDiscounted.includes('[ POST: ហូ, A, B, C, D, F, I, N ]'));
   assert.ok(txtDiscounted.includes('[ POST: C, D ]'));
   assert.ok(txtDiscounted.includes('[ Lo (ឡូ) ]'));
   assert.ok(txtDiscounted.includes('  542 x 500'));
   assert.ok(txtDiscounted.includes('  456x(6) x 500'));
-  assert.ok(txtDiscounted.includes('Gross: 20,000 ៛ | Disc (20%): -4,000 ៛'));
+  assert.ok(txtDiscounted.includes('Gross: 39,000 ៛ | Disc (20%): -7,800 ៛'));
   assert.ok(txtDiscounted.includes('TOTAL · CREDIT · ជំពាក់'));
-  assert.ok(txtDiscounted.includes('16,000 ៛ · $4.00'));
+  assert.ok(txtDiscounted.includes('31,200 ៛ · $7.80'));
   assert.ok(!txtDiscounted.includes('2 លេខ'));
   assert.ok(!txtDiscounted.includes('1 combo'));
   assert.ok(!txtDiscounted.includes('Total Entries'));
@@ -235,15 +247,15 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
     ...discountedOrder,
     discountPercent: 0,
     discountAmountKHR: 0,
-    netTotalKHR: 20000,
+    netTotalKHR: computed.grossTotalKHR,
     paymentMode: 'CASH',
-    paidAmountKHR: 20000,
+    paidAmountKHR: computed.grossTotalKHR,
     version: 2,
   };
   const txtNoDiscount = buildGroupedPlainTextReceipt(noDiscountOrder, 'POS & Lottery Ledger', 4000);
   assert.ok(txtNoDiscount.includes('Invoice #PM-0099 · 4:30 PM · v2'));
   assert.ok(txtNoDiscount.includes('TOTAL · PAID · CASH'));
-  assert.ok(txtNoDiscount.includes('20,000 ៛ · $5.00'));
+  assert.ok(txtNoDiscount.includes('39,000 ៛ · $9.75'));
   assert.ok(!txtNoDiscount.includes('Gross:'));
   assert.ok(!txtNoDiscount.includes('Disc ('));
 });
@@ -266,9 +278,10 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
   const derivedPm = derivePostsFromRegions(pmRegions, 'PM_1630');
   assert.deepEqual(derivedPm['ហូ'], { twoDigit: '11', threeDigit: '711' });
   assert.deepEqual(derivedPm.A, { twoDigit: '68', threeDigit: '468' });
-  assert.deepEqual(derivedPm.B, { twoDigit: '68', threeDigit: '268' });
-  assert.deepEqual(derivedPm.C, { twoDigit: '19', threeDigit: '919' });
-  assert.deepEqual(derivedPm.D, { twoDigit: '34', threeDigit: '234' });
+  // db5('551234') = '51234' -> B=51/234, C=34/512, D=54/123
+  assert.deepEqual(derivedPm.B, { twoDigit: '51', threeDigit: '234' });
+  assert.deepEqual(derivedPm.C, { twoDigit: '34', threeDigit: '512' });
+  assert.deepEqual(derivedPm.D, { twoDigit: '54', threeDigit: '123' });
 
   const evRegions: Partial<Record<'S1', RegionCycleColumn>> = {
     S1: {
@@ -283,11 +296,17 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
     },
   };
   const derivedEv = derivePostsFromRegions(evRegions, 'EV_1830');
-  assert.deepEqual(derivedEv['ហូ'], { twoDigit: '12', threeDigit: '512' });
-  assert.deepEqual(derivedEv.A, { twoDigit: '41', threeDigit: '101' });
-  assert.deepEqual(derivedEv.B, { twoDigit: '42', threeDigit: '202' });
-  assert.deepEqual(derivedEv.C, { twoDigit: '43', threeDigit: '303' });
-  assert.deepEqual(derivedEv.D, { twoDigit: '44', threeDigit: '234' });
+  assert.deepEqual(derivedEv['ហូ'], { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(derivedEv.A, {
+    twoDigit: '41',
+    threeDigit: '101',
+    twoDigits: ['41', '42', '43', '44'],
+    threeDigits: ['101', '202', '303'],
+  });
+  // db5('81234') = '81234' -> B=81/234, C=34/812, D=84/123
+  assert.deepEqual(derivedEv.B, { twoDigit: '81', threeDigit: '234' });
+  assert.deepEqual(derivedEv.C, { twoDigit: '34', threeDigit: '812' });
+  assert.deepEqual(derivedEv.D, { twoDigit: '84', threeDigit: '123' });
 
   const overriddenPm = derivePostsFromRegions(pmRegions, 'PM_1630', {
     D: { twoDigit: '99', threeDigit: '999' },
@@ -302,7 +321,7 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
 
   const loLine = parseSingleOrderLine('68-500 lo', ALL_POSTS, 'KHR', 4000, 'lo1').line!;
   const hoLine = parseSingleOrderLine('11-1000 ហូ', ALL_POSTS, 'KHR', 4000, 'ho1').line!;
-  const postCLine = parseSingleOrderLine('19-1000 C', ALL_POSTS, 'KHR', 4000, 'c1').line!;
+  const postCLine = parseSingleOrderLine('34-1000 C', ALL_POSTS, 'KHR', 4000, 'c1').line!;
 
   const order: BatchOrder = {
     id: 'PM-0100',
@@ -315,11 +334,11 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
     rateFactorT3: 700,
     paymentMode: 'CASH',
     lines: [loLine, hoLine, postCLine],
-    totalExpandedEntries: 3,
-    grossTotalKHR: 2500,
+    totalExpandedEntries: 20,
+    grossTotalKHR: 11000,
     discountAmountKHR: 0,
-    netTotalKHR: 2500,
-    paidAmountKHR: 2500,
+    netTotalKHR: 11000,
+    paidAmountKHR: 11000,
     status: 'ACTIVE',
     version: 1,
     revisions: [],
@@ -343,7 +362,7 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
   const matched = settled.matchedOrders[0];
   // Lo (ឡូ) 68 matched 3 times on S1 => 3 * 500 * 80 = 120,000
   // ហូ 11 matched 1 time => 1,000 * 80 = 80,000
-  // C 19 matched 1 time => 1,000 * 80 = 80,000
+  // C 34 matched 1 time => 1,000 * 80 = 80,000
   // Total = 280,000 KHR
   const loHit = matched.matches.find((m) => m.allocationMode === 'LO');
   const hoHit = matched.matches.find((m) => m.allocationMode === 'CHANNEL' && m.post === 'ហូ');
@@ -368,11 +387,11 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
   assert.equal(channelTotals['ហូ'].volumeKHR, 1000);
   assert.equal(channelTotals['ហូ'].maxLiabilityKHR, 80_000);
   assert.equal(channelTotals.C.volumeKHR, 1000);
-  assert.equal(channelTotals.LO.volumeKHR, 500);
+  assert.equal(channelTotals.LO.volumeKHR, 9000);
 
   const mc = runMonteCarloSimulation([order], 500);
   assert.equal(mc.runs, 500);
-  assert.equal(mc.totalNetCollectedKHR, 2500);
+  assert.equal(mc.totalNetCollectedKHR, 11000);
   assert.ok(mc.buckets.length > 0);
 });
 
@@ -636,11 +655,12 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
   );
   assert.equal(EV_SEQUENCE_SLOTS.length, 19);
   assert.equal(EV_SEQUENCE_SLOTS[0].sequenceNumber, 19);
-  assert.equal(EV_SEQUENCE_SLOTS[0].tierLabel, 'G.5');
+  assert.equal(EV_SEQUENCE_SLOTS[0].tierLabel, 'G.1');
   assert.equal(EV_SEQUENCE_SLOTS[18].sequenceNumber, 1);
-  assert.equal(EV_SEQUENCE_SLOTS[18].tierLabel, 'G.1');
-  assert.equal(getEveningSequenceNumber('tier5', 0), 19);
-  assert.equal(getEveningSequenceNumber('tier1', 0), 1);
+  assert.equal(EV_SEQUENCE_SLOTS[18].tierLabel, 'G.5');
+  assert.equal(getEveningSequenceNumber('tier1', 0), 19);
+  assert.equal(getEveningSequenceNumber('tier5', 0), 6);
+  assert.equal(getEveningSequenceNumber('tier5', 5), 1);
   assert.equal(getEveningSequenceNumber('tier7', 0), null);
 
   // 1) Labeled 4:30 PM S1 sheet
@@ -663,9 +683,9 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
   assert.equal(pmSheet.warnings.length, 0);
   assert.deepEqual(pmSheet.posts['ហូ'], { twoDigit: '11', threeDigit: '711' });
   assert.deepEqual(pmSheet.posts.A, { twoDigit: '68', threeDigit: '468' });
-  assert.deepEqual(pmSheet.posts.B, { twoDigit: '68', threeDigit: '268' });
-  assert.deepEqual(pmSheet.posts.C, { twoDigit: '19', threeDigit: '919' });
-  assert.deepEqual(pmSheet.posts.D, { twoDigit: '34', threeDigit: '234' });
+  assert.deepEqual(pmSheet.posts.B, { twoDigit: '51', threeDigit: '234' });
+  assert.deepEqual(pmSheet.posts.C, { twoDigit: '34', threeDigit: '512' });
+  assert.deepEqual(pmSheet.posts.D, { twoDigit: '54', threeDigit: '123' });
 
   // 2) Descending raw 6:30 PM S1 sheet (G.ĐB -> G.7, 27 prizes)
   const evRawDescending = [
@@ -682,28 +702,35 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
   assert.equal(evSheet.parsedCount, 27);
   assert.equal(evSheet.totalSlots, 27);
   assert.equal(evSheet.warnings.length, 0);
-  assert.deepEqual(evSheet.posts['ហូ'], { twoDigit: '12', threeDigit: '512' });
-  assert.deepEqual(evSheet.posts.A, { twoDigit: '41', threeDigit: '101' });
-  assert.deepEqual(evSheet.posts.B, { twoDigit: '42', threeDigit: '202' });
-  assert.deepEqual(evSheet.posts.C, { twoDigit: '43', threeDigit: '303' });
-  assert.deepEqual(evSheet.posts.D, { twoDigit: '44', threeDigit: '234' });
+  assert.deepEqual(evSheet.posts['ហូ'], { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(evSheet.posts.A, {
+    twoDigit: '41',
+    threeDigit: '101',
+    twoDigits: ['41', '42', '43', '44'],
+    threeDigits: ['101', '202', '303'],
+  });
+  assert.deepEqual(evSheet.posts.B, { twoDigit: '81', threeDigit: '234' });
+  assert.deepEqual(evSheet.posts.C, { twoDigit: '34', threeDigit: '812' });
+  assert.deepEqual(evSheet.posts.D, { twoDigit: '84', threeDigit: '123' });
 
-  // 3) Numbered 19->1 sequence parsing for EV_1830 + Lo multi-hit settlement
+  // 3) Numbered 19->1 sequence parsing for EV_1830 (19=G.1, 6..1=G.5) + Lo multi-hit settlement
   const evNumbered = parseSessionPrizeText(
     [
       'G.7: 41 42 43 44',
       'G.6: 101 202 303',
-      '19) 2041',
-      '1) 77512',
+      '19) 77512',
+      '6) 2041',
+      '1) 9136',
       'G.ĐB: 81234',
     ].join('\n'),
     'EV_1830'
   );
-  assert.equal(evNumbered.regions.S1?.tiers.tier5?.[0], '2041');
   assert.equal(evNumbered.regions.S1?.tiers.tier1?.[0], '77512');
+  assert.equal(evNumbered.regions.S1?.tiers.tier5?.[0], '2041');
+  assert.equal(evNumbered.regions.S1?.tiers.tier5?.[5], '9136');
 
-  const evLoLine = parseSingleOrderLine('41-500 lo', ALL_POSTS, 'KHR', 4000, 'ev_lo').line!;
-  const evDLine = parseSingleOrderLine('234-1000 D', ALL_POSTS, 'KHR', 4000, 'ev_d').line!;
+  const evLoLine = parseSingleOrderLine('41-500 lo', ALL_POSTS, 'KHR', 4000, 'ev_lo', undefined, 'CHANNEL', 'EV_1830').line!;
+  const evDLine = parseSingleOrderLine('123-1000 D', ALL_POSTS, 'KHR', 4000, 'ev_d', undefined, 'CHANNEL', 'EV_1830').line!;
   const evOrder: BatchOrder = {
     id: 'EV-0200',
     date: '2026-12-05',
@@ -715,11 +742,11 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
     rateFactorT3: 700,
     paymentMode: 'CASH',
     lines: [evLoLine, evDLine],
-    totalExpandedEntries: 2,
-    grossTotalKHR: 1500,
+    totalExpandedEntries: 28,
+    grossTotalKHR: 14500,
     discountAmountKHR: 0,
-    netTotalKHR: 1500,
-    paidAmountKHR: 1500,
+    netTotalKHR: 14500,
+    paidAmountKHR: 14500,
     status: 'ACTIVE',
     version: 1,
     revisions: [],
@@ -735,8 +762,8 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
     status: 'CONFIRMED',
   };
   const evSettled = settleSession([evOrder], evWindow);
-  // Lo '41' hits twice (G.7[1] '41' and G.5[1] '2041') => 2 * 500 * 80 = 80,000
-  // Post D 3D '234' hits G.ĐB '81234' => 1,000 * 700 = 700,000
+  // Lo '41' hits twice (G.7[0] '41' and G.5[0] '2041') => 2 * 500 * 80 = 80,000
+  // Post D 3D '123' hits G.ĐB '81234' (db5[1..3]) => 1,000 * 700 = 700,000
   assert.equal(evSettled.totalSettlementKHR, 780_000);
 });
 

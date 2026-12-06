@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Minus, Play, Plus, ShieldCheck, Sliders, TrendingUp } from 'lucide-react';
-import { AppSettings, BatchOrder } from '../types/pos';
+import { AppSettings, BatchOrder, getSessionPosts, SessionId } from '../types/pos';
 import {
   bi,
   formatKHR,
@@ -17,18 +17,21 @@ import {
 } from '../utils/riskEngine';
 
 interface RiskSimulatorModuleProps {
+  selectedSession?: SessionId;
   sessionOrders: BatchOrder[];
   settings: AppSettings;
   onUpdateMaxLoss: (maxLossKHR: number) => void;
 }
 
 export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
+  selectedSession = 'PM_1630',
   sessionOrders,
   settings,
   onUpdateMaxLoss,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+  const sessionPosts = useMemo(() => getSessionPosts(selectedSession), [selectedSession]);
 
   const [simSeed, setSimSeed] = useState<number>(1);
   const [matchesT2, setMatchesT2] = useState<number>(1);
@@ -37,13 +40,18 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   const [protectionMatches, setProtectionMatches] = useState<number>(2);
 
   const exposures = useMemo(
-    () => computeSessionExposure(sessionOrders, settings.riskAlertThresholdKHR),
-    [sessionOrders, settings.riskAlertThresholdKHR]
+    () =>
+      computeSessionExposure(
+        sessionOrders,
+        settings.riskAlertThresholdKHR,
+        selectedSession
+      ),
+    [sessionOrders, settings.riskAlertThresholdKHR, selectedSession]
   );
 
   const monteCarlo = useMemo(() => {
-    return runMonteCarloSimulation(sessionOrders, 10000, simSeed);
-  }, [sessionOrders, simSeed]);
+    return runMonteCarloSimulation(sessionOrders, 10000, simSeed, selectedSession);
+  }, [sessionOrders, simSeed, selectedSession]);
 
   const stressOutput = useMemo(
     () => computeWhatIfStressTest(sessionOrders, exposures, matchesT2, matchesT3, stressMode),
@@ -77,25 +85,29 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Monte Carlo Margin & Scenario Simulator (10,000 Runs)', 'ការវិភាគប្រាក់ចំណេញ និងសេណារីយ៉ូ (១០,០០០ ដង)', lang)}
             </h2>
-            <p className="text-xs text-[#6b7280] dark:text-[#8B93A1]">
-              Simulates 10,000 random draws across Posts ហូ, A, B, C, D &amp; Lo (S1) against active session tickets ({monteCarlo.executedMs}ms).
+            <p className="km-label text-xs text-[#6b7280] dark:text-[#8B93A1]">
+              {bi(
+                `Simulates 10,000 random draws across Posts ${sessionPosts.join(', ')} & Lo (S1) against active session tickets (${monteCarlo.executedMs}ms).`,
+                `សាកល្បងលទ្ធផលចៃដន្យ ១០,០០០ ដងសម្រាប់ប៉ុស្តិ៍ ${sessionPosts.join(', ')} និង Lo (S1) (${monteCarlo.executedMs}ms)។`,
+                lang
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setSimSeed((s) => s + 1)}
-            className="apple-btn-primary h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
+            className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
           >
             <Play className="h-3.5 w-3.5" />
-            <span>Re-Run 10,000 Runs</span>
+            <span>{bi('Re-Run 10,000 Runs', 'វិភាគឡើងវិញ ១០,០០០ ដង', lang)}</span>
           </button>
         </div>
 
         {/* 4 Key Monte Carlo Outcome Metrics */}
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-              Probability of Positive Margin
+            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              {bi('Probability of Positive Margin', 'ឱកាសទទួលបានប្រាក់ចំណេញ', lang)}
             </div>
             <div
               className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${

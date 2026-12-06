@@ -75,6 +75,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                   ? sId === 'PM_1630'
                     ? 'រសៀល'
                     : 'ល្ងាច'
+                  : languageMode === 'BILINGUAL'
+                  ? sId === 'PM_1630'
+                    ? 'Afternoon / រសៀល'
+                    : 'Evening / ល្ងាច'
                   : sId === 'PM_1630'
                   ? 'Afternoon'
                   : 'Evening';
@@ -84,7 +88,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                   type="button"
                   onClick={() => onChangeSession(sId)}
                   aria-pressed={isSelected}
-                  className={`apple-btn-press h-8 rounded-[5px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                  className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                     isSelected
                       ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
                       : 'text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
@@ -133,7 +137,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             type="button"
             onClick={onToggleHostOverride}
             aria-pressed={hostOverrideCutoff}
-            className={`apple-btn-press h-8 inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+            className={`apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               hostOverrideCutoff
                 ? 'border-[#D97706]/50 bg-[#D97706]/15 text-[#b45309] dark:text-[#F59E0B]'
                 : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
@@ -141,22 +145,22 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           >
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="tabular-nums">
-              Override: {hostOverrideCutoff ? 'ON' : 'OFF'}
+              {bi('Override', 'បើកពិសេស', languageMode)}: {hostOverrideCutoff ? 'ON' : 'OFF'}
             </span>
           </button>
         </div>
       </div>
 
       {/* Compact Cycle Metadata Sub-caption */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+      <div className="km-label mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
         <span>{cfg.sourceName}</span>
         <span aria-hidden="true">·</span>
-        <span className="tabular-nums">Cutoff {cfg.cutoffTimeLabel}</span>
+        <span className="tabular-nums">{bi('Cutoff', 'ម៉ោងបិទ', languageMode)} {cfg.cutoffTimeLabel}</span>
         <span aria-hidden="true">·</span>
-        <span className="tabular-nums">Settlement {cfg.windowTimeLabel}</span>
+        <span className="tabular-nums">{bi('Settlement', 'ម៉ោងចេញលទ្ធផល', languageMode)} {cfg.windowTimeLabel}</span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums font-medium text-[#111827] dark:text-[#D1D5DB]">
-          {activeOrderCount} {effectiveOpen ? 'Active Batches' : 'Locked Batches'}
+          {activeOrderCount} {effectiveOpen ? bi('Active Batches', 'សំបុត្រកំពុងដំណើរការ', languageMode) : bi('Locked Batches', 'សំបុត្របានបិទ', languageMode)}
         </span>
       </div>
     </section>

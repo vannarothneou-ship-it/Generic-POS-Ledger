@@ -99,58 +99,58 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                  Theme
+                <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                  {bi('Theme', 'ពន្លឺអេក្រង់', lang)}
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     onUpdateSettings({ themeMode: isDark ? 'light' : 'dark' })
                   }
-                  className="apple-btn-press h-9 w-full inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]"
+                  className="apple-btn-press km-label h-9 w-full inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]"
                 >
                   {isDark ? (
                     <>
                       <Sun className="h-3.5 w-3.5 text-[#C9A86A]" />
-                      <span>Dark</span>
+                      <span>{bi('Dark', 'ងងឹត', lang)}</span>
                     </>
                   ) : (
                     <>
                       <Moon className="h-3.5 w-3.5 text-[#0066cc]" />
-                      <span>Light</span>
+                      <span>{bi('Light', 'ភ្លឺ', lang)}</span>
                     </>
                   )}
                 </button>
               </div>
               <div>
-                <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                  Contrast
+                <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                  {bi('Contrast', 'កម្រិតច្បាស់', lang)}
                 </span>
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ highContrast: !settings.highContrast })}
                   aria-pressed={settings.highContrast}
-                  className={`apple-btn-press h-9 w-full rounded-[6px] border px-3 text-xs font-semibold ${
+                  className={`apple-btn-press km-label h-9 w-full rounded-[6px] border px-3 text-xs font-semibold ${
                     settings.highContrast
                       ? 'border-[#111827] dark:border-[#F3F4F6] bg-[#111827] dark:bg-[#F3F4F6] text-white dark:text-[#0F1115]'
                       : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]'
                   }`}
                 >
-                  {settings.highContrast ? 'High: ON' : 'Standard'}
+                  {settings.highContrast ? bi('High: ON', 'ច្បាស់ខ្លាំង៖ បើក', lang) : bi('Standard', 'ធម្មតា', lang)}
                 </button>
               </div>
             </div>
 
             <div>
-              <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                Labels Language
+              <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Labels Language', 'ភាសាបង្ហាញ', lang)}
               </span>
               <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
                 {(
                   [
-                    { id: 'BILINGUAL', label: 'EN + KM' },
-                    { id: 'EN', label: 'English' },
                     { id: 'KM', label: 'ភាសាខ្មែរ' },
+                    { id: 'EN', label: 'English' },
+                    { id: 'BILINGUAL', label: 'EN + KM' },
                   ] as Array<{ id: LanguageMode; label: string }>
                 ).map((lOpt) => (
                   <button
@@ -175,9 +175,9 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <div>
               <label
                 htmlFor="settings-exchange-rate"
-                className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
               >
-                Exchange Rate (KHR per 1 USD)
+                {bi('Exchange Rate (KHR per 1 USD)', 'អត្រាប្តូរប្រាក់ (រៀលក្នុង ១ ដុល្លារ)', lang)}
               </label>
               <input
                 id="settings-exchange-rate"
@@ -196,8 +196,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             </div>
 
             <div>
-              <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                Currency Display
+              <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Currency Display', 'ការបង្ហាញរូបិយប័ណ្ណ', lang)}
               </span>
               <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
                 {(['BOTH', 'KHR', 'USD'] as CurrencyDisplay[]).map((c) => (
@@ -222,8 +222,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         {/* Operator Name & Rate Factors */}
         <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#edf0f5] dark:border-[#262B36] pt-4 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              Operator / Receipt Header Name
+            <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+              {bi('Operator / Receipt Header Name', 'ឈ្មោះហាង / ក្បាលវិក្កយបត្រ', lang)}
             </label>
             <input
               type="text"
@@ -234,7 +234,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           </div>
           <div>
             <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              Default 2D Payout Rate (x)
+              {bi('Default 2D Payout Rate (x)', 'មេគុណសង ២ លេខលំនាំដើម (x)', lang)}
             </label>
             <input
               type="number"
@@ -247,7 +247,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           </div>
           <div>
             <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              Default 3D Payout Rate (x)
+              {bi('Default 3D Payout Rate (x)', 'មេគុណសង ៣ លេខលំនាំដើម (x)', lang)}
             </label>
             <input
               type="number"
@@ -275,24 +275,24 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           <button
             type="button"
             onClick={openNewBuyer}
-            className="apple-btn-primary h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
+            className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
           >
             <UserPlus className="h-3.5 w-3.5" />
-            <span>Add Customer / Partner</span>
+            <span>{bi('Add Customer / Partner', 'បន្ថែមអតិថិជន / ដៃគូ', lang)}</span>
           </button>
         </div>
 
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
-                <th className="py-2 pr-3">Name</th>
-                <th className="py-2 pr-3">Role</th>
-                <th className="py-2 pr-3 text-right">Discount</th>
+              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
+                <th className="py-2 pr-3">{bi('Name', 'ឈ្មោះ', lang)}</th>
+                <th className="py-2 pr-3">{bi('Role', 'តួនាទី', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Discount', 'កាត់ទឹក', lang)}</th>
                 <th className="py-2 pr-3 text-right">2D / 3D</th>
-                <th className="py-2 pr-3 text-right">Budget Cap</th>
-                <th className="py-2 pr-3">Default Pay</th>
-                <th className="py-2 text-right">Edit</th>
+                <th className="py-2 pr-3 text-right">{bi('Budget Cap', 'កម្រិតថវិកា', lang)}</th>
+                <th className="py-2 pr-3">{bi('Default Pay', 'ការទូទាត់លំនាំដើម', lang)}</th>
+                <th className="py-2 text-right">{bi('Edit', 'កែប្រែ', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
@@ -314,18 +314,18 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     {b.rateFactorT2}x / {b.rateFactorT3}x
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono-digits text-sm">
-                    {b.sessionBudgetLimitKHR ? formatKHR(b.sessionBudgetLimitKHR) : 'Unlimited'}
+                    {b.sessionBudgetLimitKHR ? formatKHR(b.sessionBudgetLimitKHR) : bi('Unlimited', 'គ្មានកំណត់', lang)}
                   </td>
                   <td className="py-2.5 pr-3 km-label text-xs font-semibold">
-                    {b.defaultPaymentMode === 'CASH' ? 'Cash' : 'Credit · ជំពាក់'}
+                    {b.defaultPaymentMode === 'CASH' ? bi('Cash', 'លុយសុទ្ធ', lang) : bi('Credit', 'ជំពាក់', lang)}
                   </td>
                   <td className="py-2.5 text-right">
                     <button
                       type="button"
                       onClick={() => openEditBuyer(b)}
-                      className="apple-btn-press h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                      className="apple-btn-press km-label h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                     >
-                      Edit
+                      {bi('Edit', 'កែប្រែ', lang)}
                     </button>
                   </td>
                 </tr>

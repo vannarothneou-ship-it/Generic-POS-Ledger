@@ -1,7 +1,19 @@
-export type PostId = 'ហូ' | 'A' | 'B' | 'C' | 'D';
+export type PostId = 'ហូ' | 'A' | 'B' | 'C' | 'D' | 'F' | 'I' | 'N';
 
-export const ALL_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D'];
+export const ALL_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const PM_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const EV_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
+export const FIN_POSTS: PostId[] = ['F', 'I', 'N'];
+
+export function getSessionPosts(session: SessionId): PostId[] {
+  return session === 'PM_1630' ? PM_POSTS : EV_POSTS;
+}
+
+export function isPostAllowedInSession(post: PostId, session: SessionId): boolean {
+  if (session === 'PM_1630') return true;
+  return EV_POSTS.includes(post);
+}
 
 export const POST_LABELS: Record<PostId, { en: string; km: string; short: string }> = {
   'ហូ': { en: 'Post ហូ (Ho)', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
@@ -9,6 +21,9 @@ export const POST_LABELS: Record<PostId, { en: string; km: string; short: string
   B: { en: 'Post B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
   C: { en: 'Post C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
   D: { en: 'Post D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
+  F: { en: 'Post F (S2)', km: 'ប៉ុស្តិ៍ F (ប៉ុស្តិ៍ទី២)', short: 'F' },
+  I: { en: 'Post I (S3)', km: 'ប៉ុស្តិ៍ I (ប៉ុស្តិ៍ទី៣)', short: 'I' },
+  N: { en: 'Post N (S4)', km: 'ប៉ុស្តិ៍ N (ប៉ុស្តិ៍ទី៤)', short: 'N' },
 };
 
 export type SessionId = 'PM_1630' | 'EV_1830';
@@ -33,9 +48,9 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffTimeLabel: '4:15 PM',
     cutoffHour: 16,
     cutoffMinute: 15,
-    sourceName: 'S1 Draw Sheet (4:30 PM)',
-    enName: 'Afternoon 4:30 PM',
-    kmName: 'វគ្គរសៀល ៤:៣០',
+    sourceName: 'XSMN · S1 (4:30 PM)',
+    enName: 'Afternoon 4:30 PM (XSMN)',
+    kmName: 'វគ្គ ៤:៣០ ល្ងាច (XSMN)',
   },
   EV_1830: {
     id: 'EV_1830',
@@ -44,9 +59,9 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffTimeLabel: '6:15 PM',
     cutoffHour: 18,
     cutoffMinute: 15,
-    sourceName: 'S1 Draw Sheet (6:30 PM)',
-    enName: 'Evening 6:30 PM',
-    kmName: 'វគ្គល្ងាច ៦:៣០',
+    sourceName: 'XSMB · S1 (6:30 PM)',
+    enName: 'Evening 6:30 PM (XSMB)',
+    kmName: 'វគ្គ ៦:៣០ ល្ងាច (XSMB)',
   },
 };
 
@@ -57,8 +72,10 @@ export type PaymentMode = 'CASH' | 'CREDIT';
 export type OrderStatus = 'ACTIVE' | 'VOIDED';
 export type ThemeMode = 'light' | 'dark';
 
-export type RegionId = 'S1';
+export type RegionId = 'S1' | 'F' | 'I' | 'N';
 export const ALL_REGIONS: RegionId[] = ['S1'];
+export const PM_STATION_REGIONS: RegionId[] = ['S1', 'F', 'I', 'N'];
+export const FIN_REGION_IDS: RegionId[] = ['F', 'I', 'N'];
 
 export type BatchTierKey =
   | 'tier8'
@@ -123,6 +140,8 @@ export interface OrderLine {
   channelOrigin?: 'EXPLICIT' | 'PINNED' | 'GLOBAL';
   posts: PostId[];
   loRegions?: RegionId[];
+  /** Number of eligible Lo draws charged per number (e.g. 18/17 at 4:30 PM, 27/23 at 6:30 PM). */
+  loSlotCount?: number;
   lineGrossKHR: number;
 }
 
@@ -168,9 +187,22 @@ export interface BatchOrder {
 export interface ChannelReferenceCodes {
   twoDigit: string; // "00"-"99" or ""
   threeDigit: string; // "000"-"999" or ""
+  /** Optional multi-target sets (e.g. EV_1830 Post A: 4x G.7 2D & 3x G.6 3D) */
+  twoDigits?: string[];
+  threeDigits?: string[];
 }
 
 export type ChannelMatrixMap = Record<PostId, ChannelReferenceCodes>;
+
+export type FinMappingMode = 'STATION_G8_G7' | 'SLIP_S2_MIRROR';
+
+export interface OfficialSourceMeta {
+  provider: string;
+  feedStatus: 'LIVE' | 'CACHED' | 'MANUAL' | 'UNAVAILABLE';
+  cached?: boolean;
+  regionLabel?: string;
+  warning?: string;
+}
 
 export interface WindowReferenceRecord {
   key: string; // `${date}_${session}`
@@ -179,10 +211,12 @@ export interface WindowReferenceRecord {
   posts: ChannelMatrixMap;
   regions?: Partial<Record<RegionId, RegionCycleColumn>>;
   postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>;
+  finMappingMode?: FinMappingMode;
   status: 'UNENTERED' | 'DRAFT' | 'CONFIRMED';
   sourceLabel?: string;
   fetchedAt?: string;
   confirmedAt?: string;
+  officialSourceMeta?: OfficialSourceMeta;
 }
 
 export interface PaymentAllocation {
@@ -207,6 +241,18 @@ export interface LedgerPayment {
   createdAt: string;
 }
 
+export type LoRulePreset = 'ALL_TIERS' | 'TOP_PRIZES_ONLY' | 'CUSTOM_TIERS';
+export type LoBillingMode = 'PER_DRAW' | 'FLAT_UNIT';
+
+export interface LoRuleConfig {
+  preset: LoRulePreset;
+  includedTiers: BatchTierKey[];
+  channelLabel?: string;
+  allow2D: boolean;
+  allow3D: boolean;
+  billingMode?: LoBillingMode;
+}
+
 export interface AppSettings {
   hostName: string;
   exchangeRateKHRPerUSD: number; // default 4000
@@ -220,6 +266,8 @@ export interface AppSettings {
   currencyDisplay: CurrencyDisplay;
   languageMode: LanguageMode;
   hostOverrideCutoff: boolean;
+  loRuleConfig?: LoRuleConfig;
+  loRuleBySession?: Record<SessionId, LoRuleConfig>;
 }
 
 export interface ParsedLineResult {

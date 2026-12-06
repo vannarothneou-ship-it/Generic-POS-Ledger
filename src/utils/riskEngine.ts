@@ -2,12 +2,14 @@ import {
   ALL_POSTS,
   AllocationMode,
   BatchOrder,
+  getSessionPosts,
   MonteCarloBucket,
   MonteCarloResult,
   NumberExposureEntry,
   PostId,
   RebalanceRecommendation,
   RegionId,
+  SessionId,
   SkuTier,
 } from '../types/pos';
 import { addKHR, multiplyKHR, sumKHR } from './money';
@@ -18,6 +20,9 @@ const POST_INDEX: Record<PostId, number> = {
   B: 2,
   C: 3,
   D: 4,
+  F: 5,
+  I: 6,
+  N: 7,
 };
 
 export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
@@ -27,9 +32,11 @@ export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
 
 export function computeSessionExposure(
   orders: BatchOrder[],
-  riskThresholdKHR: number
+  riskThresholdKHR: number,
+  session?: SessionId
 ): ExtendedNumberExposureEntry[] {
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
+  const allowedPosts = session ? getSessionPosts(session) : ALL_POSTS;
   const map = new Map<
     string,
     {
@@ -65,7 +72,11 @@ export function computeSessionExposure(
             };
             map.set(key, entry);
           }
-          entry.totalUnitVolumeKHR = addKHR(entry.totalUnitVolumeKHR, line.unitRateKHR);
+          const slotCount = line.loSlotCount ?? Math.max(1, line.loRegions?.length ?? 1);
+          entry.totalUnitVolumeKHR = addKHR(
+            entry.totalUnitVolumeKHR,
+            multiplyKHR(line.unitRateKHR, slotCount)
+          );
           entry.projectedSettlementKHR = addKHR(
             entry.projectedSettlementKHR,
             multiplyKHR(line.unitRateKHR, factor)
@@ -76,7 +87,7 @@ export function computeSessionExposure(
       }
 
       for (const post of line.posts) {
-        if (POST_INDEX[post] === undefined) continue;
+        if (POST_INDEX[post] === undefined || !allowedPosts.includes(post)) continue;
         for (const num of line.expandedNumbers) {
           const key = `${post}_${line.skuTier}_${num}`;
           let entry = map.get(key);
@@ -134,13 +145,16 @@ function createSeededRandom(seed: number): () => number {
 export function runMonteCarloSimulation(
   orders: BatchOrder[],
   runs: number = 10000,
-  seed: number = 1
+  seed: number = 1,
+  session?: SessionId
 ): MonteCarloResult {
   const t0 = performance.now();
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
   const totalNetCollectedKHR = sumKHR(activeOrders.map((order) => order.netTotalKHR));
 
-  const postCount = ALL_POSTS.length; // 5 posts: ហូ, A, B, C, D
+  const inferredSession = session ?? activeOrders[0]?.session ?? 'PM_1630';
+  const sessionPosts = getSessionPosts(inferredSession);
+  const postCount = ALL_POSTS.length; // indexed 0..4 (ហូ, A, B, C, D)
   const liabilityT2 = Array.from({ length: postCount }, () => new Float64Array(100));
   const liabilityT3 = Array.from({ length: postCount }, () => new Float64Array(1000));
 
@@ -202,19 +216,22 @@ export function runMonteCarloSimulation(
 
   for (let i = 0; i < runs; i++) {
     let cycleSettlement = 0;
-    for (let p = 0; p < postCount; p++) {
+    for (const post of sessionPosts) {
+      const p = POST_INDEX[post];
       const d2 = Math.floor(random() * 100);
       const d3 = Math.floor(random() * 1000);
       cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
     }
 
+    const loDraws2D = inferredSession === 'EV_1830' ? 27 : 18;
+    const loDraws3D = inferredSession === 'EV_1830' ? 23 : 17;
     if (hasLoT2) {
-      for (let k = 0; k < 18; k++) {
+      for (let k = 0; k < loDraws2D; k++) {
         cycleSettlement += loLiabilityT2[Math.floor(random() * 100)];
       }
     }
     if (hasLoT3) {
-      for (let k = 0; k < 17; k++) {
+      for (let k = 0; k < loDraws3D; k++) {
         cycleSettlement += loLiabilityT3[Math.floor(random() * 1000)];
       }
     }

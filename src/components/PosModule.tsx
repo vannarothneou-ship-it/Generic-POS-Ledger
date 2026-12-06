@@ -20,11 +20,13 @@ import {
 import { BuyerEditorModal } from './BuyerEditorModal';
 import {
   ABCD_POSTS,
-  ALL_POSTS,
   AllocationMode,
   AppSettings,
   BatchOrder,
   BuyerProfile,
+  FIN_POSTS,
+  getSessionPosts,
+  isPostAllowedInSession,
   OrderCurrency,
   OrderLine,
   PaymentMode,
@@ -57,6 +59,7 @@ import {
   toggleLinePost,
   stepLineRate,
 } from '../utils/posLineEdits';
+import { getLoDrawSlotCount } from '../utils/settlementEngine';
 
 interface PosDraftPrefill {
   buyerId?: string;
@@ -110,6 +113,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+  const sessionPosts = useMemo(() => getSessionPosts(selectedSession), [selectedSession]);
+  const loRuleInput = useMemo(
+    () => settings.loRuleBySession ?? settings.loRuleConfig,
+    [settings.loRuleBySession, settings.loRuleConfig]
+  );
+  const loSlot2D = useMemo(
+    () => getLoDrawSlotCount(selectedSession, 'TIER_2', loRuleInput),
+    [selectedSession, loRuleInput]
+  );
+  const loSlot3D = useMemo(
+    () => getLoDrawSlotCount(selectedSession, 'TIER_3', loRuleInput),
+    [selectedSession, loRuleInput]
+  );
 
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>(buyers[0]?.id ?? '');
   const [selectedPosts, setSelectedPosts] = useState<PostId[]>([...ABCD_POSTS]);
@@ -172,18 +188,29 @@ export const PosModule: React.FC<PosModuleProps> = ({
       }
     }
     if (draft) {
+      const allowedDraftPosts = draft.selectedPosts.filter((p) =>
+        isPostAllowedInSession(p, selectedSession)
+      );
       setSelectedBuyerId(buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
         ? draft.selectedBuyerId
         : (buyers[0]?.id ?? ''));
-      setSelectedPosts(draft.selectedPosts);
+      setSelectedPosts(allowedDraftPosts.length > 0 ? allowedDraftPosts : [...ABCD_POSTS]);
       setTargetMode(draft.targetMode);
       setInputCurrency(draft.inputCurrency);
       setRawText(draft.rawText);
       setPaymentMode(draft.paymentMode);
       setRolloverSourceId(draft.rolloverFromOrderId);
       setDraftNotice(draft.submittedOrderId
-        ? 'Recovered a checkout whose previous save could not be confirmed. Verify the order ledger before submitting again.'
-        : 'Recovered an unfinished checkout draft. Review it before saving the order.');
+        ? bi(
+            'Recovered a checkout whose previous save could not be confirmed. Verify the order ledger before submitting again.',
+            'បានស្តារសំបុត្រដែលមិនទាន់បញ្ជាក់ការរក្សាទុក។ សូមពិនិត្យបញ្ជីមុននឹងបញ្ជូនម្តងទៀត។',
+            lang
+          )
+        : bi(
+            'Recovered an unfinished checkout draft. Review it before saving the order.',
+            'បានស្តារព្រាងសំបុត្រមិនទាន់រក្សាទុក។ សូមពិនិត្យមុននឹងរក្សាទុក។',
+            lang
+          ));
     } else {
       setSelectedBuyerId(buyers[0]?.id ?? '');
       setSelectedPosts([...ABCD_POSTS]);
@@ -194,7 +221,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
       setDraftNotice('');
     }
     setRestoredDraftScope(checkoutScopeKey);
-  }, [checkoutScopeKey, buyers, sessionOrders]);
+  }, [checkoutScopeKey, buyers, sessionOrders, selectedSession, lang]);
+
+  // Keep selectedPosts strictly scoped to the active session (strip 'ហូ' in EV_1830)
+  useEffect(() => {
+    setSelectedPosts((prev) => {
+      const filtered = prev.filter((p) => isPostAllowedInSession(p, selectedSession));
+      if (filtered.length === prev.length && filtered.length > 0) return prev;
+      return filtered.length > 0 ? filtered : [...ABCD_POSTS];
+    });
+  }, [selectedSession]);
 
   useEffect(() => {
     if (restoredDraftScope !== checkoutScopeKey || editingOrderId !== null) return;
@@ -273,7 +309,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (prefillDraft.buyerId) setSelectedBuyerId(prefillDraft.buyerId);
     if (prefillDraft.posts) {
       setTargetMode('CHANNEL');
-      setSelectedPosts(prefillDraft.posts);
+      const allowedPrefill = prefillDraft.posts.filter((p) =>
+        isPostAllowedInSession(p, selectedSession)
+      );
+      setSelectedPosts(allowedPrefill.length > 0 ? allowedPrefill : [...ABCD_POSTS]);
     }
     if (prefillDraft.rawText) setRawText(prefillDraft.rawText);
     if (prefillDraft.paymentMode) setPaymentMode(prefillDraft.paymentMode);
@@ -282,7 +321,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setManualLinesOverride(null);
     setAmountDrafts({});
     onClearPrefill();
-  }, [prefillDraft, onClearPrefill]);
+  }, [prefillDraft, onClearPrefill, selectedSession]);
 
   const parsedBatch = useMemo(() => {
     return parseShorthandBatch(
@@ -291,9 +330,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
       inputCurrency,
       rate,
       quickDefaultRate,
-      targetMode
+      targetMode,
+      selectedSession,
+      loRuleInput
     );
-  }, [rawText, selectedPosts, inputCurrency, rate, quickDefaultRate, targetMode]);
+  }, [rawText, selectedPosts, inputCurrency, rate, quickDefaultRate, targetMode, selectedSession, loRuleInput]);
 
   const activeLines = manualLinesOverride ?? parsedBatch.lines;
   const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(() => new Set());
@@ -344,13 +385,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const togglePost = (post: PostId) => {
+    if (!isPostAllowedInSession(post, selectedSession)) return;
     setManualLinesOverride(null);
     setAmountDrafts({});
     setTargetMode('CHANNEL');
     setSelectedPosts((prev) =>
       prev.includes(post)
         ? prev.filter((p) => p !== post)
-        : ALL_POSTS.filter((p) => prev.includes(p) || p === post)
+        : sessionPosts.filter((p) => prev.includes(p) || p === post)
     );
   };
 
@@ -413,11 +455,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleToggleLinePost = (lineId: string, post: PostId) => {
-    syncLinesAndShorthand(toggleLinePost(activeLines, lineId, post, rate));
+    syncLinesAndShorthand(toggleLinePost(activeLines, lineId, post, rate, selectedSession, loRuleInput));
   };
 
   const handleToggleLineLoMode = (lineId: string) => {
-    syncLinesAndShorthand(toggleLineLoMode(activeLines, lineId, selectedPosts, rate));
+    syncLinesAndShorthand(toggleLineLoMode(activeLines, lineId, selectedPosts, rate, selectedSession, loRuleInput));
   };
 
   const handleShorthandInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -428,7 +470,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleStepLineRate = (lineId: string, direction: -1 | 1) => {
-    const updated = stepLineRate(activeLines, lineId, direction, rate);
+    const updated = stepLineRate(activeLines, lineId, direction, rate, selectedSession, loRuleInput);
     setAmountDrafts((prev) => {
       const next = { ...prev };
       delete next[lineId];
@@ -438,7 +480,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   };
 
   const handleToggleLineCurrency = (lineId: string) => {
-    const updated = toggleLineCurrency(activeLines, lineId, rate);
+    const updated = toggleLineCurrency(activeLines, lineId, rate, selectedSession, loRuleInput);
     setAmountDrafts((prev) => {
       const next = { ...prev };
       delete next[lineId];
@@ -461,7 +503,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 originalAmount: parsed.originalAmount,
                 hasExplicitAmount: true,
               },
-              rate
+              rate,
+              selectedSession,
+              loRuleInput
             )
           : l
       );
@@ -523,11 +567,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
         if (l.currency === 'USD') {
           const scaledUsd = Math.floor(l.originalAmount * ratio * 100) / 100;
           if (scaledUsd < 0.25) return null;
-          return recalcLineSubtotal({ ...l, originalAmount: scaledUsd }, rate);
+          return recalcLineSubtotal({ ...l, originalAmount: scaledUsd }, rate, selectedSession, loRuleInput);
         }
         const scaledUnit = Math.floor((l.originalAmount * ratio) / 100) * 100;
         if (scaledUnit < 100) return null;
-        return recalcLineSubtotal({ ...l, originalAmount: scaledUnit }, rate);
+        return recalcLineSubtotal({ ...l, originalAmount: scaledUnit }, rate, selectedSession, loRuleInput);
       })
       .filter((l): l is OrderLine => l !== null);
 
@@ -616,7 +660,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
       (l) => l.allocationMode !== 'LO' && l.posts.length > 0
     );
     if (firstChannelLine) {
-      setSelectedPosts([...firstChannelLine.posts]);
+      const allowedLinePosts = firstChannelLine.posts.filter((p) =>
+        isPostAllowedInSession(p, selectedSession)
+      );
+      if (allowedLinePosts.length > 0) {
+        setSelectedPosts(allowedLinePosts);
+      }
     }
     const clonedLines = order.lines.map((l) => ({ ...l, hasExplicitAmount: true }));
     setManualLinesOverride(clonedLines);
@@ -672,24 +721,24 @@ export const PosModule: React.FC<PosModuleProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('ENTRY')}
-          className={`h-9 rounded-[5px] px-3 text-xs font-semibold ${
+          className={`km-label h-9 rounded-[5px] px-3 text-xs font-semibold ${
             mobilePane === 'ENTRY'
               ? 'bg-[#0066cc] text-white dark:bg-[#1E232D] dark:text-[#C9A86A]'
               : 'text-[#374151] dark:text-[#8B93A1]'
           }`}
         >
-          Ticket Entry
+          {bi('Ticket Entry', 'បញ្ចូលសំបុត្រ', lang)}
         </button>
         <button
           type="button"
           onClick={() => setMobilePane('BREAKDOWN')}
-          className={`h-9 rounded-[5px] px-3 text-xs font-semibold tabular-nums ${
+          className={`km-label h-9 rounded-[5px] px-3 text-xs font-semibold tabular-nums ${
             mobilePane === 'BREAKDOWN'
               ? 'bg-[#0066cc] text-white dark:bg-[#1E232D] dark:text-[#C9A86A]'
               : 'text-[#374151] dark:text-[#8B93A1]'
           }`}
         >
-          Live Breakdown ({activeLines.length})
+          {bi('Live Breakdown', 'សង្ខេបលម្អិត', lang)} ({activeLines.length})
         </button>
       </div>
 
@@ -867,17 +916,17 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     }}
                     aria-label="Add new customer"
                     title="Add new buyer or agent"
-                    className="apple-btn-primary h-9 shrink-0 inline-flex items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap"
+                    className="apple-btn-primary km-label h-9 shrink-0 inline-flex items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
-                    <span>New</span>
+                    <span>{bi('New', 'ថ្មី', lang)}</span>
                   </button>
                 </div>
 
                 {/* Single compact terms badge row */}
                 {selectedBuyer && (
                   <div className="mt-1.5 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] px-2.5 py-0.5 font-mono-digits text-[11px] font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    <span>Disc: {selectedBuyer.discountPercent}%</span>
+                    <span>{bi('Disc', 'កាត់ទឹក', lang)}: {selectedBuyer.discountPercent}%</span>
                     <span aria-hidden="true" className="opacity-40">•</span>
                     <span>2D: {selectedBuyer.rateFactorT2}x</span>
                     <span aria-hidden="true" className="opacity-40">•</span>
@@ -893,15 +942,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     {lang === 'KM' ? 'ការទូទាត់' : 'Payment Mode'}
                   </span>
                   {selectedBuyer && (
-                    <span className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
-                      Default:{' '}
+                    <span className="km-label text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
+                      {bi('Default', 'លំនាំដើម', lang)}:{' '}
                       {selectedBuyer.role === 'WALK_IN'
-                        ? 'Cash'
+                        ? bi('Cash', 'លុយសុទ្ធ', lang)
                         : selectedBuyer.role === 'AGENT'
-                        ? 'Credit'
+                        ? bi('Credit', 'ជំពាក់', lang)
                         : selectedBuyer.defaultPaymentMode === 'CASH'
-                        ? 'Cash'
-                        : 'Credit'}
+                        ? bi('Cash', 'លុយសុទ្ធ', lang)
+                        : bi('Credit', 'ជំពាក់', lang)}
                     </span>
                   )}
                 </div>
@@ -998,16 +1047,18 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
             )}
 
-            {/* Target Posts Selector (ហូ, A, B, C, D, Lo) */}
+            {/* Target Posts Selector (PM: ហូ, A, B, C, D, F, I, N, Lo | EV: A, B, C, D, Lo) */}
             <div className="mt-4">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-medium text-[#374151] dark:text-[#D1D5DB] km-label">
                   {lang === 'KM' ? 'ជ្រើសរើសប៉ុស្តិ៍' : 'Target Posts'}{' '}
                   <span className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                    ({targetMode === 'LO' ? 'Lo (ឡូ)' : `${selectedPosts.length} active`})
+                    ({targetMode === 'LO'
+                      ? `Lo · ${loSlot2D}×2D / ${loSlot3D}×3D`
+                      : `${selectedPosts.length} ${bi('active', 'សកម្ម', lang)}`})
                   </span>
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1017,24 +1068,43 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     }}
                     className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                   >
-                    ABCD
+                    {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setManualLinesOverride(null);
-                      setTargetMode('CHANNEL');
-                      setSelectedPosts([...ALL_POSTS]);
-                    }}
-                    className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
-                  >
-                    All (5)
-                  </button>
+                  {selectedSession === 'PM_1630' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualLinesOverride(null);
+                          setTargetMode('CHANNEL');
+                          setSelectedPosts([...FIN_POSTS]);
+                        }}
+                        className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                      >
+                        FIN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualLinesOverride(null);
+                          setTargetMode('CHANNEL');
+                          setSelectedPosts([...sessionPosts]);
+                        }}
+                        className="apple-btn-press km-label h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                      >
+                        {bi('All (8)', 'ទាំង ៨', lang)}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-6 gap-1">
-                {ALL_POSTS.map((post) => {
+              <div
+                className={`grid gap-1 ${
+                  selectedSession === 'PM_1630' ? 'grid-cols-5 sm:grid-cols-9' : 'grid-cols-5'
+                }`}
+              >
+                {sessionPosts.map((post) => {
                   const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
                   return (
                     <button
@@ -1042,6 +1112,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       type="button"
                       onClick={() => togglePost(post)}
                       aria-pressed={active}
+                      title={POST_LABELS[post].en}
                       className={`apple-btn-press km-label h-9 rounded-[6px] border text-sm font-medium whitespace-nowrap ${
                         active
                           ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
@@ -1060,7 +1131,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     setTargetMode((m) => (m === 'LO' ? 'CHANNEL' : 'LO'));
                   }}
                   aria-pressed={targetMode === 'LO'}
-                  title="Lo (ឡូ) multi-hit S1 pool"
+                  title={`Lo (ឡូ) · ${loSlot2D}× 2D / ${loSlot3D}× 3D`}
                   className={`apple-btn-press h-9 rounded-[6px] border text-sm font-medium whitespace-nowrap ${
                     targetMode === 'LO'
                       ? 'border-[#1F8F7A] bg-[#1F8F7A] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
@@ -1193,8 +1264,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 border-t border-[#edf0f5] dark:border-[#262B36] pt-1.5">
-                  <span className="mr-1 text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
-                    Quick Bet:
+                  <span className="km-label mr-1 text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
+                    {bi('Quick Bet', 'ចាក់រហ័ស', lang)}:
                   </span>
                   {(
                     [
@@ -1239,20 +1310,20 @@ export const PosModule: React.FC<PosModuleProps> = ({
               {/* Live Validation & Pinned Posts Status Bar */}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] px-3 py-1.5 text-xs font-mono-digits">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-semibold text-[#1F8F7A] dark:text-[#34D399]">
-                    {activeLines.length} valid line{activeLines.length !== 1 ? 's' : ''}
+                  <span className="km-label font-semibold text-[#1F8F7A] dark:text-[#34D399]">
+                    {activeLines.length} {bi(activeLines.length === 1 ? 'valid line' : 'valid lines', 'ជួរត្រឹមត្រូវ', lang)}
                   </span>
                   {parsedBatch.errors.length > 0 && !manualLinesOverride && (
-                    <span className="font-semibold text-[#DC2626] dark:text-[#F87171]">
-                      {parsedBatch.errors.length} invalid
+                    <span className="km-label font-semibold text-[#DC2626] dark:text-[#F87171]">
+                      {parsedBatch.errors.length} {bi('invalid', 'ខុសទម្រង់', lang)}
                     </span>
                   )}
-                  <span className="text-[#6b7280] dark:text-[#8B93A1]">
-                    {totals.totalExpandedEntries} bets
+                  <span className="km-label text-[#6b7280] dark:text-[#8B93A1]">
+                    {totals.totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
                   </span>
                 </div>
-                <span className="rounded-[4px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-1.5 py-0.5 text-[11px] font-medium text-[#374151] dark:text-[#D1D5DB]">
-                  Pin Posts:{' '}
+                <span className="km-label rounded-[4px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-1.5 py-0.5 text-[11px] font-medium text-[#374151] dark:text-[#D1D5DB]">
+                  {bi('Pin Posts', 'ប៉ុស្តិ៍ជាប់', lang)}:{' '}
                   {parsedBatch.pinnedMode === 'LO'
                     ? 'Lo'
                     : parsedBatch.pinnedPosts.map(formatPostBadge).join('') || '—'}
@@ -1299,8 +1370,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <h2 className="apple-display km-label text-[15px] font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {lang === 'KM' ? 'សង្ខេបលម្អិតសំបុត្រ' : 'Live Ticket Breakdown'}
                 </h2>
-                <p className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
-                  {activeLines.length} lines · {totals.totalExpandedEntries} bets
+                <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
+                  {activeLines.length} {bi('lines', 'ជួរ', lang)} · {totals.totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
                 </p>
               </div>
               <div className="font-mono-digits text-xs text-[#6b7280] dark:text-[#8B93A1]">
@@ -1310,7 +1381,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
             {activeLines.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] px-4 py-1.5">
-                <label className="inline-flex min-h-7 items-center gap-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                <label className="km-label inline-flex min-h-7 items-center gap-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                   <input
                     type="checkbox"
                     checked={allActiveLinesSelected}
@@ -1318,9 +1389,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     aria-label="Select all ticket lines"
                     className="h-3.5 w-3.5 accent-[#0066cc] dark:accent-[#C9A86A]"
                   />
-                  Select all
+                  {bi('Select all', 'ជ្រើសទាំងអស់', lang)}
                   <span className="font-mono-digits text-[#6b7280] dark:text-[#8B93A1]">
-                    {selectedLineCount > 0 ? `${selectedLineCount} selected` : ''}
+                    {selectedLineCount > 0 ? `${selectedLineCount} ${bi('selected', 'បានជ្រើស', lang)}` : ''}
                   </span>
                 </label>
                 {selectedLineCount > 0 && (
@@ -1330,12 +1401,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         <span role="status" className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">
                           Remove {selectedLineCount} selected line{selectedLineCount === 1 ? '' : 's'}?
                         </span>
-                        <button type="button" onClick={() => setConfirmBulkRemove(false)} className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] px-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">Cancel</button>
-                        <button type="button" onClick={handleBulkRemoveLines} className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white">Confirm remove</button>
+                        <button type="button" onClick={() => setConfirmBulkRemove(false)} className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] px-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">{bi('Cancel', 'បោះបង់', lang)}</button>
+                        <button type="button" onClick={handleBulkRemoveLines} className="apple-btn-press h-7 rounded-[5px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white">{bi('Confirm remove', 'បញ្ជាក់លុប', lang)}</button>
                       </>
                     ) : (
                       <button type="button" onClick={() => setConfirmBulkRemove(true)} className="apple-btn-press h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#DC2626]/40 px-2.5 text-xs font-medium text-[#DC2626] dark:text-[#F87171]">
-                        <Trash2 className="h-3 w-3" /> Remove selected
+                        <Trash2 className="h-3 w-3" /> {bi('Remove selected', 'លុបជួរបានជ្រើស', lang)}
                       </button>
                     )}
                   </div>
@@ -1344,8 +1415,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
             )}
 
             {activeLines.length === 0 ? (
-              <div className="flex-1 px-5 py-12 text-center text-sm text-[#6b7280] dark:text-[#8B93A1]">
-                Enter numbers on the left (e.g.{' '}
+              <div className="km-label flex-1 px-5 py-12 text-center text-sm text-[#6b7280] dark:text-[#8B93A1]">
+                {bi('Enter numbers on the left (e.g.', 'សូមវាយលេខនៅខាងឆ្វេង (ឧ.', lang)}{' '}
                 <span className="font-mono-digits font-medium text-[#111827] dark:text-[#F3F4F6]">
                   213x100B
                 </span>
@@ -1353,22 +1424,22 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <span className="font-mono-digits font-medium text-[#111827] dark:text-[#F3F4F6]">
                   888-500BCD
                 </span>
-                , or{' '}
+                {lang === 'KM' ? ' ឬ ' : ', or '}
                 <span className="font-mono-digits font-medium text-[#111827] dark:text-[#F3F4F6]">
                   542
                 </span>
-                ) to preview rows and totals.
+                {bi(') to preview rows and totals.', ') ដើម្បីមើលតារាងសង្ខេប។', lang)}
               </div>
             ) : (
               <div className="flex-1 overflow-x-auto px-3 sm:px-4">
                 <table className="w-full min-w-[460px] border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
+                    <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
                       <th className="w-7 py-2 pr-1"><span className="sr-only">Select</span></th>
-                      <th className="py-2 pr-2">Number</th>
-                      <th className="py-2 px-2">Posts</th>
-                      <th className="py-2 px-2">Bet</th>
-                      <th className="py-2 pl-2 text-right">Subtotal</th>
+                      <th className="py-2 pr-2">{bi('Number', 'លេខ', lang)}</th>
+                      <th className="py-2 px-2">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
+                      <th className="py-2 px-2">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
+                      <th className="py-2 pl-2 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
@@ -1432,10 +1503,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                               </div>
                             </td>
 
-                            {/* 2. Compact 24x24px inline chips [ហូ][A][B][C][D] + [Lo] pill */}
+                            {/* 2. Compact inline chips (session-aware) + [Lo] pill */}
                             <td className="py-1 px-2 whitespace-nowrap align-middle">
                               <div className="inline-flex items-center gap-0.5">
-                                {ALL_POSTS.map((p) => {
+                                {sessionPosts.map((p) => {
                                   const isActive = !isLo && line.posts.includes(p);
                                   return (
                                     <button
@@ -1444,7 +1515,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                       onClick={() => handleToggleLinePost(line.id, p)}
                                       aria-pressed={isActive}
                                       title={POST_LABELS[p].en}
-                                      className={`apple-btn-press km-label h-6 w-6 inline-flex items-center justify-center rounded-[5px] text-xs font-medium transition-colors ${
+                                      className={`apple-btn-press km-label h-6 min-w-[22px] px-1 inline-flex items-center justify-center rounded-[5px] text-xs font-medium transition-colors ${
                                         isActive
                                           ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
                                           : 'text-[#9ca3af] dark:text-[#5B6475] hover:text-[#111827] dark:hover:text-[#D1D5DB]'
@@ -1460,13 +1531,18 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                   onClick={() => handleToggleLineLoMode(line.id)}
                                   aria-pressed={isLo}
                                   title="Toggle Lo (ឡូ) multi-hit S1 pool"
-                                  className={`apple-btn-press ml-1 h-6 px-1.5 inline-flex items-center justify-center rounded-[5px] text-xs font-medium transition-colors ${
+                                  className={`apple-btn-press ml-1 h-6 px-1.5 inline-flex items-center justify-center gap-1 rounded-[5px] text-xs font-medium transition-colors ${
                                     isLo
                                       ? 'bg-[#1F8F7A] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
                                       : 'text-[#9ca3af] dark:text-[#5B6475] hover:text-[#111827] dark:hover:text-[#D1D5DB]'
                                   }`}
                                 >
-                                  Lo
+                                  <span>Lo</span>
+                                  {isLo && (
+                                    <span className="font-mono-digits text-[10px] opacity-90">
+                                      ×{line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}
+                                    </span>
+                                  )}
                                 </button>
 
                                 {!isLo && line.posts.length === 0 && (
@@ -1667,19 +1743,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   key={tab}
                   type="button"
                   onClick={() => setOrderFilter(tab)}
-                  className={`apple-btn-press h-7 rounded-[5px] px-2.5 text-[11px] font-semibold ${
+                  className={`apple-btn-press km-label h-7 rounded-[5px] px-2.5 text-[11px] font-semibold ${
                     orderFilter === tab
                       ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
                       : 'text-[#374151] dark:text-[#8B93A1] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
                   }`}
                 >
                   {tab === 'ALL'
-                    ? 'All'
+                    ? bi('All', 'ទាំងអស់', lang)
                     : tab === 'ACTIVE'
-                    ? 'Active'
+                    ? bi('Active', 'សកម្ម', lang)
                     : tab === 'CREDIT'
-                    ? 'Credit'
-                    : 'Voided'}
+                    ? bi('Credit', 'ជំពាក់', lang)
+                    : bi('Voided', 'បានលុប', lang)}
                 </button>
               ))}
             </div>
@@ -1689,13 +1765,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
-                <th className="py-2 pr-3">Ticket #</th>
-                <th className="py-2 pr-3">Buyer</th>
-                <th className="py-2 pr-3">Lines Summary</th>
-                <th className="py-2 pr-3">Payment</th>
-                <th className="py-2 pr-3 text-right">Net Payable</th>
-                <th className="py-2 text-right">Actions</th>
+              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
+                <th className="py-2 pr-3">{bi('Ticket #', 'លេខសំបុត្រ', lang)}</th>
+                <th className="py-2 pr-3">{bi('Buyer', 'អតិថិជន', lang)}</th>
+                <th className="py-2 pr-3">{bi('Lines Summary', 'សង្ខេបលេខ', lang)}</th>
+                <th className="py-2 pr-3">{bi('Payment', 'ការទូទាត់', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Net Payable', 'សរុបត្រូវបង់', lang)}</th>
+                <th className="py-2 text-right">{bi('Actions', 'សកម្មភាព', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
@@ -1745,7 +1821,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             </span>
                             <span className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
                               ({l.allocationMode === 'LO'
-                                ? 'Lo'
+                                ? `Lo×${l.loSlotCount ?? (l.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}`
                                 : l.posts.map(formatPostBadge).join('')}
                               ) {l.currency === 'USD' ? `${l.originalAmount}$` : l.unitRateKHR.toLocaleString()}
                             </span>
@@ -1813,10 +1889,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         <button
                           type="button"
                           onClick={() => onViewInvoice(o)}
-                          className="apple-btn-press h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                          className="apple-btn-press km-label h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                         >
                           <FileText className="h-3 w-3" />
-                          <span>Invoice</span>
+                          <span>{bi('Invoice', 'វិក្កយបត្រ', lang)}</span>
                         </button>
                         {o.revisions.length > 0 && (
                           <button
@@ -1833,10 +1909,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStartEditOrder(o)}
-                              className="apple-btn-press h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#0066cc] dark:text-[#C9A86A]"
+                              className="apple-btn-press km-label h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#0066cc] dark:text-[#C9A86A]"
                             >
                               <Edit3 className="h-3 w-3" />
-                              <span>Edit</span>
+                              <span>{bi('Edit', 'កែប្រែ', lang)}</span>
                             </button>
                             <button
                               type="button"
@@ -1844,10 +1920,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                 setVoidPromptId(o.id);
                                 setVoidReasonInput('');
                               }}
-                              className="apple-btn-press h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#DC2626]/40 bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-[#DC2626]/10"
+                              className="apple-btn-press km-label h-7 inline-flex items-center gap-1 rounded-[5px] border border-[#DC2626]/40 bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-[#DC2626]/10"
                             >
                               <XCircle className="h-3 w-3" />
-                              <span>Void</span>
+                              <span>{bi('Void', 'លុប', lang)}</span>
                             </button>
                           </>
                         )}

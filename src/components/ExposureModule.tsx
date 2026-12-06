@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import {
-  ALL_POSTS,
   AppSettings,
   BatchOrder,
+  getSessionPosts,
+  isPostAllowedInSession,
   POST_LABELS,
   PostId,
+  SessionId,
   SkuTier,
 } from '../types/pos';
 import {
@@ -18,27 +20,45 @@ import {
 import { computeSessionExposure, getPostExposureTotals } from '../utils/riskEngine';
 
 interface ExposureModuleProps {
+  selectedSession?: SessionId;
   sessionOrders: BatchOrder[];
   settings: AppSettings;
   onUpdateThreshold: (thresholdKHR: number) => void;
 }
 
 export const ExposureModule: React.FC<ExposureModuleProps> = ({
+  selectedSession = 'PM_1630',
   sessionOrders,
   settings,
   onUpdateThreshold,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+  const sessionPosts = useMemo(() => getSessionPosts(selectedSession), [selectedSession]);
 
   const [channelFilter, setChannelFilter] = useState<PostId | 'ALL' | 'LO'>('ALL');
   const [tierFilter, setTierFilter] = useState<SkuTier | 'ALL'>('ALL');
   const [searchNum, setSearchNum] = useState<string>('');
   const [onlyHighThreshold, setOnlyHighThreshold] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (
+      channelFilter !== 'ALL' &&
+      channelFilter !== 'LO' &&
+      !isPostAllowedInSession(channelFilter, selectedSession)
+    ) {
+      setChannelFilter('ALL');
+    }
+  }, [channelFilter, selectedSession]);
+
   const allExposures = useMemo(
-    () => computeSessionExposure(sessionOrders, settings.riskAlertThresholdKHR),
-    [sessionOrders, settings.riskAlertThresholdKHR]
+    () =>
+      computeSessionExposure(
+        sessionOrders,
+        settings.riskAlertThresholdKHR,
+        selectedSession
+      ),
+    [sessionOrders, settings.riskAlertThresholdKHR, selectedSession]
   );
 
   const postTotals = useMemo(() => getPostExposureTotals(allExposures), [allExposures]);
@@ -69,8 +89,12 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Allocation Monitor', 'តាមដានការបែងចែក និងកម្រិតកូដ', lang)}
             </h2>
-            <p className="text-xs text-[#6b7280] dark:text-[#8B93A1]">
-              Sorted by highest projected payout liability per post (ហូ, A, B, C, D, Lo).
+            <p className="km-label text-xs text-[#6b7280] dark:text-[#8B93A1]">
+              {bi(
+                `Sorted by highest projected payout liability per post (${sessionPosts.join(', ')}, Lo).`,
+                `តម្រៀបតាមទំហំសងខ្ពស់បំផុតតាមប៉ុស្តិ៍ (${sessionPosts.join(', ')}, Lo)។`,
+                lang
+              )}
             </p>
           </div>
 
@@ -100,21 +124,25 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               type="button"
               onClick={() => setOnlyHighThreshold((v) => !v)}
               aria-pressed={onlyHighThreshold}
-              className={`apple-btn-press mt-5 h-9 inline-flex items-center gap-1.5 rounded-md border px-3 text-xs font-medium tabular-nums ${
+              className={`apple-btn-press km-label mt-5 h-9 inline-flex items-center gap-1.5 rounded-md border px-3 text-xs font-medium tabular-nums ${
                 onlyHighThreshold
                   ? 'border-[#DC2626]/60 bg-[#DC2626]/12 text-[#DC2626] dark:text-[#FCA5A5]'
                   : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
               }`}
             >
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>Exceeds Cap ({highThresholdCount})</span>
+              <span>{bi('Exceeds Cap', 'លើសកម្រិត', lang)} ({highThresholdCount})</span>
             </button>
           </div>
         </div>
 
-        {/* 6-Channel Peak Liability Summary Strip (ហូ, A, B, C, D, Lo) */}
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
-          {ALL_POSTS.map((post) => {
+        {/* Channel Peak Liability Summary Strip (session-aware) */}
+        <div
+          className={`mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 ${
+            selectedSession === 'PM_1630' ? 'lg:grid-cols-5' : 'md:grid-cols-5'
+          }`}
+        >
+          {sessionPosts.map((post) => {
             const pStat = postTotals[post];
             const isSelected = channelFilter === post;
             return (
@@ -129,13 +157,13 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 }`}
               >
                 <div className="km-label text-[11px] font-medium opacity-80">
-                  {POST_LABELS[post].en}
+                  {lang === 'KM' ? POST_LABELS[post].km : POST_LABELS[post].en}
                 </div>
                 <div className="mt-1 font-mono-digits text-base font-semibold">
                   {formatKHR(pStat.maxLiabilityKHR)}
                 </div>
-                <div className="mt-0.5 text-[11px] opacity-70 tabular-nums">
-                  Peak single payout
+                <div className="km-label mt-0.5 text-[11px] opacity-70 tabular-nums">
+                  {bi('Peak single payout', 'សងអតិបរមាមួយលេខ', lang)}
                 </div>
               </button>
             );
@@ -156,8 +184,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <div className="mt-1 font-mono-digits text-base font-semibold">
               {formatKHR(postTotals.LO.maxLiabilityKHR)}
             </div>
-            <div className="mt-0.5 text-[11px] opacity-70 tabular-nums">
-              Peak per-hit payout
+            <div className="km-label mt-0.5 text-[11px] opacity-70 tabular-nums">
+              {bi('Peak per-hit payout', 'សងអតិបរមាក្នុងមួយប៉ុស្តិ៍', lang)}
             </div>
           </button>
         </div>
@@ -171,15 +199,15 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setChannelFilter('ALL')}
-                className={`apple-btn-press h-8 rounded-[5px] px-2.5 text-xs font-medium ${
+                className={`apple-btn-press km-label h-8 rounded-[5px] px-2.5 text-xs font-medium ${
                   channelFilter === 'ALL'
                     ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
                     : 'text-[#374151] dark:text-[#8B93A1]'
                 }`}
               >
-                All
+                {bi('All', 'ទាំងអស់', lang)}
               </button>
-              {ALL_POSTS.map((p) => (
+              {sessionPosts.map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -230,7 +258,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               type="text"
               value={searchNum}
               onChange={(e) => setSearchNum(e.target.value)}
-              placeholder="Filter number (e.g. 68)..."
+              placeholder={bi('Filter number (e.g. 68)...', 'ច្រោះតាមលេខ (ឧ. 68)...', lang)}
               className="h-9 rounded-md border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] pl-8 pr-3 font-mono-digits text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
@@ -239,21 +267,21 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
-                <th className="py-2 pr-3">Number</th>
-                <th className="py-2 pr-3">Post / Mode</th>
-                <th className="py-2 pr-3">Type</th>
-                <th className="py-2 pr-3 text-right">Tickets</th>
-                <th className="py-2 pr-3 text-right">Total Bet Volume</th>
-                <th className="py-2 pr-3 text-right">Projected Payout</th>
-                <th className="py-2 text-right">Cap Status</th>
+              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
+                <th className="py-2 pr-3">{bi('Number', 'លេខ', lang)}</th>
+                <th className="py-2 pr-3">{bi('Post / Mode', 'ប៉ុស្តិ៍ / ប្រភេទ', lang)}</th>
+                <th className="py-2 pr-3">{bi('Type', 'ខ្ទង់', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Tickets', 'សំបុត្រ', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Total Bet Volume', 'ទឹកប្រាក់សរុប', lang)}</th>
+                <th className="py-2 pr-3 text-right">{bi('Projected Payout', 'ប្រាក់សងប៉ាន់ស្មាន', lang)}</th>
+                <th className="py-2 text-right">{bi('Cap Status', 'ស្ថានភាពកម្រិត', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
               {filteredExposures.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-xs text-[#6b7280] dark:text-[#8B93A1]">
-                    No allocation entries match your filters.
+                  <td colSpan={7} className="km-label py-8 text-center text-xs text-[#6b7280] dark:text-[#8B93A1]">
+                    {bi('No allocation entries match your filters.', 'គ្មានទិន្នន័យត្រូវនឹងការច្រោះទេ។', lang)}
                   </td>
                 </tr>
               ) : (

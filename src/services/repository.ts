@@ -3,12 +3,20 @@ import {
   BatchOrder,
   BuyerProfile,
   ChannelMatrixMap,
+  isPostAllowedInSession,
   LedgerPayment,
   OrderLine,
+  PM_STATION_REGIONS,
   PostId,
+  RegionCycleColumn,
+  RegionId,
   WindowReferenceRecord,
 } from '../types/pos';
-import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
+import {
+  createSeedDataset,
+  DEFAULT_LO_RULE_BY_SESSION,
+  DEFAULT_SETTINGS,
+} from '../data/seedData';
 import { parseBackup } from './backup';
 
 export interface AppStateSnapshot {
@@ -49,7 +57,9 @@ const STORAGE_WRITE_LOCK = `${STORAGE_KEY}:exclusive-write`;
 
 function migratePostId(p: string): PostId {
   if (p === 'HO' || p === 'ហូ') return 'ហូ';
-  if (p === 'A' || p === 'B' || p === 'C' || p === 'D') return p;
+  if (p === 'A' || p === 'B' || p === 'C' || p === 'D' || p === 'F' || p === 'I' || p === 'N') {
+    return p;
+  }
   return 'A';
 }
 
@@ -58,7 +68,9 @@ function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
     ...o,
     lines: o.lines.map((l): OrderLine => {
       const legacyLine = l as OrderLine & { standardRegions?: unknown };
-      const rawPosts = (l.posts as unknown as string[]).map(migratePostId);
+      const rawPosts = (l.posts as unknown as string[])
+        .map(migratePostId)
+        .filter((p) => isPostAllowedInSession(p, o.session));
       const uniquePosts = Array.from(new Set(rawPosts));
       const allocationMode =
         (l.allocationMode as string | undefined) === 'STANDARD' ? 'LO' : l.allocationMode;
@@ -70,7 +82,10 @@ function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
         originalAmount: l.originalAmount ?? l.unitRateKHR,
       };
       if (allocationMode === 'LO') {
-        migrated.loRegions = ['S1'];
+        const validRegions = (l.loRegions ?? []).filter((r): r is RegionId =>
+          PM_STATION_REGIONS.includes(r)
+        );
+        migrated.loRegions = validRegions.length > 0 ? validRegions : ['S1'];
       }
       if ('standardRegions' in legacyLine) {
         delete (migrated as OrderLine & { standardRegions?: unknown }).standardRegions;
@@ -87,7 +102,7 @@ function migrateWindowResults(
   for (const [k, rec] of Object.entries(windowResults)) {
     const rawPosts = rec.posts as unknown as Record<
       string,
-      { twoDigit: string; threeDigit: string }
+      { twoDigit: string; threeDigit: string; twoDigits?: string[]; threeDigits?: string[] }
     >;
     const migratedPosts: ChannelMatrixMap = {
       'ហូ': rawPosts['ហូ'] ?? rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
@@ -95,8 +110,22 @@ function migrateWindowResults(
       B: rawPosts.B ?? { twoDigit: '', threeDigit: '' },
       C: rawPosts.C ?? { twoDigit: '', threeDigit: '' },
       D: rawPosts.D ?? { twoDigit: '', threeDigit: '' },
+      F: rawPosts.F ?? { twoDigit: '', threeDigit: '' },
+      I: rawPosts.I ?? { twoDigit: '', threeDigit: '' },
+      N: rawPosts.N ?? { twoDigit: '', threeDigit: '' },
     };
-    const migratedRegions = rec.regions?.S1 ? { S1: rec.regions.S1 } : undefined;
+    let migratedRegions: Partial<Record<RegionId, RegionCycleColumn>> | undefined;
+    if (rec.regions) {
+      const nextRegions: Partial<Record<RegionId, RegionCycleColumn>> = {};
+      for (const rid of PM_STATION_REGIONS) {
+        if (rec.regions[rid]) {
+          nextRegions[rid] = rec.regions[rid];
+        }
+      }
+      if (Object.keys(nextRegions).length > 0) {
+        migratedRegions = nextRegions;
+      }
+    }
     out[k] = {
       ...rec,
       posts: migratedPosts,
@@ -242,7 +271,24 @@ export class LocalStorageRepository implements StorageRepository {
         orders: existingOrders,
         windowResults: existingWindows,
         payments: Array.isArray(parsed.payments) ? parsed.payments : [],
-        settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...parsed.settings,
+          loRuleConfig: {
+            ...DEFAULT_SETTINGS.loRuleConfig!,
+            ...(parsed.settings?.loRuleConfig ?? {}),
+          },
+          loRuleBySession: {
+            PM_1630: {
+              ...DEFAULT_LO_RULE_BY_SESSION.PM_1630,
+              ...(parsed.settings?.loRuleBySession?.PM_1630 ?? {}),
+            },
+            EV_1830: {
+              ...DEFAULT_LO_RULE_BY_SESSION.EV_1830,
+              ...(parsed.settings?.loRuleBySession?.EV_1830 ?? {}),
+            },
+          },
+        },
       };
     } catch (error) {
       if (error instanceof RepositoryStorageError) throw error;
