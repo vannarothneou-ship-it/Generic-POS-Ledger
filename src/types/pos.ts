@@ -1,15 +1,14 @@
-export type PostId = 'HO' | 'A' | 'B' | 'C' | 'D' | 'F';
+export type PostId = 'ហូ' | 'A' | 'B' | 'C' | 'D';
 
-export const ALL_POSTS: PostId[] = ['HO', 'A', 'B', 'C', 'D', 'F'];
+export const ALL_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 
 export const POST_LABELS: Record<PostId, { en: string; km: string; short: string }> = {
-  HO: { en: 'Channel HO', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
-  A: { en: 'Channel A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
-  B: { en: 'Channel B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
-  C: { en: 'Channel C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
-  D: { en: 'Channel D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
-  F: { en: 'Channel F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
+  'ហូ': { en: 'Post ហូ (Ho)', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
+  A: { en: 'Post A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
+  B: { en: 'Post B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
+  C: { en: 'Post C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
+  D: { en: 'Post D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
 };
 
 export type SessionId = 'PM_1630' | 'EV_1830';
@@ -34,7 +33,7 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffTimeLabel: '4:15 PM',
     cutoffHour: 16,
     cutoffMinute: 15,
-    sourceName: 'Cycle-A Standard (Region 01-03)',
+    sourceName: 'S1 Draw Sheet (4:30 PM)',
     enName: 'Afternoon 4:30 PM',
     kmName: 'វគ្គរសៀល ៤:៣០',
   },
@@ -45,21 +44,21 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffTimeLabel: '6:15 PM',
     cutoffHour: 18,
     cutoffMinute: 15,
-    sourceName: 'Cycle-B Standard (Zone 01)',
+    sourceName: 'S1 Draw Sheet (6:30 PM)',
     enName: 'Evening 6:30 PM',
     kmName: 'វគ្គល្ងាច ៦:៣០',
   },
 };
 
 export type SkuTier = 'TIER_2' | 'TIER_3';
-export type AllocationMode = 'CHANNEL' | 'STANDARD';
+export type AllocationMode = 'CHANNEL' | 'LO';
 export type OrderCurrency = 'KHR' | 'USD';
 export type PaymentMode = 'CASH' | 'CREDIT';
 export type OrderStatus = 'ACTIVE' | 'VOIDED';
 export type ThemeMode = 'light' | 'dark';
 
-export type RegionId = 'S1' | 'S2' | 'S3';
-export const ALL_REGIONS: RegionId[] = ['S1', 'S2', 'S3'];
+export type RegionId = 'S1';
+export const ALL_REGIONS: RegionId[] = ['S1'];
 
 export type BatchTierKey =
   | 'tier8'
@@ -78,7 +77,7 @@ export interface RegionCycleColumn {
   tiers: Partial<Record<BatchTierKey, string[]>>;
 }
 
-export interface StandardPoolEntry {
+export interface LoPoolEntry {
   number: string;
   skuTier: SkuTier;
   regionId: RegionId;
@@ -123,7 +122,7 @@ export interface OrderLine {
   rateOrigin?: 'EXPLICIT' | 'INHERITED' | 'QUICK_PRICE';
   channelOrigin?: 'EXPLICIT' | 'PINNED' | 'GLOBAL';
   posts: PostId[];
-  standardRegions?: RegionId[];
+  loRegions?: RegionId[];
   lineGrossKHR: number;
 }
 
@@ -283,7 +282,7 @@ export interface OrderMatchDetail {
   allocationMode?: AllocationMode;
   post: PostId;
   regionId?: RegionId;
-  matchMultiplierCount?: number; // N matches for STANDARD channel orders
+  matchMultiplierCount?: number; // N matches for LO (ឡូ) orders
   skuTier: SkuTier;
   matchedNumber: string;
   unitRateKHR: number;
@@ -309,7 +308,7 @@ export interface CustomerSettlementPreview {
   netBilledKHR: number;
   unpaidCreditKHR: number;
   channelRebateKHR: number;
-  standardRebateKHR: number;
+  loRebateKHR: number;
   totalRebateKHR: number;
   /** Positive = Operator owes Customer settlement; Negative = Customer owes Operator */
   netSettlementToBuyerKHR: number;

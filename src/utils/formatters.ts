@@ -106,11 +106,11 @@ export function formatSessionText(session: SessionId, lang: LanguageMode): strin
 }
 
 export function formatPostBadge(post: PostId): string {
-  return post === 'HO' ? 'ហូ' : post;
+  return post;
 }
 
 export function formatSkuTierLabel(skuTier: SkuTier): string {
-  return skuTier === 'TIER_2' ? 'Tier-2' : 'Tier-3';
+  return skuTier === 'TIER_2' ? '2D' : '3D';
 }
 
 export function bi(en: string, km: string, lang: LanguageMode): string {

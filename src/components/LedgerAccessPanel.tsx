@@ -144,7 +144,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
 
   if (!configured) {
     return (
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-4 dark:border-[#222730] dark:bg-[#12151A]" aria-labelledby="ledger-access-title">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-4 dark:border-[#262B36] dark:bg-[#161920]" aria-labelledby="ledger-access-title">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="ledger-access-title" className="text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -209,7 +209,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
   };
 
   return (
-    <section className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-4 dark:border-[#222730] dark:bg-[#12151A]" aria-labelledby="ledger-access-title">
+    <section className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-4 dark:border-[#262B36] dark:bg-[#161920]" aria-labelledby="ledger-access-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="ledger-access-title" className="text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -238,7 +238,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
+              className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
             />
           </label>
           <label className="grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
@@ -249,7 +249,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
+              className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
             />
           </label>
           <button type="submit" disabled={busy || authState.status === 'initializing'} className="apple-btn-primary min-h-[40px] rounded-[6px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50">
@@ -260,7 +260,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
 
       {authState.status === 'signed_in' && (
         <div className="mt-4 grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] px-3 py-2 dark:border-[#2A303C] dark:bg-[#171B22]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] px-3 py-2 dark:border-[#262B36] dark:bg-[#1E232D]">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">{authState.user.email ?? authState.user.id}</div>
               <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">Authenticated with Supabase Auth</div>
@@ -277,7 +277,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                 value={selectedEntityId}
                 onChange={(event) => setSelectedEntityId(event.target.value)}
                 disabled={loadingEntities || entities.length === 0}
-                className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#F3F4F6]"
+                className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
               >
                 {entities.length === 0 ? <option value="">No ledger entities yet</option> : entities.map((entity) => (
                   <option key={entity.id} value={entity.id}>{entity.name} · {entity.memberRole}</option>
@@ -300,7 +300,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                   value={entityName}
                   onChange={(event) => setEntityName(event.target.value)}
                   placeholder="Business or organization name"
-                  className="min-h-[40px] min-w-0 flex-1 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#2A303C] dark:bg-[#171B22] dark:text-[#F3F4F6]"
+                  className="min-h-[40px] min-w-0 flex-1 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
                 />
                 <button type="submit" disabled={busy || entityName.trim().length === 0} className="apple-btn-primary min-h-[40px] rounded-[6px] px-3 text-xs font-semibold disabled:opacity-50">
                   Create
@@ -310,7 +310,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
             </form>
           </div>
           {selectedEntityId && coverage.status !== 'idle' && (
-            <section className="rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] p-3 dark:border-[#2A303C] dark:bg-[#171B22]" aria-labelledby="ledger-coverage-title">
+            <section className="rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] p-3 dark:border-[#262B36] dark:bg-[#1E232D]" aria-labelledby="ledger-coverage-title">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 id="ledger-coverage-title" className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {bi('POS ↔ ledger source coverage', 'ការផ្គូផ្គងប្រភព POS ↔ Ledger', languageMode)}

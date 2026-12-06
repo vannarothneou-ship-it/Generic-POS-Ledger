@@ -1,26 +1,26 @@
-import { ALL_POSTS, ALL_REGIONS, ABCD_POSTS, OrderLine, PostId, RegionId } from '../types/pos';
+import { ALL_POSTS, ABCD_POSTS, OrderLine, PostId } from '../types/pos';
 import { recalcLineSubtotal } from './parser';
 
 /**
- * Pure POS line-edit operations. These deliberately preserve the existing
- * operator-facing stepping, allocation defaults, and FX conversion behavior.
+ * Pure POS line-edit operations for posts ['ហូ', 'A', 'B', 'C', 'D'],
+ * Lo (ឡូ) mode, bet rate stepping, and KHR/USD currency toggling.
  */
 export function toggleLinePost(lines: OrderLine[], lineId: string, post: PostId, rate: number): OrderLine[] {
   return lines.map((line) => {
     if (line.id !== lineId) return line;
-    const basePosts = line.allocationMode === 'STANDARD' ? [] : line.posts;
+    const basePosts = line.allocationMode === 'LO' ? [] : line.posts;
     const exists = basePosts.includes(post);
     const nextPosts = exists
       ? basePosts.filter((candidate) => candidate !== post)
       : ALL_POSTS.filter((candidate) => basePosts.includes(candidate) || candidate === post);
     return recalcLineSubtotal(
-      { ...line, allocationMode: 'CHANNEL', posts: nextPosts, standardRegions: undefined },
+      { ...line, allocationMode: 'CHANNEL', posts: nextPosts, loRegions: undefined },
       rate
     );
   });
 }
 
-export function toggleLineStandardMode(
+export function toggleLineLoMode(
   lines: OrderLine[],
   lineId: string,
   selectedPosts: PostId[],
@@ -28,7 +28,7 @@ export function toggleLineStandardMode(
 ): OrderLine[] {
   return lines.map((line) => {
     if (line.id !== lineId) return line;
-    if (line.allocationMode === 'STANDARD') {
+    if (line.allocationMode === 'LO') {
       const restoredPosts =
         line.posts.length > 0
           ? line.posts
@@ -36,34 +36,12 @@ export function toggleLineStandardMode(
           ? [...selectedPosts]
           : [...ABCD_POSTS];
       return recalcLineSubtotal(
-        { ...line, allocationMode: 'CHANNEL', posts: restoredPosts, standardRegions: undefined },
+        { ...line, allocationMode: 'CHANNEL', posts: restoredPosts, loRegions: undefined },
         rate
       );
     }
     return recalcLineSubtotal(
-      { ...line, allocationMode: 'STANDARD', posts: [], standardRegions: ['S1'] },
-      rate
-    );
-  });
-}
-
-export function toggleLineStandardRegion(
-  lines: OrderLine[],
-  lineId: string,
-  regionId: RegionId,
-  rate: number
-): OrderLine[] {
-  return lines.map((line) => {
-    if (line.id !== lineId) return line;
-    const current: RegionId[] =
-      line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
-    const exists = current.includes(regionId);
-    const next = exists
-      ? current.filter((region) => region !== regionId)
-      : ALL_REGIONS.filter((region) => current.includes(region) || region === regionId);
-    if (next.length === 0) return line;
-    return recalcLineSubtotal(
-      { ...line, allocationMode: 'STANDARD', posts: [], standardRegions: next },
+      { ...line, allocationMode: 'LO', posts: [], loRegions: ['S1'] },
       rate
     );
   });

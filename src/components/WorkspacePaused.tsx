@@ -1,9 +1,9 @@
 export function WorkspacePaused() {
   return (
-    <main className="min-h-screen bg-[#f4f6f9] px-4 py-12 text-[#111827] dark:bg-[#0B0D10] dark:text-[#F3F4F6] sm:px-6">
+    <main className="min-h-screen bg-[#f4f6f9] px-4 py-12 text-[#111827] dark:bg-[#0F1115] dark:text-[#F3F4F6] sm:px-6">
       <section
         aria-labelledby="workspace-paused-title"
-        className="mx-auto mt-12 max-w-2xl rounded-lg border border-[#dce1e8] bg-white p-6 shadow-sm dark:border-[#222730] dark:bg-[#12151A] sm:p-9"
+        className="mx-auto mt-12 max-w-2xl rounded-lg border border-[#dce1e8] bg-white p-6 shadow-sm dark:border-[#262B36] dark:bg-[#161920] sm:p-9"
       >
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6b7280] dark:text-[#9aa3af]">
           Generic POS Ledger

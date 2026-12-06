@@ -54,13 +54,13 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   return (
     <div className="space-y-4">
       {/* Display, Accessibility & Currency Preferences */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
-        <div className="border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+        <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             {bi('Display Accessibility & Operator Settings', 'ការកំណត់អេក្រង់ និងប្រព័ន្ធប្រតិបត្តិករ', lang)}
           </h2>
-          <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#7D8590]">
-            Display scaling, light/dark theme, high-contrast ledger styling, FX rate, and default Tier-2/Tier-3 rate factors.
+          <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#8B93A1]">
+            Display scaling, light/dark theme, high-contrast ledger styling, FX rate, and default 2D / 3D payout multipliers.
           </p>
         </div>
 
@@ -86,7 +86,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                   className={`apple-btn-press h-9 rounded-[6px] border px-2.5 text-xs font-semibold tabular-nums ${
                     settings.displayScale === opt.id
                       ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                      : 'border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] text-[#374151] dark:text-[#D1D5DB]'
+                      : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
                   }`}
                 >
                   {opt.label}
@@ -107,7 +107,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                   onClick={() =>
                     onUpdateSettings({ themeMode: isDark ? 'light' : 'dark' })
                   }
-                  className="apple-btn-press h-9 w-full inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]"
+                  className="apple-btn-press h-9 w-full inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]"
                 >
                   {isDark ? (
                     <>
@@ -132,8 +132,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                   aria-pressed={settings.highContrast}
                   className={`apple-btn-press h-9 w-full rounded-[6px] border px-3 text-xs font-semibold ${
                     settings.highContrast
-                      ? 'border-[#111827] dark:border-[#F3F4F6] bg-[#111827] dark:bg-[#F3F4F6] text-white dark:text-[#0B0D10]'
-                      : 'border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] text-[#111827] dark:text-[#F3F4F6]'
+                      ? 'border-[#111827] dark:border-[#F3F4F6] bg-[#111827] dark:bg-[#F3F4F6] text-white dark:text-[#0F1115]'
+                      : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]'
                   }`}
                 >
                   {settings.highContrast ? 'High: ON' : 'Standard'}
@@ -145,7 +145,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
                 Labels Language
               </span>
-              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
                 {(
                   [
                     { id: 'BILINGUAL', label: 'EN + KM' },
@@ -160,7 +160,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     className={`apple-btn-press km-label h-8 rounded-[5px] text-xs font-semibold ${
                       settings.languageMode === lOpt.id
                         ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                        : 'text-[#374151] dark:text-[#7D8590]'
+                        : 'text-[#374151] dark:text-[#8B93A1]'
                     }`}
                   >
                     {lOpt.label}
@@ -191,7 +191,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     onUpdateSettings({ exchangeRateKHRPerUSD: v });
                   }
                 }}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -199,7 +199,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <span className="mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
                 Currency Display
               </span>
-              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
                 {(['BOTH', 'KHR', 'USD'] as CurrencyDisplay[]).map((c) => (
                   <button
                     key={c}
@@ -208,7 +208,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     className={`apple-btn-press h-8 rounded-[5px] text-xs font-semibold ${
                       settings.currencyDisplay === c
                         ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                        : 'text-[#374151] dark:text-[#7D8590]'
+                        : 'text-[#374151] dark:text-[#8B93A1]'
                     }`}
                   >
                     {c}
@@ -220,7 +220,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         </div>
 
         {/* Operator Name & Rate Factors */}
-        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#edf0f5] dark:border-[#222730] pt-4 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#edf0f5] dark:border-[#262B36] pt-4 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
               Operator / Receipt Header Name
@@ -229,12 +229,12 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               type="text"
               value={settings.hostName}
               onChange={(e) => onUpdateSettings({ hostName: e.target.value })}
-              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
           <div>
             <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              Default Tier-2 (2 លេខ) Rate Factor
+              Default 2D Payout Rate (x)
             </label>
             <input
               type="number"
@@ -242,12 +242,12 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               onChange={(e) =>
                 onUpdateSettings({ defaultRateFactorT2: Math.max(10, Number(e.target.value) || 80) })
               }
-              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
           <div>
             <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              Default Tier-3 (3 លេខ) Rate Factor
+              Default 3D Payout Rate (x)
             </label>
             <input
               type="number"
@@ -255,21 +255,21 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               onChange={(e) =>
                 onUpdateSettings({ defaultRateFactorT3: Math.max(100, Number(e.target.value) || 700) })
               }
-              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+              className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
         </div>
       </section>
 
       {/* Customer & Partner Profiles */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <div>
             <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Customer & Partner Profiles', 'បញ្ជីអតិថិជន និងដៃគូ', lang)} ({buyers.length})
             </h3>
-            <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#7D8590]">
-              Each profile defines commission discount % (កាត់ទឹក), Tier-2 / Tier-3 rate factors, default Cash vs. Credit ledger, and session budget cap.
+            <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#8B93A1]">
+              Each profile defines commission discount % (កាត់ទឹក), 2D / 3D payout multipliers, default Cash vs. Credit ledger, and session budget cap.
             </p>
           </div>
           <button
@@ -285,23 +285,23 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
                 <th className="py-2 pr-3">Name</th>
                 <th className="py-2 pr-3">Role</th>
                 <th className="py-2 pr-3 text-right">Discount</th>
-                <th className="py-2 pr-3 text-right">Tier-2 / Tier-3</th>
+                <th className="py-2 pr-3 text-right">2D / 3D</th>
                 <th className="py-2 pr-3 text-right">Budget Cap</th>
                 <th className="py-2 pr-3">Default Pay</th>
                 <th className="py-2 text-right">Edit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#edf0f5] dark:divide-[#222730]">
+            <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
               {buyers.map((b) => (
-                <tr key={b.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]/70">
+                <tr key={b.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70">
                   <td className="py-2.5 pr-3">
                     <div className="font-medium text-[#111827] dark:text-[#F3F4F6]">{b.name}</div>
                     {b.phone && (
-                      <div className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#7D8590]">{b.phone}</div>
+                      <div className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#8B93A1]">{b.phone}</div>
                     )}
                   </td>
                   <td className="py-2.5 pr-3 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
@@ -323,7 +323,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => openEditBuyer(b)}
-                      className="apple-btn-press h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                      className="apple-btn-press h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                     >
                       Edit
                     </button>
@@ -336,7 +336,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
       </section>
 
       {/* Supabase-Ready Schema & Demo Data Reset */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
@@ -344,7 +344,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                 Data Architecture &amp; 30-Day Demo Reset
               </h3>
-              <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
+              <p className="text-xs text-[#6b7280] dark:text-[#8B93A1]">
                 Local browser storage with versioned JSON backup export. Keep backup files securely; they contain customer and financial records.
               </p>
             </div>
@@ -419,7 +419,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="apple-btn-press h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#DC2626]/45 bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] hover:bg-[#DC2626]/10"
+                className="apple-btn-press h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#DC2626]/45 bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] hover:bg-[#DC2626]/10"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Reset Demo Dataset</span>
@@ -439,7 +439,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                  className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
                 >
                   Cancel
                 </button>
@@ -449,7 +449,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         </div>
 
         {showSchema && (
-          <pre className="mt-4 overflow-x-auto rounded-[6px] border border-[#2A303C] bg-[#0B0D10] p-4 font-mono text-xs leading-relaxed text-[#F3F4F6]">
+          <pre className="mt-4 overflow-x-auto rounded-[6px] border border-[#262B36] bg-[#0F1115] p-4 font-mono text-xs leading-relaxed text-[#F3F4F6]">
             {SUPABASE_SCHEMA_SQL}
           </pre>
         )}

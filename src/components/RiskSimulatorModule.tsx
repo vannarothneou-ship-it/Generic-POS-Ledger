@@ -71,14 +71,14 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   return (
     <div className="space-y-4">
       {/* 1. Monte Carlo 10,000-Run Margin Simulator */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <div>
             <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Monte Carlo Margin & Scenario Simulator (10,000 Runs)', 'ការវិភាគប្រាក់ចំណេញ និងសេណារីយ៉ូ (១០,០០០ ដង)', lang)}
             </h2>
-            <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
-              Simulates 10,000 random iterations across Channels ហូ, A, B, C, D, F &amp; S against active session orders ({monteCarlo.executedMs}ms).
+            <p className="text-xs text-[#6b7280] dark:text-[#8B93A1]">
+              Simulates 10,000 random draws across Posts ហូ, A, B, C, D &amp; Lo (S1) against active session tickets ({monteCarlo.executedMs}ms).
             </p>
           </div>
           <button
@@ -93,12 +93,12 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
 
         {/* 4 Key Monte Carlo Outcome Metrics */}
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               Probability of Positive Margin
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
                 monteCarlo.probabilityOfProfitPct >= 60
                   ? 'text-[#1F8F7A] dark:text-[#34D399]'
                   : monteCarlo.probabilityOfProfitPct >= 45
@@ -113,12 +113,12 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               Expected Median Margin (P50)
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
                 monteCarlo.p50ProfitKHR >= 0
                   ? 'text-[#1F8F7A] dark:text-[#34D399]'
                   : 'text-[#DC2626] dark:text-[#FCA5A5]'
@@ -131,12 +131,12 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               P10 Downside (10% Tail)
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
                 monteCarlo.p10ProfitKHR >= 0
                   ? 'text-[#1F8F7A] dark:text-[#34D399]'
                   : 'text-[#DC2626] dark:text-[#FCA5A5]'
@@ -149,11 +149,11 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               P90 Upside (90th Percentile)
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-bold text-[#1F8F7A] dark:text-[#34D399]">
+            <div className="mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold text-[#1F8F7A] dark:text-[#34D399]">
               {formatKHR(monteCarlo.p90ProfitKHR)}
             </div>
             <div className="mt-1 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
@@ -163,7 +163,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         </div>
 
         {/* Margin Distribution Chart */}
-        <div className="mt-4 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] p-4">
+        <div className="mt-4 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
               <TrendingUp className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
@@ -184,7 +184,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                     {bucket.label} KHR
                   </div>
                   <div className="col-span-5 sm:col-span-7">
-                    <div className="h-4 w-full rounded-[3px] bg-[#e2e8f0] dark:bg-[#0B0D10] overflow-hidden">
+                    <div className="h-4 w-full rounded-[3px] bg-[#e2e8f0] dark:bg-[#0F1115] overflow-hidden">
                       <div
                         className={`h-full transition-all ${
                           bucket.isProfitZone ? 'bg-[#1F8F7A]' : 'bg-[#DC2626]'
@@ -206,15 +206,15 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
       {/* 2. Interactive What-If Scenario Stress Tester & Auto-Rebalance Advisor */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* What-If Stress Tester */}
-        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
+        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
             <div className="flex items-center gap-2">
               <Sliders className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
               <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                 {bi('What-If Scenario Stress Tester', 'តេស្តសាកល្បងសេណារីយ៉ូផ្គូផ្គង', lang)}
               </h3>
             </div>
-            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
               <button
                 type="button"
                 onClick={() => setStressMode('WORST_CASE')}
@@ -241,66 +241,66 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
           </div>
 
           <div className="mt-3.5 space-y-3">
-            {/* Tier-2 Match Stepper */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
+            {/* 2D Match Stepper */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3">
               <div>
                 <div className="km-label text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  If orders match <span className="font-mono-digits">{matchesT2}</span> Tier-2 (2 លេខ) codes
+                  If draw matches <span className="font-mono-digits">{matchesT2}</span> 2D numbers
                 </div>
-                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                  Test 0 to 5 matched Tier-2 channel codes
+                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
+                  Test 0 to 5 matched 2D post numbers
                 </div>
               </div>
-              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A]">
+              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920]">
                 <button
                   type="button"
                   onClick={() => setMatchesT2((v) => Math.max(0, v - 1))}
-                  aria-label="Decrease Tier-2 match count"
-                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
+                  aria-label="Decrease 2D match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="font-mono-digits min-w-[36px] text-center text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                <span className="font-mono-digits min-w-[36px] text-center text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {matchesT2}
                 </span>
                 <button
                   type="button"
                   onClick={() => setMatchesT2((v) => Math.min(5, v + 1))}
-                  aria-label="Increase Tier-2 match count"
-                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
+                  aria-label="Increase 2D match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Tier-3 Match Stepper */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
+            {/* 3D Match Stepper */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3">
               <div>
                 <div className="km-label text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  If orders match <span className="font-mono-digits">{matchesT3}</span> Tier-3 (3 លេខ) codes
+                  If draw matches <span className="font-mono-digits">{matchesT3}</span> 3D numbers
                 </div>
-                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                  Test 0 to 5 matched Tier-3 channel codes
+                <div className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
+                  Test 0 to 5 matched 3D post numbers
                 </div>
               </div>
-              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A]">
+              <div className="inline-flex items-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920]">
                 <button
                   type="button"
                   onClick={() => setMatchesT3((v) => Math.max(0, v - 1))}
-                  aria-label="Decrease Tier-3 match count"
-                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
+                  aria-label="Decrease 3D match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="font-mono-digits min-w-[36px] text-center text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                <span className="font-mono-digits min-w-[36px] text-center text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {matchesT3}
                 </span>
                 <button
                   type="button"
                   onClick={() => setMatchesT3((v) => Math.min(5, v + 1))}
-                  aria-label="Increase Tier-3 match count"
-                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]"
+                  aria-label="Increase 3D match count"
+                  className="apple-btn-press h-9 w-9 inline-flex items-center justify-center text-[#111827] dark:text-[#F3F4F6] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -318,12 +318,12 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
-                    Projected Settlement
+                    Projected Payout
                   </div>
-                  <div className="mt-1 font-mono-digits text-lg font-bold text-[#111827] dark:text-[#F3F4F6]">
+                  <div className="mt-1 font-mono-digits text-lg font-semibold text-[#111827] dark:text-[#F3F4F6]">
                     {formatKHR(stressOutput.projectedLiabilityKHR)}
                   </div>
-                  <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590] font-mono-digits">
+                  <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] font-mono-digits">
                     {formatUSD(stressOutput.projectedLiabilityKHR, rate)}
                   </div>
                 </div>
@@ -332,7 +332,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                     Net Margin {stressOutput.netProfitKHR >= 0 ? 'SURPLUS' : 'DEFICIT'}
                   </div>
                   <div
-                    className={`mt-1 font-mono-digits text-lg font-bold ${
+                    className={`mt-1 font-mono-digits text-lg font-semibold ${
                       stressOutput.netProfitKHR >= 0
                         ? 'text-[#1F8F7A] dark:text-[#34D399]'
                         : 'text-[#DC2626] dark:text-[#FCA5A5]'
@@ -345,9 +345,9 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
 
               {stressMode === 'WORST_CASE' &&
                 (stressOutput.topT2Matched.length > 0 || stressOutput.topT3Matched.length > 0) && (
-                  <div className="mt-2.5 border-t border-[#dce1e8] dark:border-[#2A303C] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB]">
-                    <span className="font-semibold">Top-exposed codes matched: </span>
-                    <span className="font-code-condensed text-sm font-bold">
+                  <div className="mt-2.5 border-t border-[#dce1e8] dark:border-[#262B36] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB]">
+                    <span className="font-semibold">Top-exposed numbers matched: </span>
+                    <span className="font-mono-digits text-sm font-semibold">
                       {[...stressOutput.topT2Matched, ...stressOutput.topT3Matched]
                         .map(
                           (e) =>
@@ -359,8 +359,8 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                 )}
 
               {stressMode === 'AVERAGE' && (
-                <div className="km-label mt-2.5 border-t border-[#dce1e8] dark:border-[#2A303C] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB] font-mono-digits">
-                  Avg Tier-2 liability: {formatKHR(stressOutput.avgT2LiabilityKHR)} · Avg Tier-3 liability:{' '}
+                <div className="km-label mt-2.5 border-t border-[#dce1e8] dark:border-[#262B36] pt-2 text-xs text-[#374151] dark:text-[#D1D5DB] font-mono-digits">
+                  Avg 2D payout: {formatKHR(stressOutput.avgT2LiabilityKHR)} · Avg 3D payout:{' '}
                   {formatKHR(stressOutput.avgT3LiabilityKHR)}
                 </div>
               )}
@@ -369,8 +369,8 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         </section>
 
         {/* Auto-Rebalance Advisor */}
-        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
+        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
               <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -397,7 +397,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v >= 0) onUpdateMaxLoss(v);
                 }}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -405,7 +405,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               <span className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
                 Simultaneous Match Buffer
               </span>
-              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+              <div className="grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
                 {[1, 2, 3].map((cnt) => (
                   <button
                     key={cnt}
@@ -444,18 +444,18 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             ) : (
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+                  <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
                     <th className="py-2 pr-2">Code</th>
                     <th className="py-2 pr-2">Channel</th>
                     <th className="py-2 pr-2 text-right">Current Liability</th>
                     <th className="py-2 text-right">Transfer / Rebalance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#edf0f5] dark:divide-[#222730]">
+                <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
                   {rebalanceRecs.slice(0, 12).map((rec) => (
                     <tr key={`${rec.post}_${rec.skuTier}_${rec.number}`}>
                       <td className="py-2 pr-2">
-                        <span className="font-code-condensed text-lg font-extrabold tracking-wider text-[#111827] dark:text-[#F3F4F6]">
+                        <span className="font-mono-digits text-lg font-medium tracking-wider text-[#111827] dark:text-[#F3F4F6]">
                           {rec.number}
                         </span>{' '}
                         <span className="km-label text-[11px] font-normal text-[#6b7280] dark:text-[#7D8590]">

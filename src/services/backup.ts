@@ -64,7 +64,7 @@ function isOrderLine(value: unknown): value is OrderLine {
     isNonEmptyString(value.normalizedCode) &&
     ['TIER_2', 'TIER_3'].includes(String(value.skuTier)) &&
     (value.allocationMode === undefined ||
-      ['CHANNEL', 'STANDARD'].includes(String(value.allocationMode))) &&
+      ['CHANNEL', 'LO'].includes(String(value.allocationMode))) &&
     typeof value.isVariantSet === 'boolean' &&
     typeof value.isSequence === 'boolean' &&
     Array.isArray(value.expandedNumbers) &&
@@ -81,9 +81,9 @@ function isOrderLine(value: unknown): value is OrderLine {
     value.unitRateKHR >= 0 &&
     Array.isArray(value.posts) &&
         value.posts.every((post) => ALL_POSTS.includes(post as (typeof ALL_POSTS)[number])) &&
-    (value.standardRegions === undefined ||
-      (Array.isArray(value.standardRegions) &&
-        value.standardRegions.every((region) => ['S1', 'S2', 'S3'].includes(String(region))))) &&
+    (value.loRegions === undefined ||
+      (Array.isArray(value.loRegions) &&
+        value.loRegions.every((region) => region === 'S1'))) &&
     isSafeAmount(value.lineGrossKHR)
   );
 }

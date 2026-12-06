@@ -48,8 +48,8 @@ export const STORAGE_KEY = 'generic_pos_pro_v2';
 const STORAGE_WRITE_LOCK = `${STORAGE_KEY}:exclusive-write`;
 
 function migratePostId(p: string): PostId {
-  if (p === 'HO' || p === 'ហូ') return 'HO';
-  if (p === 'F' || p === 'A' || p === 'B' || p === 'C' || p === 'D') return p;
+  if (p === 'HO' || p === 'ហូ') return 'ហូ';
+  if (p === 'A' || p === 'B' || p === 'C' || p === 'D') return p;
   return 'A';
 }
 
@@ -57,14 +57,25 @@ function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
   return orders.map((o) => ({
     ...o,
     lines: o.lines.map((l): OrderLine => {
+      const legacyLine = l as OrderLine & { standardRegions?: unknown };
       const rawPosts = (l.posts as unknown as string[]).map(migratePostId);
       const uniquePosts = Array.from(new Set(rawPosts));
-      return {
+      const allocationMode =
+        (l.allocationMode as string | undefined) === 'STANDARD' ? 'LO' : l.allocationMode;
+      const migrated: OrderLine = {
         ...l,
-        posts: uniquePosts,
+        allocationMode,
+        posts: allocationMode === 'LO' ? [] : uniquePosts,
         currency: l.currency ?? 'KHR',
         originalAmount: l.originalAmount ?? l.unitRateKHR,
       };
+      if (allocationMode === 'LO') {
+        migrated.loRegions = ['S1'];
+      }
+      if ('standardRegions' in legacyLine) {
+        delete (migrated as OrderLine & { standardRegions?: unknown }).standardRegions;
+      }
+      return migrated;
     }),
   }));
 }
@@ -79,16 +90,17 @@ function migrateWindowResults(
       { twoDigit: string; threeDigit: string }
     >;
     const migratedPosts: ChannelMatrixMap = {
-      HO: rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
+      'ហូ': rawPosts['ហូ'] ?? rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
       A: rawPosts.A ?? { twoDigit: '', threeDigit: '' },
       B: rawPosts.B ?? { twoDigit: '', threeDigit: '' },
       C: rawPosts.C ?? { twoDigit: '', threeDigit: '' },
       D: rawPosts.D ?? { twoDigit: '', threeDigit: '' },
-      F: rawPosts.F ?? { twoDigit: '', threeDigit: '' },
     };
+    const migratedRegions = rec.regions?.S1 ? { S1: rec.regions.S1 } : undefined;
     out[k] = {
       ...rec,
       posts: migratedPosts,
+      regions: migratedRegions,
     };
   }
   return out;

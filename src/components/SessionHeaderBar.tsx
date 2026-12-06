@@ -44,7 +44,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   return (
     <section aria-label="Session and Cutoff Controls">
       {/* Unified Single-Row 48px Session Strip */}
-      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] px-3 py-1.5">
+      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 py-1.5">
         {/* Left: Date Picker + Window Slot Tabs */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5">
@@ -58,14 +58,14 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+              className="h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Window Session Selector"
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5"
           >
             {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
               const sCfg = SESSION_CONFIGS[sId];
@@ -136,7 +136,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             className={`apple-btn-press h-8 inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               hostOverrideCutoff
                 ? 'border-[#D97706]/50 bg-[#D97706]/15 text-[#b45309] dark:text-[#F59E0B]'
-                : 'border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
+                : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
             }`}
           >
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

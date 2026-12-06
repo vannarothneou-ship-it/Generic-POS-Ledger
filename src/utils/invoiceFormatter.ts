@@ -1,10 +1,10 @@
-import { ALL_POSTS, BatchOrder, OrderLine, RegionId, SESSION_CONFIGS } from '../types/pos';
-import { formatDateFriendly, formatKHR, formatPostBadge, formatTimeShort, formatUSD } from './formatters';
+import { ALL_POSTS, BatchOrder, OrderLine, SESSION_CONFIGS } from '../types/pos';
+import { formatDateFriendly, formatKHR, formatTimeShort, formatUSD } from './formatters';
 
 export interface ReceiptLineGroup {
   key: string;
   headerLabel: string;
-  allocationMode: 'CHANNEL' | 'STANDARD';
+  allocationMode: 'CHANNEL' | 'LO';
   lines: OrderLine[];
   groupSubtotalKHR: number;
 }
@@ -12,24 +12,20 @@ export interface ReceiptLineGroup {
 export function getCanonicalLineGroupKey(line: OrderLine): {
   key: string;
   headerLabel: string;
-  allocationMode: 'CHANNEL' | 'STANDARD';
+  allocationMode: 'CHANNEL' | 'LO';
 } {
-  if (line.allocationMode === 'STANDARD') {
-    const regions: RegionId[] =
-      line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
-    const regionLabel = regions.join(', ');
+  if (line.allocationMode === 'LO') {
     return {
-      key: `STD:${regions.join('')}`,
-      headerLabel: `STD ${regionLabel}`,
-      allocationMode: 'STANDARD',
+      key: 'LO:S1',
+      headerLabel: '[ Lo (ឡូ) ]',
+      allocationMode: 'LO',
     };
   }
   const canonicalPosts = ALL_POSTS.filter((p) => line.posts.includes(p));
-  const postText =
-    canonicalPosts.length > 0 ? canonicalPosts.map(formatPostBadge).join('') : 'NONE';
+  const postText = canonicalPosts.length > 0 ? canonicalPosts.join(', ') : 'NONE';
   return {
-    key: `CH:${canonicalPosts.join('')}`,
-    headerLabel: `POST ${postText}`,
+    key: `POST:${canonicalPosts.join(',')}`,
+    headerLabel: `[ POST: ${postText} ]`,
     allocationMode: 'CHANNEL',
   };
 }
@@ -67,19 +63,17 @@ export function formatReceiptUnitRate(line: OrderLine): string {
 }
 
 export function formatReceiptChannels(line: OrderLine): string {
-  if (line.allocationMode === 'STANDARD') {
-    const regions: RegionId[] =
-      line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
-    return `STD ${regions.join('')}`;
+  if (line.allocationMode === 'LO') {
+    return 'Lo (ឡូ)';
   }
   const canonicalPosts = ALL_POSTS.filter((p) => line.posts.includes(p));
   if (canonicalPosts.length === 0) return '—';
-  return canonicalPosts.map(formatPostBadge).join('');
+  return canonicalPosts.join(', ');
 }
 
 export function formatReceiptLineLeft(line: OrderLine): string {
-  const variantInfo = line.expandedNumbers.length > 1 ? ` (${line.expandedNumbers.length})` : '';
-  return `${line.normalizedCode}${variantInfo} × ${formatReceiptUnitRate(line)}`;
+  const permCount = line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : '';
+  return `${line.normalizedCode}${permCount} x ${formatReceiptUnitRate(line)}`;
 }
 
 function alignReceiptColumns(left: string, right: string, width: number = 38): string {

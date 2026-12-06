@@ -8,6 +8,7 @@ import {
   ChannelReferenceCodes,
   CustomerSettlementPreview,
   LedgerPayment,
+  LoPoolEntry,
   OrderMatchDetail,
   OrderSettlement,
   PostId,
@@ -16,7 +17,6 @@ import {
   SessionId,
   SessionSummaryMetrics,
   SkuTier,
-  StandardPoolEntry,
   WindowReferenceRecord,
 } from '../types/pos';
 import { addKHR, multiplyKHR, subtractKHR, sumKHR } from './money';
@@ -51,8 +51,8 @@ function assertValidSettlementOrder(order: BatchOrder): void {
     throw new Error(`Cash order ${order.id} must be fully paid before settlement.`);
   }
   for (const [factor, label] of [
-    [order.rateFactorT2, 'Tier-2 rate factor'],
-    [order.rateFactorT3, 'Tier-3 rate factor'],
+    [order.rateFactorT2, '2D payout rate'],
+    [order.rateFactorT3, '3D payout rate'],
   ] as const) {
     if (!Number.isFinite(factor) || factor < 0) {
       throw new RangeError(`Order ${order.id} ${label} must be finite and non-negative.`);
@@ -151,59 +151,97 @@ export interface BatchTierSpec {
 }
 
 export const PM_CYCLE_TIERS: BatchTierSpec[] = [
-  { key: 'tier8', label: 'Tier 8', kmLabel: 'កម្រិត ៨', digits: 2, count: 1 },
-  { key: 'tier7', label: 'Tier 7', kmLabel: 'កម្រិត ៧', digits: 3, count: 1 },
-  { key: 'tier6', label: 'Tier 6', kmLabel: 'កម្រិត ៦', digits: 4, count: 3 },
-  { key: 'tier5', label: 'Tier 5', kmLabel: 'កម្រិត ៥', digits: 4, count: 1 },
-  { key: 'tier4', label: 'Tier 4', kmLabel: 'កម្រិត ៤', digits: 5, count: 7 },
-  { key: 'tier3', label: 'Tier 3', kmLabel: 'កម្រិត ៣', digits: 5, count: 2 },
-  { key: 'tier2', label: 'Tier 2', kmLabel: 'កម្រិត ២', digits: 5, count: 1 },
-  { key: 'tier1', label: 'Tier 1', kmLabel: 'កម្រិត ១', digits: 5, count: 1 },
-  { key: 'primary', label: 'Primary', kmLabel: 'គោល', digits: 6, count: 1 },
+  { key: 'tier8', label: 'G.8', kmLabel: 'រង្វាន់ទី ៨', digits: 2, count: 1 },
+  { key: 'tier7', label: 'G.7', kmLabel: 'រង្វាន់ទី ៧', digits: 3, count: 1 },
+  { key: 'tier6', label: 'G.6', kmLabel: 'រង្វាន់ទី ៦', digits: 4, count: 3 },
+  { key: 'tier5', label: 'G.5', kmLabel: 'រង្វាន់ទី ៥', digits: 4, count: 1 },
+  { key: 'tier4', label: 'G.4', kmLabel: 'រង្វាន់ទី ៤', digits: 5, count: 7 },
+  { key: 'tier3', label: 'G.3', kmLabel: 'រង្វាន់ទី ៣', digits: 5, count: 2 },
+  { key: 'tier2', label: 'G.2', kmLabel: 'រង្វាន់ទី ២', digits: 5, count: 1 },
+  { key: 'tier1', label: 'G.1', kmLabel: 'រង្វាន់ទី ១', digits: 5, count: 1 },
+  { key: 'primary', label: 'Special', kmLabel: 'រង្វាន់ពិសេស', digits: 6, count: 1 },
 ];
 
 export const EV_CYCLE_TIERS: BatchTierSpec[] = [
-  { key: 'primary', label: 'Primary', kmLabel: 'គោល', digits: 5, count: 1 },
-  { key: 'tier1', label: 'Tier 1', kmLabel: 'កម្រិត ១', digits: 5, count: 1 },
-  { key: 'tier2', label: 'Tier 2', kmLabel: 'កម្រិត ២', digits: 5, count: 2 },
-  { key: 'tier3', label: 'Tier 3', kmLabel: 'កម្រិត ៣', digits: 5, count: 6 },
-  { key: 'tier4', label: 'Tier 4', kmLabel: 'កម្រិត ៤', digits: 4, count: 4 },
-  { key: 'tier5', label: 'Tier 5', kmLabel: 'កម្រិត ៥', digits: 4, count: 6 },
-  { key: 'tier6', label: 'Tier 6', kmLabel: 'កម្រិត ៦', digits: 3, count: 3 },
-  { key: 'tier7', label: 'Tier 7', kmLabel: 'កម្រិត ៧', digits: 2, count: 4 },
+  { key: 'tier7', label: 'G.7', kmLabel: 'រង្វាន់ទី ៧', digits: 2, count: 4 },
+  { key: 'tier6', label: 'G.6', kmLabel: 'រង្វាន់ទី ៦', digits: 3, count: 3 },
+  { key: 'tier5', label: 'G.5', kmLabel: 'រង្វាន់ទី ៥', digits: 4, count: 6 },
+  { key: 'tier4', label: 'G.4', kmLabel: 'រង្វាន់ទី ៤', digits: 4, count: 4 },
+  { key: 'tier3', label: 'G.3', kmLabel: 'រង្វាន់ទី ៣', digits: 5, count: 6 },
+  { key: 'tier2', label: 'G.2', kmLabel: 'រង្វាន់ទី ២', digits: 5, count: 2 },
+  { key: 'tier1', label: 'G.1', kmLabel: 'រង្វាន់ទី ១', digits: 5, count: 1 },
+  { key: 'primary', label: 'G.ĐB', kmLabel: 'រង្វាន់ពិសេស', digits: 5, count: 1 },
 ];
+
+export interface EveningSequenceSlot {
+  sequenceNumber: number; // 19 down to 1
+  tierKey: BatchTierKey;
+  tierLabel: string;
+  slotIndex: number;
+  digits: number;
+}
+
+/**
+ * Maps the 19 multi-digit regular draw slots in 6:30 PM (EV_1830) from 19 down to 1:
+ * G.5 (4D x 6 => 19..14), G.4 (4D x 4 => 13..10), G.3 (5D x 6 => 9..4),
+ * G.2 (5D x 2 => 3..2), G.1 (5D x 1 => 1).
+ */
+export const EV_SEQUENCE_SLOTS: EveningSequenceSlot[] = (() => {
+  const tiers: Array<{ key: BatchTierKey; label: string; digits: number; count: number }> = [
+    { key: 'tier5', label: 'G.5', digits: 4, count: 6 },
+    { key: 'tier4', label: 'G.4', digits: 4, count: 4 },
+    { key: 'tier3', label: 'G.3', digits: 5, count: 6 },
+    { key: 'tier2', label: 'G.2', digits: 5, count: 2 },
+    { key: 'tier1', label: 'G.1', digits: 5, count: 1 },
+  ];
+  const slots: EveningSequenceSlot[] = [];
+  let seq = 19;
+  for (const t of tiers) {
+    for (let i = 0; i < t.count; i++) {
+      slots.push({
+        sequenceNumber: seq--,
+        tierKey: t.key,
+        tierLabel: t.label,
+        slotIndex: i,
+        digits: t.digits,
+      });
+    }
+  }
+  return slots;
+})();
+
+const EV_SEQUENCE_LOOKUP = new Map<string, number>(
+  EV_SEQUENCE_SLOTS.map((s) => [`${s.tierKey}_${s.slotIndex}`, s.sequenceNumber])
+);
+
+export function getEveningSequenceNumber(
+  tierKey: BatchTierKey,
+  slotIndex: number
+): number | null {
+  return EV_SEQUENCE_LOOKUP.get(`${tierKey}_${slotIndex}`) ?? null;
+}
 
 export function getCycleTierSchema(session: SessionId): BatchTierSpec[] {
   return session === 'PM_1630' ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 
-export function getDefaultRegionIds(session: SessionId): RegionId[] {
-  return session === 'PM_1630' ? ['S1', 'S2', 'S3'] : ['S1'];
+export function getDefaultRegionIds(_session: SessionId): RegionId[] {
+  return ['S1'];
 }
 
 export function getDefaultRegionNames(session: SessionId): Record<RegionId, string> {
-  if (session === 'PM_1630') {
-    return {
-      S1: 'Region 01 (S1)',
-      S2: 'Region 02 (S2)',
-      S3: 'Region 03 (S3)',
-    };
-  }
   return {
-    S1: 'Zone 01 (Primary)',
-    S2: 'Backup Col 2',
-    S3: 'Backup Col 3',
+    S1: session === 'PM_1630' ? 'S1 Draw Sheet (4:30 PM)' : 'S1 Draw Sheet (6:30 PM)',
   };
 }
 
 export function createEmptyChannelMatrixMap(): ChannelMatrixMap {
   return {
-    HO: { twoDigit: '', threeDigit: '' },
+    'ហូ': { twoDigit: '', threeDigit: '' },
     A: { twoDigit: '', threeDigit: '' },
     B: { twoDigit: '', threeDigit: '' },
     C: { twoDigit: '', threeDigit: '' },
     D: { twoDigit: '', threeDigit: '' },
-    F: { twoDigit: '', threeDigit: '' },
   };
 }
 
@@ -245,39 +283,57 @@ function getTierDigits(
 export function getPostDerivationHint(session: SessionId, post: PostId): string {
   if (session === 'PM_1630') {
     switch (post) {
-      case 'HO':
-        return 'S1 · Tier 1 tail (T2/T3)';
+      case 'ហូ':
+        return 'S1 · G.1 tail (2D/3D)';
       case 'A':
-        return 'S1 · Tier 8 (T2) & Tier 7 (T3)';
+        return 'S1 · G.8 (2D) & G.7 (3D)';
       case 'B':
-        return 'S2 · Tier 8 (T2) & Tier 7 (T3)';
+        return 'S1 · G.6[1] tail (2D/3D)';
       case 'C':
-        return 'S3 · Tier 8 (T2) & Tier 7 (T3)';
+        return 'S1 · G.6[2] tail (2D/3D)';
       case 'D':
-        return 'S1 · Primary tail (T2/T3)';
-      case 'F':
-        return 'S2 · Primary tail (T2/T3)';
+        return 'S1 · Special tail (2D/3D)';
     }
   }
   switch (post) {
-    case 'HO':
-      return 'Tier 1 tail (T2/T3)';
+    case 'ហូ':
+      return 'S1 · G.1 tail (2D/3D)';
     case 'A':
-      return 'Tier 7[1] (T2) & Tier 6[1] (T3)';
+      return 'S1 · G.7[1] (2D) & G.6[1] (3D)';
     case 'B':
-      return 'Tier 7[2] (T2) & Tier 6[2] (T3)';
+      return 'S1 · G.7[2] (2D) & G.6[2] (3D)';
     case 'C':
-      return 'Tier 7[3] (T2) & Tier 6[3] (T3)';
+      return 'S1 · G.7[3] (2D) & G.6[3] (3D)';
     case 'D':
-      return 'Tier 7[4] (T2) & Tier 5[1] tail (T3)';
-    case 'F':
-      return 'Primary tail (T2/T3)';
+      return 'S1 · G.7[4] (2D) & G.ĐB tail (3D)';
   }
 }
 
+export function getSourcePostsForCell(
+  session: SessionId,
+  tierKey: BatchTierKey,
+  idx: number
+): PostId[] {
+  if (session === 'PM_1630') {
+    if (tierKey === 'tier1' && idx === 0) return ['ហូ'];
+    if (tierKey === 'tier8' && idx === 0) return ['A'];
+    if (tierKey === 'tier7' && idx === 0) return ['A'];
+    if (tierKey === 'tier6' && idx === 0) return ['B'];
+    if (tierKey === 'tier6' && idx === 1) return ['C'];
+    if (tierKey === 'primary' && idx === 0) return ['D'];
+    return [];
+  }
+  if (tierKey === 'tier1' && idx === 0) return ['ហូ'];
+  if ((tierKey === 'tier7' && idx === 0) || (tierKey === 'tier6' && idx === 0)) return ['A'];
+  if ((tierKey === 'tier7' && idx === 1) || (tierKey === 'tier6' && idx === 1)) return ['B'];
+  if ((tierKey === 'tier7' && idx === 2) || (tierKey === 'tier6' && idx === 2)) return ['C'];
+  if ((tierKey === 'tier7' && idx === 3) || (tierKey === 'primary' && idx === 0)) return ['D'];
+  return [];
+}
+
 /**
- * Deterministically derives reference Tier-2 & Tier-3 codes for Channels HO, A, B, C, D, F from
- * the multi-region Reference Grid, while honoring any manual postOverrides.
+ * Deterministically derives winning 2D & 3D codes for Posts ['ហូ', 'A', 'B', 'C', 'D']
+ * from the active S1 draw sheet, while honoring any manual postOverrides.
  */
 export function derivePostsFromRegions(
   regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
@@ -288,43 +344,34 @@ export function derivePostsFromRegions(
 
   if (regions) {
     const s1 = regions.S1;
-    const s2 = regions.S2;
-    const s3 = regions.S3;
 
     if (session === 'PM_1630') {
-      const s1First = getTierDigits(s1, 'tier1', 0);
-      const s1Eighth = getTierDigits(s1, 'tier8', 0);
-      const s1Seventh = getTierDigits(s1, 'tier7', 0);
-      const s2Eighth = getTierDigits(s2, 'tier8', 0);
-      const s2Seventh = getTierDigits(s2, 'tier7', 0);
-      const s3Eighth = getTierDigits(s3, 'tier8', 0);
-      const s3Seventh = getTierDigits(s3, 'tier7', 0);
+      const s1Tier1 = getTierDigits(s1, 'tier1', 0);
+      const s1Tier8 = getTierDigits(s1, 'tier8', 0);
+      const s1Tier7 = getTierDigits(s1, 'tier7', 0);
+      const s1Tier6_0 = getTierDigits(s1, 'tier6', 0);
+      const s1Tier6_1 = getTierDigits(s1, 'tier6', 1);
       const s1Primary = getTierDigits(s1, 'primary', 0);
-      const s2Primary = getTierDigits(s2, 'primary', 0);
 
-      derived.HO = {
-        twoDigit: s1First.length >= 2 ? s1First.slice(-2) : '',
-        threeDigit: s1First.length >= 3 ? s1First.slice(-3) : '',
+      derived['ហូ'] = {
+        twoDigit: s1Tier1.length >= 2 ? s1Tier1.slice(-2) : '',
+        threeDigit: s1Tier1.length >= 3 ? s1Tier1.slice(-3) : '',
       };
       derived.A = {
-        twoDigit: s1Eighth.length >= 2 ? s1Eighth.slice(-2) : '',
-        threeDigit: s1Seventh.length >= 3 ? s1Seventh.slice(-3) : '',
+        twoDigit: s1Tier8.length >= 2 ? s1Tier8.slice(-2) : '',
+        threeDigit: s1Tier7.length >= 3 ? s1Tier7.slice(-3) : '',
       };
       derived.B = {
-        twoDigit: s2Eighth.length >= 2 ? s2Eighth.slice(-2) : '',
-        threeDigit: s2Seventh.length >= 3 ? s2Seventh.slice(-3) : '',
+        twoDigit: s1Tier6_0.length >= 2 ? s1Tier6_0.slice(-2) : '',
+        threeDigit: s1Tier6_0.length >= 3 ? s1Tier6_0.slice(-3) : '',
       };
       derived.C = {
-        twoDigit: s3Eighth.length >= 2 ? s3Eighth.slice(-2) : '',
-        threeDigit: s3Seventh.length >= 3 ? s3Seventh.slice(-3) : '',
+        twoDigit: s1Tier6_1.length >= 2 ? s1Tier6_1.slice(-2) : '',
+        threeDigit: s1Tier6_1.length >= 3 ? s1Tier6_1.slice(-3) : '',
       };
       derived.D = {
         twoDigit: s1Primary.length >= 2 ? s1Primary.slice(-2) : '',
         threeDigit: s1Primary.length >= 3 ? s1Primary.slice(-3) : '',
-      };
-      derived.F = {
-        twoDigit: s2Primary.length >= 2 ? s2Primary.slice(-2) : '',
-        threeDigit: s2Primary.length >= 3 ? s2Primary.slice(-3) : '',
       };
     } else {
       const primary0 = getTierDigits(s1, 'primary', 0);
@@ -336,15 +383,10 @@ export function derivePostsFromRegions(
       const tier6_0 = getTierDigits(s1, 'tier6', 0);
       const tier6_1 = getTierDigits(s1, 'tier6', 1);
       const tier6_2 = getTierDigits(s1, 'tier6', 2);
-      const tier5_0 = getTierDigits(s1, 'tier5', 0);
 
-      derived.HO = {
+      derived['ហូ'] = {
         twoDigit: tier1_0.length >= 2 ? tier1_0.slice(-2) : '',
         threeDigit: tier1_0.length >= 3 ? tier1_0.slice(-3) : '',
-      };
-      derived.F = {
-        twoDigit: primary0.length >= 2 ? primary0.slice(-2) : '',
-        threeDigit: primary0.length >= 3 ? primary0.slice(-3) : '',
       };
       derived.A = {
         twoDigit: tier7_0.length >= 2 ? tier7_0.slice(-2) : '',
@@ -360,7 +402,7 @@ export function derivePostsFromRegions(
       };
       derived.D = {
         twoDigit: tier7_3.length >= 2 ? tier7_3.slice(-2) : '',
-        threeDigit: tier5_0.length >= 3 ? tier5_0.slice(-3) : '',
+        threeDigit: primary0.length >= 3 ? primary0.slice(-3) : '',
       };
     }
   }
@@ -379,17 +421,191 @@ export function derivePostsFromRegions(
   return derived;
 }
 
+export interface ParsedPrizeSheetResult {
+  regions: Partial<Record<RegionId, RegionCycleColumn>>;
+  posts: ChannelMatrixMap;
+  parsedCount: number;
+  totalSlots: number;
+  warnings: string[];
+}
+
+const EV_SEQUENCE_BY_NUM = new Map<number, EveningSequenceSlot>(
+  EV_SEQUENCE_SLOTS.map((s) => [s.sequenceNumber, s])
+);
+
+function mapPrizeLabelToTierKey(rawLabel: string, session: SessionId): BatchTierKey | null {
+  const norm = rawLabel
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/\./g, '');
+  if (
+    norm === 'SPECIAL' ||
+    norm === 'PRIMARY' ||
+    norm === 'GĐB' ||
+    norm === 'GDB' ||
+    norm === 'ĐB' ||
+    norm === 'DB'
+  ) {
+    return 'primary';
+  }
+  const m = norm.match(/^(?:G|TIER)([1-8])$/);
+  if (!m) return null;
+  const num = Number(m[1]);
+  if (num === 8 && session !== 'PM_1630') return null;
+  return `tier${num}` as BatchTierKey;
+}
+
+function normalizePrizeDigits(rawDigits: string, expectedDigits: number, label: string, warnings: string[]): string {
+  const digits = rawDigits.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length > expectedDigits) {
+    return digits.slice(-expectedDigits);
+  }
+  if (digits.length < expectedDigits) {
+    warnings.push(`${label} expects ${expectedDigits} digits (got "${digits}").`);
+  }
+  return digits;
+}
+
 /**
- * Extracts all 2-digit and 3-digit ending codes across all tiers in region columns,
- * accumulating exact match counts and source tier coordinates.
+ * Parses pasted S1 draw result text for either 4:30 PM (PM_1630) or 6:30 PM (EV_1830).
+ * Supports labeled tiers (G.8..G.1, Special, G.7..G.ĐB), 19->1 numbered evening lines,
+ * and unlabeled sequential token lists in either ascending or descending tier order.
  */
-export function extractStandardPool(
+export function parseSessionPrizeText(
+  rawText: string,
+  session: SessionId
+): ParsedPrizeSheetResult {
+  const regions = createEmptyRegions(session);
+  const schema = getCycleTierSchema(session);
+  const totalSlots = schema.reduce((s, t) => s + t.count, 0);
+  const warnings: string[] = [];
+
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    warnings.push('Paste draw digits or tier lines to parse S1 results.');
+    return {
+      regions,
+      posts: derivePostsFromRegions(regions, session),
+      parsedCount: 0,
+      totalSlots,
+      warnings,
+    };
+  }
+
+  const s1 = regions.S1!;
+  const specByKey = new Map<BatchTierKey, BatchTierSpec>(schema.map((t) => [t.key, t]));
+  let usedLabeledParse = false;
+
+  const lines = trimmed.split(/\r?\n/);
+  for (const line of lines) {
+    const cleanLine = line.trim();
+    if (!cleanLine) continue;
+
+    // 1) Numbered 19..1 sequence line for 6:30 PM (e.g. "19) 1234", "#19: 1234", "19. 1234")
+    if (session === 'EV_1830') {
+      const seqMatch = cleanLine.match(/^#?\s*(1?\d)\s*(?:[).:\-])\s*(\d{2,6})(?:\s|$)/);
+      if (seqMatch) {
+        const seqNum = Number(seqMatch[1]);
+        const slotMeta = EV_SEQUENCE_BY_NUM.get(seqNum);
+        if (slotMeta) {
+          usedLabeledParse = true;
+          const arr = s1.tiers[slotMeta.tierKey] ?? [];
+          arr[slotMeta.slotIndex] = normalizePrizeDigits(
+            seqMatch[2],
+            slotMeta.digits,
+            `#${seqNum} (${slotMeta.tierLabel})`,
+            warnings
+          );
+          s1.tiers[slotMeta.tierKey] = arr;
+          continue;
+        }
+      }
+    }
+
+    // 2) Labeled tier line (e.g. "G.8: 68", "G.6: 1268 9919 3344", "Special: 551234", "G.ĐB 81234")
+    const tierMatch = cleanLine.match(
+      /^(G\.?\s*(?:ĐB|DB|[1-8])|Tier\s*[1-8]|Special|Primary|ĐB|DB)\b\s*[:=\-\s]*(.*)$/i
+    );
+    if (tierMatch) {
+      const tierKey = mapPrizeLabelToTierKey(tierMatch[1], session);
+      if (tierKey) {
+        const spec = specByKey.get(tierKey);
+        if (spec) {
+          usedLabeledParse = true;
+          const tokens = tierMatch[2].match(/\d{2,6}/g) ?? [];
+          const arr = s1.tiers[tierKey] ?? Array.from({ length: spec.count }, () => '');
+          for (let i = 0; i < Math.min(spec.count, tokens.length); i++) {
+            arr[i] = normalizePrizeDigits(tokens[i], spec.digits, `${spec.label}[${i + 1}]`, warnings);
+          }
+          if (tokens.length > spec.count) {
+            warnings.push(`${spec.label} accepts ${spec.count} value(s); extra tokens were ignored.`);
+          }
+          s1.tiers[tierKey] = arr;
+          continue;
+        }
+      }
+    }
+  }
+
+  // 3) Unlabeled sequential paste fallback (ascending or descending order)
+  if (!usedLabeledParse) {
+    const tokens = trimmed.match(/\d{2,6}/g) ?? [];
+    if (tokens.length === 0) {
+      warnings.push('No 2-to-6 digit prize numbers found.');
+    } else {
+      const firstToken = tokens[0] ?? '';
+      const lastToken = tokens[tokens.length - 1] ?? '';
+      const looksDescending =
+        session === 'PM_1630'
+          ? firstToken.length >= 5 && lastToken.length <= 3
+          : firstToken.length >= 5 && lastToken.length === 2;
+
+      const orderedSchema = looksDescending ? [...schema].reverse() : schema;
+      let cursor = 0;
+      for (const spec of orderedSchema) {
+        const arr = s1.tiers[spec.key] ?? Array.from({ length: spec.count }, () => '');
+        for (let i = 0; i < spec.count && cursor < tokens.length; i++) {
+          const tokVal = tokens[cursor++] ?? '';
+          arr[i] = normalizePrizeDigits(tokVal, spec.digits, `${spec.label}[${i + 1}]`, warnings);
+        }
+        s1.tiers[spec.key] = arr;
+      }
+      if (tokens.length > totalSlots) {
+        warnings.push(`Parsed ${totalSlots} slots; ignored ${tokens.length - totalSlots} extra number(s).`);
+      }
+    }
+  }
+
+  let parsedCount = 0;
+  for (const spec of schema) {
+    const arr = s1.tiers[spec.key] ?? [];
+    for (const val of arr) {
+      if (val && val.length >= 2) parsedCount += 1;
+    }
+  }
+
+  return {
+    regions,
+    posts: derivePostsFromRegions(regions, session),
+    parsedCount,
+    totalSlots,
+    warnings: Array.from(new Set(warnings)),
+  };
+}
+
+/**
+ * Extracts all 2D and 3D ending codes across all tiers on S1,
+ * accumulating exact match counts and source tier coordinates for Lo (ឡូ) settlement.
+ */
+export function extractLoPool(
   regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
   filterRegions?: RegionId[]
-): StandardPoolEntry[] {
+): LoPoolEntry[] {
   if (!regions) return [];
 
-  const map = new Map<string, StandardPoolEntry>();
+  const map = new Map<string, LoPoolEntry>();
   const regionOrder = filterRegions ?? ALL_REGIONS;
 
   for (const rid of regionOrder) {
@@ -443,12 +659,11 @@ export function extractStandardPool(
 
   return Array.from(map.values()).sort((a, b) => {
     if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
-    if (a.regionId !== b.regionId) return a.regionId.localeCompare(b.regionId);
     return a.number.localeCompare(b.number);
   });
 }
 
-export function countStandardMatchesForRegion(
+export function countLoMatchesForStation(
   regionCol: RegionCycleColumn | undefined,
   skuTier: SkuTier,
   targetNumber: string
@@ -536,32 +751,27 @@ export function settleSession(
     for (const line of order.lines) {
       const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
 
-      if (line.allocationMode === 'STANDARD') {
-        const regionsToCheck: RegionId[] =
-          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
+      if (line.allocationMode === 'LO') {
+        const s1Col = windowResult.regions?.S1;
+        if (!s1Col) continue;
 
-        for (const rid of regionsToCheck) {
-          const regionCol = windowResult.regions?.[rid];
-          if (!regionCol) continue;
-
-          for (const num of line.expandedNumbers) {
-            const matchCount = countStandardMatchesForRegion(regionCol, line.skuTier, num);
-            if (matchCount > 0) {
-              const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
-              matches.push({
-                lineId: line.id,
-                rawInput: line.rawInput,
-                allocationMode: 'STANDARD',
-                post: 'F',
-                regionId: rid,
-                matchMultiplierCount: matchCount,
-                skuTier: line.skuTier,
-                matchedNumber: num,
-                unitRateKHR: line.unitRateKHR,
-                rateFactor: factor,
-                settlementKHR,
-              });
-            }
+        for (const num of line.expandedNumbers) {
+          const matchCount = countLoMatchesForStation(s1Col, line.skuTier, num);
+          if (matchCount > 0) {
+            const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
+            matches.push({
+              lineId: line.id,
+              rawInput: line.rawInput,
+              allocationMode: 'LO',
+              post: 'ហូ',
+              regionId: 'S1',
+              matchMultiplierCount: matchCount,
+              skuTier: line.skuTier,
+              matchedNumber: num,
+              unitRateKHR: line.unitRateKHR,
+              rateFactor: factor,
+              settlementKHR,
+            });
           }
         }
         continue;
@@ -654,7 +864,7 @@ export function computeCustomerSettlementPreviews(
         netBilledKHR: 0,
         unpaidCreditKHR: 0,
         channelRebateKHR: 0,
-        standardRebateKHR: 0,
+        loRebateKHR: 0,
         totalRebateKHR: 0,
         netSettlementToBuyerKHR: 0,
       };
@@ -668,8 +878,8 @@ export function computeCustomerSettlementPreviews(
     entry.unpaidCreditKHR = addKHR(entry.unpaidCreditKHR, st.unpaidCostKHR);
 
     for (const m of st.matches) {
-      if (m.allocationMode === 'STANDARD') {
-        entry.standardRebateKHR = addKHR(entry.standardRebateKHR, m.settlementKHR);
+      if (m.allocationMode === 'LO') {
+        entry.loRebateKHR = addKHR(entry.loRebateKHR, m.settlementKHR);
       } else {
         entry.channelRebateKHR = addKHR(entry.channelRebateKHR, m.settlementKHR);
       }
@@ -711,8 +921,8 @@ function randomDigits(rng: () => number, length: number): string {
 }
 
 /**
- * Deterministic reference code generator keyed strictly by (date, session).
- * Generates all region tier tables and automatically derives the 6-channel (HO, A, B, C, D, F) map.
+ * Deterministic draw sheet generator keyed strictly by (date, session).
+ * Generates all S1 tier tables and automatically derives the 5-post (ហូ, A, B, C, D) matrix.
  */
 export function generateDeterministicReferenceSheet(
   date: string,
@@ -750,8 +960,8 @@ export function generateDeterministicReferenceSheet(
     status: 'DRAFT',
     sourceLabel:
       session === 'PM_1630'
-        ? 'Reference Sheet · Cycle-A Region 01-03'
-        : 'Reference Sheet · Cycle-B Zone 01',
+        ? 'S1 Draw Sheet · 4:30 PM'
+        : 'S1 Draw Sheet · 6:30 PM',
     fetchedAt: new Date().toISOString(),
   };
 }

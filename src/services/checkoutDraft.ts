@@ -24,7 +24,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const VALID_POSTS = new Set(['HO', 'A', 'B', 'C', 'D', 'F']);
+const VALID_POSTS = new Set(['ហូ', 'HO', 'A', 'B', 'C', 'D']);
+
+function normalizeDraftPost(post: string): PostId | null {
+  if (post === 'HO' || post === 'ហូ') return 'ហូ';
+  if (post === 'A' || post === 'B' || post === 'C' || post === 'D') return post;
+  return null;
+}
 
 export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
   if (!isRecord(value)) return false;
@@ -33,7 +39,7 @@ export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
     typeof value.selectedBuyerId === 'string' &&
     Array.isArray(value.selectedPosts) &&
     value.selectedPosts.every((post) => typeof post === 'string' && VALID_POSTS.has(post)) &&
-    (value.targetMode === 'CHANNEL' || value.targetMode === 'STANDARD') &&
+    (value.targetMode === 'CHANNEL' || value.targetMode === 'LO' || value.targetMode === 'STANDARD') &&
     (value.inputCurrency === 'KHR' || value.inputCurrency === 'USD') &&
     typeof value.rawText === 'string' &&
     value.rawText.length <= 100_000 &&
@@ -53,9 +59,20 @@ export function loadCheckoutDraft(key: string): CheckoutDraft | null {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return isCheckoutDraft(parsed) ? parsed : null;
+    if (!isCheckoutDraft(parsed)) return null;
+    const normalizedPosts = Array.from(
+      new Set(
+        parsed.selectedPosts
+          .map((p) => normalizeDraftPost(String(p)))
+          .filter((p): p is PostId => p !== null)
+      )
+    );
+    return {
+      ...parsed,
+      selectedPosts: normalizedPosts,
+      targetMode: (parsed.targetMode as string) === 'STANDARD' ? 'LO' : parsed.targetMode,
+    };
   } catch {
-    // Draft recovery is best-effort and must never prevent POS startup.
     return null;
   }
 }

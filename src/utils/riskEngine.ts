@@ -13,12 +13,11 @@ import {
 import { addKHR, multiplyKHR, sumKHR } from './money';
 
 const POST_INDEX: Record<PostId, number> = {
-  HO: 0,
+  'ហូ': 0,
   A: 1,
   B: 2,
   C: 3,
   D: 4,
-  F: 5,
 };
 
 export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
@@ -49,38 +48,35 @@ export function computeSessionExposure(
     for (const line of order.lines) {
       const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
 
-      if (line.allocationMode === 'STANDARD') {
-        const regions: RegionId[] =
-          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
-        for (const rid of regions) {
-          for (const num of line.expandedNumbers) {
-            const key = `STD_${rid}_${line.skuTier}_${num}`;
-            let entry = map.get(key);
-            if (!entry) {
-              entry = {
-                post: 'HO',
-                allocationMode: 'STANDARD',
-                regionId: rid,
-                skuTier: line.skuTier,
-                number: num,
-                totalUnitVolumeKHR: 0,
-                projectedSettlementKHR: 0,
-                orderIds: new Set<string>(),
-              };
-              map.set(key, entry);
-            }
-            entry.totalUnitVolumeKHR = addKHR(entry.totalUnitVolumeKHR, line.unitRateKHR);
-            entry.projectedSettlementKHR = addKHR(
-              entry.projectedSettlementKHR,
-              multiplyKHR(line.unitRateKHR, factor)
-            );
-            entry.orderIds.add(order.id);
+      if (line.allocationMode === 'LO') {
+        for (const num of line.expandedNumbers) {
+          const key = `LO_S1_${line.skuTier}_${num}`;
+          let entry = map.get(key);
+          if (!entry) {
+            entry = {
+              post: 'ហូ',
+              allocationMode: 'LO',
+              regionId: 'S1',
+              skuTier: line.skuTier,
+              number: num,
+              totalUnitVolumeKHR: 0,
+              projectedSettlementKHR: 0,
+              orderIds: new Set<string>(),
+            };
+            map.set(key, entry);
           }
+          entry.totalUnitVolumeKHR = addKHR(entry.totalUnitVolumeKHR, line.unitRateKHR);
+          entry.projectedSettlementKHR = addKHR(
+            entry.projectedSettlementKHR,
+            multiplyKHR(line.unitRateKHR, factor)
+          );
+          entry.orderIds.add(order.id);
         }
         continue;
       }
 
       for (const post of line.posts) {
+        if (POST_INDEX[post] === undefined) continue;
         for (const num of line.expandedNumbers) {
           const key = `${post}_${line.skuTier}_${num}`;
           let entry = map.get(key);
@@ -144,39 +140,33 @@ export function runMonteCarloSimulation(
   const activeOrders = orders.filter((o) => o.status === 'ACTIVE');
   const totalNetCollectedKHR = sumKHR(activeOrders.map((order) => order.netTotalKHR));
 
-  const postCount = ALL_POSTS.length; // 6 channels: HO, A, B, C, D, F
+  const postCount = ALL_POSTS.length; // 5 posts: ហូ, A, B, C, D
   const liabilityT2 = Array.from({ length: postCount }, () => new Float64Array(100));
   const liabilityT3 = Array.from({ length: postCount }, () => new Float64Array(1000));
 
-  // Standard channel lookup per region (S1=0, S2=1, S3=2)
-  const regionIdxMap: Record<RegionId, number> = { S1: 0, S2: 1, S3: 2 };
-  const stdLiabilityT2 = Array.from({ length: 3 }, () => new Float64Array(100));
-  const stdLiabilityT3 = Array.from({ length: 3 }, () => new Float64Array(1000));
-  let hasStdT2 = false;
-  let hasStdT3 = false;
+  // S1 Lo (ឡូ) pool arrays
+  const loLiabilityT2 = new Float64Array(100);
+  const loLiabilityT3 = new Float64Array(1000);
+  let hasLoT2 = false;
+  let hasLoT3 = false;
 
   for (const order of activeOrders) {
     for (const line of order.lines) {
       const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
       const lineLiability = multiplyKHR(line.unitRateKHR, factor);
 
-      if (line.allocationMode === 'STANDARD') {
-        const regions: RegionId[] =
-          line.standardRegions && line.standardRegions.length > 0 ? line.standardRegions : ['S1'];
-        for (const rid of regions) {
-          const rIdx = regionIdxMap[rid];
-          if (line.skuTier === 'TIER_2') {
-            hasStdT2 = true;
-            for (const num of line.expandedNumbers) {
-              const nIdx = Number.parseInt(num, 10);
-              if (nIdx >= 0 && nIdx < 100) stdLiabilityT2[rIdx][nIdx] += lineLiability;
-            }
-          } else {
-            hasStdT3 = true;
-            for (const num of line.expandedNumbers) {
-              const nIdx = Number.parseInt(num, 10);
-              if (nIdx >= 0 && nIdx < 1000) stdLiabilityT3[rIdx][nIdx] += lineLiability;
-            }
+      if (line.allocationMode === 'LO') {
+        if (line.skuTier === 'TIER_2') {
+          hasLoT2 = true;
+          for (const num of line.expandedNumbers) {
+            const nIdx = Number.parseInt(num, 10);
+            if (nIdx >= 0 && nIdx < 100) loLiabilityT2[nIdx] += lineLiability;
+          }
+        } else {
+          hasLoT3 = true;
+          for (const num of line.expandedNumbers) {
+            const nIdx = Number.parseInt(num, 10);
+            if (nIdx >= 0 && nIdx < 1000) loLiabilityT3[nIdx] += lineLiability;
           }
         }
         continue;
@@ -218,18 +208,14 @@ export function runMonteCarloSimulation(
       cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
     }
 
-    if (hasStdT2 || hasStdT3) {
-      for (let s = 0; s < 3; s++) {
-        if (hasStdT2) {
-          for (let k = 0; k < 18; k++) {
-            cycleSettlement += stdLiabilityT2[s][Math.floor(random() * 100)];
-          }
-        }
-        if (hasStdT3) {
-          for (let k = 0; k < 17; k++) {
-            cycleSettlement += stdLiabilityT3[s][Math.floor(random() * 1000)];
-          }
-        }
+    if (hasLoT2) {
+      for (let k = 0; k < 18; k++) {
+        cycleSettlement += loLiabilityT2[Math.floor(random() * 100)];
+      }
+    }
+    if (hasLoT3) {
+      for (let k = 0; k < 17; k++) {
+        cycleSettlement += loLiabilityT3[Math.floor(random() * 1000)];
       }
     }
 
@@ -463,27 +449,29 @@ export function computeAutoRebalanceRecommendations(
 export function getPostExposureTotals(
   exposures: ExtendedNumberExposureEntry[]
 ): Record<PostId, { volumeKHR: number; maxLiabilityKHR: number }> & {
-  STANDARD: { volumeKHR: number; maxLiabilityKHR: number };
+  LO: { volumeKHR: number; maxLiabilityKHR: number };
 } {
   const result = {
-    STANDARD: { volumeKHR: 0, maxLiabilityKHR: 0 },
+    LO: { volumeKHR: 0, maxLiabilityKHR: 0 },
   } as Record<PostId, { volumeKHR: number; maxLiabilityKHR: number }> & {
-    STANDARD: { volumeKHR: number; maxLiabilityKHR: number };
+    LO: { volumeKHR: number; maxLiabilityKHR: number };
   };
   for (const p of ALL_POSTS) {
     result[p] = { volumeKHR: 0, maxLiabilityKHR: 0 };
   }
   for (const e of exposures) {
-    if (e.allocationMode === 'STANDARD') {
-      result.STANDARD.volumeKHR += e.totalUnitVolumeKHR;
-      if (e.projectedSettlementKHR > result.STANDARD.maxLiabilityKHR) {
-        result.STANDARD.maxLiabilityKHR = e.projectedSettlementKHR;
+    if (e.allocationMode === 'LO') {
+      result.LO.volumeKHR += e.totalUnitVolumeKHR;
+      if (e.projectedSettlementKHR > result.LO.maxLiabilityKHR) {
+        result.LO.maxLiabilityKHR = e.projectedSettlementKHR;
       }
       continue;
     }
-    result[e.post].volumeKHR += e.totalUnitVolumeKHR;
-    if (e.projectedSettlementKHR > result[e.post].maxLiabilityKHR) {
-      result[e.post].maxLiabilityKHR = e.projectedSettlementKHR;
+    if (result[e.post]) {
+      result[e.post].volumeKHR += e.totalUnitVolumeKHR;
+      if (e.projectedSettlementKHR > result[e.post].maxLiabilityKHR) {
+        result[e.post].maxLiabilityKHR = e.projectedSettlementKHR;
+      }
     }
   }
   return result;

@@ -4,9 +4,8 @@
 :root {
   --ui-scale-px: 16px;
   --font-sans: "Inter", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-display: "Inter", "Poppins", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "Noto Sans Khmer", ui-monospace, monospace;
-  --font-code: "Barlow Condensed", "Inter", "Noto Sans Khmer", sans-serif;
+  --font-display: "Inter", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans Khmer", ui-monospace, monospace;
 
   /* Light Ledger Tokens */
   --bg-canvas: #f4f6f9;
@@ -22,7 +21,7 @@
   --surface-inset: #eef1f5;
   --text-tertiary: #6b7280;
   --focus-ring: #0066cc;
-  --radius-control: 5px;
+  --radius-control: 6px;
   --radius-panel: 6px;
   --type-xs: 0.6875rem;
   --type-sm: 0.75rem;
@@ -44,17 +43,17 @@
 }
 
 html.dark {
-  --bg-canvas: #0B0D10;
-  --bg-surface: #12151A;
-  --bg-subtle: #171B22;
-  --border-hairline: #222730;
-  --border-strong: #2A303C;
+  --bg-canvas: #0F1115;
+  --bg-surface: #161920;
+  --bg-subtle: #1E232D;
+  --border-hairline: #262B36;
+  --border-strong: #2F3644;
   --text-primary: #F3F4F6;
   --text-secondary: #D1D5DB;
-  --text-muted: #7D8590;
+  --text-muted: #8B93A1;
   --accent-primary: #C9A86A;
-  --surface-raised: #171B22;
-  --surface-inset: #0e1116;
+  --surface-raised: #1E232D;
+  --surface-inset: #0B0D11;
   --text-tertiary: #9aa3af;
   --focus-ring: #C9A86A;
   --status-success-bg: rgba(52, 211, 153, 0.12);
@@ -66,9 +65,9 @@ html.dark {
   --status-danger-bg: rgba(248, 113, 113, 0.12);
   --status-danger-fg: #fca5a5;
   --status-danger-border: rgba(248, 113, 113, 0.42);
-  --status-neutral-bg: #202630;
+  --status-neutral-bg: #1E232D;
   --status-neutral-fg: #d1d5db;
-  --status-neutral-border: #394252;
+  --status-neutral-border: #2E3440;
 }
 
 html {
@@ -93,8 +92,8 @@ html.high-contrast {
 
 html.dark.high-contrast {
   --bg-canvas: #000000;
-  --bg-surface: #0B0D10;
-  --bg-subtle: #171B22;
+  --bg-surface: #0F1115;
+  --bg-subtle: #1E232D;
   --border-hairline: #f5f5f7;
   --border-strong: #ffffff;
   --text-primary: #ffffff;
@@ -142,7 +141,7 @@ body {
 
 html.dark .apple-btn-primary {
   background-color: #C9A86A;
-  color: #0B0D10;
+  color: #0F1115;
   font-weight: 600;
 }
 html.dark .apple-btn-primary:hover:not(:disabled) {
@@ -195,12 +194,6 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-.font-code-condensed {
-  font-family: var(--font-code);
-  font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: 0.02em;
-}
-
 input[type="number"],
 input[inputmode="numeric"] {
   font-variant-numeric: tabular-nums lining-nums;
@@ -223,7 +216,7 @@ input[inputmode="numeric"] {
   background: var(--status-neutral-bg);
   color: var(--status-neutral-fg);
   font-size: 0.6875rem;
-  font-weight: 650;
+  font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -252,17 +245,16 @@ table :is(th, td).text-right {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* The batch-entry surface is used at a physical counter: keep controls tappable. */
-.pos-workspace :is(button, input:not([type="checkbox"]), select) {
-  min-height: 44px;
-}
+/* Counter touch-friendliness without blowing up dense inline breakdown chips */
 .pos-workspace button {
-  min-width: 44px;
   touch-action: manipulation;
 }
+.pos-workspace .pos-primary-action {
+  min-height: 42px;
+}
 .pos-workspace input[type="checkbox"] {
-  min-width: 20px;
-  min-height: 20px;
+  min-width: 16px;
+  min-height: 16px;
 }
 .pos-workspace :is(button, input, select, textarea):focus-visible {
   outline: 2px solid var(--focus-ring);

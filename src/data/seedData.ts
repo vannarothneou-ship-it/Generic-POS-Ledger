@@ -58,8 +58,8 @@ function buildOrder(params: {
     (s, l) =>
       s +
       l.expandedNumbers.length *
-        (l.allocationMode === 'STANDARD'
-          ? Math.max(1, l.standardRegions?.length ?? 1)
+        (l.allocationMode === 'LO'
+          ? Math.max(1, l.loRegions?.length ?? 1)
           : l.posts.length),
     0
   );
@@ -329,7 +329,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 155,
       entries: [
         { raw: '24x500', posts: ABCD_POSTS },
-        { raw: '88-1000HO', posts: ['HO'] },
+        { raw: '88-1000ho', posts: ['ហូ'] },
       ],
     }),
     buildOrder({
@@ -365,7 +365,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 130,
       entries: [
         { raw: '789x400', posts: ALL_POSTS },
-        { raw: '89-3000HOAB', posts: ['HO', 'A', 'B'] },
+        { raw: '89-3000hoAB', posts: ['ហូ', 'A', 'B'] },
       ],
     }),
     buildOrder({
@@ -425,7 +425,7 @@ export function createSeedDataset(): {
       paymentMode: 'CASH',
       createdAtOffsetMin: 75,
       entries: [
-        { raw: '00~09-1000FA', posts: ['F', 'A'] },
+        { raw: '00~09-1000hoA', posts: ['ហូ', 'A'] },
         { raw: '666-1000', posts: ABCD_POSTS },
       ],
     }),
@@ -463,8 +463,8 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 32,
       entries: [
         { raw: '77-1500', posts: ABCD_POSTS },
-        { raw: '777-500FA', posts: ['F', 'A'] },
-        { raw: '55-2$HO', posts: ['HO'] },
+        { raw: '777-500hoA', posts: ['ហូ', 'A'] },
+        { raw: '55-2$ho', posts: ['ហូ'] },
       ],
     }),
     buildOrder({
@@ -477,7 +477,7 @@ export function createSeedDataset(): {
       entries: [
         { raw: '58x1000', posts: ALL_POSTS },
         { raw: '168x500', posts: ABCD_POSTS },
-        { raw: '68-500S', posts: [] },
+        { raw: '68-500lo', posts: [] },
       ],
     }),
 
@@ -516,7 +516,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 70,
       entries: [
         { raw: '28x1500', posts: ABCD_POSTS },
-        { raw: '228x500FAB', posts: ['F', 'A', 'B'] },
+        { raw: '228x500hoAB', posts: ['ហូ', 'A', 'B'] },
       ],
     }),
     buildOrder({
@@ -575,7 +575,7 @@ export function createSeedDataset(): {
       paymentMode: 'CREDIT',
       createdAtOffsetMin: 20,
       entries: [
-        { raw: '86-1500HOAB', posts: ['HO', 'A', 'B'] },
+        { raw: '86-1500hoAB', posts: ['ហូ', 'A', 'B'] },
         { raw: '52x1000', posts: ALL_POSTS },
       ],
     }),
@@ -588,7 +588,7 @@ export function createSeedDataset(): {
       createdAtOffsetMin: 12,
       entries: [
         { raw: '18-2000', posts: ABCD_POSTS },
-        { raw: '81-1500FA', posts: ['F', 'A'] },
+        { raw: '81-1500hoA', posts: ['ហូ', 'A'] },
       ],
     }),
     buildOrder({
@@ -601,7 +601,7 @@ export function createSeedDataset(): {
       entries: [
         { raw: '70~79-400AB', posts: ['A', 'B'] },
         { raw: '108x200', posts: ABCD_POSTS },
-        { raw: '68-500S', posts: [] },
+        { raw: '68-500lo', posts: [] },
       ],
     }),
   ];
@@ -667,7 +667,7 @@ export function createSeedDataset(): {
         paymentMode: 'CASH',
         entries: [
           { raw: `20~29 ${Math.round(pat.pmVol / 3)}`, posts: ABCD_POSTS },
-          { raw: `58x ${pat.pmVol}`, posts: ['F', 'A', 'B'] },
+          { raw: `58x ${pat.pmVol}`, posts: ['ហូ', 'A', 'B'] },
         ],
       })
     );
@@ -704,15 +704,14 @@ export function createSeedDataset(): {
       date: dateISO,
       session: 'PM_1630',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · Cycle-A',
+      sourceLabel: 'Settled Archive · S1 (4:30 PM)',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
-        HO: { twoDigit: pat.pmMatch ? '68' : '07', threeDigit: '407' },
+        'ហូ': { twoDigit: pat.pmMatch ? '68' : '07', threeDigit: '407' },
         A: { twoDigit: '51', threeDigit: '951' },
         B: { twoDigit: '93', threeDigit: '193' },
         C: { twoDigit: pat.pmMatch ? '34' : '42', threeDigit: '642' },
         D: { twoDigit: '71', threeDigit: '871' },
-        F: { twoDigit: '14', threeDigit: '514' },
       },
     };
 
@@ -721,15 +720,14 @@ export function createSeedDataset(): {
       date: dateISO,
       session: 'EV_1830',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · Cycle-B',
+      sourceLabel: 'Settled Archive · S1 (6:30 PM)',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
-        HO: { twoDigit: '05', threeDigit: '305' },
+        'ហូ': { twoDigit: '05', threeDigit: '305' },
         A: { twoDigit: pat.evMatch ? '86' : '61', threeDigit: '761' },
         B: { twoDigit: '73', threeDigit: '273' },
         C: { twoDigit: '90', threeDigit: '490' },
         D: { twoDigit: '11', threeDigit: '511' },
-        F: { twoDigit: '29', threeDigit: '629' },
       },
     };
   }

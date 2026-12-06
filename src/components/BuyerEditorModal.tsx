@@ -118,8 +118,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
       aria-labelledby="buyer-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-xl rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
-        <div className="flex items-start justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3.5">
+      <div className="w-full max-w-xl rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <div>
             <h3
               id="buyer-modal-title"
@@ -129,15 +129,15 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 ? 'Edit Customer / Partner'
                 : 'New Customer / Partner'}
             </h3>
-            <p className="mt-0.5 km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-              Controls order discount % (កាត់ទឹក), Tier-2 / Tier-3 rate factors, credit ledger, and session caps.
+            <p className="mt-0.5 km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
+              Controls ticket discount % (កាត់ទឹក), 2D / 3D payout multipliers, credit ledger, and session caps.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close customer modal"
-            className="apple-btn-press h-8 w-8 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] text-[#111827] dark:text-[#F3F4F6]"
+            className="apple-btn-press h-8 w-8 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -146,29 +146,29 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
         {/* Quick Preset Chips */}
         {!initialBuyer && (
           <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590]">
+            <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
               Presets:
             </span>
             <button
               type="button"
               onClick={() => applyPreset('WALKIN')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
               Walk-in Cash (0%)
             </button>
             <button
               type="button"
               onClick={() => applyPreset('PARTNER20')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
               Partner (20% · Credit)
             </button>
             <button
               type="button"
               onClick={() => applyPreset('VIP10')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              VIP (10% · 720x Tier-3)
+              VIP (10% · 720x 3D)
             </button>
           </div>
         )}
@@ -186,7 +186,7 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Sreymom · ស្រីមុំ (Partner 20%)"
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -199,7 +199,7 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="012 345 678"
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -210,7 +210,7 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as 'AGENT' | 'WALK_IN' | 'VIP')}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
                 <option value="WALK_IN">Walk-in Customer</option>
                 <option value="AGENT">Wholesale Partner (ភ្នាក់ងារ)</option>
@@ -228,7 +228,7 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 max={50}
                 value={discountPercent}
                 onChange={(e) => setDiscountPercent(Number(e.target.value) || 0)}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -242,33 +242,33 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 value={budgetLimitStr}
                 onChange={(e) => setBudgetLimitStr(e.target.value)}
                 placeholder="Unlimited"
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Tier-2 Rate Factor
+                2D Payout Rate (x)
               </label>
               <input
                 type="number"
                 min={10}
                 value={rateFactorT2}
                 onChange={(e) => setRateFactorT2(Number(e.target.value) || 80)}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Tier-3 Rate Factor
+                3D Payout Rate (x)
               </label>
               <input
                 type="number"
                 min={100}
                 value={rateFactorT3}
                 onChange={(e) => setRateFactorT3(Number(e.target.value) || 700)}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
@@ -279,7 +279,7 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
               <select
                 value={defaultPaymentMode}
                 onChange={(e) => setDefaultPaymentMode(e.target.value as PaymentMode)}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
                 <option value="CASH">Cash Paid (បង់លុយភ្លាម)</option>
                 <option value="CREDIT">Credit Ledger (ជំពាក់)</option>
@@ -299,11 +299,11 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#edf0f5] dark:border-[#222730] pt-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#edf0f5] dark:border-[#262B36] pt-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+              className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
             >
               Cancel
             </button>

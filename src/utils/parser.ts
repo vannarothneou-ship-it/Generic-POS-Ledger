@@ -12,7 +12,12 @@ import {
 } from '../types/pos';
 import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
 
+const variantCache = new Map<string, string[]>();
+
 export function getUniqueVariants(digits: string): string[] {
+  const cached = variantCache.get(digits);
+  if (cached) return cached;
+
   const results = new Set<string>();
   const arr = digits.split('');
 
@@ -32,12 +37,14 @@ export function getUniqueVariants(digits: string): string[] {
   }
 
   expand([], arr);
-  return Array.from(results);
+  const out = Array.from(results);
+  variantCache.set(digits, out);
+  return out;
 }
 
 /**
  * Parses channel/post tokens such as "HO", "ហូ", "A", "B", "CD", "BCD", "ABCD",
- * "F", "HOFABCD", "ALL". Keeps HO (ហូ) and F distinct.
+ * "HOABCD", "ALL5", "ALL". Canonical posts are strictly ['ហូ', 'A', 'B', 'C', 'D'].
  */
 export function parsePostTokens(rawToken: string): PostId[] | null {
   const cleaned = rawToken
@@ -49,27 +56,20 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
 
   if (
     cleaned === 'ALL' ||
-    cleaned === 'ALL6' ||
-    cleaned === 'ALL 6' ||
-    cleaned === 'HOFABCD' ||
+    cleaned === 'ALL5' ||
+    cleaned === 'ALL 5' ||
     cleaned === 'HOABCD'
   ) {
     return [...ALL_POSTS];
-  }
-  if (cleaned === 'ALL5' || cleaned === 'ALL 5' || cleaned === 'FABCD') {
-    return ['A', 'B', 'C', 'D', 'F'];
   }
   if (cleaned === 'ABCD') {
     return [...ABCD_POSTS];
   }
   if (cleaned === 'HO') {
-    return ['HO'];
-  }
-  if (cleaned === 'F') {
-    return ['F'];
+    return ['ហូ'];
   }
 
-  // Must not look like a multi-digit SKU code
+  // Must not look like a multi-digit code
   if (/\d{2,}/.test(cleaned)) {
     return null;
   }
@@ -79,11 +79,11 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
 
   for (const tok of tokens) {
     if (tok === 'HO') {
-      if (!found.includes('HO')) found.push('HO');
-    } else if (/^(?:HO|[FABCD])+$/.test(tok)) {
-      const parts = tok.match(/HO|[FABCD]/g) ?? [];
+      if (!found.includes('ហូ')) found.push('ហូ');
+    } else if (/^(?:HO|[ABCD])+$/.test(tok)) {
+      const parts = tok.match(/HO|[ABCD]/g) ?? [];
       for (const part of parts) {
-        const p = part as PostId;
+        const p: PostId = part === 'HO' ? 'ហូ' : (part as PostId);
         if (!found.includes(p)) found.push(p);
       }
     } else {
@@ -95,27 +95,15 @@ export function parsePostTokens(rawToken: string): PostId[] | null {
   return ALL_POSTS.filter((p) => found.includes(p));
 }
 
-function isStandardChannelToken(tok: string): boolean {
+function isLoChannelToken(tok: string): boolean {
   const normalized = tok.trim().toLowerCase();
-  return (
-    normalized === 's' ||
-    normalized === 'std' ||
-    normalized === 'standard' ||
-    normalized === 'allch'
-  );
+  return normalized === 'lo' || normalized === 'ឡូ';
 }
 
-function parseStandardRegionToken(tok: string): RegionId[] | null {
+function parseLoRegionToken(tok: string): RegionId[] | null {
   const up = tok.trim().toUpperCase();
-  if (up === 'ALL' || up === 'S123') return [...ALL_REGIONS];
-  const m = up.match(/^S([123]+)$/);
-  if (!m) return null;
-  const set = new Set<RegionId>();
-  for (const ch of m[1]) {
-    const rid = `S${ch}` as RegionId;
-    if (ALL_REGIONS.includes(rid)) set.add(rid);
-  }
-  return set.size > 0 ? ALL_REGIONS.filter((s) => set.has(s)) : null;
+  if (up === 'S1') return ['S1'];
+  return null;
 }
 
 export function parsePostHeader(
@@ -124,10 +112,10 @@ export function parsePostHeader(
   const trimmed = rawLine.trim();
   if (!trimmed) return null;
   const stripped = trimmed.replace(/[:=]/g, '').trim();
-  if (isStandardChannelToken(stripped)) {
-    return { mode: 'STANDARD' };
+  if (isLoChannelToken(stripped)) {
+    return { mode: 'LO' };
   }
-  if (/\d{2,}/.test(trimmed) && !/ALL\s*[56]/i.test(trimmed)) {
+  if (/\d{2,}/.test(trimmed) && !/ALL\s*5/i.test(trimmed)) {
     return null;
   }
   const posts = parsePostTokens(trimmed);
@@ -150,6 +138,17 @@ export function formatShorthandAmount(currency: OrderCurrency, originalAmount: n
   return rounded.toLocaleString('en-US');
 }
 
+const RE_TRAILING_K = /k$/i;
+const RE_STRIP_CURRENCY = /[$៛\s]|usd|khr/g;
+const RE_VALID_AMOUNT = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?k?$/;
+const RE_CODE_SINGLE = /^(\d{2,3})([xX*+])?$/;
+const RE_CODE_SEQ = /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/;
+const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcd])+)$/i;
+const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
+const RE_PLUS_ATTACHED = /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
+const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcd])*)$/i;
+const RE_PURE_DIGITS = /^\d+$/;
+
 export function parseInlineAmount(
   token: string,
   defaultCurrency: OrderCurrency,
@@ -160,7 +159,7 @@ export function parseInlineAmount(
 
   const hasDollar = trimmed.includes('$') || /usd/i.test(trimmed);
   const hasRiel = trimmed.includes('៛') || /khr/i.test(trimmed);
-  const hasK = /k$/i.test(trimmed.replace(/[$៛,\s]/g, ''));
+  const hasK = RE_TRAILING_K.test(trimmed.replace(/[$៛,\s]/g, ''));
 
   const currency: OrderCurrency = hasDollar
     ? 'USD'
@@ -170,10 +169,8 @@ export function parseInlineAmount(
 
   const numericStr = trimmed
     .toLowerCase()
-    .replace(/[$៛\s]|usd|khr/g, '');
-  // Accept either ungrouped digits or correctly grouped thousands. Do not
-  // silently reinterpret malformed values such as "1,2" as "12".
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?k?$/.test(numericStr)) {
+    .replace(RE_STRIP_CURRENCY, '');
+  if (!RE_VALID_AMOUNT.test(numericStr)) {
     return null;
   }
 
@@ -194,44 +191,29 @@ export function parseInlineAmount(
     const unitRateKHR = convertToKHR(originalAmount, currency, rate);
     return { currency, originalAmount, unitRateKHR };
   } catch {
-    // Invalid exchange rates and unsafe converted totals are input errors,
-    // not uncaught parser failures.
     return null;
   }
 }
 
 function isStandaloneCodeExprToken(tok: string): boolean {
-  return /^(\d{2,3})([xX*+])?$/.test(tok) || /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/.test(tok);
+  return RE_CODE_SINGLE.test(tok) || RE_CODE_SEQ.test(tok);
 }
 
 /**
- * Splits a token like "100B", "500BCD", "200CD", "10kCD", "2$A", "500ho", "500S"
+ * Splits a token like "100B", "500BCD", "200CD", "10kCD", "2$A", "500ho", "500lo"
  * into [amountToken, channelSuffix] when it doesn't already parse cleanly as a pure amount.
  */
 function splitAmountAndTrailingChannel(tok: string): [string] | [string, string] {
   if (parseInlineAmount(tok, 'KHR', 4000) !== null) {
     return [tok];
   }
-  const m = tok.match(
-    /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|std|[abcdfs])+)$/i
-  );
+  const m = tok.match(RE_AMT_CHANNEL);
   if (m && parseInlineAmount(m[1], 'KHR', 4000) !== null) {
     return [m[1], m[2]];
   }
   return [tok];
 }
 
-/**
- * Expands compact zero-space and delimited shorthand expressions into structured tokens:
- * - "213x100B"     -> ["213x", "100", "B"]     (variant set via x)
- * - "988x200CD"    -> ["988x", "200", "CD"]    (variant set via x)
- * - "11-500A"      -> ["11", "500", "A"]       (exact via -)
- * - "888-500BCD"   -> ["888", "500", "BCD"]    (exact via -)
- * - "20~29-500"    -> ["20~29", "500"]         (sequence via -)
- * - "456+x500"     -> ["456+", "500"]          (variant set)
- * - "456*500"      -> ["456*", "500"]          (variant set via *)
- * - "21*200"       -> ["21*", "200"]           (variant set via *)
- */
 function expandAttachedDelimiters(tokens: string[]): string[] {
   const out: string[] = [];
 
@@ -239,11 +221,7 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
     const tok = tokens[i];
     const hasTrailingSeparateToken = i + 1 < tokens.length;
 
-    // 1) Sequence with attached delimiter + amount (+ optional trailing channels):
-    // e.g. 20~29-500, 20~29-500AB, 20~29+x500, 20~29x500CD
-    const sequenceAttached = tok.match(
-      /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
-    );
+    const sequenceAttached = tok.match(RE_SEQ_ATTACHED);
     if (sequenceAttached) {
       const [, a, b, variantFlag, amtPlusChannel] = sequenceAttached;
       out.push(
@@ -253,37 +231,27 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
       continue;
     }
 
-    // 2) Variant set '+' with optional delimiter 'x'/'*'/'' + attached amount (+ optional channel):
-    // e.g. 456+x500, 456+500, 456+*2$CD
-    const plusVariantAttached = tok.match(
-      /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
-    );
+    const plusVariantAttached = tok.match(RE_PLUS_ATTACHED);
     if (plusVariantAttached) {
       out.push(`${plusVariantAttached[1]}+`, ...splitAmountAndTrailingChannel(plusVariantAttached[2]));
       continue;
     }
 
-    // 3) Attached delimiter x / * / - linking code and amount (+ optional trailing channel):
-    // e.g. 213x100B, 11-500A, 888-500BCD, 988x200CD, 21*200, 21-200, 456*500, 21x10kCD
-    const attachedMatch = tok.match(
-      /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|std|[abcdfs])*)$/i
-    );
+    const attachedMatch = tok.match(RE_DELIM_ATTACHED);
     if (attachedMatch) {
       const [, leftDigits, delim, rightRaw] = attachedMatch;
 
       if (delim === '-') {
-        const rightPureDigits = /^\d+$/.test(rightRaw);
+        const rightPureDigits = RE_PURE_DIGITS.test(rightRaw);
         const nextIsAmount =
           hasTrailingSeparateToken &&
           parseInlineAmount(tokens[i + 1], 'KHR', 4000) !== null;
 
         if (nextIsAmount && rightPureDigits && leftDigits.length === rightRaw.length) {
-          // e.g. "20-29 500" -> keep "20-29" as sequence token
           out.push(tok);
           continue;
         }
 
-        // Allow small sequence like 120-125 if right side is pure digits of same length
         if (
           rightPureDigits &&
           leftDigits.length === rightRaw.length &&
@@ -299,12 +267,10 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
         continue;
       }
 
-      // 'x' or '*' attaches variant flag onto the code token
       out.push(`${leftDigits}${delim}`, ...splitAmountAndTrailingChannel(rightRaw));
       continue;
     }
 
-    // 4) Pure attached amount + channel (space-separated from code earlier, e.g. "542 100B")
     const splitAmt = splitAmountAndTrailingChannel(tok);
     out.push(...splitAmt);
   }
@@ -328,15 +294,15 @@ export function parseSingleOrderLine(
   let expr = trimmed;
   let allocationMode: AllocationMode = defaultMode;
   let hasExplicitChannel = false;
-  const standardRegions: RegionId[] = ['S1'];
-  let customStandardRegions: RegionId[] | null = null;
+  const loRegions: RegionId[] = ['S1'];
+  let customLoRegions: RegionId[] | null = null;
 
-  // 1) Support colon prefix e.g. "CD: 34 1,000" or "HO: 55 2$" or "S: 68 500"
+  // 1) Support colon prefix e.g. "CD: 34 1,000", "HO: 55 2$", "ហូ: 55 2$", "Lo: 68 500"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx).trim();
-    if (isStandardChannelToken(maybeHeader)) {
-      allocationMode = 'STANDARD';
+    if (isLoChannelToken(maybeHeader)) {
+      allocationMode = 'LO';
       hasExplicitChannel = true;
       expr = trimmed.slice(colonIdx + 1).trim();
     } else {
@@ -350,31 +316,30 @@ export function parseSingleOrderLine(
     }
   }
 
-  // Tokenize and handle spacing around S / STD or S1/S2/S3 region tokens
   const rawTokens = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
   const preTokens: string[] = [];
   for (const tok of rawTokens) {
-    if (isStandardChannelToken(tok)) {
-      allocationMode = 'STANDARD';
+    if (isLoChannelToken(tok)) {
+      allocationMode = 'LO';
       hasExplicitChannel = true;
       continue;
     }
-    const maybeRegions = parseStandardRegionToken(tok);
-    if (maybeRegions && (allocationMode === 'STANDARD' || rawTokens.some(isStandardChannelToken))) {
-      allocationMode = 'STANDARD';
+    const maybeRegions = parseLoRegionToken(tok);
+    if (maybeRegions && (allocationMode === 'LO' || rawTokens.some(isLoChannelToken))) {
+      allocationMode = 'LO';
       hasExplicitChannel = true;
-      customStandardRegions = maybeRegions;
+      customLoRegions = maybeRegions;
       continue;
     }
     preTokens.push(tok);
   }
 
   const expandedTokens = expandAttachedDelimiters(preTokens);
-  // Second pass to capture any "S" / "STD" split off by splitAmountAndTrailingChannel (e.g. "68-500S")
+  // Second pass to capture any "lo" / "ឡូ" split off by splitAmountAndTrailingChannel (e.g. "68-500lo")
   const tokens: string[] = [];
   for (const tok of expandedTokens) {
-    if (isStandardChannelToken(tok)) {
-      allocationMode = 'STANDARD';
+    if (isLoChannelToken(tok)) {
+      allocationMode = 'LO';
       hasExplicitChannel = true;
       continue;
     }
@@ -383,7 +348,7 @@ export function parseSingleOrderLine(
 
   if (tokens.length === 0) {
     return {
-      error: 'Format: <code/sequence> [amount][channels] (e.g. 213x100B, 11-500A, 988x200CD, 542)',
+      error: 'Format: <number> [bet] [posts] (e.g. 21x200, 34x500 cd, 21x200 ho, 88x100 lo)',
     };
   }
 
@@ -433,7 +398,6 @@ export function parseSingleOrderLine(
       };
     }
 
-    // No amount on this line, check if rest is channel tokens (e.g. "542 CD")
     const restAsPosts = parsePostTokens(rest.join(' '));
     if (restAsPosts) {
       return {
@@ -447,7 +411,7 @@ export function parseSingleOrderLine(
 
     return {
       ok: false,
-      error: `Invalid amount or channel "${rest[0]}" (use 100B, 500A, 200CD, 10k, 2$, or omit)`,
+      error: `Invalid amount or post "${rest[0]}" (use 500, 200cd, 10k, 2$, or lo)`,
     };
   };
 
@@ -462,7 +426,7 @@ export function parseSingleOrderLine(
     if (codeIdx > 0) {
       const prefixPosts = parsePostTokens(tokens.slice(0, codeIdx).join(' '));
       if (!prefixPosts) {
-        return { error: `Unrecognized channel selector "${tokens.slice(0, codeIdx).join(' ')}"` };
+        return { error: `Unrecognized post selector "${tokens.slice(0, codeIdx).join(' ')}"` };
       }
       allocationMode = 'CHANNEL';
       activePosts = prefixPosts;
@@ -471,7 +435,7 @@ export function parseSingleOrderLine(
       resolvedResult = resolveRestTokens(tokens.slice(codeIdx + 1));
     } else {
       return {
-        error: `Invalid code "${tokens[0]}". Use 2 or 3 digits (e.g. 213x100B, 11-500A, 542, 20~29-500).`,
+        error: `Invalid number "${tokens[0]}". Use 2D or 3D digits (e.g. 21x200, 456+x500, 542).`,
       };
     }
   }
@@ -492,7 +456,7 @@ export function parseSingleOrderLine(
     const inlinePosts = parsePostTokens(resolvedResult.postTokensList.join(' '));
     if (!inlinePosts) {
       return {
-        error: `Invalid channels "${resolvedResult.postTokensList.join(' ')}". Use ហូ/HO, A, B, C, D, F, or S.`,
+        error: `Invalid posts "${resolvedResult.postTokensList.join(' ')}". Use ហូ/ho, A, B, C, D, or lo.`,
       };
     }
     allocationMode = 'CHANNEL';
@@ -501,12 +465,12 @@ export function parseSingleOrderLine(
   }
 
   if (allocationMode === 'CHANNEL' && activePosts.length === 0) {
-    return { error: 'Select at least 1 channel (ហូ, A, B, C, D, F, or S).' };
+    return { error: 'Select at least 1 post (ហូ, A, B, C, D, or Lo).' };
   }
 
-  const resolvedRegions = customStandardRegions ?? standardRegions;
+  const resolvedRegions = customLoRegions ?? loRegions;
   const multiplierSlots =
-    allocationMode === 'STANDARD' ? resolvedRegions.length : activePosts.length;
+    allocationMode === 'LO' ? resolvedRegions.length : activePosts.length;
 
   // Case 1: Sequence syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
   const sequenceMatch = codeToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
@@ -527,7 +491,7 @@ export function parseSingleOrderLine(
       return { error: `Sequence end (${endStr}) must be >= start (${startStr}).` };
     }
     if (endNum - startNum > 99) {
-      return { error: `Sequence too large (${endNum - startNum + 1} codes). Keep <= 100.` };
+      return { error: `Sequence too large (${endNum - startNum + 1} numbers). Keep <= 100.` };
     }
 
     const expandedSet = new Set<string>();
@@ -568,18 +532,18 @@ export function parseSingleOrderLine(
         hasExplicitAmount,
         rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
         channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
-        posts: allocationMode === 'STANDARD' ? [] : activePosts,
-        standardRegions: allocationMode === 'STANDARD' ? resolvedRegions : undefined,
+        posts: allocationMode === 'LO' ? [] : activePosts,
+        loRegions: allocationMode === 'LO' ? resolvedRegions : undefined,
         lineGrossKHR,
       },
     };
   }
 
-  // Case 2: Single code or variant set e.g. 213x, 988x, 456+, 456*, 11, 888, 542
+  // Case 2: Single number or permutation set e.g. 213x, 988x, 456+, 456*, 11, 888, 542
   const singleMatch = codeToken.match(/^(\d{2,3})([xX*+])?$/);
   if (!singleMatch) {
     return {
-      error: `Invalid code "${codeToken}". Use 2 or 3 digits (e.g. 213x100B, 11-500A, 542).`,
+      error: `Invalid number "${codeToken}". Use 2 or 3 digits (e.g. 21x200, 456+x500, 542).`,
     };
   }
 
@@ -612,8 +576,8 @@ export function parseSingleOrderLine(
       hasExplicitAmount,
       rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
       channelOrigin: hasExplicitChannel ? 'EXPLICIT' : 'GLOBAL',
-      posts: allocationMode === 'STANDARD' ? [] : activePosts,
-      standardRegions: allocationMode === 'STANDARD' ? resolvedRegions : undefined,
+      posts: allocationMode === 'LO' ? [] : activePosts,
+      loRegions: allocationMode === 'LO' ? resolvedRegions : undefined,
       lineGrossKHR,
     },
   };
@@ -643,9 +607,9 @@ export function parseShorthandBatch(
   const results: ParsedLineResult[] = [];
   const errors: ParsedLineResult[] = [];
 
-  rawLines.forEach((rawLine, idx) => {
-    const trimmed = rawLine.trim();
-    if (!trimmed) return;
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    const trimmed = rawLines[idx].trim();
+    if (!trimmed) continue;
 
     const headerTarget = parsePostHeader(trimmed);
     if (headerTarget) {
@@ -660,10 +624,9 @@ export function parseShorthandBatch(
         isHeaderOnly: true,
         headerPosts: headerTarget.posts,
       });
-      return;
+      continue;
     }
 
-    // Inherit unit rate from previous valid priced line; fall back to Quick Rate if none yet
     const activeFallback = lastValidAmount ?? defaultQuickRate;
 
     const parsed = parseSingleOrderLine(
@@ -698,8 +661,6 @@ export function parseShorthandBatch(
         };
       }
 
-      // Pin Active Channel: when a line specifies an explicit channel override,
-      // subsequent lines without explicit channels inherit that active channel selection.
       if (parsed.hasExplicitChannel) {
         currentMode = resolvedLine.allocationMode ?? 'CHANNEL';
         if (currentMode === 'CHANNEL' && resolvedLine.posts.length > 0) {
@@ -728,7 +689,7 @@ export function parseShorthandBatch(
         errors.push(res);
       }
     }
-  });
+  }
 
   return {
     lines,
@@ -742,8 +703,8 @@ export function parseShorthandBatch(
 export function recalcLineSubtotal(line: OrderLine, exchangeRate: number = 4000): OrderLine {
   const unitRateKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
   const slotCount =
-    line.allocationMode === 'STANDARD'
-      ? Math.max(1, line.standardRegions?.length ?? 1)
+    line.allocationMode === 'LO'
+      ? Math.max(1, line.loRegions?.length ?? ALL_REGIONS.length)
       : line.posts.length;
   return {
     ...line,
@@ -764,8 +725,8 @@ export function computeBatchBreakdownTotals(
 } {
   const totalExpandedEntries = lines.reduce((s, l) => {
     const slotCount =
-      l.allocationMode === 'STANDARD'
-        ? Math.max(1, l.standardRegions?.length ?? 1)
+      l.allocationMode === 'LO'
+        ? Math.max(1, l.loRegions?.length ?? ALL_REGIONS.length)
         : l.posts.length;
     return s + l.expandedNumbers.length * slotCount;
   }, 0);
@@ -781,27 +742,19 @@ export function computeBatchBreakdownTotals(
 }
 
 export function formatPostsCompact(posts: PostId[]): string {
-  return ALL_POSTS.filter((p) => posts.includes(p))
-    .map((p) => (p === 'HO' ? 'HO' : p))
-    .join('');
+  return ALL_POSTS.filter((p) => posts.includes(p)).join('');
 }
 
 export function formatLinesToShorthand(lines: OrderLine[], defaultPosts?: PostId[]): string {
   const defaultKey = defaultPosts ? formatPostsCompact(defaultPosts) : '';
   return lines
     .map((l) => {
-      if (l.allocationMode === 'STANDARD') {
-        const regionSuffix =
-          l.standardRegions &&
-          l.standardRegions.length > 0 &&
-          !(l.standardRegions.length === 1 && l.standardRegions[0] === 'S1')
-            ? ` ${l.standardRegions.length === 3 ? 'S123' : l.standardRegions.join('')}`
-            : '';
+      if (l.allocationMode === 'LO') {
         if (l.hasExplicitAmount === false) {
-          return `${l.normalizedCode} S${regionSuffix}`;
+          return `${l.normalizedCode} lo`;
         }
         const amtStr = formatShorthandAmount(l.currency, l.originalAmount);
-        return `${l.normalizedCode}-${amtStr} S${regionSuffix}`;
+        return `${l.normalizedCode}-${amtStr} lo`;
       }
 
       const linePostsKey = formatPostsCompact(l.posts);

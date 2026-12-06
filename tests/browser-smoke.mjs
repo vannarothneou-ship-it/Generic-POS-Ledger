@@ -11,14 +11,14 @@ page.on('pageerror', (error) => pageErrors.push(error.message));
 try {
   const response = await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'preview should return HTTP 200');
-  assert.equal(await page.title(), 'Generic-POS-Ledger');
+  assert.equal(await page.title(), 'POS & Lottery Ledger');
 
   const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
   for (const label of [
     'POS & Orders',
     'Allocation Monitor',
     'Margin & Scenario Simulator',
-    'Reconcile & Settle',
+    'Results & Settle',
     'Cashflow & Ledger',
     'Customers & Settings',
   ]) {

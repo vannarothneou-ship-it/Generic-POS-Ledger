@@ -297,8 +297,8 @@ export default function App() {
         (s, l) =>
           s +
           l.expandedNumbers.length *
-            (l.allocationMode === 'STANDARD'
-              ? Math.max(1, l.standardRegions?.length ?? 1)
+            (l.allocationMode === 'LO'
+              ? Math.max(1, l.loRegions?.length ?? 1)
               : l.posts.length),
         0
       );
@@ -612,7 +612,7 @@ export default function App() {
       labelKm: 'វិភាគប្រាក់ចំណេញ និងសេណារីយ៉ូ',
       icon: Activity,
     },
-    { id: 'settlement', labelEn: 'Reconcile & Settle', labelKm: 'ផ្ទៀងផ្ទាត់ និងទូទាត់', icon: CheckSquare },
+    { id: 'settlement', labelEn: 'Results & Settle', labelKm: 'លទ្ធផល និងទូទាត់', icon: CheckSquare },
     { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ និងជំពាក់', icon: BarChart3 },
     { id: 'settings', labelEn: 'Customers & Settings', labelKm: 'អតិថិជន និងកំណត់', icon: Settings },
   ];
@@ -624,16 +624,16 @@ export default function App() {
     return (
       <main
         role="alert"
-        className="min-h-screen bg-[#f4f6f9] dark:bg-[#0B0D10] text-[#111827] dark:text-[#F3F4F6] flex items-center justify-center p-6"
+        className="min-h-screen bg-[#f4f6f9] dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6] flex items-center justify-center p-6"
       >
-        <section className="w-full max-w-xl rounded-[6px] border border-amber-300 dark:border-[#D97706] bg-white dark:bg-[#12151A] p-6">
+        <section className="w-full max-w-xl rounded-[6px] border border-amber-300 dark:border-[#D97706] bg-white dark:bg-[#161920] p-6">
           <h1 className="text-xl font-semibold">Saved data needs attention</h1>
           <p className="mt-3 text-sm text-[#4b5563] dark:text-[#D1D5DB]">
             The application could not safely load or save its local data. Your existing
             saved value has not been automatically replaced. The application is paused
             to prevent new changes from being mistaken for saved transactions.
           </p>
-          <p className="mt-3 rounded-[6px] bg-[#f4f6f9] dark:bg-[#171B22] border border-[#dce1e8] dark:border-[#2A303C] p-3 text-sm font-mono">
+          <p className="mt-3 rounded-[6px] bg-[#f4f6f9] dark:bg-[#1E232D] border border-[#dce1e8] dark:border-[#262B36] p-3 text-sm font-mono">
             {storageError.message}
           </p>
           <p className="mt-3 text-xs text-[#6b7280] dark:text-[#7D8590]">
@@ -650,7 +650,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleResetDemoData}
-            className="mt-5 min-h-[40px] rounded-[6px] bg-[#111827] px-4 py-2 text-sm font-semibold text-white hover:bg-[#263244] dark:bg-[#C9A86A] dark:text-[#0B0D10]"
+            className="mt-5 min-h-[40px] rounded-[6px] bg-[#111827] px-4 py-2 text-sm font-semibold text-white hover:bg-[#263244] dark:bg-[#C9A86A] dark:text-[#0F1115]"
           >
             Replace with demo data and continue
           </button>
@@ -660,11 +660,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0B0D10] text-[#111827] dark:text-[#F3F4F6] flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6] flex flex-col md:flex-row">
       {/* Desktop & Tablet Collapsible Sidebar */}
       {!sidebarCollapsed && (
-        <aside className="hidden md:flex md:w-56 lg:w-64 md:shrink-0 md:flex-col border-r border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A]">
-          <div className="flex items-start justify-between gap-2 border-b border-[#edf0f5] dark:border-[#222730] px-4 lg:px-5 py-4">
+        <aside className="hidden md:flex md:w-56 lg:w-64 md:shrink-0 md:flex-col border-r border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920]">
+          <div className="flex items-start justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] px-4 lg:px-5 py-4">
             <div className="min-w-0">
               <div className="apple-display text-sm lg:text-base font-semibold tracking-tight text-[#111827] dark:text-[#F3F4F6] truncate">
                 Generic-POS-Ledger
@@ -678,7 +678,7 @@ export default function App() {
               onClick={() => setSidebarCollapsed(true)}
               aria-label="Hide left panel"
               title="Hide left panel"
-              className="apple-btn-press min-h-[34px] min-w-[34px] shrink-0 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] text-[#4b5563] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]"
+              className="apple-btn-press min-h-[34px] min-w-[34px] shrink-0 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] text-[#4b5563] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]"
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>
@@ -697,7 +697,7 @@ export default function App() {
                   className={`apple-btn-press min-h-[44px] w-full flex items-center gap-3 rounded-[6px] px-3 py-2 text-left transition-colors ${
                     active
                       ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                      : 'border border-transparent text-[#374151] dark:text-[#D1D5DB] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
+                      : 'border border-transparent text-[#374151] dark:text-[#D1D5DB] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -728,7 +728,7 @@ export default function App() {
             })}
           </nav>
 
-          <div className="border-t border-[#edf0f5] dark:border-[#222730] px-4 py-3 text-xs text-[#6b7280] dark:text-[#7D8590] space-y-0.5">
+          <div className="border-t border-[#edf0f5] dark:border-[#262B36] px-4 py-3 text-xs text-[#6b7280] dark:text-[#7D8590] space-y-0.5">
             <div className="text-[11px] font-medium uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               FX Reference
             </div>
@@ -754,9 +754,9 @@ export default function App() {
             aria-modal="true"
             aria-labelledby="mobile-nav-title"
             tabIndex={-1}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#12151A] border-r border-[#dce1e8] dark:border-[#222730]"
+            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-[#161920] border-r border-[#dce1e8] dark:border-[#262B36]"
           >
-            <div className="flex items-center justify-between border-b border-[#edf0f5] dark:border-[#222730] px-4 py-3.5">
+            <div className="flex items-center justify-between border-b border-[#edf0f5] dark:border-[#262B36] px-4 py-3.5">
               <h2
                 id="mobile-nav-title"
                 className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]"
@@ -768,7 +768,7 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation menu"
-                className="apple-btn-press min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] text-[#111827] dark:text-[#F3F4F6]"
+                className="apple-btn-press min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -789,7 +789,7 @@ export default function App() {
                     className={`apple-btn-press min-h-[44px] w-full flex items-center gap-3 rounded-[6px] px-3 py-2 text-left ${
                       active
                         ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                        : 'border border-transparent text-[#374151] dark:text-[#D1D5DB] hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]'
+                        : 'border border-transparent text-[#374151] dark:text-[#D1D5DB] hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -820,7 +820,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact Institutional Utility Header */}
-        <header className="sticky top-0 z-30 border-b border-[#dce1e8] dark:border-[#222730] bg-[#f4f6f9]/95 dark:bg-[#0B0D10]/95 px-4 py-2.5 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9]/95 dark:bg-[#0F1115]/95 px-4 py-2.5 sm:px-6">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -829,7 +829,7 @@ export default function App() {
                 aria-label="Open navigation menu"
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-nav-dialog"
-                className="apple-btn-press md:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] text-[#111827] dark:text-[#F3F4F6]"
+                className="apple-btn-press md:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] text-[#111827] dark:text-[#F3F4F6]"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -839,7 +839,7 @@ export default function App() {
                 aria-label={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
                 title={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
                 aria-pressed={!sidebarCollapsed}
-                className="apple-btn-press hidden md:inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-xs font-medium text-[#374151] dark:text-[#D1D5DB] hover:bg-[#fafbfc] dark:hover:bg-[#171B22]"
+                className="apple-btn-press hidden md:inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-xs font-medium text-[#374151] dark:text-[#D1D5DB] hover:bg-[#fafbfc] dark:hover:bg-[#1E232D]"
               >
                 {sidebarCollapsed ? (
                   <>
@@ -870,7 +870,7 @@ export default function App() {
               <div
                 role="group"
                 aria-label="Language Display Toggle"
-                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] p-0.5"
+                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-0.5"
               >
                 {(
                   [
@@ -904,7 +904,7 @@ export default function App() {
                 aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 aria-pressed={isDark}
-                className="apple-btn-press min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] text-[#111827] dark:text-[#C9A86A] hover:bg-[#fafbfc] dark:hover:bg-[#171B22] shrink-0"
+                className="apple-btn-press min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] text-[#111827] dark:text-[#C9A86A] hover:bg-[#fafbfc] dark:hover:bg-[#1E232D] shrink-0"
               >
                 {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
@@ -912,7 +912,7 @@ export default function App() {
               <div
                 role="group"
                 aria-label="Display Size Switcher"
-                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] p-0.5"
+                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-0.5"
               >
                 <Eye
                   className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-[#6b7280] dark:text-[#7D8590] hidden sm:block"
@@ -941,8 +941,8 @@ export default function App() {
                 aria-pressed={settings.highContrast}
                 className={`apple-btn-press min-h-[36px] inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   settings.highContrast
-                    ? 'border-[#111827] dark:border-[#F3F4F6] bg-[#111827] dark:bg-[#F3F4F6] text-white dark:text-[#0B0D10]'
-                    : 'border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] text-[#374151] dark:text-[#D1D5DB] hover:bg-[#fafbfc] dark:hover:bg-[#171B22]'
+                    ? 'border-[#111827] dark:border-[#F3F4F6] bg-[#111827] dark:bg-[#F3F4F6] text-white dark:text-[#0F1115]'
+                    : 'border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] text-[#374151] dark:text-[#D1D5DB] hover:bg-[#fafbfc] dark:hover:bg-[#1E232D]'
                 }`}
               >
                 <Contrast className="h-3.5 w-3.5 shrink-0" />
@@ -960,7 +960,7 @@ export default function App() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-6 text-sm text-[#6b7280] dark:border-[#222730] dark:bg-[#12151A] dark:text-[#A1A1AA]"
+                  className="ledger-card rounded-[6px] border border-[#dce1e8] bg-white p-6 text-sm text-[#6b7280] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#A1A1AA]"
                 >
                   Loading module…
                 </div>
@@ -982,7 +982,7 @@ export default function App() {
             )}
 
             {activeModule === 'cashflow' && (
-              <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] px-4 py-2.5">
+              <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-4 py-2.5">
                 <label
                   htmlFor="cashflow-date-picker"
                   className="km-label text-[13px] font-medium text-[#374151] dark:text-[#D1D5DB]"
@@ -994,7 +994,7 @@ export default function App() {
                   type="date"
                   value={selectedDate}
                   onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                  className="min-h-[36px] rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 py-1 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                  className="min-h-[36px] rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 py-1 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
                 />
               </div>
             )}

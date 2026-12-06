@@ -39,26 +39,26 @@ test('cashflow breakdown scopes active orders by selected date and session', () 
   assert.equal(combined.total, pmResult.total + evResult.total);
 });
 
-test('cashflow breakdown counts channel gross per selected post and standard gross separately', () => {
+test('cashflow breakdown counts channel gross per selected post and Lo (ឡូ) gross separately', () => {
   const channelLine = parsedLine('21-500', 'CHANNEL-L1');
-  const standardLine = {
-    ...parsedLine('68-600S', 'STANDARD-L1'),
-    allocationMode: 'STANDARD' as const,
+  const loLine = {
+    ...parsedLine('68-600 lo', 'LO-L1'),
+    allocationMode: 'LO' as const,
     posts: [],
   };
   const result = getCashflowBreakdown(
-    [order('PM-1', 'PM_1630', [channelLine, standardLine])],
+    [order('PM-1', 'PM_1630', [channelLine, loLine])],
     selectedDate,
     'COMBINED'
   );
 
   const expectedChannelGross = channelLine.expandedNumbers.length * channelLine.unitRateKHR;
   for (const post of channelLine.posts) assert.equal(result.byPost[post], expectedChannelGross);
-  assert.equal(result.standardVolumeKHR, standardLine.lineGrossKHR);
-  assert.equal(result.total, channelLine.lineGrossKHR + standardLine.lineGrossKHR);
+  assert.equal(result.loVolumeKHR, loLine.lineGrossKHR);
+  assert.equal(result.total, channelLine.lineGrossKHR + loLine.lineGrossKHR);
 });
 
-test('cashflow breakdown initializes every channel and preserves tier totals', () => {
+test('cashflow breakdown initializes every canonical post and preserves tier totals', () => {
   const line = parsedLine('21-500', 'T2-L1');
   const result = getCashflowBreakdown(
     [order('PM-1', 'PM_1630', [line])],
@@ -69,6 +69,6 @@ test('cashflow breakdown initializes every channel and preserves tier totals', (
   assert.equal(result.grossT2, line.lineGrossKHR);
   assert.equal(result.grossT3, 0);
   assert.equal(result.total, line.lineGrossKHR);
-  assert.equal(result.byPost.HO, 0);
-  assert.equal(result.byPost.F, 0);
+  assert.equal(result.byPost['ហូ'], 0);
+  assert.equal(result.loVolumeKHR, 0);
 });

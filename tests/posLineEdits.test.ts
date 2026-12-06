@@ -6,9 +6,8 @@ import { parseSingleOrderLine } from '../src/utils/parser.ts';
 import {
   stepLineRate,
   toggleLineCurrency,
+  toggleLineLoMode,
   toggleLinePost,
-  toggleLineStandardMode,
-  toggleLineStandardRegion,
 } from '../src/utils/posLineEdits.ts';
 
 function line(input = '21-500', id = 'LINE-01') {
@@ -17,7 +16,7 @@ function line(input = '21-500', id = 'LINE-01') {
   return parsed.line;
 }
 
-test('POS line post toggles preserve order, allocation mode, and unrelated line identity', () => {
+test('POS line post toggles preserve canonical order, allocation mode, and unrelated line identity', () => {
   const first = line('21-500', 'LINE-01');
   const second = line('34-200', 'LINE-02');
   const removed = toggleLinePost([first, second], first.id, 'A', 4000);
@@ -26,36 +25,30 @@ test('POS line post toggles preserve order, allocation mode, and unrelated line 
   assert.equal(removed[0].allocationMode, 'CHANNEL');
   assert.equal(removed[1], second);
 
+  const withHo = toggleLinePost(removed, first.id, 'ហូ', 4000);
+  assert.deepEqual(withHo[0].posts, ['ហូ', 'B', 'C', 'D']);
+
   const restored = toggleLinePost(removed, first.id, 'A', 4000);
   assert.deepEqual(restored[0].posts, ABCD_POSTS);
   assert.equal(restored[0].lineGrossKHR, first.lineGrossKHR);
 });
 
-test('POS line allocation mode switches retain previous channels and default standard region', () => {
+test('POS line allocation mode switches retain previous channels and default Lo (ឡូ) to S1', () => {
   const original = line('21-500', 'LINE-01');
-  const standard = toggleLineStandardMode([original], original.id, ['B', 'D'], 4000)[0];
+  const loLine = toggleLineLoMode([original], original.id, ['B', 'D'], 4000)[0];
 
-  assert.equal(standard.allocationMode, 'STANDARD');
-  assert.deepEqual(standard.posts, []);
-  assert.deepEqual(standard.standardRegions, ['S1']);
+  assert.equal(loLine.allocationMode, 'LO');
+  assert.deepEqual(loLine.posts, []);
+  assert.deepEqual(loLine.loRegions, ['S1']);
 
-  const channel = toggleLineStandardMode([standard], original.id, ['B', 'D'], 4000)[0];
+  const channel = toggleLineLoMode([loLine], original.id, ['B', 'D'], 4000)[0];
   assert.equal(channel.allocationMode, 'CHANNEL');
   assert.deepEqual(channel.posts, ['B', 'D']);
-  assert.equal(channel.standardRegions, undefined);
-});
+  assert.equal(channel.loRegions, undefined);
 
-test('POS standard region toggle adds/removes regions but never removes the final region', () => {
-  const original = line('68-500S', 'LINE-STD');
-  const withSecond = toggleLineStandardRegion([original], original.id, 'S2', 4000)[0];
-  assert.deepEqual(withSecond.standardRegions, ['S1', 'S2']);
-
-  const backToOne = toggleLineStandardRegion([withSecond], original.id, 'S2', 4000)[0];
-  assert.deepEqual(backToOne.standardRegions, ['S1']);
-
-  const finalRegionGuard = toggleLineStandardRegion([backToOne], original.id, 'S1', 4000)[0];
-  assert.equal(finalRegionGuard, backToOne);
-  assert.deepEqual(finalRegionGuard.standardRegions, ['S1']);
+  const parsedLo = line('68-500lo', 'LINE-LO');
+  assert.equal(parsedLo.allocationMode, 'LO');
+  assert.deepEqual(parsedLo.loRegions, ['S1']);
 });
 
 test('POS line rate stepping preserves the established KHR thresholds and USD cent step', () => {

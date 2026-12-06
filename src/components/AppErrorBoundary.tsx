@@ -30,7 +30,7 @@ export class AppErrorBoundary extends React.Component<
         <section
           role="alert"
           aria-live="assertive"
-          className="ledger-card rounded-[6px] border border-[#D97706]/50 bg-white dark:bg-[#12151A] p-6"
+          className="ledger-card rounded-[6px] border border-[#D97706]/50 bg-white dark:bg-[#161920] p-6"
         >
           <h2 className="text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             This section could not be displayed

@@ -238,7 +238,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   return (
     <div className="space-y-4">
       {/* Scope Switcher */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -249,7 +249,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+          <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
             {(
               [
                 { id: 'PM_1630', label: '4:30 PM Afternoon' },
@@ -275,11 +275,11 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
         {/* 4 Core Financial KPIs */}
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               Gross Sales · លក់សរុប
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-[#111827] dark:text-[#F3F4F6]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {formatKHR(activeMetrics.grossSalesKHR)}
             </div>
             <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
@@ -287,11 +287,11 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               Net Collected · ប្រាក់សុទ្ធ
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-[#111827] dark:text-[#F3F4F6]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {formatKHR(activeMetrics.netCollectedKHR)}
             </div>
             <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
@@ -300,11 +300,11 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3.5">
+          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
               Total Settlement Rebates
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-[#D97706] dark:text-[#F59E0B]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#D97706] dark:text-[#F59E0B]">
               {formatKHR(activeMetrics.totalSettlementKHR)}
             </div>
             <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
@@ -323,7 +323,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               Operator Net {activeMetrics.netProfitKHR >= 0 ? 'MARGIN' : 'DEFICIT'}
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl font-bold ${
+              className={`mt-1.5 font-mono-digits text-2xl font-semibold ${
                 activeMetrics.netProfitKHR >= 0
                   ? 'text-[#1F8F7A] dark:text-[#34D399]'
                   : 'text-[#DC2626] dark:text-[#FCA5A5]'
@@ -346,9 +346,9 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             ].map(({ title, m }) => (
               <div
                 key={title}
-                className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] p-3.5"
+                className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-3.5"
               >
-                <div className="flex items-center justify-between border-b border-[#dce1e8] dark:border-[#222730] pb-2">
+                <div className="flex items-center justify-between border-b border-[#dce1e8] dark:border-[#262B36] pb-2">
                   <span className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">{title}</span>
                   <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590] tabular-nums">
                     {m.isSettled ? 'Settled' : 'Pre-Settle'} · {m.activeOrderCount} orders
@@ -388,8 +388,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
       {/* Revenue vs Settlement Chart & Channel/Tier Breakdown */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <section className="md:col-span-8 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
+        <section className="md:col-span-8 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
             <div>
               <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                 Daily Revenue vs. Settlement vs. Net Margin (4:30 PM + 6:30 PM)
@@ -398,7 +398,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 Stacked 4:30 PM &amp; 6:30 PM Net Sales compared against Settlement Rebates ({chartWindowDays}-day history)
               </p>
             </div>
-            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
               {([7, 30] as const).map((days) => (
                 <button
                   key={days}
@@ -446,7 +446,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                       {day.shortDate}
                     </div>
                     <div className="col-span-7 space-y-1">
-                      <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#171B22]">
+                      <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
                         <div
                           className="bg-[#0066cc] dark:bg-[#C9A86A]"
                           style={{ width: `${pmPct}%` }}
@@ -458,7 +458,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           title={`6:30 PM: ${formatKHR(day.evNet)}`}
                         />
                       </div>
-                      <div className="flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#171B22]">
+                      <div className="flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
                         <div
                           className="bg-[#D97706]"
                           style={{ width: `${settlePct}%` }}
@@ -483,17 +483,17 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
         </section>
 
-        {/* Sales Breakdown by Channel (ហូ, A, B, C, D, F, S) & Tier-2 / Tier-3 */}
-        <section className="md:col-span-4 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5 space-y-4">
+        {/* Sales Breakdown by Post (ហូ, A, B, C, D, Lo) & 2D / 3D Mix */}
+        <section className="md:col-span-4 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5 space-y-4">
           <div>
             <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              Volume by Channel (ហូ, A, B, C, D, F, S)
+              Volume by Post (ហូ, A, B, C, D, Lo)
             </h3>
             <div className="mt-3 space-y-2">
               {(() => {
                 const totalChannelSum =
                   Object.values(breakdown.byPost).reduce((a, b) => a + b, 0) +
-                  breakdown.standardVolumeKHR;
+                  breakdown.loVolumeKHR;
                 return (
                   <>
                     {ALL_POSTS.map((p) => {
@@ -508,7 +508,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                               {formatKHR(val)} ({pct}%)
                             </span>
                           </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#171B22]">
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
                             <div
                               className="h-full bg-[#0066cc] dark:bg-[#C9A86A]"
                               style={{ width: `${pct}%` }}
@@ -519,22 +519,22 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                     })}
                     <div>
                       <div className="flex justify-between text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                        <span className="km-label">Standard (S)</span>
+                        <span className="km-label">Lo (ឡូ)</span>
                         <span className="font-mono-digits">
-                          {formatKHR(breakdown.standardVolumeKHR)} (
+                          {formatKHR(breakdown.loVolumeKHR)} (
                           {totalChannelSum > 0
-                            ? Math.round((breakdown.standardVolumeKHR / totalChannelSum) * 100)
+                            ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
                             : 0}
                           %)
                         </span>
                       </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#171B22]">
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
                         <div
                           className="h-full bg-[#1F8F7A]"
                           style={{
                             width: `${
                               totalChannelSum > 0
-                                ? Math.round((breakdown.standardVolumeKHR / totalChannelSum) * 100)
+                                ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
                                 : 0
                             }%`,
                           }}
@@ -547,32 +547,32 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </div>
           </div>
 
-          <div className="border-t border-[#edf0f5] dark:border-[#222730] pt-3.5">
+          <div className="border-t border-[#edf0f5] dark:border-[#262B36] pt-3.5">
             <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              Tier-2 vs. Tier-3 Mix
+              2D vs. 3D Mix
             </h3>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-2.5">
-                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590]">
-                  2 លេខ (Tier-2)
+              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-2.5">
+                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
+                  2D (២ លេខ)
                 </div>
-                <div className="mt-1 font-mono-digits text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                <div className="mt-1 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {formatKHR(breakdown.grossT2)}
                 </div>
-                <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590] tabular-nums">
+                <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
                   {breakdown.total > 0
                     ? `${Math.round((breakdown.grossT2 / breakdown.total) * 100)}%`
                     : '0%'}
                 </div>
               </div>
-              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-2.5">
-                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590]">
-                  3 លេខ (Tier-3)
+              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-2.5">
+                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
+                  3D (៣ លេខ)
                 </div>
-                <div className="mt-1 font-mono-digits text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
+                <div className="mt-1 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {formatKHR(breakdown.grossT3)}
                 </div>
-                <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590] tabular-nums">
+                <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
                   {breakdown.total > 0
                     ? `${Math.round((breakdown.grossT3 / breakdown.total) * 100)}%`
                     : '0%'}
@@ -584,8 +584,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       </div>
 
       {/* Customer & Partner Credit Ledger */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#222730] pb-3">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
           <div>
             <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Customer Credit & Settlement Ledger', 'បញ្ជីជំពាក់ និងទូទាត់អតិថិជន', lang)}
@@ -594,7 +594,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               Running unpaid credit (ជំពាក់), unsettled rebates, and one-click payment collection.
             </p>
           </div>
-          <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
             <button
               type="button"
               onClick={() => setBuyerFilter('ALL')}
@@ -624,7 +624,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <caption className="pb-2 text-left text-[10px] font-medium normal-case tracking-normal text-[#6b7280] dark:text-[#7D8590] md:hidden">Swipe horizontally to view all columns</caption>
             <thead>
-              <tr className="border-b border-[#dce1e8] dark:border-[#222730] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
+              <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
                 <th className="py-2 pr-3">Customer / Partner</th>
                 <th className="py-2 pr-3 text-right">Total Volume</th>
                 <th className="km-label py-2 pr-3 text-right">Unpaid Credit (ជំពាក់)</th>
@@ -633,12 +633,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 <th className="py-2 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#edf0f5] dark:divide-[#222730]">
+            <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
               {visibleBuyerSummaries.map((row) => {
                 const owesOperator = row.netBalanceDueFromBuyerKHR > 0;
                 const operatorOwes = row.netBalanceDueFromBuyerKHR < 0;
                 return (
-                  <tr key={row.buyer.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#171B22]/70">
+                  <tr key={row.buyer.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70">
                     <td className="py-2.5 pr-3">
                       <div className="font-medium text-[#111827] dark:text-[#F3F4F6]">
                         {row.buyer.name}
@@ -686,7 +686,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                               owesOperator ? 'Collected credit balance' : 'Paid out settlement'
                             );
                           }}
-                          className="apple-btn-press h-8 min-h-[44px] inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                          className="apple-btn-press h-8 min-h-[44px] inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
                         >
                           <Banknote className="h-3.5 w-3.5" />
                           <span>{owesOperator ? 'Collect Credit' : 'Pay Balance'}</span>
@@ -702,8 +702,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       </section>
 
       {/* Immutable payment and reversal history */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-4 sm:p-5">
-        <div className="border-b border-[#edf0f5] dark:border-[#222730] pb-3">
+      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+        <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
           <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
             Payment History
           </h3>
@@ -725,7 +725,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               return (
                 <div
                   key={payment.id}
-                  className="rounded-[6px] border border-[#edf0f5] dark:border-[#222730] bg-[#fafbfc] dark:bg-[#171B22] p-3"
+                  className="rounded-[6px] border border-[#edf0f5] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -767,7 +767,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                             setReverseReasonInput('');
                             setReverseError(null);
                           }}
-                          className="apple-btn-press inline-flex h-8 min-h-[44px] items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] sm:min-h-0"
+                          className="apple-btn-press inline-flex h-8 min-h-[44px] items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] sm:min-h-0"
                           aria-label={`Reverse payment ${payment.id}`}
                         >
                           <RotateCcw className="h-3 w-3" />
@@ -794,12 +794,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           maxLength={240}
                           aria-label="Reason for reversing payment"
                           placeholder="Enter reversal reason..."
-                          className="h-8 min-h-[44px] flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#12151A] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none sm:min-h-0"
+                          className="h-8 min-h-[44px] flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#161920] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none sm:min-h-0"
                         />
                         <button
                           type="button"
                           onClick={() => setReversePromptId(null)}
-                          className="h-8 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] sm:min-h-0"
+                          className="h-8 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] sm:min-h-0"
                         >
                           Cancel
                         </button>
@@ -848,7 +848,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
         >
-          <div className="w-full max-w-md rounded-[6px] border border-[#dce1e8] dark:border-[#222730] bg-white dark:bg-[#12151A] p-5">
+          <div className="w-full max-w-md rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
             <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
                 ? 'Collect Customer Credit'
@@ -885,7 +885,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   }}
                   aria-invalid={settleAmountInput !== '' && !activeModalAmountValid}
                   aria-describedby="ledger-settlement-amount-help"
-                  className="h-10 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 font-mono-digits text-base font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                  className="h-10 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-base font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
                 />
                 <p id="ledger-settlement-amount-help" className="mt-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
                   Enter a whole-riel amount. Partial payments are allowed.
@@ -900,7 +900,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         setSettleAmountInput(String(amount));
                         setSettleError(null);
                       }}
-                      className="apple-btn-press h-7 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#2A303C] bg-white dark:bg-[#12151A] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                      className="apple-btn-press h-7 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
                     >
                       {fraction === 1 ? 'Full balance' : String(fraction * 100) + '%'}
                     </button>
@@ -917,11 +917,11 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   maxLength={160}
                   value={settleNoteInput}
                   onChange={(e) => setSettleNoteInput(e.target.value)}
-                  className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-3 text-sm text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                  className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-sm text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
                 />
               </div>
               {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0 && (
-                <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#f4f6f9] dark:bg-[#171B22] p-3">
+                <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
                       FIFO allocation preview
@@ -959,7 +959,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setSettleModalBuyerId(null)}
-                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] border border-[#dce1e8] dark:border-[#2A303C] bg-[#fafbfc] dark:bg-[#171B22] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
               >
                 Cancel
               </button>
