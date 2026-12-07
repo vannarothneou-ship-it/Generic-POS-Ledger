@@ -1,7 +1,7 @@
-export type PostId = 'ហូ' | 'A' | 'B' | 'C' | 'D' | 'F' | 'I' | 'N';
+export type PostId = 'A' | 'B' | 'C' | 'D' | 'F' | 'I' | 'N';
 
-export const ALL_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N'];
-export const PM_POSTS: PostId[] = ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const ALL_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const PM_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
 export const EV_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 export const FIN_POSTS: PostId[] = ['F', 'I', 'N'];
@@ -11,19 +11,18 @@ export function getSessionPosts(session: SessionId): PostId[] {
 }
 
 export function isPostAllowedInSession(post: PostId, session: SessionId): boolean {
-  if (session === 'PM_1630') return true;
+  if (session === 'PM_1630') return PM_POSTS.includes(post);
   return EV_POSTS.includes(post);
 }
 
 export const POST_LABELS: Record<PostId, { en: string; km: string; short: string }> = {
-  'ហូ': { en: 'Post ហូ (Ho)', km: 'ប៉ុស្តិ៍ ហូ', short: 'ហូ' },
   A: { en: 'Post A', km: 'ប៉ុស្តិ៍ A', short: 'A' },
   B: { en: 'Post B', km: 'ប៉ុស្តិ៍ B', short: 'B' },
   C: { en: 'Post C', km: 'ប៉ុស្តិ៍ C', short: 'C' },
   D: { en: 'Post D', km: 'ប៉ុស្តិ៍ D', short: 'D' },
-  F: { en: 'Post F (S2)', km: 'ប៉ុស្តិ៍ F (ប៉ុស្តិ៍ទី២)', short: 'F' },
-  I: { en: 'Post I (S3)', km: 'ប៉ុស្តិ៍ I (ប៉ុស្តិ៍ទី៣)', short: 'I' },
-  N: { en: 'Post N (S4)', km: 'ប៉ុស្តិ៍ N (ប៉ុស្តិ៍ទី៤)', short: 'N' },
+  F: { en: 'Post F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
+  I: { en: 'Post I', km: 'ប៉ុស្តិ៍ I', short: 'I' },
+  N: { en: 'Post N', km: 'ប៉ុស្តិ៍ N', short: 'N' },
 };
 
 export type SessionId = 'PM_1630' | 'EV_1830';
@@ -72,10 +71,9 @@ export type PaymentMode = 'CASH' | 'CREDIT';
 export type OrderStatus = 'ACTIVE' | 'VOIDED';
 export type ThemeMode = 'light' | 'dark';
 
-export type RegionId = 'S1' | 'F' | 'I' | 'N';
+export type RegionId = 'S1' | 'S2' | 'S3' | 'S4';
 export const ALL_REGIONS: RegionId[] = ['S1'];
-export const PM_STATION_REGIONS: RegionId[] = ['S1', 'F', 'I', 'N'];
-export const FIN_REGION_IDS: RegionId[] = ['F', 'I', 'N'];
+export const PM_STATION_REGIONS: RegionId[] = ['S1', 'S2', 'S3', 'S4'];
 
 export type BatchTierKey =
   | 'tier8'
@@ -194,8 +192,6 @@ export interface ChannelReferenceCodes {
 
 export type ChannelMatrixMap = Record<PostId, ChannelReferenceCodes>;
 
-export type FinMappingMode = 'STATION_G8_G7' | 'SLIP_S2_MIRROR';
-
 export interface OfficialSourceMeta {
   provider: string;
   feedStatus: 'LIVE' | 'CACHED' | 'MANUAL' | 'UNAVAILABLE';
@@ -211,7 +207,7 @@ export interface WindowReferenceRecord {
   posts: ChannelMatrixMap;
   regions?: Partial<Record<RegionId, RegionCycleColumn>>;
   postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>;
-  finMappingMode?: FinMappingMode;
+  activeMainRegionId?: RegionId;
   status: 'UNENTERED' | 'DRAFT' | 'CONFIRMED';
   sourceLabel?: string;
   fetchedAt?: string;
@@ -243,6 +239,7 @@ export interface LedgerPayment {
 
 export type LoRulePreset = 'ALL_TIERS' | 'TOP_PRIZES_ONLY' | 'CUSTOM_TIERS';
 export type LoBillingMode = 'PER_DRAW' | 'FLAT_UNIT';
+export type LoStationScope = 'S1' | 'ALL_ACTIVE';
 
 export interface LoRuleConfig {
   preset: LoRulePreset;
@@ -251,6 +248,7 @@ export interface LoRuleConfig {
   allow2D: boolean;
   allow3D: boolean;
   billingMode?: LoBillingMode;
+  stationScope?: LoStationScope;
 }
 
 export interface AppSettings {

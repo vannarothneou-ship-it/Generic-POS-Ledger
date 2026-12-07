@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { BuyerProfile, PaymentMode } from '../types/pos';
+import { BuyerProfile, LanguageMode, PaymentMode } from '../types/pos';
+import { bi } from '../utils/formatters';
 
 interface BuyerEditorModalProps {
   isOpen: boolean;
   initialBuyer: BuyerProfile | null;
   defaultRateFactorT2: number;
   defaultRateFactorT3: number;
+  languageMode?: LanguageMode;
   onSave: (buyer: BuyerProfile) => void;
   onClose: () => void;
 }
@@ -16,9 +18,11 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
   initialBuyer,
   defaultRateFactorT2,
   defaultRateFactorT3,
+  languageMode = 'KM',
   onSave,
   onClose,
 }) => {
+  const lang = languageMode;
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'AGENT' | 'WALK_IN' | 'VIP'>('WALK_IN');

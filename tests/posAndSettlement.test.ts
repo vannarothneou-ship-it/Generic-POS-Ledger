@@ -41,7 +41,7 @@ import {
   runMonteCarloSimulation,
 } from '../src/utils/riskEngine.ts';
 
-test('Parser: supports zero-space tokens, exact (-) vs perm (x/*/+), canonical ហូ/ho, sequences, and Lo (ឡូ)', () => {
+test('Parser: supports zero-space tokens, exact (-) vs perm (x/*/+), canonical FIN/ho shorthand, sequences, and Lo (ឡូ)', () => {
   const cases = [
     { input: '213x100B', code: '213x', rate: 100, variant: true, expanded: 6, posts: ['B'], gross: 600 },
     { input: '11-500A', code: '11', rate: 500, variant: false, expanded: 1, posts: ['A'], gross: 500 },
@@ -52,9 +52,12 @@ test('Parser: supports zero-space tokens, exact (-) vs perm (x/*/+), canonical �
     { input: '21-200', code: '21', rate: 200, variant: false, expanded: 1, posts: ABCD_POSTS, gross: 800 },
     { input: '21 200', code: '21', rate: 200, variant: false, expanded: 1, posts: ABCD_POSTS, gross: 800 },
     { input: '34x500 cd', code: '34x', rate: 500, variant: true, expanded: 2, posts: ['C', 'D'], gross: 2000 },
-    { input: '55 2$ HO', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['ហូ'], gross: 8000 },
-    { input: '55 2$ ho', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['ហូ'], gross: 8000 },
-    { input: '55 2$ ហូ', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['ហូ'], gross: 8000 },
+    { input: '55 2$ F', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['F'], gross: 8000 },
+    { input: '55 2$ I', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['I'], gross: 8000 },
+    { input: '55 2$ N', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['N'], gross: 8000 },
+    { input: '55 2$ HO', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['F', 'I', 'N'], gross: 24000 },
+    { input: '55 2$ ho', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['F', 'I', 'N'], gross: 24000 },
+    { input: '55 2$ ហូ', code: '55', rate: 8000, variant: false, expanded: 1, posts: ['F', 'I', 'N'], gross: 24000 },
     { input: '20~29-500', code: '20~29', rate: 500, variant: false, expanded: 10, posts: ABCD_POSTS, gross: 20000 },
   ];
 
@@ -81,9 +84,11 @@ test('Parser: supports zero-space tokens, exact (-) vs perm (x/*/+), canonical �
     assert.equal(loRes.line.lineGrossKHR, 9000);
   }
 
-  // 'F' is allowed in PM_1630, rejected in EV_1830; legacy 'S' is rejected everywhere
+  // F, I, N, and legacy HO/ហូ are PM_1630 only; EV_1830 rejects them and legacy 'S' is rejected everywhere
+  assert.ok(parseSingleOrderLine('55 2$ ហូ', ALL_POSTS, 'KHR', 4000, 'pmHo', undefined, 'CHANNEL', 'PM_1630').line);
   assert.ok(parseSingleOrderLine('55 2$ F', ALL_POSTS, 'KHR', 4000, 'pmF', undefined, 'CHANNEL', 'PM_1630').line);
   assert.ok(parseSingleOrderLine('55 2$ F', ABCD_POSTS, 'KHR', 4000, 'evF', undefined, 'CHANNEL', 'EV_1830').error);
+  assert.ok(parseSingleOrderLine('55 2$ ហូ', ABCD_POSTS, 'KHR', 4000, 'evHo', undefined, 'CHANNEL', 'EV_1830').error);
   assert.ok(parseSingleOrderLine('68-500S', ALL_POSTS, 'KHR', 4000, 'badS').error);
 });
 
@@ -165,24 +170,22 @@ test('Parser: inherits pinned channel and previous valid unit rate, falling back
   assert.ok(elapsedMs < 2, `Expected warm batch parse < 2ms, took ${elapsedMs.toFixed(2)}ms`);
 });
 
-test('Breakdown totals: computes entries, gross, discount, and net across 8 PM posts and HOABCD accurately', () => {
+test('Breakdown totals: computes entries, gross, discount, and net across 7 PM posts (ABCDFIN) accurately', () => {
   const batchAll = parseShorthandBatch('542-500 ALL\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
   const totalsAll = computeBatchBreakdownTotals(batchAll.lines, 20);
-  // Line 1: 1 * 500 * 8 (ហូ, A, B, C, D, F, I, N) = 4,000 (8 entries)
+  // Line 1: 1 * 500 * 7 (A, B, C, D, F, I, N) = 3,500 (7 entries)
   // Line 2: 6 * 500 * 2 (C, D) = 6,000 (12 entries)
-  assert.equal(totalsAll.totalExpandedEntries, 20);
-  assert.equal(totalsAll.grossTotalKHR, 10000);
-  assert.equal(totalsAll.discountAmountKHR, 2000);
-  assert.equal(totalsAll.netTotalKHR, 8000);
+  assert.equal(totalsAll.totalExpandedEntries, 19);
+  assert.equal(totalsAll.grossTotalKHR, 9500);
+  assert.equal(totalsAll.discountAmountKHR, 1900);
+  assert.equal(totalsAll.netTotalKHR, 7600);
 
-  const batchHoAbcd = parseShorthandBatch('542-500 HOABCD\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
-  const totalsHoAbcd = computeBatchBreakdownTotals(batchHoAbcd.lines, 20);
-  // Line 1: 1 * 500 * 5 (ហូ, A, B, C, D) = 2,500 (5 entries)
-  // Line 2: 6 * 500 * 2 (C, D) = 6,000 (12 entries)
-  assert.equal(totalsHoAbcd.totalExpandedEntries, 17);
-  assert.equal(totalsHoAbcd.grossTotalKHR, 8500);
-  assert.equal(totalsHoAbcd.discountAmountKHR, 1700);
-  assert.equal(totalsHoAbcd.netTotalKHR, 6800);
+  const batchFinAbcd = parseShorthandBatch('542-500 FINABCD\n456+x500 CD', ABCD_POSTS, 'KHR', 4000);
+  const totalsFinAbcd = computeBatchBreakdownTotals(batchFinAbcd.lines, 20);
+  assert.equal(totalsFinAbcd.totalExpandedEntries, 19);
+  assert.equal(totalsFinAbcd.grossTotalKHR, 9500);
+  assert.equal(totalsFinAbcd.discountAmountKHR, 1900);
+  assert.equal(totalsFinAbcd.netTotalKHR, 7600);
 });
 
 test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and formats monospace lines cleanly', () => {
@@ -195,10 +198,10 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
 
   const groups = groupOrderLinesForReceipt(batch.lines);
   assert.equal(groups.length, 3);
-  assert.equal(groups[0].headerLabel, '[ POST: ហូ, A, B, C, D, F, I, N ]');
+  assert.equal(groups[0].headerLabel, '(A B C D F I N)');
   assert.equal(groups[0].lines.length, 2);
-  assert.equal(groups[1].headerLabel, '[ POST: C, D ]');
-  assert.equal(groups[2].headerLabel, '[ Lo (ឡូ) ]');
+  assert.equal(groups[1].headerLabel, '(C D)');
+  assert.equal(groups[2].headerLabel, '(Lo · ឡូ)');
 
   assert.equal(formatReceiptLineLeft(batch.lines[0]), '542 x 500');
   assert.equal(formatReceiptLineLeft(batch.lines[1]), '456x(6) x 500');
@@ -231,14 +234,14 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
 
   const txtDiscounted = buildGroupedPlainTextReceipt(discountedOrder, 'POS & Lottery Ledger', 4000);
   assert.ok(txtDiscounted.includes('Invoice #PM-0099 · 4:30 PM'));
-  assert.ok(txtDiscounted.includes('[ POST: ហូ, A, B, C, D, F, I, N ]'));
-  assert.ok(txtDiscounted.includes('[ POST: C, D ]'));
-  assert.ok(txtDiscounted.includes('[ Lo (ឡូ) ]'));
+  assert.ok(txtDiscounted.includes('(A B C D F I N)'));
+  assert.ok(txtDiscounted.includes('(C D)'));
+  assert.ok(txtDiscounted.includes('(Lo · ឡូ)'));
   assert.ok(txtDiscounted.includes('  542 x 500'));
   assert.ok(txtDiscounted.includes('  456x(6) x 500'));
-  assert.ok(txtDiscounted.includes('Gross: 39,000 ៛ | Disc (20%): -7,800 ៛'));
+  assert.ok(txtDiscounted.includes('Gross: 35,500 ៛ | Disc (20%): -7,100 ៛'));
   assert.ok(txtDiscounted.includes('TOTAL · CREDIT · ជំពាក់'));
-  assert.ok(txtDiscounted.includes('31,200 ៛ · $7.80'));
+  assert.ok(txtDiscounted.includes('28,400 ៛ · $7.10'));
   assert.ok(!txtDiscounted.includes('2 លេខ'));
   assert.ok(!txtDiscounted.includes('1 combo'));
   assert.ok(!txtDiscounted.includes('Total Entries'));
@@ -255,13 +258,13 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
   const txtNoDiscount = buildGroupedPlainTextReceipt(noDiscountOrder, 'POS & Lottery Ledger', 4000);
   assert.ok(txtNoDiscount.includes('Invoice #PM-0099 · 4:30 PM · v2'));
   assert.ok(txtNoDiscount.includes('TOTAL · PAID · CASH'));
-  assert.ok(txtNoDiscount.includes('39,000 ៛ · $9.75'));
+  assert.ok(txtNoDiscount.includes('35,500 ៛ · $8.88'));
   assert.ok(!txtNoDiscount.includes('Gross:'));
   assert.ok(!txtNoDiscount.includes('Disc ('));
 });
 
-test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlement, and exposure engine', () => {
-  const pmRegions: Partial<Record<'S1', RegionCycleColumn>> = {
+test('Multi-station 7-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlement, and exposure engine', () => {
+  const pmRegions: Partial<Record<'S1' | 'S2', RegionCycleColumn>> = {
     S1: {
       id: 'S1',
       name: 'S1 Draw Sheet (4:30 PM)',
@@ -273,10 +276,20 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
         primary: ['551234'],
       },
     },
+    S2: {
+      id: 'S2',
+      name: 'S2 Draw Sheet (4:30 PM)',
+      tiers: {
+        tier8: ['11'],
+        tier7: ['711'],
+      },
+    },
   };
 
   const derivedPm = derivePostsFromRegions(pmRegions, 'PM_1630');
-  assert.deepEqual(derivedPm['ហូ'], { twoDigit: '11', threeDigit: '711' });
+  assert.deepEqual(derivedPm.F, { twoDigit: '11', threeDigit: '711' });
+  assert.deepEqual(derivedPm.I, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(derivedPm.N, { twoDigit: '', threeDigit: '' });
   assert.deepEqual(derivedPm.A, { twoDigit: '68', threeDigit: '468' });
   // db5('551234') = '51234' -> B=51/234, C=34/512, D=54/123
   assert.deepEqual(derivedPm.B, { twoDigit: '51', threeDigit: '234' });
@@ -296,7 +309,9 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
     },
   };
   const derivedEv = derivePostsFromRegions(evRegions, 'EV_1830');
-  assert.deepEqual(derivedEv['ហូ'], { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(derivedEv.F, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(derivedEv.I, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(derivedEv.N, { twoDigit: '', threeDigit: '' });
   assert.deepEqual(derivedEv.A, {
     twoDigit: '41',
     threeDigit: '101',
@@ -320,7 +335,7 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
   assert.equal(s1_68.matchCount, 3);
 
   const loLine = parseSingleOrderLine('68-500 lo', ALL_POSTS, 'KHR', 4000, 'lo1').line!;
-  const hoLine = parseSingleOrderLine('11-1000 ហូ', ALL_POSTS, 'KHR', 4000, 'ho1').line!;
+  const fLine = parseSingleOrderLine('11-1000 F', ALL_POSTS, 'KHR', 4000, 'f1').line!;
   const postCLine = parseSingleOrderLine('34-1000 C', ALL_POSTS, 'KHR', 4000, 'c1').line!;
 
   const order: BatchOrder = {
@@ -333,7 +348,7 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
     rateFactorT2: 80,
     rateFactorT3: 700,
     paymentMode: 'CASH',
-    lines: [loLine, hoLine, postCLine],
+    lines: [loLine, fLine, postCLine],
     totalExpandedEntries: 20,
     grossTotalKHR: 11000,
     discountAmountKHR: 0,
@@ -361,18 +376,18 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
 
   const matched = settled.matchedOrders[0];
   // Lo (ឡូ) 68 matched 3 times on S1 => 3 * 500 * 80 = 120,000
-  // ហូ 11 matched 1 time => 1,000 * 80 = 80,000
+  // F 11 matched 1 time => 1,000 * 80 = 80,000
   // C 34 matched 1 time => 1,000 * 80 = 80,000
   // Total = 280,000 KHR
   const loHit = matched.matches.find((m) => m.allocationMode === 'LO');
-  const hoHit = matched.matches.find((m) => m.allocationMode === 'CHANNEL' && m.post === 'ហូ');
+  const fHit = matched.matches.find((m) => m.allocationMode === 'CHANNEL' && m.post === 'F');
   const cHit = matched.matches.find((m) => m.allocationMode === 'CHANNEL' && m.post === 'C');
   assert.ok(loHit);
-  assert.ok(hoHit);
+  assert.ok(fHit);
   assert.ok(cHit);
   assert.equal(loHit.matchMultiplierCount, 3);
   assert.equal(loHit.settlementKHR, 120_000);
-  assert.equal(hoHit.settlementKHR, 80_000);
+  assert.equal(fHit.settlementKHR, 80_000);
   assert.equal(cHit.settlementKHR, 80_000);
   assert.equal(matched.totalRebateKHR, 280_000);
 
@@ -384,8 +399,8 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
 
   const exposures = computeSessionExposure([order], 50_000);
   const channelTotals = getPostExposureTotals(exposures);
-  assert.equal(channelTotals['ហូ'].volumeKHR, 1000);
-  assert.equal(channelTotals['ហូ'].maxLiabilityKHR, 80_000);
+  assert.equal(channelTotals.F.volumeKHR, 1000);
+  assert.equal(channelTotals.F.maxLiabilityKHR, 80_000);
   assert.equal(channelTotals.C.volumeKHR, 1000);
   assert.equal(channelTotals.LO.volumeKHR, 9000);
 
@@ -396,7 +411,7 @@ test('S1-only 5-post derivation (PM & EV), Lo (ឡូ) multi-hit pool, settlemen
 });
 
 function createSettlementGuardOrder(overrides: Partial<BatchOrder> = {}): BatchOrder {
-  const line = parseSingleOrderLine('68-1000 ហូ', ALL_POSTS, 'KHR', 4000, 'settlement-guard-line').line!;
+  const line = parseSingleOrderLine('68-1000 F', ALL_POSTS, 'KHR', 4000, 'settlement-guard-line').line!;
   return {
     id: 'PM-GUARD-1',
     date: '2026-12-05',
@@ -506,7 +521,7 @@ test('Settlement payouts allocate only confirmed net due and reduce the customer
     createdAt: '2026-12-05T00:00:00.000Z',
   };
   const posts = Object.fromEntries(
-    ALL_POSTS.map((post) => [post, { twoDigit: post === 'ហូ' ? '68' : '', threeDigit: '' }])
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'F' ? '68' : '', threeDigit: '' }])
   ) as WindowReferenceRecord['posts'];
   const windowResult: WindowReferenceRecord = {
     key: '2026-12-05_PM_1630',
@@ -586,7 +601,7 @@ test('Legacy unallocated settlement payouts remain informational until manually 
     createdAt: '2026-12-05T00:00:00.000Z',
   };
   const posts = Object.fromEntries(
-    ALL_POSTS.map((post) => [post, { twoDigit: post === 'ហូ' ? '68' : '', threeDigit: '' }])
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'F' ? '68' : '', threeDigit: '' }])
   ) as WindowReferenceRecord['posts'];
   const windowResult: WindowReferenceRecord = {
     key: '2026-12-05_PM_1630',
@@ -624,7 +639,7 @@ test('Settlement payout allocation preserves customer-level credit netting acros
     netTotalKHR: 159_000,
   });
   const posts = Object.fromEntries(
-    ALL_POSTS.map((post) => [post, { twoDigit: post === 'ហូ' ? '68' : '', threeDigit: '' }])
+    ALL_POSTS.map((post) => [post, { twoDigit: post === 'F' ? '68' : '', threeDigit: '' }])
   ) as WindowReferenceRecord['posts'];
   const windowResult: WindowReferenceRecord = {
     key: '2026-12-05_PM_1630',
@@ -681,7 +696,9 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
   assert.equal(pmSheet.parsedCount, 18);
   assert.equal(pmSheet.totalSlots, 18);
   assert.equal(pmSheet.warnings.length, 0);
-  assert.deepEqual(pmSheet.posts['ហូ'], { twoDigit: '11', threeDigit: '711' });
+  assert.deepEqual(pmSheet.posts.F, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(pmSheet.posts.I, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(pmSheet.posts.N, { twoDigit: '', threeDigit: '' });
   assert.deepEqual(pmSheet.posts.A, { twoDigit: '68', threeDigit: '468' });
   assert.deepEqual(pmSheet.posts.B, { twoDigit: '51', threeDigit: '234' });
   assert.deepEqual(pmSheet.posts.C, { twoDigit: '34', threeDigit: '512' });
@@ -702,7 +719,9 @@ test('Session-adaptive 4:30 PM & 6:30 PM tier schemas, 19->1 evening sequence, a
   assert.equal(evSheet.parsedCount, 27);
   assert.equal(evSheet.totalSlots, 27);
   assert.equal(evSheet.warnings.length, 0);
-  assert.deepEqual(evSheet.posts['ហូ'], { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(evSheet.posts.F, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(evSheet.posts.I, { twoDigit: '', threeDigit: '' });
+  assert.deepEqual(evSheet.posts.N, { twoDigit: '', threeDigit: '' });
   assert.deepEqual(evSheet.posts.A, {
     twoDigit: '41',
     threeDigit: '101',

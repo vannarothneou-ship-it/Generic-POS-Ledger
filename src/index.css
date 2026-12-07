@@ -15,11 +15,11 @@
   --border-strong: #c5cdd8;
   --text-primary: #111827;
   --text-secondary: #374151;
-  --text-muted: #6b7280;
+  --text-muted: #555e6b;
   --accent-primary: #0066cc;
   --surface-raised: #ffffff;
   --surface-inset: #eef1f5;
-  --text-tertiary: #6b7280;
+  --text-tertiary: #555e6b;
   --focus-ring: #0066cc;
   --radius-control: 6px;
   --radius-panel: 6px;
@@ -50,7 +50,7 @@ html.dark {
   --border-strong: #2F3644;
   --text-primary: #F3F4F6;
   --text-secondary: #D1D5DB;
-  --text-muted: #8B93A1;
+  --text-muted: #9ca3af;
   --accent-primary: #C9A86A;
   --surface-raised: #1E232D;
   --surface-inset: #0B0D11;
@@ -118,7 +118,7 @@ body {
 
 /* Comfortable Khmer script line-height */
 .km-label {
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* Primary & Secondary CTA Controls (Flat Institutional 6px radius) */
@@ -286,21 +286,47 @@ html.dark.high-contrast textarea {
   border-color: #ffffff !important;
 }
 
-/* Print styles for Thermal Receipt / Invoice */
+@media (pointer: coarse) {
+  .pos-workspace button:not(.pos-compact-btn) {
+    min-height: 44px;
+  }
+  .pos-workspace .pos-compact-btn {
+    min-height: 36px;
+  }
+}
+
+/* Print styles for Thermal Receipt / Invoice & Daily Closing Report */
 @media print {
   body * {
     visibility: hidden;
   }
-  #printable-invoice,
-  #printable-invoice * {
+  body:not([data-print-target="closing"]) #printable-invoice,
+  body:not([data-print-target="closing"]) #printable-invoice * {
     visibility: visible;
   }
-  #printable-invoice {
+  body:not([data-print-target="closing"]) #printable-invoice {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     max-width: 420px;
+    padding: 16px;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  body[data-print-target="closing"] #printable-closing-report,
+  body[data-print-target="closing"] #printable-closing-report * {
+    visibility: visible;
+  }
+  body[data-print-target="closing"] #printable-closing-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-height: none !important;
+    overflow: visible !important;
     padding: 16px;
     background: #ffffff !important;
     color: #000000 !important;

@@ -7,13 +7,14 @@ import {
   OrderCurrency,
   OrderLine,
   ParsedLineResult,
+  PM_STATION_REGIONS,
   PostId,
   RegionId,
   SessionId,
   SkuTier,
 } from '../types/pos';
 import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
-import { getLoDrawSlotCount, type LoRuleInput } from './settlementEngine';
+import { getLoDrawSlotCount, getSessionLoRuleConfig, type LoRuleInput } from './settlementEngine';
 
 const variantCache = new Map<string, string[]>();
 
@@ -46,9 +47,10 @@ export function getUniqueVariants(digits: string): string[] {
 }
 
 /**
- * Parses channel/post tokens such as "HO", "ហូ", "A", "B", "CD", "BCD", "ABCD",
- * "FIN", "HOABCD", "ALL8", "ALL". Canonical posts are ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N']
- * at 4:30 PM and ['A', 'B', 'C', 'D'] at 6:30 PM (excluding 'ហូ', 'F', 'I', 'N').
+ * Parses channel/post tokens such as "A", "B", "CD", "BCD", "ABCD",
+ * "F", "I", "N", "FIN", "HO", "ហូ", "ALL7", "ALL".
+ * Canonical posts are ['A', 'B', 'C', 'D', 'F', 'I', 'N'] at 4:30 PM
+ * and ['A', 'B', 'C', 'D'] at 6:30 PM (excluding F, I, N).
  */
 export function parsePostTokens(
   rawToken: string,
@@ -58,24 +60,21 @@ export function parsePostTokens(
   const cleaned = rawToken
     .trim()
     .replace(/[:=]/g, '')
-    .replace(/ហូ/g, ' HO ')
+    .replace(/ហូ/g, ' FIN ')
     .toUpperCase();
   if (!cleaned) return null;
 
-  if (cleaned === 'ALL' || cleaned === 'ALL8' || cleaned === 'ALL 8' || cleaned === 'ALL5' || cleaned === 'ALL 5') {
+  if (cleaned === 'ALL' || cleaned === 'ALL7' || cleaned === 'ALL 7' || cleaned === 'ALL5' || cleaned === 'ALL 5') {
     return [...sessionPosts];
   }
-  if (cleaned === 'HOABCD') {
-    return session === 'EV_1830' ? null : ['ហូ', 'A', 'B', 'C', 'D'];
+  if (cleaned === 'HOABCD' || cleaned === 'ABCDFIN') {
+    return session === 'EV_1830' ? null : [...sessionPosts];
   }
   if (cleaned === 'ABCD') {
     return [...ABCD_POSTS];
   }
-  if (cleaned === 'FIN') {
+  if (cleaned === 'FIN' || cleaned === 'HO') {
     return session === 'EV_1830' ? null : ['F', 'I', 'N'];
-  }
-  if (cleaned === 'HO') {
-    return session === 'EV_1830' ? null : ['ហូ'];
   }
 
   // Must not look like a multi-digit code
@@ -89,13 +88,22 @@ export function parsePostTokens(
   for (const tok of tokens) {
     if (tok === 'HO') {
       if (session === 'EV_1830') return null;
-      if (!found.includes('ហូ')) found.push('ហូ');
+      for (const fp of ['F', 'I', 'N'] as const) {
+        if (!found.includes(fp)) found.push(fp);
+      }
     } else if (/^(?:HO|[ABCDFIN])+$/.test(tok)) {
       const parts = tok.match(/HO|[ABCDFIN]/g) ?? [];
       for (const part of parts) {
-        const p: PostId = part === 'HO' ? 'ហូ' : (part as PostId);
-        if (!sessionPosts.includes(p)) return null;
-        if (!found.includes(p)) found.push(p);
+        if (part === 'HO') {
+          if (session === 'EV_1830') return null;
+          for (const fp of ['F', 'I', 'N'] as const) {
+            if (!found.includes(fp)) found.push(fp);
+          }
+        } else {
+          const p = part as PostId;
+          if (!sessionPosts.includes(p)) return null;
+          if (!found.includes(p)) found.push(p);
+        }
       }
     } else {
       return null;
@@ -111,9 +119,14 @@ function isLoChannelToken(tok: string): boolean {
   return normalized === 'lo' || normalized === 'ឡូ';
 }
 
-function parseLoRegionToken(tok: string): RegionId[] | null {
+function parseLoRegionToken(tok: string, session: SessionId): RegionId[] | null {
   const up = tok.trim().toUpperCase();
-  if (up === 'S1') return ['S1'];
+  if (session === 'EV_1830') {
+    return up === 'S1' ? ['S1'] : null;
+  }
+  if (PM_STATION_REGIONS.includes(up as RegionId)) {
+    return [up as RegionId];
+  }
   return null;
 }
 
@@ -127,7 +140,7 @@ export function parsePostHeader(
   if (isLoChannelToken(stripped)) {
     return { mode: 'LO' };
   }
-  if (/\d{2,}/.test(trimmed) && !/ALL\s*[58]/i.test(trimmed)) {
+  if (/\d{2,}/.test(trimmed) && !/ALL\s*[57]/i.test(trimmed)) {
     return null;
   }
   const posts = parsePostTokens(trimmed, session);
@@ -157,7 +170,8 @@ const RE_CODE_SINGLE = /^(\d{2,3})([xX*+])?$/;
 const RE_CODE_SEQ = /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/;
 const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcdfin])+)$/i;
 const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
-const RE_PLUS_ATTACHED = /^(\d{2,3})\+[xX*\-]?(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
+const RE_VARIANT_ATTACHED = /^(\d{2,3})([xX*+])[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
+const RE_PLUS_ATTACHED = /^(\d{2,3})\+(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
 const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
 const RE_PURE_DIGITS = /^\d+$/;
 
@@ -243,6 +257,13 @@ function expandAttachedDelimiters(tokens: string[]): string[] {
       continue;
     }
 
+    const variantDelimAttached = tok.match(RE_VARIANT_ATTACHED);
+    if (variantDelimAttached) {
+      const [, digits, variantMark, amtPlusChannel] = variantDelimAttached;
+      out.push(`${digits}${variantMark}`, ...splitAmountAndTrailingChannel(amtPlusChannel));
+      continue;
+    }
+
     const plusVariantAttached = tok.match(RE_PLUS_ATTACHED);
     if (plusVariantAttached) {
       out.push(`${plusVariantAttached[1]}+`, ...splitAmountAndTrailingChannel(plusVariantAttached[2]));
@@ -315,7 +336,7 @@ export function parseSingleOrderLine(
   const loRegions: RegionId[] = ['S1'];
   let customLoRegions: RegionId[] | null = null;
 
-  // 1) Support colon prefix e.g. "CD: 34 1,000", "HO: 55 2$", "FIN: 68 500", "Lo: 68 500"
+  // 1) Support colon prefix e.g. "CD: 34 1,000", "HO: 55 2$", "Lo: 68 500"
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx > 0) {
     const maybeHeader = trimmed.slice(0, colonIdx).trim();
@@ -333,37 +354,31 @@ export function parseSingleOrderLine(
       } else if (session === 'EV_1830' && parsePostTokens(maybeHeader, 'PM_1630') !== null) {
         return {
           error:
-            'ប៉ុស្តិ៍ ហូ, F, I, N មានតែនៅវគ្គ ៤:៣០ ល្ងាចប៉ុណ្ណោះ (Ho, F, I, N are only available at 4:30 PM).',
+            'ប៉ុស្តិ៍ F, I, N មានតែនៅវគ្គ ៤:៣០ ល្ងាចប៉ុណ្ណោះ (Posts F, I, N are only available at 4:30 PM).',
         };
       }
     }
   }
 
   const rawTokens = expr.replace(/[=@]/g, ' ').trim().split(/\s+/).filter(Boolean);
-  const preTokens: string[] = [];
-  for (const tok of rawTokens) {
-    if (isLoChannelToken(tok)) {
-      allocationMode = 'LO';
-      hasExplicitChannel = true;
-      continue;
-    }
-    const maybeRegions = parseLoRegionToken(tok);
-    if (maybeRegions && (allocationMode === 'LO' || rawTokens.some(isLoChannelToken))) {
-      allocationMode = 'LO';
-      hasExplicitChannel = true;
-      customLoRegions = maybeRegions;
-      continue;
-    }
-    preTokens.push(tok);
-  }
+  const expandedTokens = expandAttachedDelimiters(rawTokens);
+  const hasLoTokenInLine =
+    allocationMode === 'LO' || expandedTokens.some((tok) => isLoChannelToken(tok));
 
-  const expandedTokens = expandAttachedDelimiters(preTokens);
-  // Second pass to capture any "lo" / "ឡូ" split off by splitAmountAndTrailingChannel (e.g. "68-500lo")
   const tokens: string[] = [];
   for (const tok of expandedTokens) {
     if (isLoChannelToken(tok)) {
       allocationMode = 'LO';
       hasExplicitChannel = true;
+      continue;
+    }
+    const maybeRegions = parseLoRegionToken(tok, session);
+    if (maybeRegions && hasLoTokenInLine) {
+      allocationMode = 'LO';
+      hasExplicitChannel = true;
+      customLoRegions = customLoRegions
+        ? Array.from(new Set([...customLoRegions, ...maybeRegions]))
+        : maybeRegions;
       continue;
     }
     tokens.push(tok);
@@ -436,7 +451,7 @@ export function parseSingleOrderLine(
       return {
         ok: false,
         error:
-          'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
+          'ប៉ុស្តិ៍ F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Posts F, I, N are disabled at 6:30 PM).',
       };
     }
 
@@ -461,7 +476,7 @@ export function parseSingleOrderLine(
         if (session === 'EV_1830' && parsePostTokens(prefixStr, 'PM_1630') !== null) {
           return {
             error:
-              'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
+              'ប៉ុស្តិ៍ F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Posts F, I, N are disabled at 6:30 PM).',
           };
         }
         return { error: `Unrecognized post selector "${prefixStr}"` };
@@ -497,11 +512,11 @@ export function parseSingleOrderLine(
       if (session === 'EV_1830' && parsePostTokens(inlineRaw, 'PM_1630') !== null) {
         return {
           error:
-            'ប៉ុស្តិ៍ ហូ, F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Ho, F, I, N are disabled at 6:30 PM).',
+            'ប៉ុស្តិ៍ F, I, N មិនដំណើរការនៅវគ្គ ៦:៣០ ល្ងាចទេ (Posts F, I, N are disabled at 6:30 PM).',
         };
       }
       return {
-        error: `Invalid posts "${inlineRaw}". Use ${session === 'PM_1630' ? 'ហូ/ho, A, B, C, D, F, I, N' : 'A, B, C, D'}, or lo.`,
+        error: `Invalid posts "${inlineRaw}". Use ${session === 'PM_1630' ? 'A, B, C, D, F, I, N' : 'A, B, C, D'}, or lo.`,
       };
     }
     allocationMode = 'CHANNEL';
@@ -511,11 +526,16 @@ export function parseSingleOrderLine(
 
   if (allocationMode === 'CHANNEL' && activePosts.length === 0) {
     return {
-      error: `Select at least 1 post (${session === 'PM_1630' ? 'ហូ, A, B, C, D, F, I, N' : 'A, B, C, D'}, or Lo).`,
+      error: `Select at least 1 post (${session === 'PM_1630' ? 'A, B, C, D, F, I, N' : 'A, B, C, D'}, or Lo).`,
     };
   }
 
-  const resolvedRegions = customLoRegions ?? loRegions;
+  const loRuleCfg = getSessionLoRuleConfig(loRuleInput, session);
+  const resolvedRegions =
+    customLoRegions ??
+    (session === 'PM_1630' && loRuleCfg.stationScope === 'ALL_ACTIVE'
+      ? ['S1', 'S2', 'S3']
+      : loRegions);
 
   // Case 1: Sequence syntax e.g. 20~29 or 00~09 or 100~105 or 20~29+
   const sequenceMatch = codeToken.match(/^(\d{2,3})[~-](\d{2,3})([xX*+])?$/);
@@ -555,7 +575,7 @@ export function parseSingleOrderLine(
     const skuTier: SkuTier = digitLen === 3 ? 'TIER_3' : 'TIER_2';
     const loSlotCount =
       allocationMode === 'LO'
-        ? getLoDrawSlotCount(session, skuTier, loRuleInput)
+        ? getLoDrawSlotCount(session, skuTier, loRuleInput, resolvedRegions.length)
         : undefined;
     const multiplierSlots =
       allocationMode === 'LO' ? (loSlotCount ?? 1) : activePosts.length;
@@ -606,7 +626,7 @@ export function parseSingleOrderLine(
   const expandedNumbers = isVariant ? getUniqueVariants(baseDigits) : [baseDigits];
   const loSlotCount =
     allocationMode === 'LO'
-      ? getLoDrawSlotCount(session, skuTier, loRuleInput)
+      ? getLoDrawSlotCount(session, skuTier, loRuleInput, resolvedRegions.length)
       : undefined;
   const multiplierSlots =
     allocationMode === 'LO' ? (loSlotCount ?? 1) : activePosts.length;
@@ -777,8 +797,8 @@ export function recalcLineSubtotal(
   const loSlotCount =
     line.allocationMode === 'LO'
       ? loRuleInput
-        ? getLoDrawSlotCount(session, line.skuTier, loRuleInput)
-        : (line.loSlotCount ?? getLoDrawSlotCount(session, line.skuTier))
+        ? getLoDrawSlotCount(session, line.skuTier, loRuleInput, Math.max(1, line.loRegions?.length ?? 1))
+        : (line.loSlotCount ?? getLoDrawSlotCount(session, line.skuTier, undefined, Math.max(1, line.loRegions?.length ?? 1)))
       : undefined;
   const slotCount =
     line.allocationMode === 'LO'

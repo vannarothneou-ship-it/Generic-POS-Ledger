@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { ABCD_POSTS } from '../src/types/pos.ts';
 import { parseSingleOrderLine } from '../src/utils/parser.ts';
 import {
+  replaceLineFromShorthand,
+  setLinePostActive,
   stepLineRate,
   toggleLineCurrency,
   toggleLineLoMode,
@@ -25,12 +27,24 @@ test('POS line post toggles preserve canonical order, allocation mode, and unrel
   assert.equal(removed[0].allocationMode, 'CHANNEL');
   assert.equal(removed[1], second);
 
-  const withHo = toggleLinePost(removed, first.id, 'ហូ', 4000);
-  assert.deepEqual(withHo[0].posts, ['ហូ', 'B', 'C', 'D']);
+  const withF = toggleLinePost(removed, first.id, 'F', 4000);
+  assert.deepEqual(withF[0].posts, ['B', 'C', 'D', 'F']);
 
   const restored = toggleLinePost(removed, first.id, 'A', 4000);
   assert.deepEqual(restored[0].posts, ABCD_POSTS);
   assert.equal(restored[0].lineGrossKHR, first.lineGrossKHR);
+
+  // Drag-hold helper setLinePostActive sets exact active/inactive state idempotently
+  const sweptOff = setLinePostActive(
+    setLinePostActive([first], first.id, 'C', false, 4000),
+    first.id,
+    'D',
+    false,
+    4000
+  );
+  assert.deepEqual(sweptOff[0].posts, ['A', 'B']);
+  const sweptOn = setLinePostActive(sweptOff, first.id, 'F', true, 4000);
+  assert.deepEqual(sweptOn[0].posts, ['A', 'B', 'F']);
 });
 
 test('POS line allocation mode switches retain previous channels and default Lo (ឡូ) to S1', () => {
@@ -74,4 +88,36 @@ test('POS line currency toggle preserves the existing rounded KHR/USD conversion
   const backToKhr = toggleLineCurrency([usd], usd.id, 4000)[0];
   assert.equal(backToKhr.currency, 'KHR');
   assert.equal(backToKhr.originalAmount, 4000);
+});
+
+test('replaceLineFromShorthand updates row shorthand inline and rejects invalid tokens cleanly', () => {
+  const first = line('21-500', 'LINE-01');
+  const updated = replaceLineFromShorthand(
+    [first],
+    first.id,
+    '888x-1000BC',
+    ABCD_POSTS,
+    'KHR',
+    4000,
+    { currency: 'KHR', originalAmount: 500 },
+    'PM_1630'
+  );
+  assert.equal(updated.error, undefined);
+  assert.equal(updated.lines[0].id, first.id);
+  assert.equal(updated.lines[0].normalizedCode, '888x');
+  assert.equal(updated.lines[0].unitRateKHR, 1000);
+  assert.deepEqual(updated.lines[0].posts, ['B', 'C']);
+
+  const invalid = replaceLineFromShorthand(
+    [first],
+    first.id,
+    'bad!!line',
+    ABCD_POSTS,
+    'KHR',
+    4000,
+    { currency: 'KHR', originalAmount: 500 },
+    'PM_1630'
+  );
+  assert.ok(invalid.error);
+  assert.equal(invalid.lines[0].normalizedCode, '21');
 });

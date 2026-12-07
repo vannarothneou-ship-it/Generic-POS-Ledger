@@ -10,6 +10,7 @@ import {
   PostId,
   RegionCycleColumn,
   RegionId,
+  SESSION_CONFIGS,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
@@ -55,26 +56,93 @@ export class RepositoryStorageError extends Error {
 export const STORAGE_KEY = 'generic_pos_pro_v2';
 const STORAGE_WRITE_LOCK = `${STORAGE_KEY}:exclusive-write`;
 
-function migratePostId(p: string): PostId {
-  if (p === 'HO' || p === 'ហូ') return 'ហូ';
-  if (p === 'A' || p === 'B' || p === 'C' || p === 'D' || p === 'F' || p === 'I' || p === 'N') {
-    return p;
+function migratePostIds(rawPosts: unknown[]): PostId[] {
+  const expanded: PostId[] = [];
+  for (const item of rawPosts) {
+    const p = String(item);
+    if (p === 'HO' || p === 'ហូ') {
+      expanded.push('F', 'I', 'N');
+    } else if (p === 'A' || p === 'B' || p === 'C' || p === 'D' || p === 'F' || p === 'I' || p === 'N') {
+      expanded.push(p);
+    }
   }
-  return 'A';
+  return expanded;
+}
+
+function migrateRegionId(r: string): RegionId | null {
+  if (r === 'S1' || r === 'S2' || r === 'S3' || r === 'S4') return r;
+  if (r === 'F') return 'S2';
+  if (r === 'I') return 'S3';
+  if (r === 'N') return 'S4';
+  return null;
+}
+
+function deduplicateOrderIds(orders: BatchOrder[]): BatchOrder[] {
+  const counts = new Map<string, number>();
+  for (const order of orders) {
+    counts.set(order.id, (counts.get(order.id) ?? 0) + 1);
+  }
+  const hasDuplicates = Array.from(counts.values()).some((count) => count > 1);
+  if (!hasDuplicates) return orders;
+
+  // Keep the earliest-created record for each duplicated ID so existing payment
+  // allocations and rollover links stay attached to the original ticket.
+  const keeperIndexById = new Map<string, number>();
+  orders.forEach((order, index) => {
+    const prevIdx = keeperIndexById.get(order.id);
+    if (prevIdx === undefined) {
+      keeperIndexById.set(order.id, index);
+      return;
+    }
+    const prevCreated = Date.parse(orders[prevIdx].createdAt);
+    const currCreated = Date.parse(order.createdAt);
+    if (
+      Number.isFinite(currCreated) &&
+      (!Number.isFinite(prevCreated) || currCreated < prevCreated)
+    ) {
+      keeperIndexById.set(order.id, index);
+    }
+  });
+
+  const usedIds = new Set(orders.map((o) => o.id));
+  const maxNumByPrefix: Record<'PM' | 'EV', number> = { PM: 0, EV: 0 };
+  for (const order of orders) {
+    const m = order.id.match(/^(PM|EV)-(\d+)$/);
+    if (m) {
+      const p = m[1] as 'PM' | 'EV';
+      const n = Number.parseInt(m[2], 10);
+      if (n > maxNumByPrefix[p]) maxNumByPrefix[p] = n;
+    }
+  }
+
+  return orders.map((order, index) => {
+    if (keeperIndexById.get(order.id) === index) {
+      return order;
+    }
+    const prefix = SESSION_CONFIGS[order.session]?.codePrefix ?? 'PM';
+    let nextNum = maxNumByPrefix[prefix] + 1;
+    let nextId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+    while (usedIds.has(nextId)) {
+      nextNum += 1;
+      nextId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+    }
+    maxNumByPrefix[prefix] = nextNum;
+    usedIds.add(nextId);
+    return { ...order, id: nextId };
+  });
 }
 
 function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
-  return orders.map((o) => ({
+  const migrated = orders.map((o) => ({
     ...o,
     lines: o.lines.map((l): OrderLine => {
       const legacyLine = l as OrderLine & { standardRegions?: unknown };
-      const rawPosts = (l.posts as unknown as string[])
-        .map(migratePostId)
-        .filter((p) => isPostAllowedInSession(p, o.session));
+      const rawPosts = migratePostIds(l.posts as unknown as unknown[])
+        .filter((p): p is PostId => isPostAllowedInSession(p, o.session));
       const uniquePosts = Array.from(new Set(rawPosts));
       const allocationMode =
         (l.allocationMode as string | undefined) === 'STANDARD' ? 'LO' : l.allocationMode;
-      const migrated: OrderLine = {
+      const migratedLine: OrderLine = {
         ...l,
         allocationMode,
         posts: allocationMode === 'LO' ? [] : uniquePosts,
@@ -82,17 +150,18 @@ function migrateOrders(orders: BatchOrder[]): BatchOrder[] {
         originalAmount: l.originalAmount ?? l.unitRateKHR,
       };
       if (allocationMode === 'LO') {
-        const validRegions = (l.loRegions ?? []).filter((r): r is RegionId =>
-          PM_STATION_REGIONS.includes(r)
-        );
-        migrated.loRegions = validRegions.length > 0 ? validRegions : ['S1'];
+        const validRegions = (l.loRegions ?? [])
+          .map((r) => migrateRegionId(String(r)))
+          .filter((r): r is RegionId => r !== null && PM_STATION_REGIONS.includes(r));
+        migratedLine.loRegions = validRegions.length > 0 ? Array.from(new Set(validRegions)) : ['S1'];
       }
       if ('standardRegions' in legacyLine) {
-        delete (migrated as OrderLine & { standardRegions?: unknown }).standardRegions;
+        delete (migratedLine as OrderLine & { standardRegions?: unknown }).standardRegions;
       }
-      return migrated;
+      return migratedLine;
     }),
   }));
+  return deduplicateOrderIds(migrated);
 }
 
 function migrateWindowResults(
@@ -104,30 +173,34 @@ function migrateWindowResults(
       string,
       { twoDigit: string; threeDigit: string; twoDigits?: string[]; threeDigits?: string[] }
     >;
+    const legacyHo = rawPosts['ហូ'] ?? rawPosts.HO ?? { twoDigit: '', threeDigit: '' };
     const migratedPosts: ChannelMatrixMap = {
-      'ហូ': rawPosts['ហូ'] ?? rawPosts.HO ?? { twoDigit: '', threeDigit: '' },
       A: rawPosts.A ?? { twoDigit: '', threeDigit: '' },
       B: rawPosts.B ?? { twoDigit: '', threeDigit: '' },
       C: rawPosts.C ?? { twoDigit: '', threeDigit: '' },
       D: rawPosts.D ?? { twoDigit: '', threeDigit: '' },
-      F: rawPosts.F ?? { twoDigit: '', threeDigit: '' },
+      F: rawPosts.F ?? legacyHo,
       I: rawPosts.I ?? { twoDigit: '', threeDigit: '' },
       N: rawPosts.N ?? { twoDigit: '', threeDigit: '' },
     };
     let migratedRegions: Partial<Record<RegionId, RegionCycleColumn>> | undefined;
     if (rec.regions) {
+      const rawRegions = rec.regions as Record<string, RegionCycleColumn | undefined>;
       const nextRegions: Partial<Record<RegionId, RegionCycleColumn>> = {};
-      for (const rid of PM_STATION_REGIONS) {
-        if (rec.regions[rid]) {
-          nextRegions[rid] = rec.regions[rid];
-        }
+      for (const [rawKey, col] of Object.entries(rawRegions)) {
+        if (!col) continue;
+        const rid = migrateRegionId(rawKey);
+        if (!rid || nextRegions[rid]) continue;
+        nextRegions[rid] = { ...col, id: rid };
       }
       if (Object.keys(nextRegions).length > 0) {
         migratedRegions = nextRegions;
       }
     }
+    const cleaned = { ...rec } as WindowReferenceRecord & { finMappingMode?: unknown };
+    delete cleaned.finMappingMode;
     out[k] = {
-      ...rec,
+      ...cleaned,
       posts: migratedPosts,
       regions: migratedRegions,
     };

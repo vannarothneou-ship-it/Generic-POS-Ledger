@@ -1,6 +1,5 @@
 import {
   ALL_POSTS,
-  ALL_REGIONS,
   getSessionPosts,
   PM_STATION_REGIONS,
 } from '../types/pos.ts';
@@ -11,7 +10,6 @@ import type {
   ChannelMatrixMap,
   ChannelReferenceCodes,
   CustomerSettlementPreview,
-  FinMappingMode,
   LedgerPayment,
   LoPoolEntry,
   LoRuleConfig,
@@ -239,6 +237,7 @@ export const DEFAULT_PM_LO_RULE_CONFIG: LoRuleConfig = {
   allow2D: true,
   allow3D: true,
   billingMode: 'PER_DRAW',
+  stationScope: 'S1',
 };
 
 export const DEFAULT_EV_LO_RULE_CONFIG: LoRuleConfig = {
@@ -248,6 +247,7 @@ export const DEFAULT_EV_LO_RULE_CONFIG: LoRuleConfig = {
   allow2D: true,
   allow3D: true,
   billingMode: 'PER_DRAW',
+  stationScope: 'S1',
 };
 
 export const DEFAULT_LO_RULE_BY_SESSION: Record<SessionId, LoRuleConfig> = {
@@ -272,6 +272,7 @@ export function getSessionLoRuleConfig(
       ...loRuleInput,
       includedTiers: filtered.length > 0 ? filtered : base.includedTiers,
       billingMode: loRuleInput.billingMode ?? base.billingMode,
+      stationScope: session === 'EV_1830' ? 'S1' : (loRuleInput.stationScope ?? base.stationScope),
     };
   }
 
@@ -283,25 +284,28 @@ export function getSessionLoRuleConfig(
     ...perSession,
     includedTiers: filtered.length > 0 ? filtered : base.includedTiers,
     billingMode: perSession.billingMode ?? base.billingMode,
+    stationScope: session === 'EV_1830' ? 'S1' : (perSession.stationScope ?? base.stationScope),
   };
 }
 
 export function getLoDrawSlotCount(
   session: SessionId,
   skuTier: SkuTier,
-  loRuleInput?: LoRuleInput
+  loRuleInput?: LoRuleInput,
+  stationCount: number = 1
 ): number {
   const cfg = getSessionLoRuleConfig(loRuleInput, session);
   if (cfg.billingMode === 'FLAT_UNIT') return 1;
 
   const minDigits = skuTier === 'TIER_3' ? 3 : 2;
   const included = new Set(cfg.includedTiers);
-  const total = getCycleTierSchema(session).reduce((sum, spec) => {
+  const perStationTotal = getCycleTierSchema(session).reduce((sum, spec) => {
     if (!included.has(spec.key) || spec.digits < minDigits) return sum;
     return sum + spec.count;
   }, 0);
 
-  return Math.max(1, total);
+  const safeStations = session === 'PM_1630' ? Math.max(1, stationCount) : 1;
+  return Math.max(1, perStationTotal * safeStations);
 }
 
 export function getDefaultRegionIds(session: SessionId): RegionId[] {
@@ -310,16 +314,15 @@ export function getDefaultRegionIds(session: SessionId): RegionId[] {
 
 export function getDefaultRegionNames(session: SessionId): Record<RegionId, string> {
   return {
-    S1: session === 'PM_1630' ? 'XSMN · S1 (4:30 PM)' : 'XSMB · S1 (6:30 PM)',
-    F: 'Station F (S2)',
-    I: 'Station I (S3)',
-    N: 'Station N (S4)',
+    S1: session === 'PM_1630' ? 'XSMN · S1 (Main)' : 'XSMB · S1 (6:30 PM)',
+    S2: 'XSMN · S2',
+    S3: 'XSMN · S3',
+    S4: 'XSMN · S4',
   };
 }
 
 export function createEmptyChannelMatrixMap(): ChannelMatrixMap {
   return {
-    'ហូ': { twoDigit: '', threeDigit: '' },
     A: { twoDigit: '', threeDigit: '' },
     B: { twoDigit: '', threeDigit: '' },
     C: { twoDigit: '', threeDigit: '' },
@@ -395,27 +398,23 @@ export function extractDbSplits(specialDigits: string): {
 export function getPostDerivationHint(session: SessionId, post: PostId): string {
   if (session === 'PM_1630') {
     switch (post) {
-      case 'ហូ':
-        return 'S1 · G.1 tail (2D/3D)';
       case 'A':
-        return 'S1 · G.8 (2D) & G.7 (3D)';
+        return 'Main Station · G.8 (2D) & G.7 (3D)';
       case 'B':
-        return 'S1 · ĐB₅ [0–1] / [2–4]';
+        return 'Main Station · ĐB₅ [0–1] / [2–4]';
       case 'C':
-        return 'S1 · ĐB₅ [3–4] / [0–2]';
+        return 'Main Station · ĐB₅ [3–4] / [0–2]';
       case 'D':
-        return 'S1 · ĐB₅ [0+4] / [1–3]';
+        return 'Main Station · ĐB₅ [0+4] / [1–3]';
       case 'F':
-        return 'Station F (S2) · G.8 (2D) & G.7 (3D)';
+        return 'Station 2 (S2) · G.8 (2D) & G.7 (3D)';
       case 'I':
-        return 'Station I (S3) · G.8 (2D) & G.7 (3D)';
+        return 'Station 3 (S3) · G.8 (2D) & G.7 (3D)';
       case 'N':
-        return 'Station N (S4) · G.8/G.7 (or S2 ĐB₅ B-split)';
+        return 'Station 4 (S4) · G.8 (2D) & G.7 (3D)';
     }
   }
   switch (post) {
-    case 'ហូ':
-      return 'មិនប្រើនៅវគ្គ ៦:៣០ ល្ងាច (Disabled at 6:30 PM)';
     case 'A':
       return 'S1 · 4× G.7 (2D) & 3× G.6 (3D)';
     case 'B':
@@ -427,7 +426,7 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
     case 'F':
     case 'I':
     case 'N':
-      return 'មានតែនៅវគ្គ ៤:៣០ ល្ងាច (4:30 PM only)';
+      return 'មិនប្រើនៅវគ្គ ៦:៣០ ល្ងាច (Disabled at 6:30 PM)';
   }
 }
 
@@ -435,29 +434,24 @@ export function getSourcePostsForCell(
   session: SessionId,
   tierKey: BatchTierKey,
   idx: number,
-  regionId: RegionId = 'S1'
+  regionId: RegionId = 'S1',
+  activeMainRegionId: RegionId = 'S1'
 ): PostId[] {
   if (session === 'PM_1630') {
-    if (regionId === 'F') {
-      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['F'];
+    if (regionId === activeMainRegionId) {
+      if (tierKey === 'tier8' && idx === 0) return ['A'];
+      if (tierKey === 'tier7' && idx === 0) return ['A'];
+      if (tierKey === 'primary' && idx === 0) return ['B', 'C', 'D'];
       return [];
     }
-    if (regionId === 'I') {
-      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['I'];
-      return [];
-    }
-    if (regionId === 'N') {
-      if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return ['N'];
-      return [];
-    }
-    if (tierKey === 'tier1' && idx === 0) return ['ហូ'];
-    if (tierKey === 'tier8' && idx === 0) return ['A'];
-    if (tierKey === 'tier7' && idx === 0) return ['A'];
-    if (tierKey === 'primary' && idx === 0) return ['B', 'C', 'D'];
+    const otherRegions = PM_STATION_REGIONS.filter((r) => r !== activeMainRegionId);
+    const finPost = (['F', 'I', 'N'] as const)[otherRegions.indexOf(regionId)];
+    if (!finPost) return [];
+    if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return [finPost];
     return [];
   }
   if (regionId !== 'S1') return [];
-  // 6:30 PM (EV_1830): Ho/F/I/N excluded; A = 4x G.7 & 3x G.6; B, C, D = splits of G.ĐB
+  // 6:30 PM (EV_1830): F/I/N excluded; A = 4x G.7 & 3x G.6; B, C, D = splits of G.ĐB
   if (tierKey === 'tier7' && idx >= 0 && idx < 4) return ['A'];
   if (tierKey === 'tier6' && idx >= 0 && idx < 3) return ['A'];
   if (tierKey === 'primary' && idx === 0) return ['B', 'C', 'D'];
@@ -472,45 +466,34 @@ function splitOverrideTargets(raw: string, expectedLen: 2 | 3): string[] {
   return parts;
 }
 
-function deriveStationG8G7(col: RegionCycleColumn | undefined): ChannelReferenceCodes {
-  const tier8 = getTierDigits(col, 'tier8', 0);
-  const tier7 = getTierDigits(col, 'tier7', 0);
-  return {
-    twoDigit: tier8.length >= 2 ? tier8.slice(-2) : '',
-    threeDigit: tier7.length >= 3 ? tier7.slice(-3) : '',
-  };
-}
-
 /**
  * Deterministically derives winning 2D & 3D codes from draw sheets:
- * - PM_1630 (4:30 PM): Posts ['ហូ', 'A', 'B', 'C', 'D', 'F', 'I', 'N']
- *   - ហូ = S1.G.1[-2/-3], A = S1.G.8/G.7, B/C/D = db5 splits of S1.ĐB
- *   - F/I/N = Station G8/G7 ('STATION_G8_G7') or S2 Mirror ('SLIP_S2_MIRROR')
- * - EV_1830 (6:30 PM): Posts ['A', 'B', 'C', 'D'] (NO ហូ/F/I/N)
+ * - PM_1630 (4:30 PM): Posts ['A', 'B', 'C', 'D', 'F', 'I', 'N']
+ *   - A = main.G.8/G.7, B/C/D = db5 splits of main.ĐB
+ *   - F/I/N = G.8/G.7 of non-main stations (S2, S3, S4 when S1 is main)
+ * - EV_1830 (6:30 PM): Posts ['A', 'B', 'C', 'D'] (NO F, I, N)
  *   - A = 4x G.7 (2D) & 3x G.6 (3D), B/C/D = db5 splits of G.ĐB
  */
 export function derivePostsFromRegions(
   regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
   session: SessionId,
   postOverrides?: Partial<Record<PostId, ChannelReferenceCodes>>,
-  finMappingMode: FinMappingMode = 'STATION_G8_G7'
+  activeMainRegionId: RegionId = 'S1'
 ): ChannelMatrixMap {
   const derived = createEmptyChannelMatrixMap();
 
   if (regions) {
-    const s1 = regions.S1;
+    const mainCol =
+      session === 'PM_1630'
+        ? (regions[activeMainRegionId] ?? regions.S1)
+        : regions.S1;
 
     if (session === 'PM_1630') {
-      const s1Tier1 = getTierDigits(s1, 'tier1', 0);
-      const s1Tier8 = getTierDigits(s1, 'tier8', 0);
-      const s1Tier7 = getTierDigits(s1, 'tier7', 0);
-      const s1Primary = getTierDigits(s1, 'primary', 0);
+      const s1Tier8 = getTierDigits(mainCol, 'tier8', 0);
+      const s1Tier7 = getTierDigits(mainCol, 'tier7', 0);
+      const s1Primary = getTierDigits(mainCol, 'primary', 0);
       const dbSplits = extractDbSplits(s1Primary);
 
-      derived['ហូ'] = {
-        twoDigit: s1Tier1.length >= 2 ? s1Tier1.slice(-2) : '',
-        threeDigit: s1Tier1.length >= 3 ? s1Tier1.slice(-3) : '',
-      };
       derived.A = {
         twoDigit: s1Tier8.length >= 2 ? s1Tier8.slice(-2) : '',
         threeDigit: s1Tier7.length >= 3 ? s1Tier7.slice(-3) : '',
@@ -519,36 +502,30 @@ export function derivePostsFromRegions(
       derived.C = dbSplits.C;
       derived.D = dbSplits.D;
 
-      const fStation = deriveStationG8G7(regions.F);
-      const iStation = deriveStationG8G7(regions.I);
-      const nStation = deriveStationG8G7(regions.N);
-
-      if (finMappingMode === 'SLIP_S2_MIRROR') {
-        const s2Col = regions.F;
-        const s2Primary = getTierDigits(s2Col, 'primary', 0);
-        const s2Splits = extractDbSplits(s2Primary);
-        derived.F = fStation.twoDigit || fStation.threeDigit ? fStation : iStation;
-        derived.I = iStation.twoDigit || iStation.threeDigit ? iStation : derived.F;
-        derived.N = s2Splits.B.twoDigit || s2Splits.B.threeDigit ? s2Splits.B : nStation;
-      } else {
-        derived.F = fStation;
-        derived.I = iStation;
-        derived.N = nStation;
-      }
+      const otherRegions = PM_STATION_REGIONS.filter((r) => r !== activeMainRegionId);
+      const finPosts: Array<'F' | 'I' | 'N'> = ['F', 'I', 'N'];
+      finPosts.forEach((fp, idx) => {
+        const col = regions[otherRegions[idx]];
+        const t8 = getTierDigits(col, 'tier8', 0);
+        const t7 = getTierDigits(col, 'tier7', 0);
+        derived[fp] = {
+          twoDigit: t8.length >= 2 ? t8.slice(-2) : '',
+          threeDigit: t7.length >= 3 ? t7.slice(-3) : '',
+        };
+      });
     } else {
-      const primary0 = getTierDigits(s1, 'primary', 0);
+      const primary0 = getTierDigits(mainCol, 'primary', 0);
       const dbSplits = extractDbSplits(primary0);
       const g7TwoDigits = [0, 1, 2, 3]
-        .map((i) => getTierDigits(s1, 'tier7', i))
+        .map((i) => getTierDigits(mainCol, 'tier7', i))
         .map((d) => (d.length >= 2 ? d.slice(-2) : ''))
         .filter(Boolean);
       const g6ThreeDigits = [0, 1, 2]
-        .map((i) => getTierDigits(s1, 'tier6', i))
+        .map((i) => getTierDigits(mainCol, 'tier6', i))
         .map((d) => (d.length >= 3 ? d.slice(-3) : ''))
         .filter(Boolean);
 
-      // Ho, F, I, N are strictly excluded on 6:30 PM (EV_1830)
-      derived['ហូ'] = { twoDigit: '', threeDigit: '' };
+      // F, I, N are strictly excluded on 6:30 PM (EV_1830)
       derived.F = { twoDigit: '', threeDigit: '' };
       derived.I = { twoDigit: '', threeDigit: '' };
       derived.N = { twoDigit: '', threeDigit: '' };
@@ -801,7 +778,8 @@ export function extractLoPool(
   const allow3D = loRuleConfig ? loRuleConfig.allow3D : true;
 
   const map = new Map<string, LoPoolEntry>();
-  const regionOrder = filterRegions ?? ALL_REGIONS;
+  const regionOrder: RegionId[] =
+    filterRegions && filterRegions.length > 0 ? filterRegions : ['S1'];
 
   for (const rid of regionOrder) {
     const col = regions[rid];
@@ -903,14 +881,14 @@ export function getEffectiveChannelPosts(windowResult: WindowReferenceRecord): C
         windowResult.regions,
         windowResult.session,
         windowResult.postOverrides,
-        windowResult.finMappingMode ?? 'STATION_G8_G7'
+        windowResult.activeMainRegionId ?? 'S1'
       );
     }
   }
   if (windowResult.session === 'EV_1830') {
     return {
+      ...createEmptyChannelMatrixMap(),
       ...windowResult.posts,
-      'ហូ': { twoDigit: '', threeDigit: '' },
       F: { twoDigit: '', threeDigit: '' },
       I: { twoDigit: '', threeDigit: '' },
       N: { twoDigit: '', threeDigit: '' },
@@ -988,26 +966,49 @@ export function settleSession(
       const factor = line.skuTier === 'TIER_2' ? order.rateFactorT2 : order.rateFactorT3;
 
       if (line.allocationMode === 'LO') {
-        const s1Col = windowResult.regions?.S1;
-        if (!s1Col) continue;
+        const mainRegionId: RegionId =
+          windowResult.session === 'PM_1630'
+            ? (windowResult.activeMainRegionId ?? 'S1')
+            : 'S1';
+        const targetRegions: RegionId[] =
+          windowResult.session === 'EV_1830'
+            ? ['S1']
+            : line.loRegions && line.loRegions.length > 0
+            ? line.loRegions
+            : resolvedLoRule.stationScope === 'ALL_ACTIVE'
+            ? PM_STATION_REGIONS.filter((rid) => Boolean(windowResult.regions?.[rid]))
+            : [mainRegionId];
 
-        for (const num of line.expandedNumbers) {
-          const matchCount = countLoMatchesForStation(s1Col, line.skuTier, num, resolvedLoRule);
-          if (matchCount > 0) {
-            const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
-            matches.push({
-              lineId: line.id,
-              rawInput: line.rawInput,
-              allocationMode: 'LO',
-              post: 'A',
-              regionId: 'S1',
-              matchMultiplierCount: matchCount,
-              skuTier: line.skuTier,
-              matchedNumber: num,
-              unitRateKHR: line.unitRateKHR,
-              rateFactor: factor,
-              settlementKHR,
-            });
+        const activeRegionsToCheck =
+          targetRegions.length > 0 ? targetRegions : [mainRegionId];
+
+        for (const rid of activeRegionsToCheck) {
+          const stationCol = windowResult.regions?.[rid];
+          if (!stationCol) continue;
+
+          for (const num of line.expandedNumbers) {
+            const matchCount = countLoMatchesForStation(
+              stationCol,
+              line.skuTier,
+              num,
+              resolvedLoRule
+            );
+            if (matchCount > 0) {
+              const settlementKHR = multiplyKHR(line.unitRateKHR, matchCount, factor);
+              matches.push({
+                lineId: line.id,
+                rawInput: line.rawInput,
+                allocationMode: 'LO',
+                post: 'A',
+                regionId: rid,
+                matchMultiplierCount: matchCount,
+                skuTier: line.skuTier,
+                matchedNumber: num,
+                unitRateKHR: line.unitRateKHR,
+                rateFactor: factor,
+                settlementKHR,
+              });
+            }
           }
         }
         continue;

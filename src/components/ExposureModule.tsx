@@ -139,7 +139,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
         {/* Channel Peak Liability Summary Strip (session-aware) */}
         <div
           className={`mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 ${
-            selectedSession === 'PM_1630' ? 'lg:grid-cols-5' : 'md:grid-cols-5'
+            selectedSession === 'PM_1630' ? 'lg:grid-cols-4' : 'md:grid-cols-5'
           }`}
         >
           {sessionPosts.map((post) => {

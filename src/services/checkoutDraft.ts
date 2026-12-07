@@ -24,12 +24,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const VALID_POSTS = new Set(['ហូ', 'HO', 'A', 'B', 'C', 'D']);
+const VALID_POSTS = new Set(['ហូ', 'HO', 'A', 'B', 'C', 'D', 'F', 'I', 'N']);
 
-function normalizeDraftPost(post: string): PostId | null {
-  if (post === 'HO' || post === 'ហូ') return 'ហូ';
-  if (post === 'A' || post === 'B' || post === 'C' || post === 'D') return post;
-  return null;
+function normalizeDraftPost(post: string): PostId[] {
+  if (post === 'HO' || post === 'ហូ') return ['F', 'I', 'N'];
+  if (post === 'A' || post === 'B' || post === 'C' || post === 'D' || post === 'F' || post === 'I' || post === 'N') {
+    return [post];
+  }
+  return [];
 }
 
 export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
@@ -61,11 +63,7 @@ export function loadCheckoutDraft(key: string): CheckoutDraft | null {
     const parsed: unknown = JSON.parse(raw);
     if (!isCheckoutDraft(parsed)) return null;
     const normalizedPosts = Array.from(
-      new Set(
-        parsed.selectedPosts
-          .map((p) => normalizeDraftPost(String(p)))
-          .filter((p): p is PostId => p !== null)
-      )
+      new Set(parsed.selectedPosts.flatMap((p) => normalizeDraftPost(String(p))))
     );
     return {
       ...parsed,

@@ -1,6 +1,5 @@
 import {
   ALL_POSTS,
-  FIN_REGION_IDS,
   PM_STATION_REGIONS,
   SESSION_CONFIGS,
   type AppSettings,
@@ -161,12 +160,6 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
   const posts = value.posts as Record<string, unknown>;
   const validPosts = expectedPosts.every((post) => {
     const codes = posts[post];
-    if (
-      codes === undefined &&
-      FIN_REGION_IDS.includes(post as (typeof FIN_REGION_IDS)[number])
-    ) {
-      return true;
-    }
     return (
       isRecord(codes) &&
       typeof codes.twoDigit === 'string' &&
@@ -183,8 +176,8 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
     /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
     Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, value.session as string) &&
     validPosts &&
-    (value.finMappingMode === undefined ||
-      ['STATION_G8_G7', 'SLIP_S2_MIRROR'].includes(String(value.finMappingMode))) &&
+    (value.activeMainRegionId === undefined ||
+      PM_STATION_REGIONS.includes(value.activeMainRegionId as (typeof PM_STATION_REGIONS)[number])) &&
     ['UNENTERED', 'DRAFT', 'CONFIRMED'].includes(String(value.status)) &&
     (value.sourceLabel === undefined || typeof value.sourceLabel === 'string') &&
     (value.fetchedAt === undefined || isDate(value.fetchedAt)) &&
@@ -204,7 +197,9 @@ function isLoRuleConfig(value: unknown): boolean {
     typeof value.allow2D === 'boolean' &&
     typeof value.allow3D === 'boolean' &&
     (value.billingMode === undefined ||
-      ['PER_DRAW', 'FLAT_UNIT'].includes(String(value.billingMode)))
+      ['PER_DRAW', 'FLAT_UNIT'].includes(String(value.billingMode))) &&
+    (value.stationScope === undefined ||
+      ['S1', 'ALL_ACTIVE'].includes(String(value.stationScope)))
   );
 }
 

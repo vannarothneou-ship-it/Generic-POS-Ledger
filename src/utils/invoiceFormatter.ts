@@ -17,15 +17,15 @@ export function getCanonicalLineGroupKey(line: OrderLine): {
   if (line.allocationMode === 'LO') {
     return {
       key: 'LO:S1',
-      headerLabel: '[ Lo (ឡូ) ]',
+      headerLabel: '(Lo · ឡូ)',
       allocationMode: 'LO',
     };
   }
   const canonicalPosts = ALL_POSTS.filter((p) => line.posts.includes(p));
-  const postText = canonicalPosts.length > 0 ? canonicalPosts.join(', ') : 'NONE';
+  const postText = canonicalPosts.length > 0 ? canonicalPosts.join(' ') : 'NONE';
   return {
     key: `POST:${canonicalPosts.join(',')}`,
-    headerLabel: `[ POST: ${postText} ]`,
+    headerLabel: `(${postText})`,
     allocationMode: 'CHANNEL',
   };
 }

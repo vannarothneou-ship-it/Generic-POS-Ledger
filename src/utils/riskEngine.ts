@@ -15,14 +15,13 @@ import {
 import { addKHR, multiplyKHR, sumKHR } from './money';
 
 const POST_INDEX: Record<PostId, number> = {
-  'ហូ': 0,
-  A: 1,
-  B: 2,
-  C: 3,
-  D: 4,
-  F: 5,
-  I: 6,
-  N: 7,
+  A: 0,
+  B: 1,
+  C: 2,
+  D: 3,
+  F: 4,
+  I: 5,
+  N: 6,
 };
 
 export interface ExtendedNumberExposureEntry extends NumberExposureEntry {
@@ -61,7 +60,7 @@ export function computeSessionExposure(
           let entry = map.get(key);
           if (!entry) {
             entry = {
-              post: 'ហូ',
+              post: 'A',
               allocationMode: 'LO',
               regionId: 'S1',
               skuTier: line.skuTier,
@@ -154,7 +153,7 @@ export function runMonteCarloSimulation(
 
   const inferredSession = session ?? activeOrders[0]?.session ?? 'PM_1630';
   const sessionPosts = getSessionPosts(inferredSession);
-  const postCount = ALL_POSTS.length; // indexed 0..4 (ហូ, A, B, C, D)
+  const postCount = ALL_POSTS.length; // indexed 0..6 (A, B, C, D, F, I, N)
   const liabilityT2 = Array.from({ length: postCount }, () => new Float64Array(100));
   const liabilityT3 = Array.from({ length: postCount }, () => new Float64Array(1000));
 

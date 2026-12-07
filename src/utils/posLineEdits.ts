@@ -1,10 +1,19 @@
-import { ALL_POSTS, ABCD_POSTS, getSessionPosts, OrderLine, PostId, SessionId } from '../types/pos';
-import { recalcLineSubtotal } from './parser';
+import {
+  ALL_POSTS,
+  ABCD_POSTS,
+  getSessionPosts,
+  OrderCurrency,
+  OrderLine,
+  PostId,
+  SessionId,
+} from '../types/pos';
+import { parseSingleOrderLine, QuickRateOption, recalcLineSubtotal } from './parser';
 import type { LoRuleInput } from './settlementEngine';
 
 /**
  * Pure POS line-edit operations for session posts,
- * Lo (ឡូ) mode, bet rate stepping, and KHR/USD currency toggling.
+ * Lo (ឡូ) mode, bet rate stepping, KHR/USD currency toggling,
+ * drag-hold post toggling, and inline row shorthand replacement.
  */
 export function toggleLinePost(
   lines: OrderLine[],
@@ -31,6 +40,44 @@ export function toggleLinePost(
             allowedPosts.includes(candidate) &&
             (basePosts.includes(candidate) || candidate === post)
         );
+    return recalcLineSubtotal(
+      { ...line, allocationMode: 'CHANNEL', posts: nextPosts, loRegions: undefined },
+      rate,
+      session,
+      loRuleInput
+    );
+  });
+}
+
+export function setLinePostActive(
+  lines: OrderLine[],
+  lineId: string,
+  post: PostId,
+  active: boolean,
+  rate: number,
+  session: SessionId = 'PM_1630',
+  loRuleInput?: LoRuleInput
+): OrderLine[] {
+  const allowedPosts = getSessionPosts(session);
+  if (!allowedPosts.includes(post)) {
+    return lines;
+  }
+  return lines.map((line) => {
+    if (line.id !== lineId) return line;
+    const basePosts = (line.allocationMode === 'LO' ? [] : line.posts).filter((p) =>
+      allowedPosts.includes(p)
+    );
+    const alreadyActive = line.allocationMode !== 'LO' && basePosts.includes(post);
+    if (alreadyActive === active) return line;
+
+    const nextPosts = active
+      ? ALL_POSTS.filter(
+          (candidate) =>
+            allowedPosts.includes(candidate) &&
+            (basePosts.includes(candidate) || candidate === post)
+        )
+      : basePosts.filter((candidate) => candidate !== post);
+
     return recalcLineSubtotal(
       { ...line, allocationMode: 'CHANNEL', posts: nextPosts, loRegions: undefined },
       rate,
@@ -132,4 +179,49 @@ export function toggleLineCurrency(
       loRuleInput
     );
   });
+}
+
+export function replaceLineFromShorthand(
+  lines: OrderLine[],
+  lineId: string,
+  rawShorthand: string,
+  defaultPosts: PostId[],
+  defaultCurrency: OrderCurrency,
+  rate: number,
+  quickDefaultRate: QuickRateOption,
+  session: SessionId = 'PM_1630',
+  loRuleInput?: LoRuleInput
+): { lines: OrderLine[]; error?: string } {
+  const existing = lines.find((l) => l.id === lineId);
+  if (!existing) return { lines, error: 'Line not found.' };
+
+  const fallbackPosts =
+    existing.allocationMode === 'LO' ? defaultPosts : existing.posts.length > 0 ? existing.posts : defaultPosts;
+  const parsed = parseSingleOrderLine(
+    rawShorthand,
+    fallbackPosts,
+    defaultCurrency,
+    rate,
+    'edit',
+    {
+      currency: existing.currency ?? quickDefaultRate.currency,
+      originalAmount: existing.originalAmount || quickDefaultRate.originalAmount,
+    },
+    existing.allocationMode ?? 'CHANNEL',
+    session,
+    loRuleInput
+  );
+
+  if (!parsed.line) {
+    return { lines, error: parsed.error ?? 'Invalid shorthand line.' };
+  }
+
+  const nextLine: OrderLine = {
+    ...parsed.line,
+    id: existing.id,
+  };
+
+  return {
+    lines: lines.map((l) => (l.id === lineId ? nextLine : l)),
+  };
 }

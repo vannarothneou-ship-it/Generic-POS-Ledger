@@ -3,6 +3,7 @@ import type {
   BatchTierKey,
   OfficialSourceMeta,
   RegionCycleColumn,
+  RegionId,
   SessionId,
   WindowReferenceRecord,
 } from '../types/pos.ts';
@@ -37,19 +38,25 @@ export interface OfficialResultsApiResponse {
 }
 
 /**
- * Formats YYYY-MM-DD into Vietnam RSS date tokens:
- * - "DD/MM/YYYY" / "DD-MM-YYYY" / "DD/MM"
+ * Formats YYYY-MM-DD into Vietnam RSS date & link tokens:
+ * - "DD/MM/YYYY" / "DD-MM-YYYY" / "D-M-YYYY" / "DD/MM" / "DD-MM"
  */
 export function formatVnDateVariants(isoDate: string): string[] {
   const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return [];
   const [, yyyy, mm, dd] = m;
-  return [
-    `${dd}/${mm}/${yyyy}`,
-    `${dd}-${mm}-${yyyy}`,
-    `${dd}/${mm}`,
-    `${dd}-${mm}`,
-  ];
+  const dNum = String(Number(dd));
+  const mNum = String(Number(mm));
+  return Array.from(
+    new Set([
+      `${dd}/${mm}/${yyyy}`,
+      `${dd}-${mm}-${yyyy}`,
+      `${dNum}-${mNum}-${yyyy}`,
+      `${dNum}/${mNum}/${yyyy}`,
+      `${dd}/${mm}`,
+      `${dd}-${mm}`,
+    ])
+  );
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -64,16 +71,20 @@ function decodeHtmlEntities(input: string): string {
     .trim();
 }
 
-function extractRssItems(xml: string): Array<{ title: string; description: string }> {
-  const items: Array<{ title: string; description: string }> = [];
+function extractRssItems(
+  xml: string
+): Array<{ title: string; link: string; description: string }> {
+  const items: Array<{ title: string; link: string; description: string }> = [];
   const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
   let match: RegExpExecArray | null;
   while ((match = itemRegex.exec(xml)) !== null) {
     const block = match[1];
     const titleMatch = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i);
     const descMatch = block.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i);
     items.push({
       title: decodeHtmlEntities(titleMatch?.[1] ?? ''),
+      link: decodeHtmlEntities(linkMatch?.[1] ?? ''),
       description: decodeHtmlEntities(descMatch?.[1] ?? ''),
     });
   }
@@ -102,6 +113,42 @@ function assignTierDigits(
   return arr.filter(Boolean).length;
 }
 
+function normalizeProvinceSlug(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Official XSMN weekday draw order (Sunday=0 .. Saturday=6).
+ * S1 is always index 0 (Main station on Cambodia 4:30 PM slip).
+ */
+const XSMN_WEEKDAY_SCHEDULES: Record<number, string[][]> = {
+  0: [['tien giang'], ['kien giang'], ['da lat', 'lam dong']],
+  1: [['ho chi minh', 'tp hcm', 'tphcm'], ['dong thap'], ['ca mau']],
+  2: [['ben tre'], ['vung tau', 'ba ria vung tau'], ['bac lieu']],
+  3: [['dong nai'], ['can tho'], ['soc trang']],
+  4: [['tay ninh'], ['an giang'], ['binh thuan']],
+  5: [['vinh long'], ['binh duong'], ['tra vinh']],
+  6: [['ho chi minh', 'tp hcm', 'tphcm'], ['long an'], ['binh phuoc'], ['hau giang']],
+};
+
+function getXsmnScheduleRank(provinceName: string, drawDate: string): number {
+  const timestamp = Date.parse(`${drawDate}T12:00:00Z`);
+  if (!Number.isFinite(timestamp)) return 999;
+  const dow = new Date(timestamp).getUTCDay();
+  const orderList = XSMN_WEEKDAY_SCHEDULES[dow] ?? [];
+  const slug = normalizeProvinceSlug(provinceName);
+  const idx = orderList.findIndex((aliases) =>
+    aliases.some((alias) => slug.includes(alias) || alias.includes(slug))
+  );
+  return idx >= 0 ? idx : 999;
+}
+
 function parseSingleStationMarkers(
   rawText: string,
   col: RegionCycleColumn,
@@ -109,6 +156,8 @@ function parseSingleStationMarkers(
 ): number {
   const schema = getCycleTierSchema(session);
   const specByKey = new Map(schema.map((s) => [s.key, s]));
+
+  // Normalize tier labels, then split glued digit-to-tier markers (e.g. "0678711: 479542: ... 7928: 14")
   const normalized = decodeHtmlEntities(rawText)
     .replace(/Giải\s*đặc\s*biệt/gi, 'ĐB')
     .replace(/Đặc\s*biệt/gi, 'ĐB')
@@ -116,7 +165,8 @@ function parseSingleStationMarkers(
     .replace(/G\.?\s*DB/gi, 'ĐB')
     .replace(/\bDB\b/gi, 'ĐB')
     .replace(/Giải\s*([1-8])/gi, 'G$1')
-    .replace(/\bG\.?\s*([1-8])\b/gi, 'G$1');
+    .replace(/\bG\.?\s*([1-8])\b/gi, 'G$1')
+    .replace(/(\d)(ĐB|G[1-8]|[1-8])(\s*:(?:\s|$))/gi, '$1\n$2$3');
 
   const markerRegex = /(?:^|[\s;|])(ĐB|G[1-8]|[1-8])\s*:/gi;
   const markers: Array<{ key: BatchTierKey; contentStart: number; markerStart: number }> = [];
@@ -161,8 +211,8 @@ function parseSingleStationMarkers(
 /**
  * Parses official XSMN (4:30 PM Southern) or XSMB (6:30 PM Northern) RSS/text snippets
  * into a canonical WindowReferenceRecord keyed strictly by (date, session).
- * For PM_1630 multi-province blocks "[TP. HCM] ... [Long An] ... [Bình Phước] ... [Hậu Giang]",
- * maps block 0->S1, block 1->F, block 2->I, block 3->N.
+ * For PM_1630 multi-province blocks "[Bình Phước] ... [Hồ Chí Minh] ... [Hậu Giang] ... [Long An]",
+ * sorts provinces according to the official weekday draw schedule and maps them to S1..S4.
  */
 export function parseOfficialResultText(
   rawText: string,
@@ -191,29 +241,46 @@ export function parseOfficialResultText(
   if (session === 'PM_1630') {
     const decoded = decodeHtmlEntities(rawText);
     const stationRegex = /\[([^\]]+)\]\s*([\s\S]*?)(?=\[[^\]]+\]|$)/g;
-    const blocks: Array<{ province: string; body: string }> = [];
+    const rawBlocks: Array<{ province: string; body: string; originalIdx: number }> = [];
     let sm: RegExpExecArray | null;
     while ((sm = stationRegex.exec(decoded)) !== null) {
-      blocks.push({ province: sm[1].trim(), body: sm[2].trim() });
+      rawBlocks.push({
+        province: sm[1].trim(),
+        body: sm[2].trim(),
+        originalIdx: rawBlocks.length,
+      });
     }
 
-    if (blocks.length > 0) {
-      blocks.slice(0, PM_STATION_REGIONS.length).forEach((blk, idx) => {
+    if (rawBlocks.length > 0) {
+      const sortedBlocks = [...rawBlocks].sort((a, b) => {
+        const ra = getXsmnScheduleRank(a.province, drawDate);
+        const rb = getXsmnScheduleRank(b.province, drawDate);
+        if (ra !== rb) return ra - rb;
+        return a.originalIdx - b.originalIdx;
+      });
+
+      const usedRegions = new Set<RegionId>();
+      sortedBlocks.slice(0, PM_STATION_REGIONS.length).forEach((blk, idx) => {
         const rid = PM_STATION_REGIONS[idx];
+        usedRegions.add(rid);
         const col = regions[rid];
         if (!col) return;
-        col.name =
-          rid === 'S1'
-            ? `XSMN · ${blk.province}`
-            : `${rid} (S${idx + 1} · ${blk.province})`;
+        col.name = blk.province;
         const count = parseSingleStationMarkers(blk.body, col, session);
         if (rid === 'S1') {
           parsedCount = count;
-          if (!options.regionLabel) {
+          if (!options.regionLabel || options.regionLabel.startsWith('XSMN ·')) {
             regionLabel = `XSMN · ${blk.province}`;
           }
         }
       });
+
+      // Prune unused station columns (e.g. S4 on 3-station weekdays Mon-Fri/Sun)
+      for (const rid of PM_STATION_REGIONS) {
+        if (!usedRegions.has(rid)) {
+          delete regions[rid];
+        }
+      }
     } else {
       parsedCount = parseSingleStationMarkers(rawText, s1, session);
     }
@@ -231,7 +298,8 @@ export function parseOfficialResultText(
 
   const fetchedAt = options.fetchedAt ?? new Date().toISOString();
   const provider = options.provider ?? 'Official Feed';
-  const posts = derivePostsFromRegions(regions, session);
+  const activeMainRegionId: RegionId = 'S1';
+  const posts = derivePostsFromRegions(regions, session, {}, activeMainRegionId);
 
   const record: WindowReferenceRecord = {
     key: getWindowKey(drawDate, session),
@@ -240,7 +308,7 @@ export function parseOfficialResultText(
     posts,
     regions,
     postOverrides: {},
-    finMappingMode: 'STATION_G8_G7',
+    activeMainRegionId,
     status: parsedCount > 0 ? 'DRAFT' : 'UNENTERED',
     sourceLabel: `${provider} · ${regionLabel}`,
     fetchedAt,
@@ -263,8 +331,8 @@ export function parseOfficialResultText(
 }
 
 /**
- * Parses an official XSMN/XSMB RSS XML document, selecting the item matching `drawDate`
- * (or falling back to an explicitly matching date header). Returns null if no item matches the date.
+ * Parses an official XSMN/XSMB RSS XML document, selecting the item matching `drawDate`.
+ * Matches date strings in <title>, <link> (e.g. ngay-5-12-2026), or <description>.
  */
 export function parseOfficialRssFeed(
   xml: string,
@@ -277,7 +345,7 @@ export function parseOfficialRssFeed(
 
   const dateVariants = formatVnDateVariants(drawDate);
   const matchingItem = items.find((item) => {
-    const haystack = `${item.title} ${item.description}`;
+    const haystack = `${item.title} ${item.link} ${item.description}`;
     return dateVariants.some((variant) => haystack.includes(variant));
   });
 
@@ -288,12 +356,7 @@ export function parseOfficialRssFeed(
   const targetBody = matchingItem.description;
   let regionLabel = session === 'PM_1630' ? 'XSMN · S1' : 'XSMB · S1';
 
-  if (session === 'PM_1630') {
-    const firstStation = targetBody.match(/\[([^\]]+)\]/);
-    if (firstStation) {
-      regionLabel = `XSMN · ${firstStation[1].trim()}`;
-    }
-  } else {
+  if (session === 'EV_1830') {
     const titleStation = matchingItem.title.replace(/kết quả xổ số miền bắc/i, '').trim();
     if (titleStation) {
       regionLabel = `XSMB · ${titleStation}`;

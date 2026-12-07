@@ -448,3 +448,31 @@ test('Repository: backup restore invalidates a previously loaded stale tab', asy
   assert.equal(JSON.parse(behavior.value!).settings.hostName, 'Restored host');
   assert.equal(JSON.parse(behavior.value!)._revision, 4);
 });
+
+test('Repository: deduplicates legacy cross-date duplicate order IDs on load while keeping earliest record ID', () => {
+  const seed = createSeedDataset();
+  const originalPm1 = seed.orders.find((o) => o.id === 'PM-0001')!;
+  const collidedPm1 = {
+    ...originalPm1,
+    date: '2026-12-08',
+    createdAt: new Date(Date.parse(originalPm1.createdAt) + 86_400_000).toISOString(),
+    updatedAt: new Date(Date.parse(originalPm1.createdAt) + 86_400_000).toISOString(),
+  };
+  const snapshotWithCollision = {
+    buyers: seed.buyers,
+    orders: [collidedPm1, ...seed.orders],
+    windowResults: seed.windowResults,
+    payments: [],
+    settings: DEFAULT_SETTINGS,
+  };
+  const behavior: StorageBehavior = { value: JSON.stringify(snapshotWithCollision) };
+  installStorage(behavior);
+
+  const loaded = new LocalStorageRepository().loadState();
+  const ids = loaded.orders.map((o) => o.id);
+  assert.equal(new Set(ids).size, ids.length, 'all loaded order IDs must be unique');
+  const keptOriginal = loaded.orders.find((o) => o.id === 'PM-0001');
+  assert.equal(keptOriginal?.date, originalPm1.date);
+  const rekeyedNewer = loaded.orders.find((o) => o.date === '2026-12-08' && o.session === 'PM_1630');
+  assert.ok(rekeyedNewer && rekeyedNewer.id !== 'PM-0001');
+});

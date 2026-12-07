@@ -44,12 +44,12 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   return (
     <section aria-label="Session and Cutoff Controls">
       {/* Unified Single-Row 48px Session Strip */}
-      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 py-1.5">
+      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5">
         {/* Left: Date Picker + Window Slot Tabs */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5">
             <Calendar
-              className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#7D8590] shrink-0"
+              className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0"
               aria-hidden="true"
             />
             <input
@@ -58,14 +58,14 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+              className="h-10 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[13px] font-medium text-[var(--text-primary)] tabular-nums focus:border-[var(--focus-ring)] focus:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Window Session Selector"
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5"
           >
             {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
               const sCfg = SESSION_CONFIGS[sId];
@@ -88,10 +88,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                   type="button"
                   onClick={() => onChangeSession(sId)}
                   aria-pressed={isSelected}
-                  className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                  className={`apple-btn-press km-label min-h-[38px] rounded-[5px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                     isSelected
                       ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                      : 'text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {sCfg.windowTimeLabel} {slotName}
@@ -103,21 +103,21 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
 
         {/* Right: Countdown + Semantic Status Dot + Override Toggle */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 text-[13px] text-[#374151] dark:text-[#D1D5DB]">
+          <div className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
             <Clock
-              className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#7D8590] shrink-0"
+              className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0"
               aria-hidden="true"
             />
             <span className="font-mono-digits font-semibold">{cutoff.countdownText}</span>
           </div>
 
           <div
-            className={`inline-flex h-8 items-center gap-2 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap ${
+            className={`inline-flex min-h-[38px] items-center gap-2 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap ${
               !cutoff.isLocked
-                ? 'border-[#1F8F7A]/40 bg-[#1F8F7A]/12 text-[#1F8F7A] dark:text-[#34D399]'
+                ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
                 : hostOverrideCutoff
-                ? 'border-[#D97706]/45 bg-[#D97706]/14 text-[#D97706] dark:text-[#F59E0B]'
-                : 'border-[#DC2626]/45 bg-[#DC2626]/12 text-[#DC2626] dark:text-[#F87171]'
+                ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]'
             }`}
           >
             <span
@@ -137,10 +137,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             type="button"
             onClick={onToggleHostOverride}
             aria-pressed={hostOverrideCutoff}
-            className={`apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+            className={`apple-btn-press km-label min-h-[40px] inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               hostOverrideCutoff
-                ? 'border-[#D97706]/50 bg-[#D97706]/15 text-[#b45309] dark:text-[#F59E0B]'
-                : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#7D8590] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
+                ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -152,14 +152,14 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
       </div>
 
       {/* Compact Cycle Metadata Sub-caption */}
-      <div className="km-label mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+      <div className="km-label mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[var(--text-muted)]">
         <span>{cfg.sourceName}</span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">{bi('Cutoff', 'ម៉ោងបិទ', languageMode)} {cfg.cutoffTimeLabel}</span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">{bi('Settlement', 'ម៉ោងចេញលទ្ធផល', languageMode)} {cfg.windowTimeLabel}</span>
         <span aria-hidden="true">·</span>
-        <span className="tabular-nums font-medium text-[#111827] dark:text-[#D1D5DB]">
+        <span className="tabular-nums font-medium text-[var(--text-primary)]">
           {activeOrderCount} {effectiveOpen ? bi('Active Batches', 'សំបុត្រកំពុងដំណើរការ', languageMode) : bi('Locked Batches', 'សំបុត្របានបិទ', languageMode)}
         </span>
       </div>

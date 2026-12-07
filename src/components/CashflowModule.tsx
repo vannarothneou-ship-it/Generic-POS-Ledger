@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, RotateCcw } from 'lucide-react';
+import { Banknote, CheckCircle2, Printer, RotateCcw } from 'lucide-react';
+import { DailyClosingPrintModal } from './DailyClosingPrintModal';
 import {
   ALL_POSTS,
   AppSettings,
@@ -68,6 +69,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [reversePromptId, setReversePromptId] = useState<string | null>(null);
   const [reverseReasonInput, setReverseReasonInput] = useState<string>('');
   const [reverseError, setReverseError] = useState<string | null>(null);
+  const [showClosingModal, setShowClosingModal] = useState<boolean>(false);
 
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
@@ -263,27 +265,38 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
-            {(
-              [
-                { id: 'PM_1630', label: bi('4:30 PM Afternoon', 'ម៉ោង 4:30 រសៀល', lang) },
-                { id: 'EV_1830', label: bi('6:30 PM Evening', 'ម៉ោង 6:30 ល្ងាច', lang) },
-                { id: 'COMBINED', label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang) },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setScope(opt.id)}
-                className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
-                  scope === opt.id
-                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                    : 'text-[#374151] dark:text-[#7D8590]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {(
+                [
+                  { id: 'PM_1630', label: bi('4:30 PM Afternoon', 'ម៉ោង 4:30 រសៀល', lang) },
+                  { id: 'EV_1830', label: bi('6:30 PM Evening', 'ម៉ោង 6:30 ល្ងាច', lang) },
+                  { id: 'COMBINED', label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang) },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setScope(opt.id)}
+                  className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
+                    scope === opt.id
+                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                      : 'text-[#374151] dark:text-[#7D8590]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowClosingModal(true)}
+              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] hover:border-[#0066cc]"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Daily Closing / Print PDF', 'បិទបញ្ជីប្រចាំថ្ងៃ / Print PDF', lang)}</span>
+            </button>
           </div>
         </div>
 
@@ -503,7 +516,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {scope === 'EV_1830'
                 ? 'Volume by Post (A, B, C, D, Lo)'
-                : 'Volume by Post (ហូ, A–D, F, I, N, Lo)'}
+                : 'Volume by Post (A–D, F, I, N, Lo)'}
             </h3>
             <div className="mt-3 space-y-2">
               {(() => {
@@ -1022,6 +1035,18 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
         </div>
       )}
+
+      <DailyClosingPrintModal
+        isOpen={showClosingModal}
+        onClose={() => setShowClosingModal(false)}
+        selectedDate={selectedDate}
+        scope={scope}
+        orders={orders}
+        windowResults={windowResults}
+        buyers={buyers}
+        payments={payments}
+        settings={settings}
+      />
     </div>
   );
 };

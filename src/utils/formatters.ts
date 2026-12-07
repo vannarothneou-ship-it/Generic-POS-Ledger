@@ -78,19 +78,23 @@ export function getDisplayScalePx(scale: DisplayScale): string {
   }
 }
 
-export function formatTimeShort(iso: string): string {
+export function formatWholeNumber(amount: number): string {
+  return Math.round(amount).toLocaleString('en-US');
+}
+
+export function formatTimeShort(iso: string, lang: LanguageMode = 'EN'): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleTimeString('en-US', {
+  return dt.toLocaleTimeString(lang === 'KM' ? 'km-KH' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
   });
 }
 
-export function formatDateFriendly(dateISO: string): string {
+export function formatDateFriendly(dateISO: string, lang: LanguageMode = 'EN'): string {
   const [y, m, d] = dateISO.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-US', {
+  return dt.toLocaleDateString(lang === 'KM' ? 'km-KH' : 'en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

@@ -69,6 +69,6 @@ test('cashflow breakdown initializes every canonical post and preserves tier tot
   assert.equal(result.grossT2, line.lineGrossKHR);
   assert.equal(result.grossT3, 0);
   assert.equal(result.total, line.lineGrossKHR);
-  assert.equal(result.byPost['ហូ'], 0);
+  assert.equal(result.byPost.F, 0);
   assert.equal(result.loVolumeKHR, 0);
 });

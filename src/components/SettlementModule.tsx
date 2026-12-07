@@ -4,7 +4,6 @@ import {
   ArrowRightCircle,
   CheckCircle2,
   CheckSquare,
-  ClipboardPaste,
   DownloadCloud,
   RefreshCw,
   RotateCcw,
@@ -20,14 +19,11 @@ import {
   BatchTierKey,
   ChannelMatrixMap,
   ChannelReferenceCodes,
-  FIN_REGION_IDS,
-  FinMappingMode,
   getSessionPosts,
-  LoBillingMode,
   LoRuleConfig,
-  LoRulePreset,
   OfficialSourceMeta,
   OrderSettlement,
+  PM_STATION_REGIONS,
   POST_LABELS,
   PostId,
   RegionCycleColumn,
@@ -41,12 +37,8 @@ import { hasRegionReferenceData, resolveEffectivePosts } from '../utils/settleme
 import {
   computeCustomerSettlementPreviews,
   createEmptyRegions,
-  DEFAULT_EV_LO_RULE_CONFIG,
-  DEFAULT_LO_RULE_BY_SESSION,
-  DEFAULT_PM_LO_RULE_CONFIG,
   derivePostsFromRegions,
   EV_SEQUENCE_SLOTS,
-  extractLoPool,
   getCycleTierSchema,
   getDefaultRegionIds,
   getDefaultRegionNames,
@@ -56,7 +48,6 @@ import {
   getSessionLoRuleConfig,
   getSourcePostsForCell,
   getWindowKey,
-  parseSessionPrizeText,
   settleSession,
 } from '../utils/settlementEngine';
 
@@ -74,6 +65,73 @@ interface SettlementModuleProps {
 
 type MobileTab = 'GRID' | 'POSTS' | 'SETTLE';
 
+const XSMN_DEFAULT_STATIONS_BY_DOW: Record<number, string[]> = {
+  0: ['Tiền Giang', 'Kiên Giang', 'Đà Lạt'],
+  1: ['TP. HCM', 'Đồng Tháp', 'Cà Mau'],
+  2: ['Bến Tre', 'Vũng Tàu', 'Bạc Liêu'],
+  3: ['Đồng Nai', 'Cần Thơ', 'Sóc Trăng'],
+  4: ['Tây Ninh', 'An Giang', 'Bình Thuận'],
+  5: ['Vĩnh Long', 'Bình Dương', 'Trà Vinh'],
+  6: ['TP. HCM', 'Long An', 'Bình Phước', 'Hậu Giang'],
+};
+
+const VN_WEEKDAYS = [
+  'Chủ nhật',
+  'Thứ hai',
+  'Thứ ba',
+  'Thứ tư',
+  'Thứ năm',
+  'Thứ sáu',
+  'Thứ bảy',
+];
+
+const OFFICIAL_PM_ROW_SPEC: Array<{
+  tierKey: BatchTierKey;
+  vnLabel: string;
+  kmLabel: string;
+  digits: number;
+  count: number;
+  colsPerRow?: number;
+}> = [
+  { tierKey: 'tier8', vnLabel: 'Giải tám', kmLabel: 'ទី៨', digits: 2, count: 1 },
+  { tierKey: 'tier7', vnLabel: 'Giải bảy', kmLabel: 'ទី៧', digits: 3, count: 1 },
+  { tierKey: 'tier6', vnLabel: 'Giải sáu', kmLabel: 'ទី៦', digits: 4, count: 3 },
+  { tierKey: 'tier5', vnLabel: 'Giải năm', kmLabel: 'ទី៥', digits: 4, count: 1 },
+  { tierKey: 'tier4', vnLabel: 'Giải tư', kmLabel: 'ទី៤', digits: 5, count: 7 },
+  { tierKey: 'tier3', vnLabel: 'Giải ba', kmLabel: 'ទី៣', digits: 5, count: 2 },
+  { tierKey: 'tier2', vnLabel: 'Giải nhì', kmLabel: 'ទី២', digits: 5, count: 1 },
+  { tierKey: 'tier1', vnLabel: 'Giải nhất', kmLabel: 'ទី១', digits: 5, count: 1 },
+  { tierKey: 'primary', vnLabel: 'Giải Đặc Biệt', kmLabel: 'ពិសេស', digits: 6, count: 1 },
+];
+
+const OFFICIAL_EV_ROW_SPEC: Array<{
+  tierKey: BatchTierKey;
+  vnLabel: string;
+  kmLabel: string;
+  digits: number;
+  count: number;
+  gridCols: string;
+}> = [
+  { tierKey: 'primary', vnLabel: 'Đặc biệt', kmLabel: 'ពិសេស', digits: 5, count: 1, gridCols: 'grid-cols-1' },
+  { tierKey: 'tier1', vnLabel: 'Giải nhất', kmLabel: 'ទី១', digits: 5, count: 1, gridCols: 'grid-cols-1' },
+  { tierKey: 'tier2', vnLabel: 'Giải nhì', kmLabel: 'ទី២', digits: 5, count: 2, gridCols: 'grid-cols-2' },
+  { tierKey: 'tier3', vnLabel: 'Giải ba', kmLabel: 'ទី៣', digits: 5, count: 6, gridCols: 'grid-cols-3' },
+  { tierKey: 'tier4', vnLabel: 'Giải tư', kmLabel: 'ទី៤', digits: 4, count: 4, gridCols: 'grid-cols-2 sm:grid-cols-4' },
+  { tierKey: 'tier5', vnLabel: 'Giải năm', kmLabel: 'ទី៥', digits: 4, count: 6, gridCols: 'grid-cols-3' },
+  { tierKey: 'tier6', vnLabel: 'Giải sáu', kmLabel: 'ទី៦', digits: 3, count: 3, gridCols: 'grid-cols-3' },
+  { tierKey: 'tier7', vnLabel: 'Giải bảy', kmLabel: 'ទី៧', digits: 2, count: 4, gridCols: 'grid-cols-4' },
+];
+
+function formatDdMmYyyy(isoDate: string): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate;
+}
+
+function getIsoDow(isoDate: string): number {
+  const ts = Date.parse(`${isoDate}T12:00:00Z`);
+  return Number.isFinite(ts) ? new Date(ts).getUTCDay() : 1;
+}
+
 export const SettlementModule: React.FC<SettlementModuleProps> = ({
   selectedDate,
   selectedSession,
@@ -83,7 +141,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   onSaveWindowResult,
   onMarkSettlementCleared,
   onRolloverToEvening,
-  onUpdateSettings,
+  onUpdateSettings: _onUpdateSettings,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -93,6 +151,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const cycleTiers = useMemo(() => getCycleTierSchema(selectedSession), [selectedSession]);
   const regionIds = useMemo(() => getDefaultRegionIds(selectedSession), [selectedSession]);
   const defaultRegionNames = useMemo(() => getDefaultRegionNames(selectedSession), [selectedSession]);
+  const drawDow = useMemo(() => getIsoDow(selectedDate), [selectedDate]);
+  const weekdayStationNames = useMemo(
+    () => XSMN_DEFAULT_STATIONS_BY_DOW[drawDow] ?? ['S1', 'S2', 'S3'],
+    [drawDow]
+  );
 
   const loRuleInput = useMemo(
     () => settings.loRuleBySession ?? settings.loRuleConfig,
@@ -104,23 +167,14 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     [loRuleInput, selectedSession]
   );
 
-  const loSlot2D = useMemo(
-    () => getLoDrawSlotCount(selectedSession, 'TIER_2', activeLoRuleConfig),
-    [selectedSession, activeLoRuleConfig]
-  );
-  const loSlot3D = useMemo(
-    () => getLoDrawSlotCount(selectedSession, 'TIER_3', activeLoRuleConfig),
-    [selectedSession, activeLoRuleConfig]
-  );
-
   const [regionsForm, setRegionsForm] = useState<Partial<Record<RegionId, RegionCycleColumn>>>(
     () => windowResult?.regions ?? createEmptyRegions(selectedSession)
   );
+  const [activeMainRegionId, setActiveMainRegionId] = useState<RegionId>(
+    () => windowResult?.activeMainRegionId ?? 'S1'
+  );
   const [postOverrides, setPostOverrides] = useState<Partial<Record<PostId, ChannelReferenceCodes>>>(
     () => windowResult?.postOverrides ?? {}
-  );
-  const [finMappingMode, setFinMappingMode] = useState<FinMappingMode>(
-    () => windowResult?.finMappingMode ?? 'STATION_G8_G7'
   );
   const [legacyPostsFallback, setLegacyPostsFallback] = useState<ChannelMatrixMap | null>(
     () => (!windowResult?.regions && windowResult?.posts ? windowResult.posts : null)
@@ -131,23 +185,12 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const [isFetchingOfficial, setIsFetchingOfficial] = useState(false);
   const [fetchErrorWarning, setFetchErrorWarning] = useState<string | null>(null);
 
-  const [loFilterMode, setLoFilterMode] = useState<'ALL' | 'TIER_2' | 'TIER_3' | 'MULTI'>('ALL');
-  const [loSearch, setLoSearch] = useState<string>('');
-  const [showLoRuleConfig, setShowLoRuleConfig] = useState(false);
-  const [highlightedLoNum, setHighlightedLoNum] = useState<string | null>(null);
+  const [showPostOverrides, setShowPostOverrides] = useState(false);
   const [hoveredPost, setHoveredPost] = useState<PostId | null>(null);
   const [selectedPost, setSelectedPost] = useState<PostId | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>('GRID');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [drawBoardView, setDrawBoardView] = useState<'SLIP' | 'GRID'>('SLIP');
-  const [expandedFinTiers, setExpandedFinTiers] = useState<boolean>(false);
-  const [showPasteDrawer, setShowPasteDrawer] = useState(false);
-  const [pasteText, setPasteText] = useState('');
-  const [pasteFeedback, setPasteFeedback] = useState<{
-    parsedCount: number;
-    totalSlots: number;
-    warnings: string[];
-  } | null>(null);
+  const [drawBoardView, setDrawBoardView] = useState<'OFFICIAL' | 'GRID'>('OFFICIAL');
   const [compareSearch, setCompareSearch] = useState('');
 
   const activePostHighlight = hoveredPost ?? selectedPost;
@@ -155,16 +198,48 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
 
   useEffect(() => {
     setRegionsForm(windowResult?.regions ?? createEmptyRegions(selectedSession));
+    setActiveMainRegionId(windowResult?.activeMainRegionId ?? 'S1');
     setPostOverrides(windowResult?.postOverrides ?? {});
-    setFinMappingMode(windowResult?.finMappingMode ?? 'STATION_G8_G7');
     setLegacyPostsFallback(!windowResult?.regions && windowResult?.posts ? windowResult.posts : null);
     setSourceMeta(windowResult?.officialSourceMeta);
     setFetchErrorWarning(windowResult?.officialSourceMeta?.warning ?? null);
-    setHighlightedLoNum(null);
     setHoveredPost(null);
     setSelectedPost(null);
-    setPasteFeedback(null);
   }, [windowResult, selectedDate, selectedSession]);
+
+  const activePmStationIds: RegionId[] = useMemo(() => {
+    if (selectedSession !== 'PM_1630') return ['S1'];
+    const expectedCount = weekdayStationNames.length;
+    return PM_STATION_REGIONS.filter((rid, idx) => {
+      if (idx < expectedCount) return true;
+      const col = regionsForm[rid];
+      if (!col) return false;
+      return Object.values(col.tiers).some((arr) =>
+        arr?.some((v) => v.replace(/\D/g, '').length > 0)
+      );
+    });
+  }, [selectedSession, weekdayStationNames.length, regionsForm]);
+
+  const resolvedMainRegionId: RegionId = useMemo(() => {
+    if (selectedSession !== 'PM_1630') return 'S1';
+    return activePmStationIds.includes(activeMainRegionId) ? activeMainRegionId : 'S1';
+  }, [selectedSession, activePmStationIds, activeMainRegionId]);
+
+  const effectiveLoStationCount = useMemo(() => {
+    if (selectedSession !== 'PM_1630') return 1;
+    return activeLoRuleConfig.stationScope === 'ALL_ACTIVE'
+      ? Math.max(1, activePmStationIds.length)
+      : 1;
+  }, [selectedSession, activeLoRuleConfig.stationScope, activePmStationIds.length]);
+
+  const loSlot2D = useMemo(
+    () => getLoDrawSlotCount(selectedSession, 'TIER_2', activeLoRuleConfig, effectiveLoStationCount),
+    [selectedSession, activeLoRuleConfig, effectiveLoStationCount]
+  );
+  const loSlot3D = useMemo(
+    () => getLoDrawSlotCount(selectedSession, 'TIER_3', activeLoRuleConfig, effectiveLoStationCount),
+    [selectedSession, activeLoRuleConfig, effectiveLoStationCount]
+  );
 
   const hasAnyRegionData = useMemo(
     () => hasRegionReferenceData(regionIds, regionsForm),
@@ -179,9 +254,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         selectedSession,
         postOverrides,
         legacyPostsFallback,
-        finMappingMode
+        resolvedMainRegionId
       ),
-    [hasAnyRegionData, regionsForm, selectedSession, postOverrides, legacyPostsFallback, finMappingMode]
+    [hasAnyRegionData, regionsForm, selectedSession, postOverrides, legacyPostsFallback, resolvedMainRegionId]
   );
 
   const activeOrders = useMemo(
@@ -197,9 +272,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       posts: effectivePosts,
       regions: hasAnyRegionData ? regionsForm : undefined,
       postOverrides,
-      finMappingMode: selectedSession === 'PM_1630' ? finMappingMode : undefined,
+      activeMainRegionId: selectedSession === 'PM_1630' ? resolvedMainRegionId : 'S1',
       status: windowResult?.status === 'UNENTERED' || !windowResult ? 'DRAFT' : windowResult.status,
-      sourceLabel: windowResult?.sourceLabel ?? bi('Manual S1 Entry', 'បញ្ចូល S1 ដោយដៃ', lang),
+      sourceLabel: windowResult?.sourceLabel ?? bi('Manual Draw Entry', 'បញ្ចូលលទ្ធផលដោយដៃ', lang),
       fetchedAt: windowResult?.fetchedAt,
       confirmedAt: windowResult?.confirmedAt,
       officialSourceMeta: sourceMeta,
@@ -211,7 +286,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       hasAnyRegionData,
       regionsForm,
       postOverrides,
-      finMappingMode,
+      resolvedMainRegionId,
       windowResult,
       sourceMeta,
       lang,
@@ -228,40 +303,38 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     [settlementSummary.settlements]
   );
 
-  const loPool = useMemo(
-    () =>
-      extractLoPool(
-        hasAnyRegionData ? regionsForm : undefined,
-        ['S1'],
-        activeLoRuleConfig
-      ),
-    [hasAnyRegionData, regionsForm, activeLoRuleConfig]
-  );
-
-  const filteredLoPool = useMemo(() => {
-    const q = loSearch.trim();
-    return loPool.filter((entry) => {
-      if (loFilterMode === 'TIER_2' && entry.skuTier !== 'TIER_2') return false;
-      if (loFilterMode === 'TIER_3' && entry.skuTier !== 'TIER_3') return false;
-      if (loFilterMode === 'MULTI' && entry.matchCount < 2) return false;
-      if (q && !entry.number.includes(q)) return false;
-      return true;
-    });
-  }, [loPool, loFilterMode, loSearch]);
-
   const totalNetCollectedKHR = activeOrders.reduce((s, o) => s + o.netTotalKHR, 0);
   const netMarginKHR = totalNetCollectedKHR - settlementSummary.totalSettlementKHR;
 
   const cellIndexLookup = useMemo(() => {
     const map = new Map<string, number>();
     let idx = 0;
-    for (const tier of cycleTiers) {
-      for (let i = 0; i < tier.count; i++) {
-        map.set(`S1_${tier.key}_${i}`, idx++);
+    const cols = selectedSession === 'PM_1630' ? activePmStationIds : (['S1'] as RegionId[]);
+    for (const rid of cols) {
+      for (const tier of cycleTiers) {
+        for (let i = 0; i < tier.count; i++) {
+          map.set(`${rid}_${tier.key}_${i}`, idx++);
+        }
       }
     }
     return map;
-  }, [cycleTiers]);
+  }, [cycleTiers, selectedSession, activePmStationIds]);
+
+  const getStationDisplayName = (rid: RegionId, idx: number): string => {
+    const stored = regionsForm[rid]?.name?.trim();
+    if (
+      stored &&
+      stored !== rid &&
+      !stored.startsWith('XSMN · S') &&
+      !stored.startsWith('XSMB · S')
+    ) {
+      return stored;
+    }
+    if (selectedSession === 'PM_1630') {
+      return weekdayStationNames[idx] ?? defaultRegionNames[rid];
+    }
+    return defaultRegionNames[rid];
+  };
 
   const handleRegionCellChange = (
     regionId: RegionId,
@@ -272,12 +345,12 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   ) => {
     const digitsOnly = rawVal.replace(/\D/g, '').slice(0, expectedDigits);
     setLegacyPostsFallback(null);
-    setSourceMeta({ provider: 'Manual S1 Entry', feedStatus: 'MANUAL' });
+    setSourceMeta({ provider: 'Manual Draw Entry', feedStatus: 'MANUAL' });
     setFetchErrorWarning(null);
     setRegionsForm((prev) => {
       const col = prev[regionId] ?? {
         id: regionId,
-        name: regionId,
+        name: getStationDisplayName(regionId, PM_STATION_REGIONS.indexOf(regionId)),
         tiers: {},
       };
       const existingArr = [...(col.tiers[tierKey] ?? [])];
@@ -366,17 +439,16 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       const res = await fetchOfficialDrawResults(selectedDate, selectedSession, { refresh });
       if (res.record && res.status !== 'UNAVAILABLE') {
         const nextRegions = res.record.regions ?? createEmptyRegions(selectedSession);
-        const nextMode = res.record.finMappingMode ?? finMappingMode;
+        const nextMainRegion = res.record.activeMainRegionId ?? 'S1';
         setRegionsForm(nextRegions);
+        setActiveMainRegionId(nextMainRegion);
         setPostOverrides({});
-        setFinMappingMode(nextMode);
         setLegacyPostsFallback(null);
-        setPasteFeedback(null);
         setSourceMeta(res.record.officialSourceMeta);
         setFetchErrorWarning(res.warning ?? null);
         onSaveWindowResult({
           ...res.record,
-          finMappingMode: selectedSession === 'PM_1630' ? nextMode : undefined,
+          activeMainRegionId: selectedSession === 'PM_1630' ? nextMainRegion : 'S1',
           status: windowResult?.status === 'CONFIRMED' ? 'CONFIRMED' : 'DRAFT',
           confirmedAt: windowResult?.confirmedAt,
         });
@@ -391,8 +463,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         setFetchErrorWarning(
           res.warning ??
             bi(
-              'Official feed unavailable for this date. Use manual entry or Paste S1.',
-              'មិនទាន់មានលទ្ធផលផ្លូវការសម្រាប់ថ្ងៃនេះទេ។ សូមបញ្ចូលដោយដៃ ឬប្រើ Paste S1។',
+              'Official feed unavailable for this date. Edit draw cells directly on the board.',
+              'មិនទាន់មានលទ្ធផលផ្លូវការសម្រាប់ថ្ងៃនេះទេ។ សូមបញ្ចូលលេខដោយផ្ទាល់ក្នុងតារាង។',
               lang
             )
         );
@@ -400,44 +472,6 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     } finally {
       setIsFetchingOfficial(false);
     }
-  };
-
-  const handleParsePastedSheet = () => {
-    const parsed = parseSessionPrizeText(pasteText, selectedSession);
-    setPasteFeedback({
-      parsedCount: parsed.parsedCount,
-      totalSlots: parsed.totalSlots,
-      warnings: parsed.warnings,
-    });
-    if (parsed.parsedCount === 0) return;
-
-    const mergedRegions: Partial<Record<RegionId, RegionCycleColumn>> = {
-      ...regionsForm,
-      S1: parsed.regions.S1,
-    };
-    const manualMeta: OfficialSourceMeta = {
-      provider: 'Pasted S1 Sheet',
-      feedStatus: 'MANUAL',
-      regionLabel: `S1 (${cfg.windowTimeLabel})`,
-    };
-    setRegionsForm(mergedRegions);
-    setPostOverrides({});
-    setLegacyPostsFallback(null);
-    setSourceMeta(manualMeta);
-    setFetchErrorWarning(null);
-    onSaveWindowResult({
-      key: getWindowKey(selectedDate, selectedSession),
-      date: selectedDate,
-      session: selectedSession,
-      posts: derivePostsFromRegions(mergedRegions, selectedSession, {}, finMappingMode),
-      regions: mergedRegions,
-      postOverrides: {},
-      finMappingMode: selectedSession === 'PM_1630' ? finMappingMode : undefined,
-      status: 'DRAFT',
-      sourceLabel: `Pasted S1 Sheet (${cfg.windowTimeLabel})`,
-      fetchedAt: new Date().toISOString(),
-      officialSourceMeta: manualMeta,
-    });
   };
 
   const handleConfirmAndSettle = () => {
@@ -452,7 +486,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       posts: effectivePosts,
       regions: hasAnyRegionData ? regionsForm : undefined,
       postOverrides,
-      finMappingMode: selectedSession === 'PM_1630' ? finMappingMode : undefined,
+      activeMainRegionId: selectedSession === 'PM_1630' ? resolvedMainRegionId : 'S1',
       status: 'CONFIRMED',
       sourceLabel: windowResult?.sourceLabel ?? `${cfg.sourceName} Sheet`,
       fetchedAt: windowResult?.fetchedAt ?? new Date().toISOString(),
@@ -465,6 +499,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const handleResetToUnentered = () => {
     const emptyRegions = createEmptyRegions(selectedSession);
     setRegionsForm(emptyRegions);
+    setActiveMainRegionId('S1');
     setPostOverrides({});
     setLegacyPostsFallback(null);
     setSourceMeta(undefined);
@@ -473,66 +508,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       key: getWindowKey(selectedDate, selectedSession),
       date: selectedDate,
       session: selectedSession,
-      posts: derivePostsFromRegions(emptyRegions, selectedSession, {}, finMappingMode),
+      posts: derivePostsFromRegions(emptyRegions, selectedSession, {}, 'S1'),
       regions: emptyRegions,
       postOverrides: {},
-      finMappingMode: selectedSession === 'PM_1630' ? finMappingMode : undefined,
+      activeMainRegionId: 'S1',
       status: 'UNENTERED',
-    });
-  };
-
-  const updateLoRule = (patch: Partial<LoRuleConfig>) => {
-    if (!onUpdateSettings) return;
-    const baseBySession = settings.loRuleBySession ?? {
-      PM_1630: settings.loRuleConfig
-        ? getSessionLoRuleConfig(settings.loRuleConfig, 'PM_1630')
-        : DEFAULT_PM_LO_RULE_CONFIG,
-      EV_1830: settings.loRuleConfig
-        ? getSessionLoRuleConfig(settings.loRuleConfig, 'EV_1830')
-        : DEFAULT_EV_LO_RULE_CONFIG,
-    };
-    const nextForSession: LoRuleConfig = {
-      ...DEFAULT_LO_RULE_BY_SESSION[selectedSession],
-      ...activeLoRuleConfig,
-      ...patch,
-    };
-    onUpdateSettings({
-      loRuleBySession: {
-        ...baseBySession,
-        [selectedSession]: nextForSession,
-      },
-    });
-  };
-
-  const handleLoPresetChange = (preset: LoRulePreset) => {
-    if (preset === 'ALL_TIERS') {
-      updateLoRule({
-        preset,
-        includedTiers: cycleTiers.map((t) => t.key),
-      });
-    } else if (preset === 'TOP_PRIZES_ONLY') {
-      updateLoRule({
-        preset,
-        includedTiers:
-          selectedSession === 'PM_1630'
-            ? ['tier8', 'tier7', 'tier6', 'tier1', 'primary']
-            : ['tier7', 'tier6', 'tier1', 'primary'],
-      });
-    } else {
-      updateLoRule({ preset: 'CUSTOM_TIERS' });
-    }
-  };
-
-  const handleToggleLoTier = (tierKey: BatchTierKey) => {
-    const current = new Set(activeLoRuleConfig.includedTiers);
-    if (current.has(tierKey)) {
-      current.delete(tierKey);
-    } else {
-      current.add(tierKey);
-    }
-    updateLoRule({
-      preset: 'CUSTOM_TIERS',
-      includedTiers: Array.from(current),
     });
   };
 
@@ -548,13 +528,6 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         (effectivePosts[p].twoDigits?.length ?? 0) > 0 ||
         (effectivePosts[p].threeDigits?.length ?? 0) > 0
     );
-
-  const isCellHighlighted = (val: string): boolean => {
-    if (!highlightedLoNum) return false;
-    const d = val.replace(/\D/g, '');
-    if (d.length < highlightedLoNum.length) return false;
-    return d.slice(-highlightedLoNum.length) === highlightedLoNum;
-  };
 
   // Pre-settlement number comparison list across all active ticket lines
   const comparisonRows = useMemo(() => {
@@ -612,7 +585,6 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           }
         }
 
-        // Detect near-hits when a placed bet has zero exact hits
         if (hasAnyDigitsEntered && payoutKHR === 0 && line.allocationMode !== 'LO') {
           const placedSet = new Set(line.posts);
           for (const num of line.expandedNumbers) {
@@ -644,7 +616,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         const dedupedNearHits = Array.from(new Set(nearHits)).slice(0, 3);
         const modeLabel =
           line.allocationMode === 'LO'
-            ? `Lo×${line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}`
+            ? `Lo ${line.skuTier === 'TIER_3' ? '3D' : '2D'}×${line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}`
             : line.posts.filter((p) => sessionPosts.includes(p)).map(formatPostBadge).join(', ') || '—';
 
         if (q) {
@@ -690,8 +662,14 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       : feedStatus === 'CACHED'
       ? bi('Official Verified', 'ផ្លូវការ (រក្សាទុក)', lang)
       : feedStatus === 'MANUAL'
-      ? bi('Manual / Pasted', 'បញ្ចូលដោយដៃ', lang)
+      ? bi('Manual Entry', 'បញ្ចូលដោយដៃ', lang)
       : bi('Waiting Official Feed', 'កំពុងរង់ចាំលទ្ធផល', lang);
+
+  const slipBottomPosts: PostId[] = selectedSession === 'PM_1630' ? ['B', 'C', 'D', 'F', 'I', 'N'] : ['B', 'C', 'D'];
+  const mainStationLabel = getStationDisplayName(
+    resolvedMainRegionId,
+    Math.max(0, activePmStationIds.indexOf(resolvedMainRegionId))
+  );
 
   return (
     <div className="space-y-4">
@@ -735,7 +713,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             </div>
             <p className="mt-1 km-label text-xs text-[#6b7280] dark:text-[#8B93A1]">
               {selectedDate} · {lang === 'KM' ? cfg.kmName : cfg.enName} ({cfg.sourceName})
-              {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt)}` : ''}
+              {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
               {windowResult?.sourceLabel ? ` · ${windowResult.sourceLabel}` : ''}
             </p>
           </div>
@@ -746,7 +724,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               disabled={isFetchingOfficial}
               onClick={() => void handleFetchOfficialResults(false)}
               title={bi(
-                'Fetch official XSMN (4:30 PM) / XSMB (6:30 PM) results',
+                'Fetch live official XSMN (4:30 PM) / XSMB (6:30 PM) results',
                 'ទាញលទ្ធផលផ្លូវការពីបណ្តាញ XSMN / XSMB',
                 lang
               )}
@@ -813,8 +791,13 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         <div className="mt-3 grid grid-cols-3 gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5 md:hidden">
           {(
             [
-              { id: 'GRID', label: bi('S1 Draw', 'តារាង S1', lang) },
-              { id: 'POSTS', label: bi('Posts & Lo', 'ប៉ុស្តិ៍ និងឡូ', lang) },
+              {
+                id: 'GRID',
+                label: selectedSession === 'PM_1630'
+                  ? bi('Official XSMN', 'តារាង XSMN', lang)
+                  : bi('Official XSMB', 'តារាង XSMB', lang),
+              },
+              { id: 'POSTS', label: bi('Result Slip', 'ក្រដាសលទ្ធផល', lang) },
               { id: 'SETTLE', label: bi('Settlement', 'ការទូទាត់', lang) },
             ] as const
           ).map((tab) => (
@@ -899,30 +882,31 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         </div>
       </div>
 
-      {/* Split Workspace: Left S1 Draw Results | Right Derived Session Posts + Lo (ឡូ) Pool */}
+      {/* Split Workspace: Left Official Draw Table (3-4 Station XSMN / XSMB) | Right Printed Slip + Lo Pool */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         <section
           className={`md:col-span-7 space-y-4 ${
             mobileTab === 'GRID' ? 'block' : 'hidden md:block'
           }`}
         >
-          {/* Main S1 Printed Slip / Tier Grid Card */}
           <div className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
               <div>
                 <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  {bi('S1 Draw Results', 'តារាងលទ្ធផល S1', lang)} ({cfg.sourceName})
+                  {selectedSession === 'PM_1630'
+                    ? bi('Official XSMN Multi-Province Board (4:30 PM)', 'តារាងលទ្ធផលផ្លូវការ XSMN (ម៉ោង ៤:៣០)', lang)
+                    : bi('Official XSMB Draw Board (6:30 PM)', 'តារាងលទ្ធផលផ្លូវការ XSMB (ម៉ោង ៦:៣០)', lang)}
                 </h3>
                 <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
                   {selectedSession === 'PM_1630'
                     ? bi(
-                        'Posts ហូ, A, B, C, D, F, I, N · Lo S1 (18× 2D / 17× 3D)',
-                        'ប៉ុស្តិ៍ ហូ, A, B, C, D, F, I, N · ឡូ S1 (18× 2D / 17× 3D)',
+                        `Posts A, B, C, D, F, I, N · Lo (${loSlot2D}× 2D / ${loSlot3D}× 3D) · Main: ${mainStationLabel}`,
+                        `ប៉ុស្តិ៍ A, B, C, D, F, I, N · ឡូ (${loSlot2D}× 2D / ${loSlot3D}× 3D) · ប៉ុស្តិ៍មេ៖ ${mainStationLabel}`,
                         lang
                       )
                     : bi(
-                        '6:30 PM (XSMB): Posts A, B, C, D only · Lo S1 (27× 2D / 23× 3D)',
-                        'ម៉ោង ៦:៣០ (XSMB): ប៉ុស្តិ៍ A, B, C, D ប៉ុណ្ណោះ · ឡូ S1 (27× 2D / 23× 3D)',
+                        `Posts A, B, C, D only (No F/I/N) · Lo S1 (${loSlot2D}× 2D / ${loSlot3D}× 3D)`,
+                        `ប៉ុស្តិ៍ A, B, C, D ប៉ុណ្ណោះ (គ្មាន F/I/N) · ឡូ S1 (${loSlot2D}× 2D / ${loSlot3D}× 3D)`,
                         lang
                       )}
                 </p>
@@ -935,43 +919,29 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => setDrawBoardView('SLIP')}
-                    className={`km-label h-6 rounded-[4px] px-2 ${
-                      drawBoardView === 'SLIP'
-                        ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
+                    onClick={() => setDrawBoardView('OFFICIAL')}
+                    className={`km-label h-7 rounded-[4px] px-2.5 ${
+                      drawBoardView === 'OFFICIAL'
+                        ? 'bg-[#b91c1c] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
                         : 'text-[#4b5563] dark:text-[#8B93A1]'
                     }`}
                   >
                     {selectedSession === 'PM_1630'
-                      ? bi('4:30PM Slip', 'ក្រដាស 4:30PM', lang)
-                      : bi('6:30PM Slip', 'ក្រដាស 6:30PM', lang)}
+                      ? bi('XSMN Table', 'តារាង ៣–៤ ខេត្ត', lang)
+                      : bi('XSMB Table', 'តារាង XSMB', lang)}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDrawBoardView('GRID')}
-                    className={`km-label h-6 rounded-[4px] px-2 ${
+                    className={`km-label h-7 rounded-[4px] px-2.5 ${
                       drawBoardView === 'GRID'
                         ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
                         : 'text-[#4b5563] dark:text-[#8B93A1]'
                     }`}
                   >
-                    {bi('Tier Grid', 'តារាងរង្វាន់', lang)}
+                    {bi('S1 Sequence', 'តារាងតាមលំដាប់', lang)}
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowPasteDrawer((v) => !v)}
-                  aria-expanded={showPasteDrawer}
-                  className={`apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border px-2.5 text-xs font-medium ${
-                    showPasteDrawer
-                      ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/10 dark:bg-[rgba(201,168,106,0.14)] text-[#0066cc] dark:text-[#C9A86A]'
-                      : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
-                  }`}
-                >
-                  <ClipboardPaste className="h-3 w-3" />
-                  <span>Paste S1</span>
-                </button>
 
                 {activePostHighlight && (
                   <button
@@ -986,458 +956,272 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                     <span>Post {formatPostBadge(activePostHighlight)} ×</span>
                   </button>
                 )}
-                {highlightedLoNum && (
-                  <button
-                    type="button"
-                    onClick={() => setHighlightedLoNum(null)}
-                    className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-[#1F8F7A]/50 bg-[#1F8F7A]/15 px-2.5 font-mono text-xs font-medium text-[#1F8F7A] dark:text-[#34D399]"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>Lo *{highlightedLoNum} ×</span>
-                  </button>
-                )}
               </div>
             </div>
 
-            {showPasteDrawer && (
-              <div className="mt-3 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#0F1115] p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="s1-paste-textarea" className="km-label text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    {selectedSession === 'PM_1630'
-                      ? bi('Paste 4:30 PM S1 sheet (G.8–G.1 & Special, or raw digits)', 'បិទភ្ជាប់លទ្ធផល ៤:៣០ (G.8–Special ឬលេខសុទ្ធ)', lang)
-                      : bi('Paste 6:30 PM S1 sheet (G.7–G.ĐB, 19→1 sequence, or raw digits)', 'បិទភ្ជាប់លទ្ធផល ៦:៣០ (G.7–G.ĐB, 19→1 ឬលេខសុទ្ធ)', lang)}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasteText('');
-                      setPasteFeedback(null);
-                    }}
-                    className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1] hover:text-[#111827] dark:hover:text-[#F3F4F6]"
-                  >
-                    {bi('Clear text', 'សម្អាត', lang)}
-                  </button>
-                </div>
-                <textarea
-                  id="s1-paste-textarea"
-                  rows={4}
-                  value={pasteText}
-                  onChange={(e) => setPasteText(e.target.value)}
-                  placeholder={
-                    selectedSession === 'PM_1630'
-                      ? 'G.8: 14\nG.7: 792\nG.6: 2342 0835 7903\nG.5: 6401\n...\nG.1: 47954\nSpecial: 067871'
-                      : 'G.7: 99 79 92 62\nG.6: 303 630 854\n19) 77598\n...\n1) 9136\nG.ĐB: 90016'
-                  }
-                  className="font-mono-digits w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-2.5 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                    {pasteFeedback ? (
-                      <span className={pasteFeedback.parsedCount > 0 ? 'text-[#1F8F7A] dark:text-[#34D399]' : 'text-[#D97706] dark:text-[#F59E0B]'}>
-                        Parsed {pasteFeedback.parsedCount}/{pasteFeedback.totalSlots} slots
-                        {pasteFeedback.warnings.length > 0 ? ` · ${pasteFeedback.warnings[0]}` : ''}
-                      </span>
-                    ) : (
-                      <span>{bi('Supports labeled rows or space/newline digits', 'គាំទ្រជួរមានស្លាក ឬលេខដកឃ្លា', lang)}</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowPasteDrawer(false)}
-                      className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
-                    >
-                      {bi('Close', 'បិទ', lang)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleParsePastedSheet}
-                      className="apple-btn-primary h-7 px-3 text-xs font-semibold"
-                    >
-                      {bi('Parse into S1', 'បំប្លែងចូល S1', lang)}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Printed Slip View (4:30 PM or 6:30 PM) vs Tier Grid */}
-            {drawBoardView === 'SLIP' && selectedSession === 'PM_1630' ? (
-              <div className="mt-3 mx-auto max-w-[440px]">
-                <div className="overflow-hidden rounded-[4px] border border-[#374151] dark:border-[#3b4554] bg-white dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6]">
-                  {/* Slip Header */}
-                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
-                    <span className="font-mono-digits text-sm font-semibold tracking-wider">4:30PM</span>
-                    <input
-                      type="text"
-                      value={regionsForm.S1?.name ?? defaultRegionNames.S1}
-                      onChange={(e) => handleRegionNameChange('S1', e.target.value)}
-                      aria-label="Station S1 name"
-                      className="w-40 bg-transparent text-right text-xs font-medium text-[#4b5563] dark:text-[#9CA3AF] focus:outline-none"
-                    />
-                  </div>
-
-                  {/* A: G.8 (2D) & G.7 (3D) */}
-                  <div className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]">
-                    <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-2 font-mono-digits text-2xl font-medium">
-                      A
-                    </div>
-                    <div className="col-span-8 divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
-                      {(['tier8', 'tier7'] as const).map((tierKey) => {
-                        const expected = tierKey === 'tier8' ? 2 : 3;
-                        const val = regionsForm.S1?.tiers?.[tierKey]?.[0] ?? '';
-                        const loMatched = isCellHighlighted(val);
-                        const postMatched = activePostHighlight === 'A';
-                        return (
-                          <input
-                            key={tierKey}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={expected}
-                            value={val}
-                            onChange={(e) =>
-                              handleRegionCellChange('S1', tierKey, 0, expected, e.target.value)
-                            }
-                            placeholder={'•'.repeat(expected)}
-                            aria-label={`S1 ${tierKey === 'tier8' ? 'G.8 (2D)' : 'G.7 (3D)'}`}
-                            className={`font-mono-digits h-9 w-full px-3 text-center text-xl font-medium tracking-wider focus:outline-none ${
-                              loMatched
-                                ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                : postMatched
-                                ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                                : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Prize Rows matching printed 4:30PM slip: 200N (G.6[0..1]), 500N (G.6[2], G.5[0]), 1,5Tr (G.4), 5Tr (G.3), 8Tr (G.2), 12Tr (G.1) */}
-                  {(
-                    [
-                      {
-                        label: '200N',
-                        slots: [
-                          { tierKey: 'tier6' as const, idx: 0, digits: 4 },
-                          { tierKey: 'tier6' as const, idx: 1, digits: 4 },
-                        ],
-                      },
-                      {
-                        label: '500N',
-                        slots: [
-                          { tierKey: 'tier6' as const, idx: 2, digits: 4 },
-                          { tierKey: 'tier5' as const, idx: 0, digits: 4 },
-                        ],
-                      },
-                      {
-                        label: '1,5Tr',
-                        slots: Array.from({ length: 7 }, (_, idx) => ({
-                          tierKey: 'tier4' as const,
-                          idx,
-                          digits: 5,
-                        })),
-                      },
-                      {
-                        label: '5Tr',
-                        slots: [
-                          { tierKey: 'tier3' as const, idx: 0, digits: 5 },
-                          { tierKey: 'tier3' as const, idx: 1, digits: 5 },
-                        ],
-                      },
-                      {
-                        label: '8Tr',
-                        slots: [{ tierKey: 'tier2' as const, idx: 0, digits: 5 }],
-                      },
-                      {
-                        label: '12Tr',
-                        slots: [{ tierKey: 'tier1' as const, idx: 0, digits: 5 }],
-                      },
-                    ]
-                  ).map((row) => (
-                    <div
-                      key={row.label}
-                      className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]"
-                    >
-                      <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] px-2 py-1 font-mono-digits text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                        {row.label}
-                      </div>
-                      <div className="col-span-8 divide-y divide-[#e2e8f0] dark:divide-[#262B36]">
-                        {row.slots.map((slot) => {
-                          const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.idx] ?? '';
-                          const sourcePosts = getSourcePostsForCell(selectedSession, slot.tierKey, slot.idx, 'S1');
-                          const loMatched = isCellHighlighted(val);
-                          const postMatched =
-                            activePostHighlight !== null && sourcePosts.includes(activePostHighlight);
-                          return (
-                            <input
-                              key={`${slot.tierKey}_${slot.idx}`}
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={slot.digits}
-                              value={val}
-                              onChange={(e) =>
-                                handleRegionCellChange(
-                                  'S1',
-                                  slot.tierKey,
-                                  slot.idx,
-                                  slot.digits,
-                                  e.target.value
-                                )
-                              }
-                              placeholder={'•'.repeat(slot.digits)}
-                              aria-label={`S1 ${row.label} ${slot.tierKey} slot ${slot.idx + 1}`}
-                              className={`font-mono-digits h-7 w-full px-3 text-right text-base font-medium tracking-wider focus:outline-none ${
-                                loMatched
-                                  ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                  : postMatched
-                                  ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                                  : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Editable Special (2Tỷ) source row driving B, C, D */}
-                  <div className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] bg-[#f4f6f9] dark:bg-[#161920]">
-                    <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] px-2 py-1 font-mono-digits text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A]">
-                      2Tỷ (ĐB)
-                    </div>
-                    <div className="col-span-8">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={regionsForm.S1?.tiers?.primary?.[0] ?? ''}
-                        onChange={(e) =>
-                          handleRegionCellChange('S1', 'primary', 0, 6, e.target.value)
-                        }
-                        placeholder="••••••"
-                        aria-label="S1 Special 2Ty (6 digits)"
-                        className={`font-mono-digits h-8 w-full px-3 text-right text-base font-medium tracking-wider focus:outline-none ${
-                          isCellHighlighted(regionsForm.S1?.tiers?.primary?.[0] ?? '')
-                            ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                            : activePostHighlight && ['B', 'C', 'D'].includes(activePostHighlight)
-                            ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                            : 'bg-transparent focus:bg-white dark:focus:bg-[#1E232D]'
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Bottom Derived Slip Rows: B, C, D, F, I, N (+ ហូ) */}
-                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554]">
-                    {(['B', 'C', 'D', 'F', 'I', 'N', 'ហូ'] as PostId[]).map((post) => {
-                      const code = effectivePosts[post];
-                      const isActive = activePostHighlight === post;
-                      return (
-                        <div
-                          key={post}
-                          onMouseEnter={() => setHoveredPost(post)}
-                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
-                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
-                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
-                            isActive
-                              ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
-                              : post === 'ហូ'
-                              ? 'bg-[#fafbfc] dark:bg-[#161920]'
-                              : ''
-                          }`}
-                        >
-                          <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-lg font-medium">
-                            {POST_LABELS[post].short}
-                          </div>
-                          <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-xl font-medium tracking-wider">
-                            {code.twoDigit || '••'}-{code.threeDigit || '•••'}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            ) : drawBoardView === 'SLIP' && selectedSession === 'EV_1830' ? (
-              <div className="mt-3 mx-auto max-w-[440px]">
-                <div className="overflow-hidden rounded-[4px] border border-[#374151] dark:border-[#3b4554] bg-white dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6]">
-                  {/* Slip Header */}
-                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
-                    <span className="font-mono-digits text-sm font-semibold tracking-wider">6:30PM</span>
-                    <span className="font-mono-digits text-xs text-[#4b5563] dark:text-[#9CA3AF]">
-                      {selectedDate} · XSMB S1
+            {drawBoardView === 'OFFICIAL' && selectedSession === 'PM_1630' ? (
+              /* Official Red-Bordered Multi-Column XSMN Table (3 or 4 provinces) */
+              <div className="mt-3 overflow-x-auto">
+                <div className="min-w-[540px] overflow-hidden rounded-[6px] border-2 border-[#b91c1c] dark:border-[#991b1b] bg-white dark:bg-[#0F1115]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] px-3 py-2 text-white">
+                    <span className="font-semibold tracking-wide text-sm uppercase">
+                      KẾT QUẢ XỔ SỐ MIỀN NAM — {formatDdMmYyyy(selectedDate)}
+                    </span>
+                    <span className="font-mono-digits text-xs opacity-90">
+                      {VN_WEEKDAYS[drawDow]} · {activePmStationIds.length}{' '}
+                      {bi('Stations', 'ប៉ុស្តិ៍ខេត្ត', lang)}
                     </span>
                   </div>
 
-                  {/* Top Block A: 4x 2D (G.7) on left, 3x 3D (G.6) on right */}
-                  <div className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]">
-                    <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits text-2xl font-medium">
-                      A
-                    </div>
-                    <div className="col-span-9 divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
-                      {[0, 1, 2, 3].map((rowIdx) => {
-                        const val2 = regionsForm.S1?.tiers?.tier7?.[rowIdx] ?? '';
-                        const val3 = rowIdx < 3 ? (regionsForm.S1?.tiers?.tier6?.[rowIdx] ?? '') : '';
-                        return (
-                          <div key={rowIdx} className="grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36]">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={2}
-                              value={val2}
-                              onChange={(e) =>
-                                handleRegionCellChange('S1', 'tier7', rowIdx, 2, e.target.value)
-                              }
-                              placeholder="••"
-                              aria-label={`S1 G.7 (2D) slot ${rowIdx + 1}`}
-                              className={`font-mono-digits h-8 w-full px-2 text-center text-lg font-medium tracking-wider focus:outline-none ${
-                                isCellHighlighted(val2)
-                                  ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                  : activePostHighlight === 'A'
-                                  ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                                  : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
-                              }`}
-                            />
-                            {rowIdx < 3 ? (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={3}
-                                value={val3}
-                                onChange={(e) =>
-                                  handleRegionCellChange('S1', 'tier6', rowIdx, 3, e.target.value)
-                                }
-                                placeholder="•••"
-                                aria-label={`S1 G.6 (3D) slot ${rowIdx + 1}`}
-                                className={`font-mono-digits h-8 w-full px-2 text-center text-lg font-medium tracking-wider focus:outline-none ${
-                                  isCellHighlighted(val3)
-                                    ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                    : activePostHighlight === 'A'
-                                    ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                                    : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
-                                }`}
-                              />
-                            ) : (
-                              <div className="h-8 bg-[#fafbfc]/50 dark:bg-[#161920]/40" />
-                            )}
+                  <table className="w-full border-collapse text-center">
+                    <thead>
+                      <tr className="border-b border-[#fca5a5] dark:border-[#4b2323] bg-[#fef2f2] dark:bg-[#191519]">
+                        <th className="w-28 border-r border-[#fca5a5] dark:border-[#4b2323] px-2 py-2 text-xs font-semibold text-[#991b1b] dark:text-[#fca5a5]">
+                          {VN_WEEKDAYS[drawDow]}
+                          <div className="font-mono-digits text-[10px] font-normal opacity-80">
+                            {formatDdMmYyyy(selectedDate)}
                           </div>
+                        </th>
+                        {activePmStationIds.map((rid, colIdx) => {
+                          const stationName = getStationDisplayName(rid, colIdx);
+                          const isMain = rid === resolvedMainRegionId;
+                          return (
+                            <th
+                              key={rid}
+                              className={`border-r last:border-r-0 border-[#fca5a5] dark:border-[#4b2323] px-2 py-1.5 ${
+                                isMain ? 'bg-[#fee2e2]/70 dark:bg-[#2a1719]' : ''
+                              }`}
+                            >
+                              <div className="flex flex-col items-center gap-1">
+                                <input
+                                  type="text"
+                                  value={stationName}
+                                  onChange={(e) => handleRegionNameChange(rid, e.target.value)}
+                                  aria-label={`Station ${rid} name`}
+                                  className="w-full bg-transparent text-center text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMainRegionId(rid)}
+                                  className={`rounded-[4px] px-1.5 py-0.5 font-mono-digits text-[10px] font-semibold transition-colors ${
+                                    isMain
+                                      ? 'bg-[#b91c1c] text-white'
+                                      : 'border border-[#fca5a5] dark:border-[#4b2323] text-[#7f1d1d] dark:text-[#fca5a5] hover:bg-[#b91c1c]/10'
+                                  }`}
+                                >
+                                  {isMain
+                                    ? `${rid} · ${bi('Main (A–D)', 'មេ (A–D)', lang)}`
+                                    : `${rid} · ${bi('Set Main', 'ដាក់ជាមេ', lang)}`}
+                                </button>
+                              </div>
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-[#e5e7eb] dark:divide-[#262B36]">
+                      {OFFICIAL_PM_ROW_SPEC.map((row) => {
+                        const isTopOrSpecial =
+                          row.tierKey === 'tier8' || row.tierKey === 'primary';
+                        return (
+                          <tr
+                            key={row.tierKey}
+                            className={
+                              isTopOrSpecial
+                                ? 'bg-[#fff7f7] dark:bg-[#1a161a]'
+                                : 'bg-white dark:bg-[#0F1115]'
+                            }
+                          >
+                            <td className="border-r border-[#fca5a5] dark:border-[#4b2323] px-2 py-1.5 text-left align-middle">
+                              <div className="text-xs font-semibold text-[#374151] dark:text-[#E5E7EB]">
+                                {row.vnLabel}
+                              </div>
+                              <div className="km-label text-[10px] text-[#6b7280] dark:text-[#9CA3AF]">
+                                {row.kmLabel} · {row.digits}D
+                              </div>
+                            </td>
+
+                            {activePmStationIds.map((rid) => {
+                              const vals = regionsForm[rid]?.tiers?.[row.tierKey] ?? [];
+                              const isMainCol = rid === resolvedMainRegionId;
+                              return (
+                                <td
+                                  key={`${rid}_${row.tierKey}`}
+                                  className={`border-r last:border-r-0 border-[#e5e7eb] dark:border-[#262B36] px-1.5 py-1 align-middle ${
+                                    isMainCol ? 'bg-[#fef2f2]/40 dark:bg-[#1c1619]/40' : ''
+                                  }`}
+                                >
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    {Array.from({ length: row.count }, (_, slotIdx) => {
+                                      const val = vals[slotIdx] ?? '';
+                                      const flatIdx = cellIndexLookup.get(`${rid}_${row.tierKey}_${slotIdx}`);
+                                      const sourcePosts = getSourcePostsForCell(
+                                        selectedSession,
+                                        row.tierKey,
+                                        slotIdx,
+                                        rid,
+                                        resolvedMainRegionId
+                                      );
+                                      const postMatched =
+                                        activePostHighlight !== null &&
+                                        sourcePosts.includes(activePostHighlight);
+
+                                      return (
+                                        <input
+                                          key={slotIdx}
+                                          ref={(el) => {
+                                            if (flatIdx !== undefined) {
+                                              cellRefs.current[flatIdx] = el;
+                                            }
+                                          }}
+                                          type="text"
+                                          inputMode="numeric"
+                                          maxLength={row.digits}
+                                          value={val}
+                                          onChange={(e) =>
+                                            handleRegionCellChange(
+                                              rid,
+                                              row.tierKey,
+                                              slotIdx,
+                                              row.digits,
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder={'•'.repeat(row.digits)}
+                                          aria-label={`${rid} ${row.vnLabel} slot ${slotIdx + 1}`}
+                                          className={`font-mono-digits w-full rounded-[4px] px-1 text-center tracking-wider focus:outline-none ${
+                                            isTopOrSpecial
+                                              ? 'h-9 text-2xl font-bold text-[#b91c1c] dark:text-[#f87171]'
+                                              : 'h-6 text-base font-semibold text-[#111827] dark:text-[#F3F4F6]'
+                                          } ${
+                                            postMatched
+                                              ? 'bg-[#0066cc]/15 ring-1 ring-[#0066cc] dark:bg-[rgba(201,168,106,0.22)] dark:ring-[#C9A86A]'
+                                              : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
+                                          }`}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
                         );
                       })}
-                    </div>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : drawBoardView === 'OFFICIAL' && selectedSession === 'EV_1830' ? (
+              /* Official Red-Bordered XSMB Northern Board (6:30 PM) */
+              <div className="mt-3 overflow-x-auto">
+                <div className="min-w-[460px] overflow-hidden rounded-[6px] border-2 border-[#b91c1c] dark:border-[#991b1b] bg-white dark:bg-[#0F1115]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] px-3 py-2 text-white">
+                    <span className="font-semibold tracking-wide text-sm uppercase">
+                      KẾT QUẢ XỔ SỐ MIỀN BẮC — {formatDdMmYyyy(selectedDate)}
+                    </span>
+                    <span className="font-mono-digits text-xs opacity-90">
+                      {VN_WEEKDAYS[drawDow]} · S1 (27× 2D / 23× 3D)
+                    </span>
                   </div>
 
-                  {/* Editable G.ĐB source bar + Derived B, C, D rows */}
-                  <div className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] bg-[#f4f6f9] dark:bg-[#161920]">
-                    <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A]">
-                      G.ĐB
-                    </div>
-                    <div className="col-span-9">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={5}
-                        value={regionsForm.S1?.tiers?.primary?.[0] ?? ''}
-                        onChange={(e) =>
-                          handleRegionCellChange('S1', 'primary', 0, 5, e.target.value)
-                        }
-                        placeholder="•••••"
-                        aria-label="S1 G.ĐB (5 digits)"
-                        className={`font-mono-digits h-8 w-full px-3 text-center text-base font-medium tracking-widest focus:outline-none ${
-                          isCellHighlighted(regionsForm.S1?.tiers?.primary?.[0] ?? '')
-                            ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                            : activePostHighlight && ['B', 'C', 'D'].includes(activePostHighlight)
-                            ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.2)] text-[#0066cc] dark:text-[#C9A86A]'
-                            : 'bg-transparent focus:bg-white dark:focus:bg-[#1E232D]'
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554] border-b border-[#374151] dark:border-[#3b4554]">
-                    {(['B', 'C', 'D'] as PostId[]).map((post) => {
-                      const code = effectivePosts[post];
-                      const isActive = activePostHighlight === post;
-                      return (
-                        <div
-                          key={post}
-                          onMouseEnter={() => setHoveredPost(post)}
-                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
-                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
-                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
-                            isActive ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]' : ''
-                          }`}
-                        >
-                          <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-lg font-medium">
-                            {post}
-                          </div>
-                          <div className="col-span-9 grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits text-lg font-medium tracking-wider">
-                            <span className="py-1 text-center">{code.twoDigit || '••'}</span>
-                            <span className="py-1 text-center">{code.threeDigit || '•••'}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Descending 19 -> 1 Numbered Rows (19=G.1, 18..17=G.2, 16..11=G.3, 10..7=G.4, 6..1=G.5) */}
-                  <div className="divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
-                    {EV_SEQUENCE_SLOTS.map((slot) => {
-                      const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
-                      const loMatched = isCellHighlighted(val);
-                      return (
-                        <div key={slot.sequenceNumber} className="grid grid-cols-12 items-center">
-                          <div className="col-span-3 flex items-center justify-between border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 text-[10px] text-[#6b7280] dark:text-[#8B93A1]">
-                            <span>{slot.tierLabel}</span>
-                            <span className="font-mono-digits text-xs font-medium text-[#111827] dark:text-[#F3F4F6]">
-                              {slot.sequenceNumber}
-                            </span>
-                          </div>
-                          <div className="col-span-9">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={slot.digits}
-                              value={val}
-                              onChange={(e) =>
-                                handleRegionCellChange(
-                                  'S1',
-                                  slot.tierKey,
-                                  slot.slotIndex,
-                                  slot.digits,
-                                  e.target.value
-                                )
-                              }
-                              placeholder={'•'.repeat(slot.digits)}
-                              aria-label={`Sequence #${slot.sequenceNumber} (${slot.tierLabel})`}
-                              className={`font-mono-digits h-7 w-full px-3 text-right text-base font-medium tracking-wider focus:outline-none ${
-                                loMatched
-                                  ? 'bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                  : 'bg-transparent focus:bg-[#eef5ff] dark:focus:bg-[#1E232D]'
-                              }`}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <table className="w-full border-collapse text-center">
+                    <tbody className="divide-y divide-[#e5e7eb] dark:divide-[#262B36]">
+                      {OFFICIAL_EV_ROW_SPEC.map((row) => {
+                        const vals = regionsForm.S1?.tiers?.[row.tierKey] ?? [];
+                        const isSpecial = row.tierKey === 'primary';
+                        return (
+                          <tr
+                            key={row.tierKey}
+                            className={
+                              isSpecial || row.tierKey === 'tier7'
+                                ? 'bg-[#fff7f7] dark:bg-[#1a161a]'
+                                : 'bg-white dark:bg-[#0F1115]'
+                            }
+                          >
+                            <td className="w-28 border-r border-[#fca5a5] dark:border-[#4b2323] px-2 py-1.5 text-left align-middle">
+                              <div className="text-xs font-semibold text-[#374151] dark:text-[#E5E7EB]">
+                                {row.vnLabel}
+                              </div>
+                              <div className="km-label text-[10px] text-[#6b7280] dark:text-[#9CA3AF]">
+                                {row.kmLabel} · {row.digits}D×{row.count}
+                              </div>
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <div className={`grid gap-1.5 ${row.gridCols}`}>
+                                {Array.from({ length: row.count }, (_, slotIdx) => {
+                                  const val = vals[slotIdx] ?? '';
+                                  const flatIdx = cellIndexLookup.get(`S1_${row.tierKey}_${slotIdx}`);
+                                  const sourcePosts = getSourcePostsForCell(
+                                    selectedSession,
+                                    row.tierKey,
+                                    slotIdx,
+                                    'S1',
+                                    'S1'
+                                  );
+                                  const postMatched =
+                                    activePostHighlight !== null &&
+                                    sourcePosts.includes(activePostHighlight);
+                                  return (
+                                    <input
+                                      key={slotIdx}
+                                      ref={(el) => {
+                                        if (flatIdx !== undefined) {
+                                          cellRefs.current[flatIdx] = el;
+                                        }
+                                      }}
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={row.digits}
+                                      value={val}
+                                      onChange={(e) =>
+                                        handleRegionCellChange(
+                                          'S1',
+                                          row.tierKey,
+                                          slotIdx,
+                                          row.digits,
+                                          e.target.value
+                                        )
+                                      }
+                                      placeholder={'•'.repeat(row.digits)}
+                                      aria-label={`S1 ${row.vnLabel} slot ${slotIdx + 1}`}
+                                      className={`font-mono-digits w-full rounded-[4px] border px-1.5 text-center tracking-wider focus:outline-none ${
+                                        isSpecial
+                                          ? 'h-9 text-2xl font-bold text-[#b91c1c] dark:text-[#f87171]'
+                                          : row.tierKey === 'tier7'
+                                          ? 'h-8 text-xl font-bold text-[#b91c1c] dark:text-[#f87171]'
+                                          : 'h-8 text-base font-semibold text-[#111827] dark:text-[#F3F4F6]'
+                                      } ${
+                                        postMatched
+                                          ? 'border-[#0066cc] bg-[#0066cc]/15 dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.22)]'
+                                          : 'border-[#e5e7eb] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#161920] focus:border-[#0071e3] dark:focus:border-[#C9A86A]'
+                                      }`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             ) : (
-              /* Full S1 Tier Grid (G.8–Special or G.7–G.ĐB) */
+              /* Main Station Flat Tier Sequence Grid */
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[360px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
                       <th className="py-2 pr-2 w-32">{bi('Tier', 'កម្រិតរង្វាន់', lang)}</th>
                       <th className="py-2 px-1.5">
-                        <input
-                          type="text"
-                          value={regionsForm.S1?.name ?? defaultRegionNames.S1}
-                          onChange={(e) => handleRegionNameChange('S1', e.target.value)}
-                          aria-label="Station S1 name"
-                          className="w-full rounded-[5px] border border-transparent hover:border-[#cbd5e1] dark:hover:border-[#262B36] focus:border-[#0071e3] dark:focus:border-[#C9A86A] bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
-                        />
+                        {getStationDisplayName(
+                          resolvedMainRegionId,
+                          Math.max(0, activePmStationIds.indexOf(resolvedMainRegionId))
+                        )}{' '}
+                        ({resolvedMainRegionId})
                       </th>
                     </tr>
                   </thead>
@@ -1447,7 +1231,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                         tier.key === 'primary' ||
                         tier.key === 'tier8' ||
                         (selectedSession === 'EV_1830' && tier.key === 'tier7');
-                      const colVals = regionsForm.S1?.tiers?.[tier.key] ?? [];
+                      const colVals = regionsForm[resolvedMainRegionId]?.tiers?.[tier.key] ?? [];
                       return (
                         <tr
                           key={tier.key}
@@ -1482,13 +1266,16 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                             >
                               {Array.from({ length: tier.count }, (_, slotIdx) => {
                                 const val = colVals[slotIdx] ?? '';
-                                const flatIdx = cellIndexLookup.get(`S1_${tier.key}_${slotIdx}`);
-                                const sourcePosts = getSourcePostsForCell(selectedSession, tier.key, slotIdx, 'S1');
-                                const loMatched = isCellHighlighted(val);
+                                const sourcePosts = getSourcePostsForCell(
+                                  selectedSession,
+                                  tier.key,
+                                  slotIdx,
+                                  resolvedMainRegionId,
+                                  resolvedMainRegionId
+                                );
                                 const postMatched =
                                   activePostHighlight !== null &&
                                   sourcePosts.includes(activePostHighlight);
-                                const isChannelSourceCell = sourcePosts.length > 0;
                                 const evSeqNum =
                                   selectedSession === 'EV_1830'
                                     ? getEveningSequenceNumber(tier.key, slotIdx)
@@ -1502,18 +1289,13 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                                       </span>
                                     )}
                                     <input
-                                      ref={(el) => {
-                                        if (flatIdx !== undefined) {
-                                          cellRefs.current[flatIdx] = el;
-                                        }
-                                      }}
                                       type="text"
                                       inputMode="numeric"
                                       maxLength={tier.digits}
                                       value={val}
                                       onChange={(e) =>
                                         handleRegionCellChange(
-                                          'S1',
+                                          resolvedMainRegionId,
                                           tier.key,
                                           slotIdx,
                                           tier.digits,
@@ -1521,15 +1303,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                                         )
                                       }
                                       placeholder={evSeqNum ? `#${evSeqNum}` : '•'.repeat(tier.digits)}
-                                      title={evSeqNum ? `${tier.label} · #${evSeqNum}` : `${tier.label} slot ${slotIdx + 1}`}
-                                      aria-label={`S1 ${tier.label} slot ${slotIdx + 1}`}
+                                      aria-label={`${resolvedMainRegionId} ${tier.label} slot ${slotIdx + 1}`}
                                       className={`font-mono-digits h-9 w-full rounded-[5px] border px-1.5 text-center text-base font-medium tracking-wider transition-colors focus:outline-none ${
-                                        loMatched
-                                          ? 'border-[#1F8F7A] bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                                          : postMatched
+                                        postMatched
                                           ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/15 dark:bg-[rgba(201,168,106,0.22)] text-[#0066cc] dark:text-[#F3F4F6]'
-                                          : isChannelSourceCell
-                                          ? 'border-[#0066cc]/35 dark:border-[#C9A86A]/35 bg-[#eef5ff] dark:bg-[rgba(201,168,106,0.06)] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A]'
                                           : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A]'
                                       }`}
                                     />
@@ -1546,272 +1323,336 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               </div>
             )}
           </div>
-
-          {/* Dedicated F, I, N Station Result Tables (4:30 PM ONLY) */}
-          {selectedSession === 'PM_1630' && (
-            <div className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
-                <div>
-                  <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                    {bi('F · I · N Station Draw Tables (4:30 PM)', 'តារាងលទ្ធផលប៉ុស្តិ៍ F · I · N (ម៉ោង ៤:៣០)', lang)}
-                  </h3>
-                  <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                    {bi(
-                      'Dedicated provincial XSMN tables feeding Posts F, I, N.',
-                      'តារាងលទ្ធផលតាមប៉ុស្តិ៍ខេត្តសម្រាប់ប៉ុស្តិ៍ F, I និង N។',
-                      lang
-                    )}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <div
-                    role="group"
-                    aria-label="F I N derivation mode"
-                    className="inline-flex rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5 text-[11px] font-medium"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setFinMappingMode('STATION_G8_G7')}
-                      className={`km-label h-6 rounded-[4px] px-2 ${
-                        finMappingMode === 'STATION_G8_G7'
-                          ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                          : 'text-[#4b5563] dark:text-[#8B93A1]'
-                      }`}
-                    >
-                      {bi('G.8 / G.7', 'G.8 / G.7', lang)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFinMappingMode('SLIP_S2_MIRROR')}
-                      className={`km-label h-6 rounded-[4px] px-2 ${
-                        finMappingMode === 'SLIP_S2_MIRROR'
-                          ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                          : 'text-[#4b5563] dark:text-[#8B93A1]'
-                      }`}
-                    >
-                      {bi('S2 ĐB Mirror', 'ដូចក្រដាស S2', lang)}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setExpandedFinTiers((v) => !v)}
-                    className="apple-btn-press h-7 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-[11px] font-medium text-[#374151] dark:text-[#D1D5DB]"
-                  >
-                    {expandedFinTiers
-                      ? bi('Compact View', 'បង្រួមតារាង', lang)
-                      : bi('All 18 Tiers', 'បង្ហាញ ១៨ រង្វាន់', lang)}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {FIN_REGION_IDS.map((rid) => {
-                  const col = regionsForm[rid];
-                  const isHighlighted = activePostHighlight === rid;
-                  return (
-                    <div
-                      key={rid}
-                      className={`rounded-[6px] border p-3 transition-colors ${
-                        isHighlighted
-                          ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/8 dark:bg-[rgba(201,168,106,0.1)]'
-                          : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#0F1115]'
-                      }`}
-                    >
-                      <div className="mb-2 flex items-center gap-1.5">
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] bg-[#0066cc]/15 text-xs font-semibold text-[#0066cc] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]">
-                          {rid}
-                        </span>
-                        <input
-                          type="text"
-                          value={col?.name ?? defaultRegionNames[rid]}
-                          onChange={(e) => handleRegionNameChange(rid, e.target.value)}
-                          aria-label={`Station ${rid} name`}
-                          className="min-w-0 flex-1 rounded-[4px] border border-transparent hover:border-[#cbd5e1] dark:hover:border-[#262B36] focus:border-[#0071e3] dark:focus:border-[#C9A86A] bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        {(['tier8', 'tier7', 'primary'] as const).map((tierKey) => {
-                          const label =
-                            tierKey === 'tier8'
-                              ? 'G.8 (2D)'
-                              : tierKey === 'tier7'
-                              ? 'G.7 (3D)'
-                              : 'Special (ĐB)';
-                          const digits = tierKey === 'tier8' ? 2 : tierKey === 'tier7' ? 3 : 6;
-                          const val = col?.tiers?.[tierKey]?.[0] ?? '';
-                          return (
-                            <div key={tierKey} className="flex items-center justify-between gap-2">
-                              <span className="font-mono-digits text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
-                                {label}
-                              </span>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={digits}
-                                value={val}
-                                onChange={(e) =>
-                                  handleRegionCellChange(rid, tierKey, 0, digits, e.target.value)
-                                }
-                                placeholder={'•'.repeat(digits)}
-                                aria-label={`${rid} ${label}`}
-                                className="font-mono-digits h-8 w-24 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2 text-center text-sm font-medium tracking-wider text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {expandedFinTiers && (
-                        <div className="mt-2.5 space-y-1.5 border-t border-[#dce1e8] dark:border-[#262B36] pt-2">
-                          {cycleTiers
-                            .filter((t) => !['tier8', 'tier7', 'primary'].includes(t.key))
-                            .map((tier) => {
-                              const vals = col?.tiers?.[tier.key] ?? [];
-                              return (
-                                <div key={tier.key} className="space-y-1">
-                                  <div className="font-mono-digits text-[10px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
-                                    {tier.label} ({tier.prizeTag})
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-1">
-                                    {Array.from({ length: tier.count }, (_, idx) => (
-                                      <input
-                                        key={idx}
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={tier.digits}
-                                        value={vals[idx] ?? ''}
-                                        onChange={(e) =>
-                                          handleRegionCellChange(
-                                            rid,
-                                            tier.key,
-                                            idx,
-                                            tier.digits,
-                                            e.target.value
-                                          )
-                                        }
-                                        placeholder={'•'.repeat(tier.digits)}
-                                        aria-label={`${rid} ${tier.label} slot ${idx + 1}`}
-                                        className="font-mono-digits h-7 w-full rounded-[4px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-1 text-center text-xs font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                                      />
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </section>
 
-        {/* Right: Derived Session Posts + Configurable Lo (ឡូ) Pool Inspector */}
+        {/* Right Column: Compact Printed Slip Extracted from Official Results + Overrides + Lo Pool */}
         <div
           className={`md:col-span-5 space-y-4 ${
             mobileTab === 'POSTS' ? 'block' : 'hidden md:block'
           }`}
         >
+          {/* Extracted Slip Card (Top of Right Column: A-D + F, I, N on 4:30 PM) */}
           <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
-            <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
-              <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                {selectedSession === 'PM_1630'
-                  ? bi('Derived Posts (ហូ, A, B, C, D, F, I, N)', 'ប៉ុស្តិ៍ទាញចេញ (ហូ, A, B, C, D, F, I, N)', lang)
-                  : bi('Derived Posts (A, B, C, D · No ហូ/F/I/N)', 'ប៉ុស្តិ៍ទាញចេញ (A, B, C, D · គ្មាន ហូ/F/I/N)', lang)}
-              </h3>
-              <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                {bi(
-                  'Hover or click a post to highlight its source cells · Edit any input to override',
-                  'ចង្អុល ឬចុចលើប៉ុស្តិ៍ដើម្បីបង្ហាញប្រភពលេខ · អាចកែដោយដៃបាន',
-                  lang
-                )}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
+              <div>
+                <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                  {bi('Extracted Result Slip', 'ក្រដាសលទ្ធផលដកស្រង់ពីផ្លូវការ', lang)}
+                </h3>
+                <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
+                  {selectedSession === 'PM_1630'
+                    ? bi(
+                        `Posts A, B, C, D, F, I, N · Main: ${mainStationLabel}`,
+                        `ប៉ុស្តិ៍ A, B, C, D, F, I, N · មេ៖ ${mainStationLabel}`,
+                        lang
+                      )
+                    : bi(
+                        '6:30 PM (XSMB): Posts A, B, C, D only (No F/I/N)',
+                        'ម៉ោង ៦:៣០ (XSMB)៖ ប៉ុស្តិ៍ A, B, C, D ប៉ុណ្ណោះ (គ្មាន F/I/N)',
+                        lang
+                      )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPostOverrides((v) => !v)}
+                aria-expanded={showPostOverrides}
+                className={`apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border px-2 text-xs font-medium ${
+                  showPostOverrides || Object.keys(postOverrides).length > 0
+                    ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/10 text-[#0066cc] dark:text-[#C9A86A]'
+                    : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>{bi('Override Posts', 'កែប៉ុស្តិ៍ដោយដៃ', lang)}</span>
+              </button>
             </div>
 
-            <div className="mt-3 space-y-2">
-              {sessionPosts.map((post) => {
-                const isOverridden = Boolean(postOverrides[post]);
-                const isPostActive = activePostHighlight === post;
-                const nums = effectivePosts[post];
-                const isMultiPostA = selectedSession === 'EV_1830' && post === 'A';
-                const display2D =
-                  postOverrides[post]?.twoDigit ??
-                  (isMultiPostA && nums.twoDigits?.length ? nums.twoDigits.join(' ') : nums.twoDigit);
-                const display3D =
-                  postOverrides[post]?.threeDigit ??
-                  (isMultiPostA && nums.threeDigits?.length
-                    ? nums.threeDigits.join(' ')
-                    : nums.threeDigit);
-                const pairPreview2D =
-                  isMultiPostA && nums.twoDigits?.length
-                    ? nums.twoDigits.join(',')
-                    : nums.twoDigit || '••';
-                const pairPreview3D =
-                  isMultiPostA && nums.threeDigits?.length
-                    ? nums.threeDigits.join(',')
-                    : nums.threeDigit || '•••';
+            {/* Printed Slip Layout (4:30PM or 6:30PM) */}
+            <div className="mt-3 overflow-hidden rounded-[4px] border border-[#374151] dark:border-[#3b4554] bg-white dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6]">
+              {selectedSession === 'PM_1630' ? (
+                <>
+                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
+                    <span className="font-mono-digits text-sm font-bold tracking-wider">4:30PM</span>
+                    <span className="font-mono-digits text-xs font-medium text-[#4b5563] dark:text-[#9CA3AF]">
+                      {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
+                    </span>
+                  </div>
 
-                return (
+                  {/* Post A */}
                   <div
-                    key={post}
-                    onMouseEnter={() => setHoveredPost(post)}
-                    onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3 py-2 transition-colors ${
-                      isPostActive
-                        ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/8 dark:bg-[rgba(201,168,106,0.1)]'
-                        : 'border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D]'
+                    onMouseEnter={() => setHoveredPost('A')}
+                    onMouseLeave={() => setHoveredPost((prev) => (prev === 'A' ? null : prev))}
+                    onClick={() => setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
+                    className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] cursor-pointer ${
+                      activePostHighlight === 'A'
+                        ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                        : ''
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
-                          aria-pressed={selectedPost === post}
-                          title={`Highlight S1 source cells for Post ${POST_LABELS[post].short}`}
-                          className={`km-label inline-flex h-7 min-w-[1.75rem] px-1.5 items-center justify-center rounded-[5px] text-xs font-medium transition-colors ${
-                            isPostActive
-                              ? 'bg-[#0066cc] text-white dark:bg-[#C9A86A] dark:text-[#0F1115]'
-                              : 'bg-[#0066cc]/15 text-[#0066cc] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A] border border-[#0066cc]/30 dark:border-[#C9A86A]/40'
-                          }`}
-                        >
-                          {POST_LABELS[post].short}
-                        </button>
-                        <span className="km-label text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                          {lang === 'KM' ? POST_LABELS[post].km : POST_LABELS[post].en}
-                        </span>
-                        <span
-                          aria-label={`Post ${POST_LABELS[post].short} 2D-3D pair`}
-                          className="font-mono-digits text-xs font-medium text-[#0066cc] dark:text-[#C9A86A]"
-                        >
-                          {pairPreview2D} / {pairPreview3D}
-                        </span>
-                        {isOverridden && (
-                          <button
-                            type="button"
-                            onClick={() => handleClearPostOverride(post)}
-                            title="Reset back to auto-derived S1 value"
-                            className="rounded-[4px] border border-[#D97706]/50 bg-[#D97706]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#D97706]"
-                          >
-                            Override ×
-                          </button>
-                        )}
+                    <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-2 font-mono-digits text-2xl font-bold">
+                      A
+                    </div>
+                    <div className="col-span-8 divide-y divide-[#cbd5e1] dark:divide-[#262B36] text-center font-mono-digits">
+                      <div className="py-1 text-2xl font-bold tracking-wider">
+                        {effectivePosts.A.twoDigit || '••'}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                        {getPostDerivationHint(selectedSession, post)}
+                      <div className="py-1 text-2xl font-bold tracking-wider">
+                        {effectivePosts.A.threeDigit || '•••'}
                       </div>
                     </div>
+                  </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        <span className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
+                  {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
+                  {(
+                    [
+                      {
+                        label: '200N',
+                        vals: [
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[0] ?? '',
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[1] ?? '',
+                        ],
+                        placeholder: '••••',
+                      },
+                      {
+                        label: '500N',
+                        vals: [
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[2] ?? '',
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier5?.[0] ?? '',
+                        ],
+                        placeholder: '••••',
+                      },
+                      {
+                        label: '1,5Tr',
+                        vals: Array.from(
+                          { length: 7 },
+                          (_, i) => regionsForm[resolvedMainRegionId]?.tiers?.tier4?.[i] ?? ''
+                        ),
+                        placeholder: '•••••',
+                      },
+                      {
+                        label: '5Tr',
+                        vals: [
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[0] ?? '',
+                          regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[1] ?? '',
+                        ],
+                        placeholder: '•••••',
+                      },
+                      {
+                        label: '8Tr',
+                        vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier2?.[0] ?? ''],
+                        placeholder: '•••••',
+                      },
+                      {
+                        label: '12Tr',
+                        vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier1?.[0] ?? ''],
+                        placeholder: '•••••',
+                      },
+                    ] as const
+                  ).map((row) => (
+                    <div
+                      key={row.label}
+                      className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]"
+                    >
+                      <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 font-mono-digits text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                        {row.label}
+                      </div>
+                      <div className="col-span-8 divide-y divide-[#e2e8f0] dark:divide-[#262B36]">
+                        {row.vals.map((val, idx) => (
+                          <div
+                            key={idx}
+                            className="px-3 py-0.5 text-center font-mono-digits text-base font-semibold tracking-wider"
+                          >
+                            {val || row.placeholder}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Bottom Derived Slip Rows: B, C, D, F, I, N */}
+                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554]">
+                    {slipBottomPosts.map((post) => {
+                      const code = effectivePosts[post];
+                      const isActive = activePostHighlight === post;
+                      const isFin = post === 'F' || post === 'I' || post === 'N';
+                      return (
+                        <div
+                          key={post}
+                          onMouseEnter={() => setHoveredPost(post)}
+                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
+                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
+                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                              : isFin
+                              ? 'bg-[#fafbfc] dark:bg-[#161920]'
+                              : ''
+                          }`}
+                        >
+                          <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-xl font-bold">
+                            {POST_LABELS[post].short}
+                          </div>
+                          <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-xl font-bold tracking-wider">
+                            {code.twoDigit || '••'}-{code.threeDigit || '•••'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                /* 6:30 PM Printed Slip Layout */
+                <>
+                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
+                    <span className="font-mono-digits text-sm font-bold tracking-wider">6:30PM</span>
+                    <span className="font-mono-digits text-xs text-[#4b5563] dark:text-[#9CA3AF]">
+                      XSMB · {formatDdMmYyyy(selectedDate)}
+                    </span>
+                  </div>
+
+                  {/* Top Block A: 4x 2D (G.7) on left, 3x 3D (G.6) on right */}
+                  <div
+                    onMouseEnter={() => setHoveredPost('A')}
+                    onMouseLeave={() => setHoveredPost((prev) => (prev === 'A' ? null : prev))}
+                    onClick={() => setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
+                    className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] cursor-pointer ${
+                      activePostHighlight === 'A'
+                        ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                        : ''
+                    }`}
+                  >
+                    <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits text-2xl font-bold">
+                      A
+                    </div>
+                    <div className="col-span-9 divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
+                      {[0, 1, 2, 3].map((rowIdx) => {
+                        const val2 = effectivePosts.A.twoDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.twoDigit : '') ?? '';
+                        const val3 = rowIdx < 3 ? (effectivePosts.A.threeDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.threeDigit : '') ?? '') : '';
+                        return (
+                          <div className="grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits text-lg font-bold">
+                            <div className="py-0.5 text-center">
+                              {val2 || '••'}
+                            </div>
+                            <div className="py-0.5 text-center">
+                              {rowIdx < 3 ? (val3 || '•••') : ''}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* B, C, D rows */}
+                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554] border-b border-[#374151] dark:border-[#3b4554]">
+                    {slipBottomPosts.map((post) => {
+                      const code = effectivePosts[post];
+                      const isActive = activePostHighlight === post;
+                      return (
+                        <div
+                          key={post}
+                          onMouseEnter={() => setHoveredPost(post)}
+                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
+                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
+                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
+                            isActive ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]' : ''
+                          }`}
+                        >
+                          <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-0.5 font-mono-digits text-xl font-bold">
+                            {post}
+                          </div>
+                          <div className="col-span-9 grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits text-lg font-bold tracking-wider">
+                            <span className="py-0.5 text-center">{code.twoDigit || '••'}</span>
+                            <span className="py-0.5 text-center">{code.threeDigit || '•••'}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Descending 19 -> 1 sequence rows */}
+                  <div className="max-h-56 overflow-y-auto divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
+                    {EV_SEQUENCE_SLOTS.map((slot) => {
+                      const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
+                      return (
+                        <div key={slot.sequenceNumber} className="grid grid-cols-12 items-center text-sm">
+                          <div className="col-span-3 flex items-center justify-between border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 text-[10px] text-[#6b7280] dark:text-[#8B93A1]">
+                            <span>{slot.tierLabel}</span>
+                            <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                              {slot.sequenceNumber}
+                            </span>
+                          </div>
+                          <div className="col-span-9 px-3 py-0.5 text-center font-mono-digits text-base font-semibold tracking-wider">
+                            {val || '•'.repeat(slot.digits)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Inline Post Override Controls (when toggled or overridden) */}
+            {(showPostOverrides || Object.keys(postOverrides).length > 0) && (
+              <div className="mt-3 space-y-2 border-t border-[#edf0f5] dark:border-[#262B36] pt-3">
+                {sessionPosts.map((post) => {
+                  const isOverridden = Boolean(postOverrides[post]);
+                  const isPostActive = activePostHighlight === post;
+                  const nums = effectivePosts[post];
+                  const isMultiPostA = selectedSession === 'EV_1830' && post === 'A';
+                  const display2D =
+                    postOverrides[post]?.twoDigit ??
+                    (isMultiPostA && nums.twoDigits?.length ? nums.twoDigits.join(' ') : nums.twoDigit);
+                  const display3D =
+                    postOverrides[post]?.threeDigit ??
+                    (isMultiPostA && nums.threeDigits?.length
+                      ? nums.threeDigits.join(' ')
+                      : nums.threeDigit);
+
+                  return (
+                    <div
+                      key={post}
+                      onMouseEnter={() => setHoveredPost(post)}
+                      onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-2.5 py-1.5 transition-colors ${
+                        isPostActive
+                          ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/8 dark:bg-[rgba(201,168,106,0.1)]'
+                          : 'border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
+                            aria-pressed={selectedPost === post}
+                            className={`km-label inline-flex h-6 min-w-[1.5rem] px-1.5 items-center justify-center rounded-[4px] text-xs font-medium ${
+                              isPostActive
+                                ? 'bg-[#0066cc] text-white dark:bg-[#C9A86A] dark:text-[#0F1115]'
+                                : 'bg-[#0066cc]/15 text-[#0066cc] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
+                            }`}
+                          >
+                            {POST_LABELS[post].short}
+                          </button>
+                          <span className="text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
+                            {getPostDerivationHint(selectedSession, post)}
+                          </span>
+                          {isOverridden && (
+                            <button
+                              type="button"
+                              onClick={() => handleClearPostOverride(post)}
+                              className="rounded-[4px] border border-[#D97706]/50 bg-[#D97706]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#D97706]"
+                            >
+                              Reset ×
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <label htmlFor={`res-${post}-2d`} className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
                           2D
-                        </span>
+                        </label>
                         <input
                           id={`res-${post}-2d`}
                           type="text"
@@ -1820,269 +1661,27 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                           value={display2D}
                           onChange={(e) => handlePostOverrideChange(post, 'twoDigit', e.target.value)}
                           placeholder={isMultiPostA ? '41 42 43 44' : '00'}
-                          className={`font-mono-digits h-9 rounded-[5px] border border-[#cbd5e1] dark:border-[#262B36] bg-white dark:bg-[#0F1115] text-center font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none ${
-                            isMultiPostA ? 'w-24 text-xs px-1.5' : 'w-12 text-base tracking-wider'
+                          className={`font-mono-digits h-8 rounded-[5px] border border-[#cbd5e1] dark:border-[#262B36] bg-white dark:bg-[#0F1115] text-center font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none ${
+                            isMultiPostA ? 'w-24 text-xs px-1.5' : 'w-11 text-sm'
                           }`}
                         />
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
+                        <label htmlFor={`res-${post}-3d`} className="text-[11px] font-medium text-[#6b7280] dark:text-[#8B93A1]">
                           3D
-                        </span>
+                        </label>
                         <input
                           id={`res-${post}-3d`}
                           type="text"
                           inputMode={isMultiPostA ? 'text' : 'numeric'}
                           maxLength={isMultiPostA ? 24 : 3}
                           value={display3D}
-                          onChange={(e) =>
-                            handlePostOverrideChange(post, 'threeDigit', e.target.value)
-                          }
+                          onChange={(e) => handlePostOverrideChange(post, 'threeDigit', e.target.value)}
                           placeholder={isMultiPostA ? '101 202 303' : '000'}
-                          className={`font-mono-digits h-9 rounded-[5px] border border-[#cbd5e1] dark:border-[#262B36] bg-white dark:bg-[#0F1115] text-center font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none ${
-                            isMultiPostA ? 'w-24 text-xs px-1.5' : 'w-14 text-base tracking-wider'
+                          className={`font-mono-digits h-8 rounded-[5px] border border-[#cbd5e1] dark:border-[#262B36] bg-white dark:bg-[#0F1115] text-center font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none ${
+                            isMultiPostA ? 'w-24 text-xs px-1.5' : 'w-13 text-sm'
                           }`}
                         />
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Lo (ឡូ) Pool Inspector + Configurable Lo Rule Mapping */}
-          <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
-              <div>
-                <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  {bi('Lo (ឡូ) Multi-Hit Pool', 'បញ្ជីឡូ (Lo) និងចំនួនផ្ទួន', lang)}
-                </h3>
-                <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-                  {activeLoRuleConfig.billingMode === 'FLAT_UNIT'
-                    ? bi('Flat Unit Billing (1× per line)', 'គិតប្រាក់ថេរ (1× ក្នុង ១ ជួរ)', lang)
-                    : `${loSlot2D}× 2D / ${loSlot3D}× 3D · ${activeLoRuleConfig.channelLabel || bi('S1 draws', 'លទ្ធផល S1', lang)}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {onUpdateSettings && (
-                  <button
-                    type="button"
-                    onClick={() => setShowLoRuleConfig((v) => !v)}
-                    aria-expanded={showLoRuleConfig}
-                    className={`apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border px-2 text-xs font-medium ${
-                      showLoRuleConfig
-                        ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/10 text-[#0066cc] dark:text-[#C9A86A]'
-                        : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3 w-3" />
-                    <span>{bi('Lo Rule', 'កំណត់ឡូ', lang)}</span>
-                  </button>
-                )}
-                <span className="font-mono-digits text-xs font-medium text-[#1F8F7A] dark:text-[#34D399]">
-                  {loPool.length}
-                </span>
-              </div>
-            </div>
-
-            {showLoRuleConfig && onUpdateSettings && (
-              <div className="mt-3 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#0F1115] p-3 space-y-2.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="km-label font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                    {selectedSession === 'PM_1630'
-                      ? bi('4:30 PM Lo Rule (S1)', 'កំណត់ឡូ ៤:៣០ (S1)', lang)
-                      : bi('6:30 PM Lo Rule (S1)', 'កំណត់ឡូ ៦:៣០ (S1)', lang)}
-                  </span>
-                  <div className="inline-flex rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-0.5">
-                    {(
-                      [
-                        { id: 'ALL_TIERS', label: bi('All Tiers', 'គ្រប់រង្វាន់', lang) },
-                        { id: 'TOP_PRIZES_ONLY', label: bi('Top Prizes', 'រង្វាន់ធំ', lang) },
-                        { id: 'CUSTOM_TIERS', label: bi('Custom', 'ផ្ទាល់ខ្លួន', lang) },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleLoPresetChange(opt.id)}
-                        className={`h-6 rounded-[4px] px-2 text-[11px] font-medium ${
-                          activeLoRuleConfig.preset === opt.id
-                            ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A]'
-                            : 'text-[#4b5563] dark:text-[#8B93A1]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Billing Mode Switch: PER_DRAW (18/17 PM vs 27/23 EV) vs FLAT_UNIT */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 py-1.5">
-                  <span className="km-label text-[11px] font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    {bi('Stake Billing Mode', 'របៀបគិតប្រាក់ឡូ', lang)}
-                  </span>
-                  <div className="inline-flex rounded-[4px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#0F1115] p-0.5">
-                    {(
-                      [
-                        {
-                          id: 'PER_DRAW' as LoBillingMode,
-                          label: bi('Per Draw', 'គុណតាមចំនួនឡូ', lang),
-                        },
-                        {
-                          id: 'FLAT_UNIT' as LoBillingMode,
-                          label: bi('Flat (1×)', 'គិតថេរ (1×)', lang),
-                        },
-                      ]
-                    ).map((bm) => {
-                      const activeBilling = (activeLoRuleConfig.billingMode ?? 'PER_DRAW') === bm.id;
-                      return (
-                        <button
-                          key={bm.id}
-                          type="button"
-                          onClick={() => updateLoRule({ billingMode: bm.id })}
-                          className={`km-label h-6 rounded-[3px] px-2 text-[11px] font-medium ${
-                            activeBilling
-                              ? 'bg-[#1F8F7A] text-white'
-                              : 'text-[#4b5563] dark:text-[#8B93A1]'
-                          }`}
-                        >
-                          {bm.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    value={activeLoRuleConfig.channelLabel ?? ''}
-                    onChange={(e) => updateLoRule({ channelLabel: e.target.value })}
-                    placeholder={bi('Book / Day Label (e.g. Saturday S1)', 'ឈ្មោះក្បាលសៀវភៅ / ថ្ងៃ', lang)}
-                    aria-label={bi('Lo channel or day label', 'ឈ្មោះសម្គាល់ឡូ', lang)}
-                    className="h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                  />
-                  <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 h-8 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={activeLoRuleConfig.allow2D}
-                        onChange={(e) => updateLoRule({ allow2D: e.target.checked })}
-                        className="h-3.5 w-3.5 accent-[#0066cc]"
-                      />
-                      <span className="font-mono-digits font-medium">2D</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 h-8 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={activeLoRuleConfig.allow3D}
-                        onChange={(e) => updateLoRule({ allow3D: e.target.checked })}
-                        className="h-3.5 w-3.5 accent-[#0066cc]"
-                      />
-                      <span className="font-mono-digits font-medium">3D</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {cycleTiers.map((tier) => {
-                    const checked = activeLoRuleConfig.includedTiers.includes(tier.key);
-                    return (
-                      <button
-                        key={tier.key}
-                        type="button"
-                        onClick={() => handleToggleLoTier(tier.key)}
-                        aria-pressed={checked}
-                        className={`h-6 rounded-[4px] border px-2 font-mono-digits text-[11px] font-medium ${
-                          checked
-                            ? 'border-[#1F8F7A] bg-[#1F8F7A]/15 text-[#1F8F7A] dark:text-[#34D399]'
-                            : 'border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] text-[#6b7280] dark:text-[#8B93A1]'
-                        }`}
-                      >
-                        {tier.label}
-                        {tier.prizeTag ? ` (${tier.prizeTag})` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[130px]">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7280] dark:text-[#8B93A1]" />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={loSearch}
-                  onChange={(e) => setLoSearch(e.target.value.replace(/\D/g, ''))}
-                  placeholder={bi('Find 68 or 456...', 'ស្វែងរក 68 ឬ 456...', lang)}
-                  className="font-mono-digits h-8 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] pl-8 pr-2.5 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                />
-              </div>
-
-              <div className="inline-flex rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5 text-[11px] font-semibold">
-                {(['ALL', 'TIER_2', 'TIER_3', 'MULTI'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setLoFilterMode(m)}
-                    className={`h-7 rounded-[4px] px-2 ${
-                      loFilterMode === m
-                        ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                        : 'text-[#4b5563] dark:text-[#8B93A1]'
-                    }`}
-                  >
-                    {m === 'MULTI' ? '2+ Hits' : m === 'TIER_2' ? '2D' : m === 'TIER_3' ? '3D' : 'ALL'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {filteredLoPool.length === 0 ? (
-              <div className="km-label py-6 text-center text-xs text-[#6b7280] dark:text-[#8B93A1]">
-                {bi(
-                  'Enter numbers in the S1 Draw table or click Fetch Official Results to inspect Lo hits.',
-                  'បញ្ចូលលេខក្នុងតារាង S1 ឬចុច ទាញលទ្ធផលផ្លូវការ ដើម្បីពិនិត្យលេខឡូ។',
-                  lang
-                )}
-              </div>
-            ) : (
-              <div className="mt-3 max-h-64 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-1.5 pr-1">
-                {filteredLoPool.slice(0, 80).map((entry) => {
-                  const isActive = highlightedLoNum === entry.number;
-                  return (
-                    <button
-                      key={`${entry.regionId}_${entry.skuTier}_${entry.number}`}
-                      type="button"
-                      onClick={() =>
-                        setHighlightedLoNum((prev) =>
-                          prev === entry.number ? null : entry.number
-                        )
-                      }
-                      className={`h-9 flex items-center justify-between rounded-[6px] border px-2.5 transition-colors ${
-                        isActive
-                          ? 'border-[#1F8F7A] bg-[#1F8F7A]/20 text-[#1F8F7A] dark:text-[#34D399]'
-                          : entry.matchCount >= 2
-                          ? 'border-[#D97706]/50 bg-[#D97706]/12 text-[#111827] dark:text-[#F3F4F6]'
-                          : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]'
-                      }`}
-                    >
-                      <span className="font-mono-digits text-sm font-medium tracking-wide">
-                        {entry.number}
-                      </span>
-                      <span
-                        className={`font-mono-digits rounded-[4px] px-1.5 py-0.5 text-xs font-medium ${
-                          entry.matchCount >= 2
-                            ? 'bg-[#D97706] text-black'
-                            : 'bg-[#e2e8f0] dark:bg-[#262B36] text-[#374151] dark:text-[#D1D5DB]'
-                        }`}
-                      >
-                        ×{entry.matchCount}
-                      </span>
-                    </button>
                   );
                 })}
               </div>
@@ -2093,17 +1692,16 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
 
       {/* Pre-Settlement Number Comparison + Buyer Pre-Settlement + Matched Tickets */}
       <div className={`space-y-4 ${mobileTab === 'SETTLE' ? 'block' : 'hidden md:block'}`}>
-        {/* Entered Number Verification against S1 Results */}
         <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
             <div>
               <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                {bi('Entered Numbers Comparison vs. S1 Results', 'ផ្ទៀងផ្ទាត់លេខដែលបានកត់ត្រា ជាមួយលទ្ធផល S1', lang)}
+                {bi('Entered Numbers Comparison vs. Results', 'ផ្ទៀងផ្ទាត់លេខដែលបានកត់ត្រា ជាមួយលទ្ធផល', lang)}
               </h3>
               <p className="km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
                 {bi(
                   'Compare every active ticket line against current session results before confirming settlement.',
-                  'ពិនិត្យលេខសំបុត្រទាំងអស់ធៀបនឹងលទ្ធផល S1 មុនពេលបញ្ជាក់ការទូទាត់។',
+                  'ពិនិត្យលេខសំបុត្រទាំងអស់ធៀបនឹងលទ្ធផលបច្ចុប្បន្ន មុនពេលបញ្ជាក់ការទូទាត់។',
                   lang
                 )}
               </p>
@@ -2283,8 +1881,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           {!hasAnyDigitsEntered ? (
             <div className="km-label py-8 text-center text-xs text-[#6b7280] dark:text-[#8B93A1]">
               {bi(
-                'Enter S1 draw results above or click Fetch Official Results to scan all Post & Lo tickets for hits.',
-                'បញ្ចូលលទ្ធផល S1 ខាងលើ ឬចុច ទាញលទ្ធផលផ្លូវការ ដើម្បីស្វែងរកសំបុត្រត្រូវលេខ។',
+                'Enter official draw results above or click Fetch Official Results to scan all Post & Lo tickets for hits.',
+                'បញ្ចូលលទ្ធផលផ្លូវការខាងលើ ឬចុច ទាញលទ្ធផលផ្លូវការ ដើម្បីស្វែងរកសំបុត្រត្រូវលេខ។',
                 lang
               )}
             </div>
@@ -2332,7 +1930,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                             >
                               <span className="font-mono-digits text-sm font-medium tracking-wide">
                                 {m.allocationMode === 'LO'
-                                  ? `Lo:${m.matchedNumber}`
+                                  ? `Lo ${m.skuTier === 'TIER_3' ? '3D' : '2D'}${m.regionId ? `(${m.regionId})` : ''}:${m.matchedNumber}`
                                   : `${formatPostBadge(m.post)}:${m.matchedNumber}`}
                               </span>{' '}
                               <span className="font-mono-digits text-[11px]">
@@ -2415,8 +2013,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             </h3>
             <p id="settlement-reset-description" className="km-label mt-2 text-sm text-[#374151] dark:text-[#D1D5DB]">
               {bi(
-                "This resets the current session's S1 draw results and changes its status to Unentered. It does not delete tickets or payment records.",
-                'សកម្មភាពនេះនឹងសម្អាតលទ្ធផល S1 សម្រាប់វគ្គនេះ ដោយមិនលុបសំបុត្រ ឬការទូទាត់ឡើយ។',
+                "This resets the current session's draw results and changes its status to Unentered. It does not delete tickets or payment records.",
+                'សកម្មភាពនេះនឹងសម្អាតលទ្ធផលសម្រាប់វគ្គនេះ ដោយមិនលុបសំបុត្រ ឬការទូទាត់ឡើយ។',
                 lang
               )}
             </p>
