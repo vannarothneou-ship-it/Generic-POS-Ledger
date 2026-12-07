@@ -1,0 +1,71 @@
+import React from 'react';
+import { CheckCircle2, CloudOff, Loader2, TriangleAlert } from 'lucide-react';
+import type { SyncQueueSnapshot } from '../services/syncQueue';
+import type { LanguageMode } from '../types/pos';
+import { bi } from '../utils/formatters';
+
+interface SaveStatusBadgeProps {
+  sync: SyncQueueSnapshot;
+  languageMode: LanguageMode;
+  onRetry: () => void;
+}
+
+export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadgeProps) {
+  const lang = languageMode;
+  const base =
+    'km-label inline-flex min-h-[36px] items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap';
+
+  if (sync.status === 'failed') {
+    return (
+      <div className="inline-flex items-center gap-1.5">
+        <span
+          role="status"
+          className={`${base} border-[var(--status-warning-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]`}
+          title={sync.lastError ?? undefined}
+        >
+          <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {bi('Save failed', 'រក្សាទុកមិនបាន', lang)}
+        </span>
+        {!sync.fatalBlockingError && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="apple-btn-press km-label min-h-[36px] rounded-[6px] border border-[var(--border-strong)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            {bi('Retry', 'ព្យាយាមម្តងទៀត', lang)}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (sync.status === 'pending') {
+    const offline = !sync.isOnline;
+    const label = offline
+      ? `${bi('Offline', 'ក្រៅបណ្តាញ', lang)} · ${sync.pendingCount} ${bi('queued', 'កំពុងរង់ចាំ', lang)}`
+      : bi('Saving…', 'កំពុងរក្សាទុក…', lang);
+    return (
+      <span
+        role="status"
+        className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
+      >
+        {offline ? (
+          <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        )}
+        {label}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      role="status"
+      className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
+    >
+      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {bi('Synced', 'បានរក្សាទុក', lang)}
+    </span>
+  );
+}

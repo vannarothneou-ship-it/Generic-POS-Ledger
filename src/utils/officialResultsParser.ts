@@ -20,6 +20,10 @@ export interface OfficialFeedParseResult {
   totalSlots: number;
   warnings: string[];
   regionLabel: string;
+  /** Stations that contributed at least one number (PM only; EV is always 0 or 1). */
+  stationCount: number;
+  /** Stations the official weekday schedule says are drawing (PM) or 1 (EV). */
+  expectedStationCount: number;
 }
 
 export interface OfficialResultsApiResponse {
@@ -33,8 +37,14 @@ export interface OfficialResultsApiResponse {
   regionLabel?: string;
   parsedCount?: number;
   totalSlots?: number;
+  stationCount?: number;
+  expectedStationCount?: number;
+  /** True when every expected station has every prize slot filled. */
+  complete?: boolean;
   warning?: string;
   record?: WindowReferenceRecord;
+  /** Per-source outcome, newest attempt last. Helps diagnose a failing deployment. */
+  sourcesTried?: Array<{ provider: string; outcome: string }>;
 }
 
 /**
@@ -137,6 +147,13 @@ const XSMN_WEEKDAY_SCHEDULES: Record<number, string[][]> = {
   6: [['ho chi minh', 'tp hcm', 'tphcm'], ['long an'], ['binh phuoc'], ['hau giang']],
 };
 
+export function getExpectedStationCount(drawDate: string, session: SessionId): number {
+  if (session !== 'PM_1630') return 1;
+  const timestamp = Date.parse(`${drawDate}T12:00:00Z`);
+  if (!Number.isFinite(timestamp)) return 3;
+  return XSMN_WEEKDAY_SCHEDULES[new Date(timestamp).getUTCDay()]?.length ?? 3;
+}
+
 function getXsmnScheduleRank(provinceName: string, drawDate: string): number {
   const timestamp = Date.parse(`${drawDate}T12:00:00Z`);
   if (!Number.isFinite(timestamp)) return 999;
@@ -237,6 +254,7 @@ export function parseOfficialResultText(
 
   const warnings: string[] = [];
   let parsedCount = 0;
+  let stationCount = 0;
 
   if (session === 'PM_1630') {
     const decoded = decodeHtmlEntities(rawText);
@@ -267,6 +285,7 @@ export function parseOfficialResultText(
         if (!col) return;
         col.name = blk.province;
         const count = parseSingleStationMarkers(blk.body, col, session);
+        if (count > 0) stationCount += 1;
         if (rid === 'S1') {
           parsedCount = count;
           if (!options.regionLabel || options.regionLabel.startsWith('XSMN ·')) {
@@ -283,9 +302,11 @@ export function parseOfficialResultText(
       }
     } else {
       parsedCount = parseSingleStationMarkers(rawText, s1, session);
+      if (parsedCount > 0) stationCount = 1;
     }
   } else {
     parsedCount = parseSingleStationMarkers(rawText, s1, session);
+    if (parsedCount > 0) stationCount = 1;
   }
 
   if (parsedCount === 0) {
@@ -327,6 +348,8 @@ export function parseOfficialResultText(
     totalSlots,
     warnings,
     regionLabel,
+    stationCount,
+    expectedStationCount: getExpectedStationCount(drawDate, session),
   };
 }
 
@@ -344,29 +367,233 @@ export function parseOfficialRssFeed(
   if (items.length === 0) return null;
 
   const dateVariants = formatVnDateVariants(drawDate);
-  const matchingItem = items.find((item) => {
+  const matchingItems = items.filter((item) => {
     const haystack = `${item.title} ${item.link} ${item.description}`;
     return dateVariants.some((variant) => haystack.includes(variant));
   });
 
-  if (!matchingItem) {
+  if (matchingItems.length === 0) {
     return null;
   }
 
-  const targetBody = matchingItem.description;
   let regionLabel = session === 'PM_1630' ? 'XSMN · S1' : 'XSMB · S1';
 
   if (session === 'EV_1830') {
-    const titleStation = matchingItem.title.replace(/kết quả xổ số miền bắc/i, '').trim();
+    const titleStation = matchingItems[0].title.replace(/kết quả xổ số miền bắc/i, '').trim();
     if (titleStation) {
       regionLabel = `XSMB · ${titleStation}`;
     }
+    return parseOfficialResultText(matchingItems[0].description, drawDate, session, {
+      provider,
+      regionLabel,
+      feedStatus: 'LIVE',
+      cached: false,
+    });
   }
 
-  return parseOfficialResultText(targetBody, drawDate, session, {
+  // 4:30 PM: some feeds publish ONE item per station instead of one combined item.
+  // Using only the first matching item silently drops S2/S3/S4, which is why the
+  // F, I and N posts came back empty. Merge every matching item into one
+  // "[Province] ..." document so each station keeps its own column.
+  const merged = matchingItems
+    .map((item) => {
+      if (/\[[^\]]+\]/.test(item.description)) return item.description;
+      const station = item.title
+        .replace(/^.*?(?:xổ số|xo so|xsmn|kqxsmn)\s*(?:miền nam|mien nam)?\s*/i, '')
+        .replace(new RegExp(dateVariants.map((v) => v.replace(/[/-]/g, '\\$&')).join('|'), 'g'), '')
+        .replace(/[-–:|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return station ? `[${station}] ${item.description}` : item.description;
+    })
+    .join(' ');
+
+  return parseOfficialResultText(merged, drawDate, session, {
     provider,
     regionLabel,
     feedStatus: 'LIVE',
     cached: false,
   });
+}
+
+function htmlToLines(html: string): string[] {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/(tr|h[1-6]|p|div|li|section|table|caption)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/t[dh]>/gi, ' | ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .split('\n')
+    .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+const PRIZE_ROW = /^(?:G\.?\s*)?(ĐB|DB|Đặc\s*biệt|[1-8])\s*\|/i;
+
+/**
+ * Generic fallback parser for public result pages that render one prize table per
+ * draw date (rows G.8..G.ĐB for XSMN, ĐB..G.7 for XSMB, one column per station).
+ * It is deliberately structure-agnostic: it flattens the HTML to table rows and
+ * reads rows by their prize label, so small markup changes do not break it.
+ */
+export function parseOfficialHtmlTables(
+  html: string,
+  drawDate: string,
+  session: SessionId,
+  provider: string
+): OfficialFeedParseResult | null {
+  const lines = htmlToLines(html);
+  const m = drawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const dateText = `${m[3]}/${m[2]}/${m[1]}`;
+  const start = lines.findIndex((line) => line.includes(dateText) && !line.includes('|'));
+  if (start < 0) return null;
+
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^loto\b/i.test(line) || (/\b\d{2}\/\d{2}\/\d{4}\b/.test(line) && !line.includes('|') && !line.includes(dateText))) {
+      end = i;
+      break;
+    }
+  }
+  const section = lines.slice(start + 1, end);
+
+  const schema = getCycleTierSchema(session);
+  const specByKey = new Map(schema.map((spec) => [spec.key, spec]));
+  const totalSlots = schema.reduce((sum, t) => sum + t.count, 0);
+
+  const header = section.find((line) => /^giải\b/i.test(line) && line.includes('|'));
+  const provinceNames = header
+    ? header
+        .split('|')
+        .map((cell) => cell.trim())
+        .filter(Boolean)
+        .slice(1)
+    : [];
+
+  const rows: Array<{ tier: BatchTierKey; cells: string[] }> = [];
+  const seen = new Set<BatchTierKey>();
+  for (const line of section) {
+    const rm = line.match(PRIZE_ROW);
+    if (!rm) continue;
+    const label = rm[1].toUpperCase();
+    let tier: BatchTierKey | null = null;
+    if (label === 'ĐB' || label === 'DB' || label.startsWith('ĐẶC')) tier = 'primary';
+    else {
+      const n = Number(label);
+      if (n >= 1 && n <= 8 && !(n === 8 && session !== 'PM_1630')) tier = `tier${n}` as BatchTierKey;
+    }
+    if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
+    seen.add(tier);
+    const cells = line
+      .split('|')
+      .map((cell) => cell.trim())
+      .slice(1)
+      .filter((cell, idx, arr) => cell !== '' || idx < arr.length - 1);
+    rows.push({ tier, cells });
+  }
+  if (rows.length === 0) return null;
+
+  const regions = createEmptyRegions(session);
+  const warnings: string[] = [];
+  let parsedCount = 0;
+  let stationCount = 0;
+  let regionLabel = session === 'PM_1630' ? 'XSMN · S1' : 'XSMB · S1';
+
+  if (session === 'PM_1630') {
+    const columnCount = Math.max(...rows.map((r) => r.cells.length), provinceNames.length, 1);
+    const order = Array.from({ length: Math.min(columnCount, PM_STATION_REGIONS.length) }, (_, i) => i);
+    if (provinceNames.length >= order.length) {
+      order.sort((a, b) => {
+        const ra = getXsmnScheduleRank(provinceNames[a] ?? '', drawDate);
+        const rb = getXsmnScheduleRank(provinceNames[b] ?? '', drawDate);
+        return ra !== rb ? ra - rb : a - b;
+      });
+    }
+    const used = new Set<RegionId>();
+    order.forEach((colIdx, slot) => {
+      const rid = PM_STATION_REGIONS[slot];
+      const col = regions[rid];
+      if (!col) return;
+      used.add(rid);
+      if (provinceNames[colIdx]) col.name = provinceNames[colIdx];
+      let count = 0;
+      for (const row of rows) {
+        const spec = specByKey.get(row.tier)!;
+        const tokens = (row.cells[colIdx] ?? '').match(/\d{2,6}/g) ?? [];
+        if (tokens.length > 0) count += assignTierDigits(col, row.tier, tokens, spec.digits, spec.count);
+      }
+      if (count > 0) stationCount += 1;
+      if (rid === 'S1') {
+        parsedCount = count;
+        if (col.name) regionLabel = `XSMN · ${col.name}`;
+      }
+    });
+    for (const rid of PM_STATION_REGIONS) {
+      if (!used.has(rid)) delete regions[rid];
+    }
+    // parsedCount reports all stations' filled slots so partial live draws are visible.
+    parsedCount = order.reduce((sum, _c, slot) => {
+      const col = regions[PM_STATION_REGIONS[slot]];
+      if (!col) return sum;
+      return (
+        sum +
+        Object.values(col.tiers).reduce(
+          (n, arr) => n + (arr ?? []).filter((v) => v && v.trim() !== '').length,
+          0
+        )
+      );
+    }, 0);
+  } else {
+    const s1 = regions.S1!;
+    for (const row of rows) {
+      const spec = specByKey.get(row.tier)!;
+      const tokens = row.cells.join(' ').match(/\d{2,6}/g) ?? [];
+      if (tokens.length > 0) parsedCount += assignTierDigits(s1, row.tier, tokens, spec.digits, spec.count);
+    }
+    if (parsedCount > 0) stationCount = 1;
+    s1.name = regionLabel;
+  }
+
+  if (parsedCount === 0) return null;
+  const expected = getExpectedStationCount(drawDate, session);
+  const expectedSlots = totalSlots * (session === 'PM_1630' ? expected : 1);
+  if (parsedCount < expectedSlots) {
+    warnings.push(`Parsed ${parsedCount}/${expectedSlots} official draw slots.`);
+  }
+
+  const activeMainRegionId: RegionId = 'S1';
+  const record: WindowReferenceRecord = {
+    key: getWindowKey(drawDate, session),
+    date: drawDate,
+    session,
+    posts: derivePostsFromRegions(regions, session, {}, activeMainRegionId),
+    regions,
+    postOverrides: {},
+    activeMainRegionId,
+    status: 'DRAFT',
+    sourceLabel: `${provider} · ${regionLabel}`,
+    fetchedAt: new Date().toISOString(),
+    officialSourceMeta: {
+      provider,
+      feedStatus: 'LIVE',
+      cached: false,
+      regionLabel,
+      ...(warnings.length > 0 ? { warning: warnings[0] } : {}),
+    },
+  };
+
+  return {
+    record,
+    parsedCount,
+    totalSlots: expectedSlots,
+    warnings,
+    regionLabel,
+    stationCount,
+    expectedStationCount: expected,
+  };
 }
