@@ -1580,6 +1580,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                       const code = effectivePosts[post];
                       const isActive = activePostHighlight === post;
                       const isFin = post === 'F' || post === 'I' || post === 'N';
+                      // F/I/N read from the 2nd/3rd/4th station. A weekday with fewer stations
+                      // (Mon-Fri have 3, only Saturday has 4) has no number for them: say so,
+                      // instead of showing the same dots as "result not entered yet".
+                      const finOrder = post === 'F' ? 1 : post === 'I' ? 2 : post === 'N' ? 3 : 0;
+                      const noStation = isFin && finOrder >= activePmStationIds.length;
                       return (
                         <div
                           key={post}
@@ -1597,9 +1602,29 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                           <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-xl font-bold">
                             {POST_LABELS[post].short}
                           </div>
-                          <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-xl font-bold tracking-wider">
-                            {code.twoDigit || '••'}-{code.threeDigit || '•••'}
-                          </div>
+                          {noStation ? (
+                            <div
+                              className="col-span-8 flex flex-col items-center justify-center py-1 text-[var(--text-muted)]"
+                              title={bi(
+                                `No station ${finOrder + 1} today`,
+                                `ថ្ងៃនេះគ្មានខេត្តទី ${finOrder + 1}`,
+                                lang
+                              )}
+                            >
+                              <span className="font-mono-digits text-xl font-bold leading-none">—</span>
+                              <span className="km-label text-[10px] font-medium leading-tight">
+                                {bi(
+                                  `No station ${finOrder + 1} today (${activePmStationIds.length} draw)`,
+                                  `គ្មានខេត្តទី ${finOrder + 1} ថ្ងៃនេះ (មាន ${activePmStationIds.length})`,
+                                  lang
+                                )}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-xl font-bold tracking-wider">
+                              {code.twoDigit || '••'}-{code.threeDigit || '•••'}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
