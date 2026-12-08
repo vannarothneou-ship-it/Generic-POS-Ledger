@@ -8,21 +8,30 @@
   --font-mono: "JetBrains Mono", "Noto Sans Khmer", ui-monospace, monospace;
 
   /* Light Ledger Tokens */
-  --bg-canvas: #f4f6f9;
+  --bg-canvas: #f2f2f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #fafbfc;
-  --border-hairline: #dce1e8;
-  --border-strong: #c5cdd8;
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  --text-muted: #555e6b;
+  --bg-subtle: #f2f2f7;
+  --border-hairline: #e5e5ea;
+  --border-strong: #c7c7cc;
+  --text-primary: #1c1c1e;
+  --text-secondary: #3a3a3c;
+  --text-muted: #636366;
   --accent-primary: #0066cc;
   --surface-raised: #ffffff;
-  --surface-inset: #eef1f5;
-  --text-tertiary: #555e6b;
+  --surface-inset: #e9e9ee;
+  --text-tertiary: #636366;
   --focus-ring: #0066cc;
-  --radius-control: 6px;
-  --radius-panel: 6px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-small: 8px;
+  --radius-sheet: 20px;
+  --accent-tint: rgba(0, 102, 204, 0.12);
+  --glass-bg: rgba(242, 242, 247, 0.72);
+  --glass-border: rgba(60, 60, 67, 0.16);
+  --card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --ease-ios: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --type-xs: 0.6875rem;
   --type-sm: 0.75rem;
   --type-body: 0.8125rem;
@@ -43,19 +52,23 @@
 }
 
 html.dark {
-  --bg-canvas: #0F1115;
-  --bg-surface: #161920;
-  --bg-subtle: #1E232D;
-  --border-hairline: #262B36;
-  --border-strong: #2F3644;
-  --text-primary: #F3F4F6;
-  --text-secondary: #D1D5DB;
-  --text-muted: #9ca3af;
+  --bg-canvas: #000000;
+  --bg-surface: #1c1c1e;
+  --bg-subtle: #2c2c2e;
+  --border-hairline: #38383a;
+  --border-strong: #48484a;
+  --text-primary: #ffffff;
+  --text-secondary: #ebebf5;
+  --text-muted: #a1a1a8;
   --accent-primary: #C9A86A;
-  --surface-raised: #1E232D;
-  --surface-inset: #0B0D11;
-  --text-tertiary: #9aa3af;
+  --accent-tint: rgba(201, 168, 106, 0.16);
+  --surface-raised: #2c2c2e;
+  --surface-inset: #0c0c0e;
+  --text-tertiary: #a1a1a8;
   --focus-ring: #C9A86A;
+  --glass-bg: rgba(28, 28, 30, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --card-shadow: none;
   --status-success-bg: rgba(52, 211, 153, 0.12);
   --status-success-fg: #6ee7b7;
   --status-success-border: rgba(52, 211, 153, 0.42);
@@ -65,9 +78,9 @@ html.dark {
   --status-danger-bg: rgba(248, 113, 113, 0.12);
   --status-danger-fg: #fca5a5;
   --status-danger-border: rgba(248, 113, 113, 0.42);
-  --status-neutral-bg: #1E232D;
-  --status-neutral-fg: #d1d5db;
-  --status-neutral-border: #2E3440;
+  --status-neutral-bg: #2c2c2e;
+  --status-neutral-fg: #ebebf5;
+  --status-neutral-border: #48484a;
 }
 
 html {
@@ -125,8 +138,8 @@ body {
 .apple-btn-primary {
   background-color: #0066cc;
   color: #ffffff;
-  border-radius: 6px;
-  transition: background-color 150ms ease, transform 120ms ease;
+  border-radius: var(--radius-control);
+  transition: background-color 150ms ease, transform 160ms var(--ease-ios);
 }
 .apple-btn-primary:hover:not(:disabled) {
   background-color: #0055b3;
@@ -156,8 +169,8 @@ html.dark .apple-btn-primary:focus-visible {
   background-color: transparent;
   color: #0066cc;
   border: 1px solid #0066cc;
-  border-radius: 6px;
-  transition: background-color 150ms ease, transform 120ms ease;
+  border-radius: var(--radius-control);
+  transition: background-color 150ms ease, transform 160ms var(--ease-ios);
 }
 .apple-btn-secondary-pill:hover:not(:disabled) {
   background-color: rgba(0, 102, 204, 0.08);
@@ -174,10 +187,10 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
 }
 
 .apple-btn-press {
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--ease-ios);
 }
 .apple-btn-press:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .apple-btn-press:focus-visible {
   outline: 2px solid var(--accent-primary);
@@ -199,10 +212,12 @@ input[inputmode="numeric"] {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Flat institutional card with crisp 1px border */
+/* Content-layer card: grouped-inset surface, hairline border, barely-there shadow */
 .ledger-card {
   background-color: var(--bg-surface);
   border-color: var(--border-hairline);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--card-shadow);
 }
 
 /* Shared semantic states: communicate meaning with label, tone and border. */
@@ -396,4 +411,221 @@ html.high-contrast :where(button, a[href], input, select, textarea, [tabindex]:n
 #root > * {
   min-width: 0;
   max-width: 100%;
+}
+
+
+/* ==========================================================================
+   iOS design layer (see docs/DESIGN.md)
+   ========================================================================== */
+
+/* Compat: existing components hard-code 5px/6px radii. Map them onto the token
+   scale so the whole app moves to iOS-style continuous corners without touching
+   every className. Unlayered on purpose: it must win over Tailwind utilities. */
+[class*="rounded-[6px]"] {
+  border-radius: var(--radius-control);
+}
+[class*="rounded-[5px]"] {
+  border-radius: var(--radius-small);
+}
+.ledger-card[class*="rounded-[6px]"],
+section.ledger-card,
+div.ledger-card {
+  border-radius: var(--radius-panel);
+}
+input[class*="rounded-[6px]"],
+select[class*="rounded-[6px]"],
+textarea[class*="rounded-[6px]"] {
+  border-radius: var(--radius-control);
+}
+
+/* Navigation layer = glass. Content layer stays on standard opaque surfaces. */
+.glass-bar {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-color: var(--glass-border);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar {
+    background-color: var(--bg-surface);
+  }
+}
+html.high-contrast .glass-bar {
+  background-color: var(--bg-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar {
+    background-color: var(--bg-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.app-top-bar {
+  padding-top: calc(0.5rem + var(--safe-top));
+  border-bottom: 0.5px solid var(--glass-border);
+}
+
+/* Selected navigation item: tinted pill with accent text (iOS sidebar selection) */
+.nav-item-active {
+  background-color: var(--accent-tint);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+.nav-item-active .km-label {
+  color: var(--accent-primary);
+}
+
+/* Floating tab bar (phones). Max 5 items, always labelled, never hidden. */
+.tab-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(8px + var(--safe-bottom));
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px;
+  border: 0.5px solid var(--glass-border);
+  border-radius: 26px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+.tab-bar__item {
+  display: flex;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 20px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color 180ms var(--ease-ios), color 180ms var(--ease-ios), transform 160ms var(--ease-ios);
+}
+.tab-bar__item:active {
+  transform: scale(0.94);
+}
+.tab-bar__item[aria-current="page"] {
+  background-color: var(--accent-tint);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+.app-main-pad {
+  padding-bottom: calc(5.75rem + var(--safe-bottom));
+}
+@media (min-width: 768px) {
+  .tab-bar {
+    display: none;
+  }
+  .app-main-pad {
+    padding-bottom: 1.25rem;
+  }
+}
+
+/* Bottom sheet (phones) / centered dialog (>=640px) */
+.sheet-panel {
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  animation: sheet-up 280ms var(--ease-ios);
+  padding-bottom: var(--safe-bottom);
+}
+.sheet-panel::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 8px auto 0;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+@media (min-width: 640px) {
+  .sheet-panel {
+    border-radius: var(--radius-panel);
+    animation: dialog-in 200ms var(--ease-ios);
+  }
+  .sheet-panel::before {
+    display: none;
+  }
+}
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes dialog-in {
+  from { transform: scale(0.97); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Dashboard summary: horizontal snap rail on phones, grid on larger screens */
+.kpi-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(168px, 62%);
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 1rem;
+  padding-bottom: 2px;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  scrollbar-width: none;
+}
+.kpi-rail::-webkit-scrollbar {
+  display: none;
+}
+.kpi-rail > * {
+  scroll-snap-align: start;
+}
+@media (min-width: 640px) {
+  .kpi-rail {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+@media (min-width: 1024px) {
+  .kpi-rail {
+    grid-template-columns: 2fr repeat(4, minmax(0, 1fr));
+  }
+}
+.kpi-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--bg-surface);
+  box-shadow: var(--card-shadow);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.kpi-card--hero {
+  background: var(--accent-tint);
+  border-color: transparent;
+}
+.kpi-value {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* Inputs: iOS grouped-field feel */
+.pos-workspace :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  border-radius: var(--radius-control);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel,
+  .tab-bar__item {
+    animation: none !important;
+    transition: none !important;
+  }
 }

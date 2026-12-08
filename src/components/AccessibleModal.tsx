@@ -84,15 +84,15 @@ export function AccessibleModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
-      <div aria-hidden="true" className="fixed inset-0 bg-black/65" onClick={() => onCloseRef.current()} />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4 no-print">
+      <div aria-hidden="true" className="fixed inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => onCloseRef.current()} />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`relative z-10 max-h-[90vh] w-full overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xl ${maxWidthClass}`}
+        className={`sheet-panel relative z-10 max-h-[92vh] w-full overflow-y-auto border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl ${maxWidthClass}`}
       >
         {children}
       </div>
