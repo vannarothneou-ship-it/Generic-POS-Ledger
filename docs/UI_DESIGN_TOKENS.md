@@ -1,3 +1,5 @@
+> **Superseded in part:** radii, surfaces, navigation and motion now follow [`docs/DESIGN.md`](./DESIGN.md). Status and accent color tables below remain valid.
+
 # Generic POS & Ledger UI Tokens
 
 A restrained, functional system for counter entry and financial review. The current product is a batch-order POS; these tokens preserve its existing information architecture.

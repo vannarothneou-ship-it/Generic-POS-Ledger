@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { DashboardSummary } from './components/DashboardSummary';
 import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
@@ -284,7 +285,7 @@ export default function App() {
                   onClick={() => setActiveModule(item.id)}
                   className={`apple-btn-press min-h-[44px] w-full flex items-center gap-3 rounded-[6px] px-3 py-2 text-left transition-colors ${
                     active
-                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
+                      ? 'nav-item-active'
                       : 'border border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -301,7 +302,7 @@ export default function App() {
                             : 'mt-0.5 text-[11px] font-normal'
                         } ${
                           active
-                            ? 'text-white/95 dark:text-[#C9A86A]'
+                            ? 'text-[var(--accent-primary)]'
                             : 'text-[var(--text-muted)]'
                         }`}
                       >
@@ -406,7 +407,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact Institutional Utility Header */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 px-4 py-2 sm:px-6 no-print">
+        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-4 pb-2 sm:px-6 no-print">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -547,7 +548,7 @@ export default function App() {
         </header>
 
         {/* Main Viewport */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-4 sm:px-6 sm:py-5">
+        <main className="app-main-pad mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
           <AppErrorBoundary key={activeModule}>
             <Suspense
               fallback={
@@ -572,6 +573,16 @@ export default function App() {
                   }
                   activeOrderCount={activeSessionOrderCount}
                   languageMode={lang}
+                />
+              )}
+
+              {(activeModule === 'pos' || activeModule === 'settlement') && (
+                <DashboardSummary
+                  orders={orders}
+                  windowResults={windowResults}
+                  selectedDate={selectedDate}
+                  selectedSession={selectedSession}
+                  settings={settings}
                 />
               )}
 
@@ -685,6 +696,44 @@ export default function App() {
             </Suspense>
           </AppErrorBoundary>
         </main>
+
+        {/* Phone tab bar: top-level destinations only, always labelled, never hidden. */}
+        <nav aria-label={bi('Quick navigation', 'ម៉ឺនុយរហ័ស', lang)} className="tab-bar glass-bar md:hidden no-print">
+          {(
+            [
+              { id: 'pos', icon: Receipt, en: 'POS', km: 'លក់' },
+              { id: 'settlement', icon: CheckSquare, en: 'Results', km: 'លទ្ធផល' },
+              { id: 'exposure', icon: Grid, en: 'Allocation', km: 'បែងចែក' },
+              { id: 'cashflow', icon: BarChart3, en: 'Cashflow', km: 'បញ្ជី' },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeModule === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setActiveModule(tab.id)}
+                className="tab-bar__item"
+              >
+                <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
+                <span className="km-label">{bi(tab.en, tab.km, lang)}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-current={activeModule === 'simulator' || activeModule === 'settings' ? 'page' : undefined}
+            aria-haspopup="dialog"
+            aria-controls="mobile-nav-dialog"
+            onClick={() => setMobileNavOpen(true)}
+            className="tab-bar__item"
+          >
+            <Menu className="h-[22px] w-[22px]" aria-hidden="true" />
+            <span className="km-label">{bi('More', 'ផ្សេងៗ', lang)}</span>
+          </button>
+        </nav>
       </div>
 
       {/* Invoice / Thermal Receipt Modal */}
