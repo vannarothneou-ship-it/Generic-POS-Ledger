@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchOfficialDrawResults } from '../services/officialResultsClient';
+import { isLiveDrawWindow } from '../utils/drawSchedule';
 import {
   AppSettings,
   BatchOrder,
@@ -184,6 +185,12 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   );
   const [isFetchingOfficial, setIsFetchingOfficial] = useState(false);
   const [fetchErrorWarning, setFetchErrorWarning] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<{
+    phase: 'idle' | 'waiting' | 'live' | 'complete';
+    filled: number;
+    total: number;
+    updatedAt: string | null;
+  }>({ phase: 'idle', filled: 0, total: 0, updatedAt: null });
 
   const [showPostOverrides, setShowPostOverrides] = useState(false);
   const [hoveredPost, setHoveredPost] = useState<PostId | null>(null);
@@ -224,6 +231,78 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     if (selectedSession !== 'PM_1630') return 'S1';
     return activePmStationIds.includes(activeMainRegionId) ? activeMainRegionId : 'S1';
   }, [selectedSession, activePmStationIds, activeMainRegionId]);
+
+  // ---- Live draw polling -------------------------------------------------
+  // During the 4:30 PM (XSMN) and 6:30 PM (XSMB) broadcasts the numbers appear one by
+  // one. Poll the results API every 20s while the draw window is open, merge only
+  // when new numbers arrived, and stop once the board is complete or confirmed.
+  const regionsFormRef = useRef(regionsForm);
+  regionsFormRef.current = regionsForm;
+  const liveCtxRef = useRef({ windowResult, mainRegion: 'S1' as RegionId, onSaveWindowResult });
+  liveCtxRef.current = {
+    windowResult,
+    mainRegion: selectedSession === 'PM_1630' ? resolvedMainRegionId : 'S1',
+    onSaveWindowResult,
+  };
+  const windowConfirmed = windowResult?.status === 'CONFIRMED';
+
+  useEffect(() => {
+    if (windowConfirmed) {
+      setLiveStatus((prev) => (prev.phase === 'idle' ? prev : { ...prev, phase: 'idle' }));
+      return;
+    }
+    let cancelled = false;
+    let timer: number | undefined;
+
+    const countFilled = (regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined): number =>
+      Object.values(regions ?? {}).reduce(
+        (sum, col) =>
+          sum +
+          Object.values(col?.tiers ?? {}).reduce(
+            (n, arr) => n + (arr ?? []).filter((v) => v && v.replace(/\D/g, '').length > 0).length,
+            0
+          ),
+        0
+      );
+
+    const tick = async (): Promise<void> => {
+      if (cancelled) return;
+      if (!isLiveDrawWindow(selectedDate, selectedSession)) {
+        setLiveStatus((prev) => (prev.phase === 'idle' ? prev : { ...prev, phase: 'idle' }));
+        timer = window.setTimeout(() => void tick(), 30_000); // cheap local check, no network
+        return;
+      }
+      const res = await fetchOfficialDrawResults(selectedDate, selectedSession);
+      if (cancelled) return;
+      const now = new Date().toISOString();
+      if (res.record && res.status !== 'UNAVAILABLE') {
+        const filled = countFilled(res.record.regions);
+        const total = res.totalSlots ?? filled;
+        if (filled > countFilled(regionsFormRef.current)) {
+          const ctx = liveCtxRef.current;
+          ctx.onSaveWindowResult({
+            ...res.record,
+            activeMainRegionId: ctx.mainRegion,
+            status: 'DRAFT',
+          });
+        }
+        if (res.complete) {
+          setLiveStatus({ phase: 'complete', filled, total, updatedAt: now });
+          return; // done: no further polling
+        }
+        setLiveStatus({ phase: 'live', filled, total, updatedAt: now });
+      } else {
+        setLiveStatus((prev) => ({ ...prev, phase: prev.filled > 0 ? 'live' : 'waiting', updatedAt: now }));
+      }
+      timer = window.setTimeout(() => void tick(), 20_000);
+    };
+
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [selectedDate, selectedSession, windowConfirmed]);
 
   const effectiveLoStationCount = useMemo(() => {
     if (selectedSession !== 'PM_1630') return 1;
@@ -716,6 +795,32 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
               {windowResult?.sourceLabel ? ` · ${windowResult.sourceLabel}` : ''}
             </p>
+            {liveStatus.phase !== 'idle' && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="km-label mt-1.5 inline-flex flex-wrap items-center gap-2 rounded-[6px] border border-[#1F8F7A]/35 bg-[#1F8F7A]/10 px-2.5 py-1 text-xs font-semibold text-[#1F8F7A] dark:text-[#34D399]"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full bg-current ${liveStatus.phase === 'complete' ? '' : 'animate-pulse'}`}
+                />
+                {liveStatus.phase === 'complete'
+                  ? bi('Draw complete — review, then Confirm & Settle', 'ការចាប់ឆ្នោតចប់ហើយ — ពិនិត្យ រួចបញ្ជាក់', lang)
+                  : liveStatus.phase === 'waiting'
+                    ? bi('LIVE · waiting for the first numbers…', 'ផ្សាយផ្ទាល់ · កំពុងរង់ចាំលេខដំបូង…', lang)
+                    : bi(
+                        `LIVE · ${liveStatus.filled}/${liveStatus.total} numbers · updates every 20s`,
+                        `ផ្សាយផ្ទាល់ · ${liveStatus.filled}/${liveStatus.total} លេខ · ធ្វើបច្ចុប្បន្នភាពរៀងរាល់ ២០វិ`,
+                        lang
+                      )}
+                {liveStatus.updatedAt ? (
+                  <span className="font-mono-digits font-normal opacity-80">
+                    {formatTimeShort(liveStatus.updatedAt, lang)}
+                  </span>
+                ) : null}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
