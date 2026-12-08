@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CheckSquare,
   DownloadCloud,
+  Printer,
   RefreshCw,
   RotateCcw,
   Search,
@@ -216,6 +217,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
 
   const activePmStationIds: RegionId[] = useMemo(() => {
     if (selectedSession !== 'PM_1630') return ['S1'];
+    return [...PM_STATION_REGIONS];
+  }, [selectedSession]);
+
+  const populatedPmStationCount: number = useMemo(() => {
+    if (selectedSession !== 'PM_1630') return 1;
     const expectedCount = weekdayStationNames.length;
     return PM_STATION_REGIONS.filter((rid, idx) => {
       if (idx < expectedCount) return true;
@@ -224,7 +230,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       return Object.values(col.tiers).some((arr) =>
         arr?.some((v) => v.replace(/\D/g, '').length > 0)
       );
-    });
+    }).length;
   }, [selectedSession, weekdayStationNames.length, regionsForm]);
 
   const resolvedMainRegionId: RegionId = useMemo(() => {
@@ -307,9 +313,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const effectiveLoStationCount = useMemo(() => {
     if (selectedSession !== 'PM_1630') return 1;
     return activeLoRuleConfig.stationScope === 'ALL_ACTIVE'
-      ? Math.max(1, activePmStationIds.length)
+      ? Math.max(1, populatedPmStationCount)
       : 1;
-  }, [selectedSession, activeLoRuleConfig.stationScope, activePmStationIds.length]);
+  }, [selectedSession, activeLoRuleConfig.stationScope, populatedPmStationCount]);
 
   const loSlot2D = useMemo(
     () => getLoDrawSlotCount(selectedSession, 'TIER_2', activeLoRuleConfig, effectiveLoStationCount),
@@ -749,6 +755,282 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     resolvedMainRegionId,
     Math.max(0, activePmStationIds.indexOf(resolvedMainRegionId))
   );
+
+  const handlePrintSlip3Up = () => {
+    const prevTarget = document.body.dataset.printTarget;
+    document.body.dataset.printTarget = 'slip-3up';
+    const cleanup = () => {
+      if (prevTarget) {
+        document.body.dataset.printTarget = prevTarget;
+      } else {
+        delete document.body.dataset.printTarget;
+      }
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  };
+
+  const renderExtractedSlipBody = (compactPrint: boolean = false) => {
+    const headerPad = compactPrint ? 'px-2 py-1 text-xs' : 'px-3 py-1.5';
+    const rowPad = compactPrint ? 'py-[1px] text-[12px]' : 'py-0.5 text-base';
+    const postBadgeSize = compactPrint ? 'text-base py-0.5' : 'text-xl py-1';
+    const postAValSize = compactPrint ? 'text-base py-0.5' : 'text-2xl py-1';
+
+    return (
+      <div
+        className={`overflow-hidden rounded-[4px] border border-[#374151] dark:border-[#3b4554] bg-white dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6] ${
+          compactPrint ? 'border-dashed' : ''
+        }`}
+      >
+        {selectedSession === 'PM_1630' ? (
+          <>
+            <div className={`flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] ${headerPad}`}>
+              <span className="font-mono-digits font-bold tracking-wider">4:30PM</span>
+              <span className="font-mono-digits text-[11px] font-medium text-[#4b5563] dark:text-[#9CA3AF]">
+                {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
+              </span>
+            </div>
+
+            {/* Post A */}
+            <div
+              onMouseEnter={() => !compactPrint && setHoveredPost('A')}
+              onMouseLeave={() => !compactPrint && setHoveredPost((prev) => (prev === 'A' ? null : prev))}
+              onClick={() => !compactPrint && setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
+              className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] ${
+                !compactPrint ? 'cursor-pointer' : ''
+              } ${
+                !compactPrint && activePostHighlight === 'A'
+                  ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                  : ''
+              }`}
+            >
+              <div className={`col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits font-bold ${compactPrint ? 'py-1 text-lg' : 'py-2 text-2xl'}`}>
+                A
+              </div>
+              <div className="col-span-8 divide-y divide-[#cbd5e1] dark:divide-[#262B36] text-center font-mono-digits">
+                <div className={`font-bold tracking-wider ${postAValSize}`}>
+                  {effectivePosts.A.twoDigit || '••'}
+                </div>
+                <div className={`font-bold tracking-wider ${postAValSize}`}>
+                  {effectivePosts.A.threeDigit || '•••'}
+                </div>
+              </div>
+            </div>
+
+            {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
+            {(
+              [
+                {
+                  label: '200N',
+                  vals: [
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[0] ?? '',
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[1] ?? '',
+                  ],
+                  placeholder: '••••',
+                },
+                {
+                  label: '500N',
+                  vals: [
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[2] ?? '',
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier5?.[0] ?? '',
+                  ],
+                  placeholder: '••••',
+                },
+                {
+                  label: '1,5Tr',
+                  vals: Array.from(
+                    { length: 7 },
+                    (_, i) => regionsForm[resolvedMainRegionId]?.tiers?.tier4?.[i] ?? ''
+                  ),
+                  placeholder: '•••••',
+                },
+                {
+                  label: '5Tr',
+                  vals: [
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[0] ?? '',
+                    regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[1] ?? '',
+                  ],
+                  placeholder: '•••••',
+                },
+                {
+                  label: '8Tr',
+                  vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier2?.[0] ?? ''],
+                  placeholder: '•••••',
+                },
+                {
+                  label: '12Tr',
+                  vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier1?.[0] ?? ''],
+                  placeholder: '•••••',
+                },
+              ] as const
+            ).map((row) => (
+              <div
+                key={row.label}
+                className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]"
+              >
+                <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 font-mono-digits text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]">
+                  {row.label}
+                </div>
+                <div className="col-span-8 divide-y divide-[#e2e8f0] dark:divide-[#262B36]">
+                  {row.vals.map((val, idx) => (
+                    <div
+                      key={idx}
+                      className={`px-2 text-center font-mono-digits font-semibold tracking-wider ${rowPad}`}
+                    >
+                      {val || row.placeholder}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {/* Bottom Derived Slip Rows: B, C, D, F, I, N */}
+            <div className="divide-y divide-[#374151] dark:divide-[#3b4554]">
+              {slipBottomPosts.map((post) => {
+                const code = effectivePosts[post];
+                const isActive = !compactPrint && activePostHighlight === post;
+                const isFin = post === 'F' || post === 'I' || post === 'N';
+                const finOrder = post === 'F' ? 1 : post === 'I' ? 2 : post === 'N' ? 3 : 0;
+                const hasS4Digits = (regionsForm.S4?.tiers?.tier8?.[0] ?? '').trim().length > 0 ||
+                  (regionsForm.S4?.tiers?.tier7?.[0] ?? '').trim().length > 0;
+                const noStation =
+                  isFin && finOrder >= weekdayStationNames.length && !(finOrder === 3 && hasS4Digits);
+                return (
+                  <div
+                    key={post}
+                    onMouseEnter={() => !compactPrint && setHoveredPost(post)}
+                    onMouseLeave={() => !compactPrint && setHoveredPost((prev) => (prev === post ? null : prev))}
+                    onClick={() => !compactPrint && setSelectedPost((prev) => (prev === post ? null : post))}
+                    className={`grid grid-cols-12 transition-colors ${!compactPrint ? 'cursor-pointer' : ''} ${
+                      isActive
+                        ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                        : isFin
+                        ? 'bg-[#fafbfc] dark:bg-[#161920]'
+                        : ''
+                    }`}
+                  >
+                    <div className={`col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits font-bold ${postBadgeSize}`}>
+                      {POST_LABELS[post].short}
+                    </div>
+                    {noStation ? (
+                      <div className="col-span-8 flex flex-col items-center justify-center py-0.5 text-[var(--text-muted)]">
+                        <span className={`font-mono-digits font-bold leading-none ${compactPrint ? 'text-sm' : 'text-lg'}`}>
+                          {code.twoDigit || '••'}-{code.threeDigit || '•••'}
+                        </span>
+                        {!compactPrint && (
+                          <span className="km-label text-[10px] font-medium leading-tight">
+                            {bi('Optional S4 (Col 4)', 'ប៉ុស្តិ៍ទី ៤ បន្ថែម', lang)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className={`col-span-8 flex items-center justify-center font-mono-digits font-bold tracking-wider ${postBadgeSize}`}>
+                        {code.twoDigit || '••'}-{code.threeDigit || '•••'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          /* 6:30 PM Printed Slip Layout (Full 19 -> 1 results, zero scroll) */
+          <>
+            <div className={`flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] ${headerPad}`}>
+              <span className="font-mono-digits font-bold tracking-wider">6:30PM</span>
+              <span className="font-mono-digits text-[11px] text-[#4b5563] dark:text-[#9CA3AF]">
+                XSMB · {formatDdMmYyyy(selectedDate)}
+              </span>
+            </div>
+
+            {/* Top Block A: 4x 2D (G.7) on left, 3x 3D (G.6) on right */}
+            <div
+              onMouseEnter={() => !compactPrint && setHoveredPost('A')}
+              onMouseLeave={() => !compactPrint && setHoveredPost((prev) => (prev === 'A' ? null : prev))}
+              onClick={() => !compactPrint && setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
+              className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] ${
+                !compactPrint ? 'cursor-pointer' : ''
+              } ${
+                !compactPrint && activePostHighlight === 'A'
+                  ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
+                  : ''
+              }`}
+            >
+              <div className={`col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits font-bold ${compactPrint ? 'text-lg' : 'text-2xl'}`}>
+                A
+              </div>
+              <div className="col-span-9 divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
+                {[0, 1, 2, 3].map((rowIdx) => {
+                  const val2 = effectivePosts.A.twoDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.twoDigit : '') ?? '';
+                  const val3 = rowIdx < 3 ? (effectivePosts.A.threeDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.threeDigit : '') ?? '') : '';
+                  return (
+                    <div
+                      key={rowIdx}
+                      className={`grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits font-bold ${
+                        compactPrint ? 'text-sm' : 'text-lg'
+                      }`}
+                    >
+                      <div className="py-0.5 text-center">{val2 || '••'}</div>
+                      <div className="py-0.5 text-center">{rowIdx < 3 ? (val3 || '•••') : ''}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* B, C, D rows */}
+            <div className="divide-y divide-[#374151] dark:divide-[#3b4554] border-b border-[#374151] dark:border-[#3b4554]">
+              {slipBottomPosts.map((post) => {
+                const code = effectivePosts[post];
+                const isActive = !compactPrint && activePostHighlight === post;
+                return (
+                  <div
+                    key={post}
+                    onMouseEnter={() => !compactPrint && setHoveredPost(post)}
+                    onMouseLeave={() => !compactPrint && setHoveredPost((prev) => (prev === post ? null : prev))}
+                    onClick={() => !compactPrint && setSelectedPost((prev) => (prev === post ? null : post))}
+                    className={`grid grid-cols-12 transition-colors ${!compactPrint ? 'cursor-pointer' : ''} ${
+                      isActive ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]' : ''
+                    }`}
+                  >
+                    <div className={`col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits font-bold ${compactPrint ? 'py-0.5 text-base' : 'py-0.5 text-xl'}`}>
+                      {post}
+                    </div>
+                    <div className={`col-span-9 grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits font-bold tracking-wider ${compactPrint ? 'text-sm' : 'text-lg'}`}>
+                      <span className="py-0.5 text-center">{code.twoDigit || '••'}</span>
+                      <span className="py-0.5 text-center">{code.threeDigit || '•••'}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Descending 19 -> 1 sequence rows (all rows visible, no scrollbox) */}
+            <div className="divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
+              {EV_SEQUENCE_SLOTS.map((slot) => {
+                const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
+                return (
+                  <div key={slot.sequenceNumber} className={`grid grid-cols-12 items-center ${compactPrint ? 'text-[11px]' : 'text-sm'}`}>
+                    <div className="col-span-3 flex items-center justify-between border-r border-[#374151] dark:border-[#3b4554] px-1.5 py-[1px] text-[10px] text-[#6b7280] dark:text-[#8B93A1]">
+                      <span>{slot.tierLabel}</span>
+                      <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                        {slot.sequenceNumber}
+                      </span>
+                    </div>
+                    <div className={`col-span-9 px-2 text-center font-mono-digits font-semibold tracking-wider ${compactPrint ? 'py-[1px] text-xs' : 'py-0.5 text-base'}`}>
+                      {val || '•'.repeat(slot.digits)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -1457,269 +1739,44 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                       )}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPostOverrides((v) => !v)}
-                aria-expanded={showPostOverrides}
-                className={`apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border px-2 text-xs font-medium ${
-                  showPostOverrides || Object.keys(postOverrides).length > 0
-                    ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/10 text-[#0066cc] dark:text-[#C9A86A]'
-                    : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
-                }`}
-              >
-                <SlidersHorizontal className="h-3 w-3" />
-                <span>{bi('Override Posts', 'កែប៉ុស្តិ៍ដោយដៃ', lang)}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePrintSlip3Up}
+                  title={bi('Print 3 slips on 1 A4 page', 'បោះពុម្ពក្រដាសលទ្ធផល ៣ សន្លឹកលើក្រដាស A4 មួយ', lang)}
+                  className="apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                >
+                  <Printer className="h-3 w-3" />
+                  <span>{bi('3-Up A4', 'ព្រីន ៣/A4', lang)}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPostOverrides((v) => !v)}
+                  aria-expanded={showPostOverrides}
+                  className={`apple-btn-press inline-flex h-7 items-center gap-1 rounded-[5px] border px-2 text-xs font-medium ${
+                    showPostOverrides || Object.keys(postOverrides).length > 0
+                      ? 'border-[#0066cc] dark:border-[#C9A86A] bg-[#0066cc]/10 text-[#0066cc] dark:text-[#C9A86A]'
+                      : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>{bi('Override Posts', 'កែប៉ុស្តិ៍ដោយដៃ', lang)}</span>
+                </button>
+              </div>
             </div>
 
             {/* Printed Slip Layout (4:30PM or 6:30PM) */}
-            <div className="mt-3 overflow-hidden rounded-[4px] border border-[#374151] dark:border-[#3b4554] bg-white dark:bg-[#0F1115] text-[#111827] dark:text-[#F3F4F6]">
-              {selectedSession === 'PM_1630' ? (
-                <>
-                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
-                    <span className="font-mono-digits text-sm font-bold tracking-wider">4:30PM</span>
-                    <span className="font-mono-digits text-xs font-medium text-[#4b5563] dark:text-[#9CA3AF]">
-                      {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
-                    </span>
-                  </div>
+            <div className="mt-3">
+              {renderExtractedSlipBody(false)}
+            </div>
 
-                  {/* Post A */}
-                  <div
-                    onMouseEnter={() => setHoveredPost('A')}
-                    onMouseLeave={() => setHoveredPost((prev) => (prev === 'A' ? null : prev))}
-                    onClick={() => setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
-                    className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] cursor-pointer ${
-                      activePostHighlight === 'A'
-                        ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
-                        : ''
-                    }`}
-                  >
-                    <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-2 font-mono-digits text-2xl font-bold">
-                      A
-                    </div>
-                    <div className="col-span-8 divide-y divide-[#cbd5e1] dark:divide-[#262B36] text-center font-mono-digits">
-                      <div className="py-1 text-2xl font-bold tracking-wider">
-                        {effectivePosts.A.twoDigit || '••'}
-                      </div>
-                      <div className="py-1 text-2xl font-bold tracking-wider">
-                        {effectivePosts.A.threeDigit || '•••'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
-                  {(
-                    [
-                      {
-                        label: '200N',
-                        vals: [
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[0] ?? '',
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[1] ?? '',
-                        ],
-                        placeholder: '••••',
-                      },
-                      {
-                        label: '500N',
-                        vals: [
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[2] ?? '',
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier5?.[0] ?? '',
-                        ],
-                        placeholder: '••••',
-                      },
-                      {
-                        label: '1,5Tr',
-                        vals: Array.from(
-                          { length: 7 },
-                          (_, i) => regionsForm[resolvedMainRegionId]?.tiers?.tier4?.[i] ?? ''
-                        ),
-                        placeholder: '•••••',
-                      },
-                      {
-                        label: '5Tr',
-                        vals: [
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[0] ?? '',
-                          regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[1] ?? '',
-                        ],
-                        placeholder: '•••••',
-                      },
-                      {
-                        label: '8Tr',
-                        vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier2?.[0] ?? ''],
-                        placeholder: '•••••',
-                      },
-                      {
-                        label: '12Tr',
-                        vals: [regionsForm[resolvedMainRegionId]?.tiers?.tier1?.[0] ?? ''],
-                        placeholder: '•••••',
-                      },
-                    ] as const
-                  ).map((row) => (
-                    <div
-                      key={row.label}
-                      className="grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554]"
-                    >
-                      <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 font-mono-digits text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                        {row.label}
-                      </div>
-                      <div className="col-span-8 divide-y divide-[#e2e8f0] dark:divide-[#262B36]">
-                        {row.vals.map((val, idx) => (
-                          <div
-                            key={idx}
-                            className="px-3 py-0.5 text-center font-mono-digits text-base font-semibold tracking-wider"
-                          >
-                            {val || row.placeholder}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Bottom Derived Slip Rows: B, C, D, F, I, N */}
-                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554]">
-                    {slipBottomPosts.map((post) => {
-                      const code = effectivePosts[post];
-                      const isActive = activePostHighlight === post;
-                      const isFin = post === 'F' || post === 'I' || post === 'N';
-                      // F/I/N read from the 2nd/3rd/4th station. A weekday with fewer stations
-                      // (Mon-Fri have 3, only Saturday has 4) has no number for them: say so,
-                      // instead of showing the same dots as "result not entered yet".
-                      const finOrder = post === 'F' ? 1 : post === 'I' ? 2 : post === 'N' ? 3 : 0;
-                      const noStation = isFin && finOrder >= activePmStationIds.length;
-                      return (
-                        <div
-                          key={post}
-                          onMouseEnter={() => setHoveredPost(post)}
-                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
-                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
-                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
-                            isActive
-                              ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
-                              : isFin
-                              ? 'bg-[#fafbfc] dark:bg-[#161920]'
-                              : ''
-                          }`}
-                        >
-                          <div className="col-span-4 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-1 font-mono-digits text-xl font-bold">
-                            {POST_LABELS[post].short}
-                          </div>
-                          {noStation ? (
-                            <div
-                              className="col-span-8 flex flex-col items-center justify-center py-1 text-[var(--text-muted)]"
-                              title={bi(
-                                `No station ${finOrder + 1} today`,
-                                `ថ្ងៃនេះគ្មានខេត្តទី ${finOrder + 1}`,
-                                lang
-                              )}
-                            >
-                              <span className="font-mono-digits text-xl font-bold leading-none">—</span>
-                              <span className="km-label text-[10px] font-medium leading-tight">
-                                {bi(
-                                  `No station ${finOrder + 1} today (${activePmStationIds.length} draw)`,
-                                  `គ្មានខេត្តទី ${finOrder + 1} ថ្ងៃនេះ (មាន ${activePmStationIds.length})`,
-                                  lang
-                                )}
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-xl font-bold tracking-wider">
-                              {code.twoDigit || '••'}-{code.threeDigit || '•••'}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                /* 6:30 PM Printed Slip Layout */
-                <>
-                  <div className="flex items-center justify-between border-b border-[#374151] dark:border-[#3b4554] bg-[#fafbfc] dark:bg-[#161920] px-3 py-1.5">
-                    <span className="font-mono-digits text-sm font-bold tracking-wider">6:30PM</span>
-                    <span className="font-mono-digits text-xs text-[#4b5563] dark:text-[#9CA3AF]">
-                      XSMB · {formatDdMmYyyy(selectedDate)}
-                    </span>
-                  </div>
-
-                  {/* Top Block A: 4x 2D (G.7) on left, 3x 3D (G.6) on right */}
-                  <div
-                    onMouseEnter={() => setHoveredPost('A')}
-                    onMouseLeave={() => setHoveredPost((prev) => (prev === 'A' ? null : prev))}
-                    onClick={() => setSelectedPost((prev) => (prev === 'A' ? null : 'A'))}
-                    className={`grid grid-cols-12 border-b border-[#374151] dark:border-[#3b4554] cursor-pointer ${
-                      activePostHighlight === 'A'
-                        ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]'
-                        : ''
-                    }`}
-                  >
-                    <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] font-mono-digits text-2xl font-bold">
-                      A
-                    </div>
-                    <div className="col-span-9 divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
-                      {[0, 1, 2, 3].map((rowIdx) => {
-                        const val2 = effectivePosts.A.twoDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.twoDigit : '') ?? '';
-                        const val3 = rowIdx < 3 ? (effectivePosts.A.threeDigits?.[rowIdx] ?? (rowIdx === 0 ? effectivePosts.A.threeDigit : '') ?? '') : '';
-                        return (
-                          <div className="grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits text-lg font-bold">
-                            <div className="py-0.5 text-center">
-                              {val2 || '••'}
-                            </div>
-                            <div className="py-0.5 text-center">
-                              {rowIdx < 3 ? (val3 || '•••') : ''}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* B, C, D rows */}
-                  <div className="divide-y divide-[#374151] dark:divide-[#3b4554] border-b border-[#374151] dark:border-[#3b4554]">
-                    {slipBottomPosts.map((post) => {
-                      const code = effectivePosts[post];
-                      const isActive = activePostHighlight === post;
-                      return (
-                        <div
-                          key={post}
-                          onMouseEnter={() => setHoveredPost(post)}
-                          onMouseLeave={() => setHoveredPost((prev) => (prev === post ? null : prev))}
-                          onClick={() => setSelectedPost((prev) => (prev === post ? null : post))}
-                          className={`grid grid-cols-12 cursor-pointer transition-colors ${
-                            isActive ? 'bg-[#0066cc]/12 dark:bg-[rgba(201,168,106,0.18)]' : ''
-                          }`}
-                        >
-                          <div className="col-span-3 flex items-center justify-center border-r border-[#374151] dark:border-[#3b4554] py-0.5 font-mono-digits text-xl font-bold">
-                            {post}
-                          </div>
-                          <div className="col-span-9 grid grid-cols-2 divide-x divide-[#cbd5e1] dark:divide-[#262B36] font-mono-digits text-lg font-bold tracking-wider">
-                            <span className="py-0.5 text-center">{code.twoDigit || '••'}</span>
-                            <span className="py-0.5 text-center">{code.threeDigit || '•••'}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Descending 19 -> 1 sequence rows */}
-                  <div className="max-h-56 overflow-y-auto divide-y divide-[#cbd5e1] dark:divide-[#262B36]">
-                    {EV_SEQUENCE_SLOTS.map((slot) => {
-                      const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
-                      return (
-                        <div key={slot.sequenceNumber} className="grid grid-cols-12 items-center text-sm">
-                          <div className="col-span-3 flex items-center justify-between border-r border-[#374151] dark:border-[#3b4554] px-2 py-0.5 text-[10px] text-[#6b7280] dark:text-[#8B93A1]">
-                            <span>{slot.tierLabel}</span>
-                            <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                              {slot.sequenceNumber}
-                            </span>
-                          </div>
-                          <div className="col-span-9 px-3 py-0.5 text-center font-mono-digits text-base font-semibold tracking-wider">
-                            {val || '•'.repeat(slot.digits)}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
+            {/* Hidden 3-Up A4 Print Container (renders 3 identical slips side-by-side on A4) */}
+            <div id="printable-slip-3up" className="hidden" aria-hidden="true">
+              {[0, 1, 2].map((copyIdx) => (
+                <div key={copyIdx} className="break-inside-avoid">
+                  {renderExtractedSlipBody(true)}
+                </div>
+              ))}
             </div>
 
             {/* Inline Post Override Controls (when toggled or overridden) */}

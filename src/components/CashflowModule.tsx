@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Banknote, CheckCircle2, Printer, RotateCcw } from 'lucide-react';
 import { DailyClosingPrintModal } from './DailyClosingPrintModal';
+import { MoneyFlowSankey } from './charts/MoneyFlowSankey';
 import {
   ALL_POSTS,
   AppSettings,
@@ -412,6 +413,20 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
         )}
       </section>
+
+      {/* Money Flow Sankey Infographic */}
+      <MoneyFlowSankey
+        grossSalesKHR={activeMetrics.grossSalesKHR}
+        discountKHR={activeMetrics.discountTotalKHR}
+        netSalesKHR={activeMetrics.netCollectedKHR}
+        cashCollectedKHR={activeMetrics.cashCollectedKHR}
+        creditIssuedKHR={activeMetrics.creditIssuedKHR}
+        settlementKHR={activeMetrics.totalSettlementKHR}
+        netProfitKHR={activeMetrics.netProfitKHR}
+        isSettled={activeMetrics.isSettled}
+        exchangeRate={rate}
+        languageMode={lang}
+      />
 
       {/* Revenue vs Settlement Chart & Channel/Tier Breakdown */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">

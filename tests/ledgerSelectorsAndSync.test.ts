@@ -67,7 +67,7 @@ test('ledgerDataApi isolates sessions, versions edits, and protects voids', () =
     lines: [linePm.line],
   });
   state = pmSave.nextState;
-  assert.equal(pmSave.savedOrder.id, 'PM-0001');
+  assert.match(pmSave.savedOrder.id, /^PM-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
   assert.equal(pmSave.savedOrder.netTotalKHR, 900);
 
   const lineEv = parseSingleOrderLine('45-2000B', ABCD_POSTS, 'KHR', 4000, 'l2', undefined, 'CHANNEL', 'EV_1830');
@@ -80,14 +80,14 @@ test('ledgerDataApi isolates sessions, versions edits, and protects voids', () =
     lines: [lineEv.line],
   });
   state = evSave.nextState;
-  assert.equal(evSave.savedOrder.id, 'EV-0001');
+  assert.match(evSave.savedOrder.id, /^EV-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
   assert.equal(evSave.savedOrder.netTotalKHR, 1800);
 
   const updatedLineEv = parseSingleOrderLine('45-3000B', ABCD_POSTS, 'KHR', 4000, 'l2', undefined, 'CHANNEL', 'EV_1830');
   assert.ok(updatedLineEv.line);
 
   const evEdit = ledgerDataApi.saveOrder(state, '2026-12-06', 'EV_1830', {
-    editingOrderId: 'EV-0001',
+    editingOrderId: evSave.savedOrder.id,
     buyer,
     paymentMode: 'CREDIT',
     lines: [updatedLineEv.line],
@@ -99,7 +99,7 @@ test('ledgerDataApi isolates sessions, versions edits, and protects voids', () =
   assert.equal(evEdit.savedOrder.netTotalKHR, 2700);
 
   // Paid CASH orders are protected by financial guards; unpaid CREDIT orders void cleanly
-  assert.throws(() => ledgerDataApi.voidOrder(state, 'PM-0001', 'Customer cancelled'));
+  assert.throws(() => ledgerDataApi.voidOrder(state, pmSave.savedOrder.id, 'Customer cancelled'));
 
   const pmUnpaid = ledgerDataApi.saveOrder(state, '2026-12-06', 'PM_1630', {
     editingOrderId: null,
@@ -259,7 +259,7 @@ test('ledgerDataApi.saveOrder generates globally unique order IDs across differe
     lines: [line],
   });
   state = day1.nextState;
-  assert.equal(day1.savedOrder.id, 'PM-0001');
+  assert.match(day1.savedOrder.id, /^PM-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
 
   const day2 = ledgerDataApi.saveOrder(state, '2026-12-07', 'PM_1630', {
     editingOrderId: null,
@@ -268,7 +268,7 @@ test('ledgerDataApi.saveOrder generates globally unique order IDs across differe
     lines: [line],
   });
   state = day2.nextState;
-  assert.equal(day2.savedOrder.id, 'PM-0002');
+  assert.match(day2.savedOrder.id, /^PM-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
   assert.notEqual(day2.savedOrder.id, day1.savedOrder.id);
 
   // Customer ledger across all dates must succeed without duplicate order ID errors

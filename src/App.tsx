@@ -406,150 +406,169 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Compact Institutional Utility Header */}
-        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-4 pb-2 sm:px-6 no-print">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                aria-expanded={mobileNavOpen}
-                aria-controls="mobile-nav-dialog"
-                className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-              >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed((c) => !c)}
-                aria-label={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
-                title={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
-                aria-pressed={!sidebarCollapsed}
-                className="apple-btn-press hidden md:inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-              >
-                {sidebarCollapsed ? (
-                  <>
-                    <PanelLeftOpen className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-                    <span className="km-label hidden lg:inline">{bi('Panel', 'បើកម៉ឺនុយ', lang)}</span>
-                  </>
-                ) : (
-                  <>
-                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                    <span className="km-label hidden lg:inline">{bi('Hide', 'លាក់ម៉ឺនុយ', lang)}</span>
-                  </>
-                )}
-              </button>
-              <div className="min-w-0">
-                <h1 className="apple-display km-label text-base sm:text-lg font-semibold text-[var(--text-primary)]">
-                  {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
-                </h1>
-                {lang === 'BILINGUAL' && activeNav && (
-                  <div className="km-label text-[11px] font-normal text-[var(--text-muted)]">
-                    {activeNav.labelKm}
-                  </div>
-                )}
+        {/* Compact Institutional Utility Header + Embedded Session Controls */}
+        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-[16px] pb-[8px] sm:px-[24px] no-print">
+          <div className="mx-auto max-w-[1440px]">
+            <div className="flex flex-wrap items-center justify-between gap-[10px]">
+              <div className="flex items-center gap-[10px] min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open navigation menu"
+                  aria-expanded={mobileNavOpen}
+                  aria-controls="mobile-nav-dialog"
+                  className="apple-btn-press md:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                >
+                  <Menu className="h-[16px] w-[16px]" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed((c) => !c)}
+                  aria-label={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
+                  title={sidebarCollapsed ? 'Show left panel' : 'Hide left panel'}
+                  aria-pressed={!sidebarCollapsed}
+                  className="apple-btn-press hidden md:inline-flex min-h-[36px] items-center justify-center gap-[6px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-[10px] text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  {sidebarCollapsed ? (
+                    <>
+                      <PanelLeftOpen className="h-[15px] w-[15px] text-[var(--accent-primary)]" aria-hidden="true" />
+                      <span className="km-label hidden lg:inline">{bi('Panel', 'បើកម៉ឺនុយ', lang)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <PanelLeftClose className="h-[15px] w-[15px]" aria-hidden="true" />
+                      <span className="km-label hidden lg:inline">{bi('Hide', 'លាក់ម៉ឺនុយ', lang)}</span>
+                    </>
+                  )}
+                </button>
+                <div className="min-w-0">
+                  <h1 className="apple-display km-label text-[16px] sm:text-[18px] font-semibold text-[var(--text-primary)]">
+                    {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
+                  </h1>
+                  {lang === 'BILINGUAL' && activeNav && (
+                    <div className="km-label text-[11px] font-normal text-[var(--text-muted)]">
+                      {activeNav.labelKm}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* Global Controls: Save Status, Language, Theme, Scale, Contrast */}
-            <div className="flex flex-wrap items-center gap-2">
-              <SaveStatusBadge
-                sync={syncSnapshot}
-                languageMode={lang}
-                onRetry={handleRetrySync}
-              />
+              {/* Global Controls: Fixed px sizing so scaling never shifts buttons under the cursor */}
+              <div className="flex flex-wrap items-center gap-[8px]">
+                <SaveStatusBadge
+                  sync={syncSnapshot}
+                  languageMode={lang}
+                  onRetry={handleRetrySync}
+                />
 
-              <div
-                role="group"
-                aria-label="Language Display Toggle"
-                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5"
-              >
-                {(
-                  [
-                    { id: 'KM', label: 'ខ្មែរ' },
-                    { id: 'EN', label: 'EN' },
-                    { id: 'BILINGUAL', label: 'BOTH' },
-                  ] as Array<{ id: LanguageMode; label: string }>
-                ).map((mode) => {
-                  const active = lang === mode.id;
-                  return (
+                <div
+                  role="group"
+                  aria-label="Language Display Toggle"
+                  className="inline-flex items-center gap-[2px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-[2px]"
+                >
+                  {(
+                    [
+                      { id: 'KM', label: 'ខ្មែរ' },
+                      { id: 'EN', label: 'EN' },
+                      { id: 'BILINGUAL', label: 'BOTH' },
+                    ] as Array<{ id: LanguageMode; label: string }>
+                  ).map((mode) => {
+                    const active = lang === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => updateSettings({ languageMode: mode.id })}
+                        aria-pressed={active}
+                        className={`apple-btn-press min-h-[32px] rounded-[6px] px-[10px] py-[2px] text-[11px] font-semibold whitespace-nowrap ${
+                          active
+                            ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}
+                  aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                  title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                  aria-pressed={isDark}
+                  className="apple-btn-press min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] dark:text-[#C9A86A] hover:bg-[var(--bg-subtle)] shrink-0"
+                >
+                  {isDark ? <Sun className="h-[15px] w-[15px]" aria-hidden="true" /> : <Moon className="h-[15px] w-[15px]" aria-hidden="true" />}
+                </button>
+
+                <div
+                  role="group"
+                  aria-label="Display Size Switcher"
+                  className="inline-flex items-center gap-[2px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-[2px]"
+                >
+                  <Eye
+                    className="ml-[6px] mr-[2px] h-[14px] w-[14px] text-[var(--text-muted)] hidden sm:block"
+                    aria-hidden="true"
+                  />
+                  {(['75', '100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
                     <button
-                      key={mode.id}
+                      key={sc}
                       type="button"
-                      onClick={() => updateSettings({ languageMode: mode.id })}
-                      aria-pressed={active}
-                      className={`apple-btn-press min-h-[36px] rounded-[5px] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-                        active
-                          ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
+                      onClick={() => updateSettings({ displayScale: sc })}
+                      aria-pressed={settings.displayScale === sc}
+                      className={`apple-btn-press min-h-[32px] rounded-[6px] px-[8px] py-[2px] text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                        settings.displayScale === sc
+                          ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {mode.label}
+                      {sc}%
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => updateSettings({ highContrast: !settings.highContrast })}
+                  aria-pressed={settings.highContrast}
+                  className={`apple-btn-press min-h-[36px] inline-flex items-center gap-[6px] rounded-[8px] border px-[10px] py-[4px] text-[11px] font-semibold whitespace-nowrap ${
+                    settings.highContrast
+                      ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  <Contrast className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
+                  <span className="km-label hidden sm:inline">
+                    {bi('Contrast', 'កម្រិតច្បាស់', lang)}
+                  </span>
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}
-                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                aria-pressed={isDark}
-                className="apple-btn-press min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] dark:text-[#C9A86A] hover:bg-[var(--bg-subtle)] shrink-0"
-              >
-                {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-              </button>
-
-              <div
-                role="group"
-                aria-label="Display Size Switcher"
-                className="inline-flex items-center gap-0.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5"
-              >
-                <Eye
-                  className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-[var(--text-muted)] hidden sm:block"
-                  aria-hidden="true"
-                />
-                {(['100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    onClick={() => updateSettings({ displayScale: sc })}
-                    aria-pressed={settings.displayScale === sc}
-                    className={`apple-btn-press min-h-[36px] rounded-[5px] px-2 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap ${
-                      settings.displayScale === sc
-                        ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {sc}%
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => updateSettings({ highContrast: !settings.highContrast })}
-                aria-pressed={settings.highContrast}
-                className={`apple-btn-press min-h-[40px] inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
-                  settings.highContrast
-                    ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-                }`}
-              >
-                <Contrast className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="km-label hidden sm:inline">
-                  {bi('Contrast', 'កម្រិតច្បាស់', lang)}
-                </span>
-              </button>
             </div>
+
+            {activeModule !== 'settings' && (
+              <SessionHeaderBar
+                embedded
+                selectedDate={selectedDate}
+                onChangeDate={setSelectedDate}
+                selectedSession={selectedSession}
+                onChangeSession={setSelectedSession}
+                hostOverrideCutoff={settings.hostOverrideCutoff}
+                onToggleHostOverride={() =>
+                  updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
+                }
+                activeOrderCount={activeSessionOrderCount}
+                languageMode={lang}
+              />
+            )}
           </div>
         </header>
 
         {/* Main Viewport */}
         <main className="app-main-pad mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
           <AppErrorBoundary key={activeModule}>
+            <div key={activeModule} className="module-enter space-y-4">
             <Suspense
               fallback={
                 <div
@@ -561,21 +580,6 @@ export default function App() {
                 </div>
               }
             >
-              {activeModule !== 'settings' && activeModule !== 'cashflow' && (
-                <SessionHeaderBar
-                  selectedDate={selectedDate}
-                  onChangeDate={setSelectedDate}
-                  selectedSession={selectedSession}
-                  onChangeSession={setSelectedSession}
-                  hostOverrideCutoff={settings.hostOverrideCutoff}
-                  onToggleHostOverride={() =>
-                    updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
-                  }
-                  activeOrderCount={activeSessionOrderCount}
-                  languageMode={lang}
-                />
-              )}
-
               {(activeModule === 'pos' || activeModule === 'settlement') && (
                 <DashboardSummary
                   orders={orders}
@@ -584,24 +588,6 @@ export default function App() {
                   selectedSession={selectedSession}
                   settings={settings}
                 />
-              )}
-
-              {activeModule === 'cashflow' && (
-                <div className="ledger-card flex flex-wrap items-center gap-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 no-print">
-                  <label
-                    htmlFor="cashflow-date-picker"
-                    className="km-label text-[13px] font-medium text-[var(--text-secondary)]"
-                  >
-                    {bi('Ledger Date', 'កាលបរិច្ឆេទរបាយការណ៍', lang)}
-                  </label>
-                  <input
-                    id="cashflow-date-picker"
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                    className="min-h-[40px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1 text-[13px] font-medium text-[var(--text-primary)] tabular-nums focus:border-[var(--focus-ring)] focus:outline-none"
-                  />
-                </div>
               )}
 
               {activeModule === 'pos' && (
@@ -694,6 +680,7 @@ export default function App() {
                 </>
               )}
             </Suspense>
+            </div>
           </AppErrorBoundary>
         </main>
 

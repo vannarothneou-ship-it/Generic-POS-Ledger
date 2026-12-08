@@ -42,6 +42,24 @@ export interface SaveOrderParams {
   rolloverFromOrderId?: string;
 }
 
+const RECEIPT_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function generateRandomOrderSuffix(length: number = 6): string {
+  const bytes = new Uint8Array(length);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < length; i++) {
+    suffix += RECEIPT_ID_ALPHABET[bytes[i] % RECEIPT_ID_ALPHABET.length];
+  }
+  return suffix;
+}
+
 export const ledgerDataApi = {
   loadState(): AppStateSnapshot {
     return repository.loadState();
@@ -134,17 +152,10 @@ export const ledgerDataApi = {
     }
 
     const prefix = SESSION_CONFIGS[selectedSession].codePrefix;
-    const idPattern = new RegExp(`^${prefix}-(\\d+)$`);
     const usedIds = new Set(state.orders.map((o) => o.id));
-    const existingNums = state.orders.map((o) => {
-      const m = o.id.match(idPattern);
-      return m ? Number.parseInt(m[1], 10) : 0;
-    });
-    let nextNum = (existingNums.length > 0 ? Math.max(...existingNums) : 0) + 1;
-    let newId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+    let newId = `${prefix}-${generateRandomOrderSuffix(6)}`;
     while (usedIds.has(newId)) {
-      nextNum += 1;
-      newId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+      newId = `${prefix}-${generateRandomOrderSuffix(6)}`;
     }
 
     const newOrder: BatchOrder = {

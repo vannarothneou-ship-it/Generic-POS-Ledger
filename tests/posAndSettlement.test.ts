@@ -203,10 +203,10 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
   assert.equal(groups[1].headerLabel, '(C D)');
   assert.equal(groups[2].headerLabel, '(Lo · ឡូ)');
 
-  assert.equal(formatReceiptLineLeft(batch.lines[0]), '542 x 500');
-  assert.equal(formatReceiptLineLeft(batch.lines[1]), '456x(6) x 500');
-  assert.equal(formatReceiptLineLeft(batch.lines[2]), '34 x 1,000');
-  assert.equal(formatReceiptLineLeft(batch.lines[3]), '68 x 500');
+  assert.equal(formatReceiptLineLeft(batch.lines[0]), '542 - 500');
+  assert.equal(formatReceiptLineLeft(batch.lines[1]), '456x(6) - 500');
+  assert.equal(formatReceiptLineLeft(batch.lines[2]), '34 - 1,000');
+  assert.equal(formatReceiptLineLeft(batch.lines[3]), '68 - 500');
 
   const computed = computeBatchBreakdownTotals(batch.lines, 20);
   const discountedOrder: BatchOrder = {
@@ -237,8 +237,8 @@ test('Receipt formatter: groups lines by canonical post or Lo (ឡូ) and forma
   assert.ok(txtDiscounted.includes('(A B C D F I N)'));
   assert.ok(txtDiscounted.includes('(C D)'));
   assert.ok(txtDiscounted.includes('(Lo · ឡូ)'));
-  assert.ok(txtDiscounted.includes('  542 x 500'));
-  assert.ok(txtDiscounted.includes('  456x(6) x 500'));
+  assert.ok(txtDiscounted.includes('  542 - 500'));
+  assert.ok(txtDiscounted.includes('  456x(6) - 500'));
   assert.ok(txtDiscounted.includes('Gross: 35,500 ៛ | Disc (20%): -7,100 ៛'));
   assert.ok(txtDiscounted.includes('TOTAL · CREDIT · ជំពាក់'));
   assert.ok(txtDiscounted.includes('28,400 ៛ · $7.10'));

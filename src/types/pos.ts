@@ -100,7 +100,7 @@ export interface LoPoolEntry {
   sources: Array<{ tier: BatchTierKey; index: number; fullCode: string }>;
 }
 
-export type DisplayScale = '100' | '125' | '150' | '175';
+export type DisplayScale = '75' | '100' | '125' | '150' | '175';
 export type CurrencyDisplay = 'KHR' | 'USD' | 'BOTH';
 export type LanguageMode = 'BILINGUAL' | 'EN' | 'KM';
 

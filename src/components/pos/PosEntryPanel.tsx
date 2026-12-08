@@ -174,8 +174,347 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
         </div>
       )}
 
+      {/* Target Posts Selector moved to top for rapid numpad/iPad entry */}
+      <div className="mt-3.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="km-label text-[13px] font-medium text-[var(--text-secondary)]">
+            {bi('Target Posts', 'ជ្រើសរើសប៉ុស្តិ៍', lang)}{' '}
+            <span className="font-mono-digits text-[11px] text-[var(--text-muted)]">
+              ({targetMode === 'LO'
+                ? `Lo · 2D×${loSlot2D} / 3D×${loSlot3D}`
+                : `${selectedPosts.length} ${bi('active', 'សកម្ម', lang)}`})
+            </span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onSelectPresetPosts([...ABCD_POSTS])}
+              className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+            >
+              {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
+            </button>
+            {selectedSession === 'PM_1630' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectPresetPosts([...FIN_POSTS])}
+                  className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+                >
+                  FIN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPresetPosts([...sessionPosts])}
+                  className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+                >
+                  {bi('All (7)', 'ទាំង ៧', lang)}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div
+          className={`grid gap-1.5 ${
+            selectedSession === 'PM_1630' ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
+        >
+          {sessionPosts.map((post) => {
+            const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
+            return (
+              <button
+                key={post}
+                type="button"
+                onClick={() => onTogglePost(post)}
+                aria-pressed={active}
+                title={POST_LABELS[post].en}
+                className={`apple-btn-press km-label min-h-[46px] rounded-[6px] border px-2 text-base font-bold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {POST_LABELS[post].short}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={onToggleTargetLo}
+            aria-pressed={targetMode === 'LO'}
+            title={`Lo (ឡូ) · 2D×${loSlot2D} / 3D×${loSlot3D}`}
+            className={`apple-btn-press min-h-[46px] rounded-[6px] border px-2 text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight ${
+              targetMode === 'LO'
+                ? 'border-[#0F766E] bg-[#0F766E] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>Lo</span>
+            <span className="font-mono-digits text-[10px] opacity-85">
+              {loSlot2D}/{loSlot3D}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Shorthand Multi-Line Textarea + Docked Symbol Helper Bar */}
+      <div className="mt-4">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="shorthand-batch-input"
+            className="km-label text-[13px] font-medium text-[var(--text-secondary)]"
+          >
+            {bi('Batch Shorthand Entry', 'បញ្ចូលលេខជាបណ្តុំ', lang)}
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              title={bi('Default currency for plain numbers without $', 'រូបិយប័ណ្ណលំនាំដើមសម្រាប់លេខគ្មាន $', lang)}
+              className="inline-flex rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-[11px] font-semibold"
+            >
+              <button
+                type="button"
+                aria-pressed={inputCurrency === 'KHR'}
+                onClick={() => onChangeInputCurrency('KHR')}
+                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
+                  inputCurrency === 'KHR'
+                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                KHR ៛
+              </button>
+              <button
+                type="button"
+                aria-pressed={inputCurrency === 'USD'}
+                onClick={() => onChangeInputCurrency('USD')}
+                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
+                  inputCurrency === 'USD'
+                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                USD $
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label={bi('Undo last batch edit', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
+              title={bi('Undo last edit (Ctrl/⌘ + Z)', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
+              className="apple-btn-press pos-compact-btn km-label h-7 inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Undo2 className="h-3 w-3" aria-hidden="true" />
+              <span>{bi('Undo', 'ត្រឡប់', lang)}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLoadSample}
+              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[#005bb5] dark:text-[#C9A86A]"
+            >
+              {bi('Sample', 'គំរូ', lang)}
+            </button>
+            <button
+              type="button"
+              onClick={onClearInput}
+              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)]"
+            >
+              {bi('Clear', 'សម្អាត', lang)}
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          ref={textareaRef}
+          id="shorthand-batch-input"
+          aria-label={bi('Batch ticket shorthand entry', 'ប្រអប់បញ្ចូលលេខជាបណ្តុំ', lang)}
+          rows={6}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          value={rawText}
+          onChange={onShorthandInputChange}
+          onKeyDown={onShorthandKeyDown}
+          aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
+          aria-describedby="pos-shortcut-hint"
+          placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
+          className="font-mono-digits block w-full rounded-t-[6px] rounded-b-none border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-lg sm:text-xl font-bold tracking-wide leading-relaxed text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:bg-[var(--bg-surface)] focus:outline-none"
+        />
+
+        {/* Seamlessly Docked Symbol Helper Bar */}
+        <div className="rounded-b-[6px] border border-t-0 border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {[
+                { label: '000', insert: '000', hint: 'Fast 000' },
+                { label: 'x (Perm)', insert: 'x', hint: 'Expand permutations (/ or *)' },
+                { label: '- (Bet)', insert: '-', hint: 'Number-Bet separator' },
+                { label: '~ (Seq)', insert: '~', hint: 'Sequence e.g. 20~29-500' },
+                { label: '$', insert: '$', hint: 'USD unit bet' },
+              ].map((btn) => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  title={btn.hint}
+                  onClick={() => onInsertTokenAtCursor(btn.insert)}
+                  className="apple-btn-press pos-compact-btn h-7 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-digits text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+            <span id="pos-shortcut-hint" className="km-label text-[11px] font-mono-digits text-[var(--text-muted)]">
+              {bi(
+                'F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter issue',
+                'F2 ចូលវាយ · Esc ចេញ · / ឬ * → x · Ctrl/⌘ + Enter ចេញវិក្កយបត្រ',
+                lang
+              )}
+            </span>
+          </div>
+        </div>
+
+        {/* Live Validation & Pinned Posts Status Bar */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-mono-digits">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="km-label font-semibold text-[var(--status-success-fg)]">
+              {activeLines.length} {bi(activeLines.length === 1 ? 'valid line' : 'valid lines', 'ជួរត្រឹមត្រូវ', lang)}
+            </span>
+            {parsedErrors.length > 0 && !manualLinesOverride && (
+              <span className="km-label font-semibold text-[var(--status-danger-fg)]">
+                {parsedErrors.length} {bi('invalid', 'ខុសទម្រង់', lang)}
+              </span>
+            )}
+            <span className="km-label text-[var(--text-muted)]">
+              {totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
+            </span>
+          </div>
+          <span className="km-label rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            {bi('Pin Posts', 'ប៉ុស្តិ៍ជាប់', lang)}:{' '}
+            {pinnedMode === 'LO'
+              ? `Lo (2D×${loSlot2D}/3D×${loSlot3D})`
+              : pinnedPosts.map(formatPostBadge).join('') || '—'}
+          </span>
+        </div>
+
+        {/* Inline Per-Line Parse Preview & Line-Level Errors */}
+        {parsedResults.length > 0 && !manualLinesOverride && (
+          <div
+            aria-label={bi('Inline line-by-line parse preview', 'ការមើលលទ្ធផលបំបែកតាមជួរ', lang)}
+            aria-live="polite"
+            className="mt-2 max-h-44 overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] divide-y divide-[var(--border-hairline)] text-xs"
+          >
+            {parsedResults.map((res) => {
+              if (res.isHeaderOnly) {
+                return (
+                  <div
+                    key={`prev_${res.lineNumber}`}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-[var(--text-muted)]"
+                  >
+                    <span className="font-mono-digits">
+                      L{res.lineNumber} · {res.rawLine}
+                    </span>
+                    <span className="km-label status-badge">
+                      {res.headerPosts
+                        ? `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: ${res.headerPosts.map(formatPostBadge).join('')}`
+                        : `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: Lo`}
+                    </span>
+                  </div>
+                );
+              }
+              if (res.error) {
+                return (
+                  <div
+                    key={`prev_${res.lineNumber}`}
+                    role="alert"
+                    className="flex flex-wrap items-start justify-between gap-2 bg-[var(--status-danger-bg)] px-2.5 py-1.5 text-[var(--status-danger-fg)]"
+                  >
+                    <span className="font-mono-digits font-semibold">
+                      {bi('Line', 'ជួរ', lang)} {res.lineNumber} (“{res.rawLine}”)
+                    </span>
+                    <span className="km-label font-medium">{res.error}</span>
+                  </div>
+                );
+              }
+              if (!res.line) return null;
+              const line = res.line;
+              const slots =
+                line.allocationMode === 'LO'
+                  ? line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)
+                  : line.posts.length;
+              const qty = line.expandedNumbers.length * slots;
+              const amtLabel =
+                line.currency === 'USD'
+                  ? `${line.originalAmount}$`
+                  : `${line.originalAmount.toLocaleString('en-US')}៛`;
+              const channelLabel =
+                line.allocationMode === 'LO'
+                  ? `Lo ${line.skuTier === 'TIER_3' ? '3D' : '2D'}×${slots}`
+                  : line.posts.map(formatPostBadge).join('') || '—';
+
+              return (
+                <div
+                  key={`prev_${res.lineNumber}`}
+                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 text-[11px]"
+                >
+                  <div className="flex items-center gap-2 font-mono-digits">
+                    <span className="text-[var(--text-muted)]">L{res.lineNumber}</span>
+                    <span className="font-medium text-[var(--text-primary)]">{line.normalizedCode}</span>
+                    <span className="text-[var(--text-muted)]">
+                      {line.expandedNumbers.length}×{slots} ({qty} {bi('bets', 'ក្បាល', lang)})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono-digits">
+                    <span className="text-[var(--text-secondary)]">
+                      {amtLabel} · {channelLabel}
+                    </span>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {formatKHR(line.lineGrossKHR)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {parsedErrors.length > 0 && manualLinesOverride && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mt-2 rounded-[6px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs text-[var(--status-danger-fg)] space-y-1"
+          >
+            {parsedErrors.map((err) => (
+              <div key={err.lineNumber} className="font-medium">
+                {bi('Line', 'ជួរ', lang)} {err.lineNumber} (“{err.rawLine}”): {err.error}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {editingOrderId && (
+          <div className="mt-3">
+            <label
+              htmlFor="edit-revision-reason"
+              className="km-label mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+            >
+              {bi('Revision Note (Audit Trail)', 'មូលហេតុនៃការកែប្រែ', lang)}
+            </label>
+            <input
+              id="edit-revision-reason"
+              type="text"
+              value={editReason}
+              onChange={(e) => onChangeEditReason(e.target.value)}
+              placeholder={bi('e.g. Buyer adjusted bet or post', 'ឧ. អតិថិជនកែទឹកប្រាក់ ឬប៉ុស្តិ៍', lang)}
+              className="h-10 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+            />
+          </div>
+        )}
+      </div>
+
       {/* Buyer / Agent & Payment Mode */}
-      <div className="mt-3.5 space-y-3">
+      <div className="mt-4 space-y-3 border-t border-[var(--border-hairline)] pt-3.5">
         <div>
           <div className="mb-1 flex items-center justify-between gap-2">
             <label
@@ -413,345 +752,6 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           )}
         </div>
       )}
-
-      {/* Target Posts Selector (A, B, C, D, F, I, N + Lo on 4:30 PM; A, B, C, D + Lo on 6:30 PM) */}
-      <div className="mt-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="km-label text-[13px] font-medium text-[var(--text-secondary)]">
-            {bi('Target Posts', 'ជ្រើសរើសប៉ុស្តិ៍', lang)}{' '}
-            <span className="font-mono-digits text-[11px] text-[var(--text-muted)]">
-              ({targetMode === 'LO'
-                ? `Lo · 2D×${loSlot2D} / 3D×${loSlot3D}`
-                : `${selectedPosts.length} ${bi('active', 'សកម្ម', lang)}`})
-            </span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onSelectPresetPosts([...ABCD_POSTS])}
-              className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-            >
-              {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
-            </button>
-            {selectedSession === 'PM_1630' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onSelectPresetPosts([...FIN_POSTS])}
-                  className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                >
-                  FIN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectPresetPosts([...sessionPosts])}
-                  className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                >
-                  {bi('All (7)', 'ទាំង ៧', lang)}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`grid gap-1.5 ${
-            selectedSession === 'PM_1630' ? 'grid-cols-4' : 'grid-cols-5'
-          }`}
-        >
-          {sessionPosts.map((post) => {
-            const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
-            return (
-              <button
-                key={post}
-                type="button"
-                onClick={() => onTogglePost(post)}
-                aria-pressed={active}
-                title={POST_LABELS[post].en}
-                className={`apple-btn-press km-label min-h-[46px] rounded-[6px] border px-2 text-base font-bold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {POST_LABELS[post].short}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={onToggleTargetLo}
-            aria-pressed={targetMode === 'LO'}
-            title={`Lo (ឡូ) · 2D×${loSlot2D} / 3D×${loSlot3D}`}
-            className={`apple-btn-press min-h-[46px] rounded-[6px] border px-2 text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight ${
-              targetMode === 'LO'
-                ? 'border-[#0F766E] bg-[#0F766E] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <span>Lo</span>
-            <span className="font-mono-digits text-[10px] opacity-85">
-              {loSlot2D}/{loSlot3D}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Shorthand Multi-Line Textarea + Docked Symbol Helper Bar (No Quick Bet strip) */}
-      <div className="mt-4">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor="shorthand-batch-input"
-            className="km-label text-[13px] font-medium text-[var(--text-secondary)]"
-          >
-            {bi('Batch Shorthand Entry', 'បញ្ចូលលេខជាបណ្តុំ', lang)}
-          </label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div
-              title={bi('Default currency for plain numbers without $', 'រូបិយប័ណ្ណលំនាំដើមសម្រាប់លេខគ្មាន $', lang)}
-              className="inline-flex rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-[11px] font-semibold"
-            >
-              <button
-                type="button"
-                aria-pressed={inputCurrency === 'KHR'}
-                onClick={() => onChangeInputCurrency('KHR')}
-                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
-                  inputCurrency === 'KHR'
-                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                KHR ៛
-              </button>
-              <button
-                type="button"
-                aria-pressed={inputCurrency === 'USD'}
-                onClick={() => onChangeInputCurrency('USD')}
-                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
-                  inputCurrency === 'USD'
-                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                USD $
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              aria-label={bi('Undo last batch edit', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
-              title={bi('Undo last edit (Ctrl/⌘ + Z)', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
-              className="apple-btn-press pos-compact-btn km-label h-7 inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Undo2 className="h-3 w-3" aria-hidden="true" />
-              <span>{bi('Undo', 'ត្រឡប់', lang)}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onLoadSample}
-              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[#005bb5] dark:text-[#C9A86A]"
-            >
-              {bi('Sample', 'គំរូ', lang)}
-            </button>
-            <button
-              type="button"
-              onClick={onClearInput}
-              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)]"
-            >
-              {bi('Clear', 'សម្អាត', lang)}
-            </button>
-          </div>
-        </div>
-
-        <textarea
-          ref={textareaRef}
-          id="shorthand-batch-input"
-          aria-label={bi('Batch ticket shorthand entry', 'ប្រអប់បញ្ចូលលេខជាបណ្តុំ', lang)}
-          rows={6}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          value={rawText}
-          onChange={onShorthandInputChange}
-          onKeyDown={onShorthandKeyDown}
-          aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
-          aria-describedby="pos-shortcut-hint"
-          placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
-          className="font-mono-digits block w-full rounded-t-[6px] rounded-b-none border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-base font-medium leading-relaxed text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:bg-[var(--bg-surface)] focus:outline-none"
-        />
-
-        {/* Seamlessly Docked Symbol Helper Bar */}
-        <div className="rounded-b-[6px] border border-t-0 border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                { label: '000', insert: '000', hint: 'Fast 000' },
-                { label: 'x (Perm)', insert: 'x', hint: 'Expand permutations (/ or *)' },
-                { label: '- (Bet)', insert: '-', hint: 'Number-Bet separator' },
-                { label: '~ (Seq)', insert: '~', hint: 'Sequence e.g. 20~29-500' },
-                { label: '$', insert: '$', hint: 'USD unit bet' },
-              ].map((btn) => (
-                <button
-                  key={btn.label}
-                  type="button"
-                  title={btn.hint}
-                  onClick={() => onInsertTokenAtCursor(btn.insert)}
-                  className="apple-btn-press pos-compact-btn h-7 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-digits text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-            <span id="pos-shortcut-hint" className="km-label text-[11px] font-mono-digits text-[var(--text-muted)]">
-              {bi(
-                'F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter issue',
-                'F2 ចូលវាយ · Esc ចេញ · / ឬ * → x · Ctrl/⌘ + Enter ចេញវិក្កយបត្រ',
-                lang
-              )}
-            </span>
-          </div>
-        </div>
-
-        {/* Live Validation & Pinned Posts Status Bar */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-mono-digits">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="km-label font-semibold text-[var(--status-success-fg)]">
-              {activeLines.length} {bi(activeLines.length === 1 ? 'valid line' : 'valid lines', 'ជួរត្រឹមត្រូវ', lang)}
-            </span>
-            {parsedErrors.length > 0 && !manualLinesOverride && (
-              <span className="km-label font-semibold text-[var(--status-danger-fg)]">
-                {parsedErrors.length} {bi('invalid', 'ខុសទម្រង់', lang)}
-              </span>
-            )}
-            <span className="km-label text-[var(--text-muted)]">
-              {totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
-            </span>
-          </div>
-          <span className="km-label rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-            {bi('Pin Posts', 'ប៉ុស្តិ៍ជាប់', lang)}:{' '}
-            {pinnedMode === 'LO'
-              ? `Lo (2D×${loSlot2D}/3D×${loSlot3D})`
-              : pinnedPosts.map(formatPostBadge).join('') || '—'}
-          </span>
-        </div>
-
-        {/* Inline Per-Line Parse Preview & Line-Level Errors */}
-        {parsedResults.length > 0 && !manualLinesOverride && (
-          <div
-            aria-label={bi('Inline line-by-line parse preview', 'ការមើលលទ្ធផលបំបែកតាមជួរ', lang)}
-            aria-live="polite"
-            className="mt-2 max-h-44 overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] divide-y divide-[var(--border-hairline)] text-xs"
-          >
-            {parsedResults.map((res) => {
-              if (res.isHeaderOnly) {
-                return (
-                  <div
-                    key={`prev_${res.lineNumber}`}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-[var(--text-muted)]"
-                  >
-                    <span className="font-mono-digits">
-                      L{res.lineNumber} · {res.rawLine}
-                    </span>
-                    <span className="km-label status-badge">
-                      {res.headerPosts
-                        ? `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: ${res.headerPosts.map(formatPostBadge).join('')}`
-                        : `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: Lo`}
-                    </span>
-                  </div>
-                );
-              }
-              if (res.error) {
-                return (
-                  <div
-                    key={`prev_${res.lineNumber}`}
-                    role="alert"
-                    className="flex flex-wrap items-start justify-between gap-2 bg-[var(--status-danger-bg)] px-2.5 py-1.5 text-[var(--status-danger-fg)]"
-                  >
-                    <span className="font-mono-digits font-semibold">
-                      {bi('Line', 'ជួរ', lang)} {res.lineNumber} (“{res.rawLine}”)
-                    </span>
-                    <span className="km-label font-medium">{res.error}</span>
-                  </div>
-                );
-              }
-              if (!res.line) return null;
-              const line = res.line;
-              const slots =
-                line.allocationMode === 'LO'
-                  ? line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)
-                  : line.posts.length;
-              const qty = line.expandedNumbers.length * slots;
-              const amtLabel =
-                line.currency === 'USD'
-                  ? `${line.originalAmount}$`
-                  : `${line.originalAmount.toLocaleString('en-US')}៛`;
-              const channelLabel =
-                line.allocationMode === 'LO'
-                  ? `Lo ${line.skuTier === 'TIER_3' ? '3D' : '2D'}×${slots}`
-                  : line.posts.map(formatPostBadge).join('') || '—';
-
-              return (
-                <div
-                  key={`prev_${res.lineNumber}`}
-                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 text-[11px]"
-                >
-                  <div className="flex items-center gap-2 font-mono-digits">
-                    <span className="text-[var(--text-muted)]">L{res.lineNumber}</span>
-                    <span className="font-medium text-[var(--text-primary)]">{line.normalizedCode}</span>
-                    <span className="text-[var(--text-muted)]">
-                      {line.expandedNumbers.length}×{slots} ({qty} {bi('bets', 'ក្បាល', lang)})
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 font-mono-digits">
-                    <span className="text-[var(--text-secondary)]">
-                      {amtLabel} · {channelLabel}
-                    </span>
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {formatKHR(line.lineGrossKHR)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {parsedErrors.length > 0 && manualLinesOverride && (
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="mt-2 rounded-[6px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs text-[var(--status-danger-fg)] space-y-1"
-          >
-            {parsedErrors.map((err) => (
-              <div key={err.lineNumber} className="font-medium">
-                {bi('Line', 'ជួរ', lang)} {err.lineNumber} (“{err.rawLine}”): {err.error}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {editingOrderId && (
-          <div className="mt-3">
-            <label
-              htmlFor="edit-revision-reason"
-              className="km-label mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-            >
-              {bi('Revision Note (Audit Trail)', 'មូលហេតុនៃការកែប្រែ', lang)}
-            </label>
-            <input
-              id="edit-revision-reason"
-              type="text"
-              value={editReason}
-              onChange={(e) => onChangeEditReason(e.target.value)}
-              placeholder={bi('e.g. Buyer adjusted bet or post', 'ឧ. អតិថិជនកែទឹកប្រាក់ ឬប៉ុស្តិ៍', lang)}
-              className="h-10 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
-            />
-          </div>
-        )}
-      </div>
     </div>
   );
 };

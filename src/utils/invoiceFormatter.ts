@@ -73,7 +73,7 @@ export function formatReceiptChannels(line: OrderLine): string {
 
 export function formatReceiptLineLeft(line: OrderLine): string {
   const permCount = line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : '';
-  return `${line.normalizedCode}${permCount} x ${formatReceiptUnitRate(line)}`;
+  return `${line.normalizedCode}${permCount} - ${formatReceiptUnitRate(line)}`;
 }
 
 function alignReceiptColumns(left: string, right: string, width: number = 38): string {

@@ -145,7 +145,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           ({line.expandedNumbers.length})
                         </span>
                       )}
-                      <span className="mx-1.5 text-[var(--text-muted)]">x</span>
+                      <span className="mx-1.5 text-[var(--text-muted)]">-</span>
                       <span className="font-normal text-[var(--text-secondary)]">
                         {formatReceiptUnitRate(line)}
                       </span>

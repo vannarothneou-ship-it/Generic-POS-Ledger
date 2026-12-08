@@ -9,6 +9,7 @@ import { AccessibleModal } from '../src/components/AccessibleModal.tsx';
 import { DailyClosingPrintModal } from '../src/components/DailyClosingPrintModal.tsx';
 import { PosModule } from '../src/components/PosModule.tsx';
 import { SaveStatusBadge } from '../src/components/SaveStatusBadge.tsx';
+import { SettlementModule } from '../src/components/SettlementModule.tsx';
 import { DEFAULT_SETTINGS } from '../src/data/seedData.ts';
 import type { BuyerProfile, SessionId } from '../src/types/pos.ts';
 import type { SyncQueueSnapshot } from '../src/services/syncQueue.ts';
@@ -217,4 +218,75 @@ test('DailyClosingPrintModal renders accessible report table with matching summa
   assert.ok(q.getByRole('heading', { name: /Daily Closing & Session P&L Report/i }));
   assert.ok(q.getByRole('button', { name: /Print \/ Save PDF/i }));
   await assertZeroAxeViolations(view.baseElement);
+});
+
+test('PosModule breakdown removes +/- steppers, allows row-click canvas editing, and SettlementModule renders 4 stations & 3-up print', async () => {
+  const posView = render(
+    <PosModule
+      selectedDate="2026-12-06"
+      selectedSession="PM_1630"
+      isLocked={false}
+      buyers={[sampleBuyer]}
+      sessionOrders={[]}
+      settings={{ ...DEFAULT_SETTINGS, languageMode: 'EN' }}
+      prefillDraft={null}
+      onClearPrefill={() => {}}
+      onSaveOrder={() => {
+        throw new Error('Not submitted');
+      }}
+      onVoidOrder={() => {}}
+      onViewInvoice={() => {}}
+      onSaveBuyer={() => {}}
+    />
+  );
+
+  // Breakdown uses drag-scrub without -/+ buttons
+  assert.equal(posView.queryByRole('button', { name: /Decrease bet for/i }), null);
+  assert.equal(posView.queryByRole('button', { name: /Increase bet for/i }), null);
+  assert.ok(posView.getByLabelText('Unit bet for 213x'));
+
+  // Clicking the row (non-button cell area) opens the inline canvas editor
+  const rowEl = posView.getByRole('button', { name: 'Edit line 213x' }).closest('tr');
+  assert.ok(rowEl);
+  const subtotalCell = rowEl.querySelectorAll('td')[2];
+  assert.ok(subtotalCell);
+  fireEvent.click(subtotalCell);
+  assert.ok(posView.getByLabelText('Edit shorthand for 213x'));
+  await assertZeroAxeViolations(posView.container);
+  posView.unmount();
+
+  // SettlementModule: 4:30 PM on a Monday still shows 4 stations (S1..S4) + 3-up print container
+  const pmSettle = render(
+    <SettlementModule
+      selectedDate="2026-12-07"
+      selectedSession="PM_1630"
+      sessionOrders={[]}
+      windowResult={undefined}
+      settings={{ ...DEFAULT_SETTINGS, languageMode: 'EN' }}
+      onSaveWindowResult={() => {}}
+      onMarkSettlementCleared={() => {}}
+      onRolloverToEvening={() => {}}
+    />
+  );
+  assert.ok(pmSettle.getByLabelText('Station S4 name'));
+  assert.ok(pmSettle.getByRole('button', { name: /3-Up A4/i }));
+  assert.ok(pmSettle.container.querySelector('#printable-slip-3up'));
+  pmSettle.unmount();
+
+  // SettlementModule: 6:30 PM renders all 19 sequence slots without inner scroll clipping
+  const evSettle = render(
+    <SettlementModule
+      selectedDate="2026-12-07"
+      selectedSession="EV_1830"
+      sessionOrders={[]}
+      windowResult={undefined}
+      settings={{ ...DEFAULT_SETTINGS, languageMode: 'EN' }}
+      onSaveWindowResult={() => {}}
+      onMarkSettlementCleared={() => {}}
+      onRolloverToEvening={() => {}}
+    />
+  );
+  assert.ok(evSettle.getByText('19', { exact: true }));
+  assert.equal(evSettle.getAllByText('G.5', { exact: true }).length, 6);
+  assert.equal(evSettle.container.querySelector('.max-h-56.overflow-y-auto'), null);
 });

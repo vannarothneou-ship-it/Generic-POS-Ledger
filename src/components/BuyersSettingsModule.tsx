@@ -73,6 +73,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
+                  { id: '75', label: 'Compact 75%' },
                   { id: '100', label: 'Standard 100%' },
                   { id: '125', label: 'Large 125%' },
                   { id: '150', label: 'Extra Large 150%' },

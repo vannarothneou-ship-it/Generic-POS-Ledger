@@ -18,11 +18,13 @@ interface Kpi {
   sub?: string;
   hero?: boolean;
   tone?: 'positive' | 'negative';
+  barPct?: number;
+  barTone?: 'success' | 'warning' | 'danger' | 'accent';
 }
 
 /**
- * At-a-glance session numbers. Derived from the same selector as the Cashflow tab,
- * so the two can never disagree. One hero figure (net sales); the rest stay quiet.
+ * At-a-glance session Bento summary. Derived from the same selector as the
+ * Cashflow tab, so the two can never disagree.
  */
 export function DashboardSummary({
   orders,
@@ -51,6 +53,12 @@ export function DashboardSummary({
   if (!metrics) return null;
 
   const settled = metrics.isSettled;
+  const netBase = Math.max(1, metrics.netCollectedKHR);
+  const cashPct = metrics.netCollectedKHR > 0 ? Math.round((metrics.cashCollectedKHR / netBase) * 100) : 0;
+  const creditPct = metrics.netCollectedKHR > 0 ? Math.max(0, 100 - cashPct) : 0;
+  const settlePct = settled && metrics.netCollectedKHR > 0 ? Math.min(100, Math.round((metrics.totalSettlementKHR / netBase) * 100)) : 0;
+  const marginPct = settled && metrics.netCollectedKHR > 0 ? Math.min(100, Math.max(0, Math.round((Math.abs(metrics.netProfitKHR) / netBase) * 100))) : 0;
+
   const kpis: Kpi[] = [
     {
       id: 'net',
@@ -63,53 +71,100 @@ export function DashboardSummary({
       id: 'cash',
       label: bi('Cash collected', 'សាច់ប្រាក់ទទួល', lang),
       value: formatKHR(metrics.cashCollectedKHR),
-      sub: formatUSD(metrics.cashCollectedKHR, rate),
+      sub: `${formatUSD(metrics.cashCollectedKHR, rate)} · ${cashPct}%`,
+      barPct: cashPct,
+      barTone: 'success',
     },
     {
       id: 'credit',
       label: bi('Credit issued', 'ជំពាក់ថ្មី', lang),
       value: formatKHR(metrics.creditIssuedKHR),
-      sub: formatUSD(metrics.creditIssuedKHR, rate),
+      sub: `${formatUSD(metrics.creditIssuedKHR, rate)} · ${creditPct}%`,
+      barPct: creditPct,
+      barTone: 'warning',
     },
     {
       id: 'settle',
       label: bi('Prize settlement', 'ទូទាត់រង្វាន់', lang),
       value: settled ? formatKHR(metrics.totalSettlementKHR) : bi('Pending', 'រង់ចាំ', lang),
       sub: settled
-        ? formatUSD(metrics.totalSettlementKHR, rate)
+        ? `${formatUSD(metrics.totalSettlementKHR, rate)} · ${settlePct}%`
         : bi('Results not confirmed', 'លទ្ធផលមិនទាន់បញ្ជាក់', lang),
+      barPct: settled ? settlePct : 0,
+      barTone: 'warning',
     },
     {
       id: 'margin',
       label: bi('Net margin', 'ចំណេញសុទ្ធ', lang),
       value: settled ? formatKHR(metrics.netProfitKHR) : '—',
-      sub: settled ? formatUSD(metrics.netProfitKHR, rate) : bi('After results', 'បន្ទាប់ពីលទ្ធផល', lang),
+      sub: settled
+        ? `${formatUSD(metrics.netProfitKHR, rate)} · ${marginPct}%`
+        : bi('After results', 'បន្ទាប់ពីលទ្ធផល', lang),
       tone: settled ? (metrics.netProfitKHR >= 0 ? 'positive' : 'negative') : undefined,
+      barPct: settled ? marginPct : 0,
+      barTone: settled && metrics.netProfitKHR < 0 ? 'danger' : 'success',
     },
   ];
+
+  const barColor = (tone?: Kpi['barTone']) => {
+    if (tone === 'success') return 'bg-[#1F8F7A]';
+    if (tone === 'warning') return 'bg-[#D97706]';
+    if (tone === 'danger') return 'bg-[#DC2626]';
+    return 'bg-[var(--accent-primary)]';
+  };
 
   return (
     <section aria-label={bi('Session summary', 'សង្ខេបវគ្គ', lang)} className="no-print">
       <dl className="kpi-rail">
         {kpis.map((kpi) => (
-          <div key={kpi.id} className={`kpi-card ${kpi.hero ? 'kpi-card--hero' : ''}`}>
-            <dt className="km-label text-[12px] font-medium text-[var(--text-secondary)]">{kpi.label}</dt>
-            <dd className="m-0">
-              <div
-                className={`kpi-value mt-1 ${kpi.hero ? 'text-[26px]' : 'text-[18px]'} ${
-                  kpi.tone === 'positive'
-                    ? 'text-[var(--status-success-fg)]'
-                    : kpi.tone === 'negative'
-                      ? 'text-[var(--status-danger-fg)]'
-                      : 'text-[var(--text-primary)]'
-                }`}
-              >
-                {kpi.value}
+          <div key={kpi.id} className={`kpi-card flex flex-col justify-between ${kpi.hero ? 'kpi-card--hero' : 'kpi-card--bento'}`}>
+            <div>
+              <dt className="km-label text-[12px] font-medium text-[var(--text-secondary)]">{kpi.label}</dt>
+              <dd className="m-0">
+                <div
+                  className={`kpi-value mt-1 ${kpi.hero ? 'text-[26px]' : 'text-[18px]'} ${
+                    kpi.tone === 'positive'
+                      ? 'text-[var(--status-success-fg)]'
+                      : kpi.tone === 'negative'
+                        ? 'text-[var(--status-danger-fg)]'
+                        : 'text-[var(--text-primary)]'
+                  }`}
+                >
+                  {kpi.value}
+                </div>
+                {kpi.sub && (
+                  <div className="km-label mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">{kpi.sub}</div>
+                )}
+              </dd>
+            </div>
+
+            {kpi.hero ? (
+              <div className="mt-2.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
+                  <div
+                    className="bg-[#1F8F7A] transition-all duration-300"
+                    style={{ width: `${cashPct}%` }}
+                  />
+                  <div
+                    className="bg-[#D97706] transition-all duration-300"
+                    style={{ width: `${creditPct}%` }}
+                  />
+                </div>
+                <div className="km-label mt-1 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
+                  <span>{bi('Cash', 'លុយសុទ្ធ', lang)} {cashPct}%</span>
+                  <span>{bi('Credit', 'ជំពាក់', lang)} {creditPct}%</span>
+                </div>
               </div>
-              {kpi.sub && (
-                <div className="km-label mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">{kpi.sub}</div>
-              )}
-            </dd>
+            ) : (
+              kpi.barPct !== undefined && (
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${barColor(kpi.barTone)}`}
+                    style={{ width: `${kpi.barPct}%` }}
+                  />
+                </div>
+              )
+            )}
           </div>
         ))}
       </dl>

@@ -3,8 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Minus,
-  Plus,
+  MoveHorizontal,
   Receipt,
   X,
   XCircle,
@@ -100,7 +99,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     pointerId: number;
     lastStepX: number;
     totalMovedX: number;
+    inputEl: HTMLInputElement | null;
   } | null>(null);
+  const [scrubbingLineId, setScrubbingLineId] = useState<string | null>(null);
 
   // Horizontal swipe-left (Delete) / swipe-right (Edit) state per row
   const swipeTrackRef = useRef<{
@@ -110,6 +111,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     startY: number;
     lockedAxis: 'x' | 'y' | null;
   } | null>(null);
+  const suppressRowClickRef = useRef<boolean>(false);
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
 
   // Inline row shorthand edit state
@@ -121,6 +123,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     const clearDrag = () => {
       dragPostRef.current = null;
       betScrubRef.current = null;
+      setScrubbingLineId(null);
     };
     window.addEventListener('pointerup', clearDrag);
     window.addEventListener('pointercancel', clearDrag);
@@ -179,6 +182,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
       }
     }
     if (track.lockedAxis === 'x') {
+      suppressRowClickRef.current = true;
       const clamped = Math.max(-84, Math.min(84, dx));
       setSwipeOffsets((prev) => ({ ...prev, [lineId]: clamped }));
     }
@@ -201,6 +205,27 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     } else if (finalOffset >= 48) {
       openInlineEdit(line);
     }
+    window.setTimeout(() => {
+      suppressRowClickRef.current = false;
+    }, 0);
+  };
+
+  const handleRowClick = (e: React.MouseEvent<HTMLTableRowElement>, line: OrderLine) => {
+    if (suppressRowClickRef.current) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, input, textarea, select, [data-post-chip="true"], [data-bet-scrub="true"]'
+      )
+    ) {
+      return;
+    }
+    if (editingLineId === line.id) {
+      setEditingLineId(null);
+      setEditLineError(null);
+    } else {
+      openInlineEdit(line);
+    }
   };
 
   const handleBetScrubPointerDown = (e: React.PointerEvent<HTMLDivElement>, lineId: string) => {
@@ -208,18 +233,30 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     if (target?.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) {
       return;
     }
+    const inputEl = e.currentTarget.querySelector('input');
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // jsdom or unsupported pointer capture
+    }
     betScrubRef.current = {
       lineId,
       pointerId: e.pointerId,
       lastStepX: e.clientX,
       totalMovedX: 0,
+      inputEl,
     };
   };
 
   const handleBetScrubPointerMove = (e: React.PointerEvent<HTMLDivElement>, lineId: string) => {
     const scrub = betScrubRef.current;
     if (!scrub || scrub.lineId !== lineId || scrub.pointerId !== e.pointerId) return;
-    const STEP_PX = 18;
+    const STEP_PX = 14;
+    const deltaFromStart = Math.abs(e.clientX - scrub.lastStepX);
+    if (deltaFromStart >= 6 && scrubbingLineId !== lineId) {
+      setScrubbingLineId(lineId);
+      scrub.inputEl?.blur();
+    }
     while (e.clientX - scrub.lastStepX >= STEP_PX) {
       onStepLineRate(lineId, 1);
       scrub.lastStepX += STEP_PX;
@@ -236,10 +273,17 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     const scrub = betScrubRef.current;
     if (!scrub || scrub.lineId !== lineId) return;
     const moved = scrub.totalMovedX;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
     betScrubRef.current = null;
-    if (moved >= 18) {
-      const inputEl = e.currentTarget.querySelector('input');
-      inputEl?.blur();
+    setScrubbingLineId((prev) => (prev === lineId ? null : prev));
+    if (moved >= 14) {
+      scrub.inputEl?.blur();
     }
   };
 
@@ -281,9 +325,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             <thead>
               <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <th className="py-2 pr-1.5">{bi('Number', 'លេខ', lang)}</th>
-                <th className="py-2 px-1.5">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
-                <th className="py-2 px-1.5">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
-                <th className="py-2 pl-1.5 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
+                <th className="py-2 px-1.5 w-full">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
+                <th className="py-2 px-1.5 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
+                <th className="py-2 pl-1.5 text-right">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -294,6 +338,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                 const loTierTag = line.skuTier === 'TIER_3' ? '3D' : '2D';
                 const swipeDelta = swipeOffsets[line.id] ?? 0;
                 const isInlineEditing = editingLineId === line.id;
+                const isScrubbing = scrubbingLineId === line.id;
                 const displayAmountValue =
                   amountDrafts[line.id] ??
                   (line.currency === 'USD'
@@ -307,15 +352,17 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                       onPointerMove={(e) => handleRowPointerMove(e, line.id)}
                       onPointerUp={() => handleRowPointerEnd(line)}
                       onPointerCancel={() => handleRowPointerEnd(line)}
+                      onClick={(e) => handleRowClick(e, line)}
                       style={
                         swipeDelta !== 0
                           ? { transform: `translateX(${swipeDelta}px)` }
                           : undefined
                       }
-                      className={`min-h-[54px] transition-colors ${
+                      title={bi('Click row to edit shorthand · Swipe ← to delete', 'ចុចលើជួរដើម្បីកែ · អូសឆ្វេងដើម្បីលុប', lang)}
+                      className={`min-h-[58px] cursor-pointer transition-colors ${
                         swipeDelta <= -48
                           ? 'bg-[var(--status-danger-bg)]'
-                          : swipeDelta >= 48
+                          : swipeDelta >= 48 || isInlineEditing
                           ? 'bg-[#0066cc]/10 dark:bg-[rgba(201,168,106,0.14)]'
                           : 'hover:bg-[var(--bg-subtle)]'
                       }`}
@@ -366,7 +413,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                       </td>
 
                       <td className="py-2 px-1.5 whitespace-nowrap align-middle">
-                        <div className="inline-flex items-center gap-0.5 touch-none select-none">
+                        <div className="inline-flex items-center gap-1 touch-none select-none">
                           {sessionPosts.map((p) => {
                             const isActive = !isLo && line.posts.includes(p);
                             const isFirstFin = p === 'F';
@@ -397,7 +444,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }}
                                 onPointerMove={(e) => {
                                   const drag = dragPostRef.current;
-                                  if (!drag || drag.pointerId !== e.pointerId || e.pointerType !== 'touch') {
+                                  if (!drag || drag.pointerId !== e.pointerId || e.pointerType === 'mouse') {
                                     return;
                                   }
                                   const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
@@ -423,11 +470,11 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }}
                                 aria-pressed={isActive}
                                 title={`${POST_LABELS[p].en} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
-                                className={`apple-btn-press pos-compact-btn km-label h-9 min-w-[28px] px-1.5 inline-flex items-center justify-center rounded-[5px] text-sm font-bold transition-colors ${
+                                className={`apple-btn-press pos-compact-btn km-label min-h-[42px] min-w-[34px] sm:min-w-[38px] px-2 inline-flex items-center justify-center rounded-[7px] text-base font-bold transition-colors ${
                                   isFirstFin ? 'ml-1.5' : ''
                                 } ${
                                   isActive
-                                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A]'
+                                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
                                     : 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                 }`}
                               >
@@ -445,9 +492,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
                               lang
                             )}
-                            className={`apple-btn-press pos-compact-btn ml-1 h-9 px-2 inline-flex items-center justify-center gap-1 rounded-[5px] text-sm font-semibold transition-colors ${
+                            className={`apple-btn-press pos-compact-btn ml-1 min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-[7px] text-sm font-bold transition-colors ${
                               isLo
-                                ? 'bg-[#0F766E] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A]'
+                                ? 'bg-[#0F766E] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
                                 : 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                             }`}
                           >
@@ -465,7 +512,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                         </div>
                       </td>
 
-                      <td className="py-2 px-1.5 whitespace-nowrap align-middle">
+                      <td className="py-2 px-1.5 whitespace-nowrap text-right align-middle">
+                        <span className="font-mono-digits text-base font-semibold text-[var(--text-primary)]">
+                          {formatKHR(line.lineGrossKHR)}
+                        </span>
+                      </td>
+
+                      <td className="py-2 pl-1.5 whitespace-nowrap text-right align-middle">
                         <div
                           data-bet-scrub="true"
                           onPointerDown={(e) => handleBetScrubPointerDown(e, line.id)}
@@ -473,28 +526,38 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                           onPointerUp={(e) => handleBetScrubPointerEnd(e, line.id)}
                           onPointerCancel={(e) => handleBetScrubPointerEnd(e, line.id)}
                           title={bi(
-                            'Drag left/right to decrease/increase bet',
-                            'អូសឆ្វេង/ស្តាំ ដើម្បីបន្ថយ ឬបន្ថែមទឹកប្រាក់',
+                            'Hold & drag left/right to decrease/increase · Tap to type',
+                            'ចុចអូសឆ្វេង/ស្តាំ ដើម្បីបន្ថយ ឬបន្ថែមទឹកប្រាក់ · ចុចដើម្បីវាយលេខ',
                             lang
                           )}
-                          className="inline-flex h-10 items-center gap-0.5 rounded-[6px] bg-[var(--bg-subtle)] px-0.5 border border-[var(--border-hairline)] touch-pan-y select-none cursor-ew-resize"
+                          className={`inline-flex h-[42px] items-center gap-1 rounded-[8px] px-1.5 border touch-pan-y select-none cursor-ew-resize transition-colors ${
+                            isScrubbing
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)] ring-2 ring-[var(--accent-primary)]/30'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
+                          }`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => onStepLineRate(line.id, -1)}
-                            aria-label={`Decrease bet for ${line.normalizedCode}`}
-                            className="apple-btn-press pos-compact-btn h-8 w-7 inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] rounded-[5px]"
-                          >
-                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-
+                          <MoveHorizontal
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isScrubbing ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+                            }`}
+                            aria-hidden="true"
+                          />
                           <input
                             type="text"
                             aria-label={`Unit bet for ${line.normalizedCode}`}
                             value={displayAmountValue}
                             onChange={(e) => onInlineAmountChange(line, e.target.value)}
                             onBlur={() => onInlineAmountBlur(line.id)}
-                            className="font-mono-digits h-8 w-12 bg-transparent px-0.5 text-center text-sm font-semibold text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowUp') {
+                                e.preventDefault();
+                                onStepLineRate(line.id, 1);
+                              } else if (e.key === 'ArrowDown') {
+                                e.preventDefault();
+                                onStepLineRate(line.id, -1);
+                              }
+                            }}
+                            className="font-mono-digits h-8 w-14 bg-transparent px-0.5 text-center text-sm font-bold text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
@@ -502,7 +565,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             onClick={() => onToggleLineCurrency(line.id)}
                             aria-label={`Switch currency for ${line.normalizedCode}`}
                             title={bi('Switch currency KHR / USD', 'ប្តូររូបិយប័ណ្ណ រៀល / ដុល្លារ', lang)}
-                            className={`apple-btn-press pos-compact-btn h-8 min-w-[28px] rounded-[5px] border px-1.5 font-mono text-sm font-bold transition-colors ${
+                            className={`apple-btn-press pos-compact-btn h-8 min-w-[28px] rounded-[6px] border px-1.5 font-mono text-sm font-bold transition-colors ${
                               line.currency === 'USD'
                                 ? 'border-[#15803d] bg-[#15803d] text-white'
                                 : 'border-[#0066cc]/45 bg-[#0066cc]/12 text-[#0052a3] dark:border-[#C9A86A]/55 dark:bg-[rgba(201,168,106,0.2)] dark:text-[#F6D58E]'
@@ -510,22 +573,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                           >
                             {line.currency === 'USD' ? '$' : '៛'}
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onStepLineRate(line.id, 1)}
-                            aria-label={`Increase bet for ${line.normalizedCode}`}
-                            className="apple-btn-press pos-compact-btn h-8 w-7 inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] rounded-[5px]"
-                          >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
                         </div>
-                      </td>
-
-                      <td className="py-2 pl-1.5 whitespace-nowrap text-right align-middle">
-                        <span className="font-mono-digits text-base font-semibold text-[var(--text-primary)]">
-                          {formatKHR(line.lineGrossKHR)}
-                        </span>
                       </td>
                     </tr>
 
