@@ -194,26 +194,26 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
 
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.lines.map((line) => (
                   <div
                     key={line.id}
                     className="flex items-baseline justify-between gap-4 py-1"
                   >
-                    <div className="lottery-digits text-[16px] leading-snug font-medium text-[var(--text-primary)]">
+                    <div className="lottery-digits text-[20px] sm:text-[22px] leading-snug font-bold text-[var(--text-primary)]">
                       <span>{line.normalizedCode}</span>
                       {line.expandedNumbers.length > 1 && (
-                        <span className="text-[var(--text-muted)]">
+                        <span className="text-[16px] font-semibold text-[var(--text-muted)]">
                           ({line.expandedNumbers.length})
                         </span>
                       )}
-                      <span className="mx-1.5 text-[var(--text-muted)]">-</span>
-                      <span className="font-normal text-[var(--text-secondary)]">
+                      <span className="mx-1.5 font-semibold text-[var(--text-muted)]">-</span>
+                      <span className="font-bold text-[var(--text-primary)]">
                         {formatReceiptUnitRate(line)}
                       </span>
                     </div>
 
-                    <span className="text-right lottery-digits text-[16px] font-medium text-[var(--text-primary)] whitespace-nowrap">
+                    <span className="text-right lottery-digits text-[20px] sm:text-[22px] font-bold text-[var(--text-primary)] whitespace-nowrap">
                       {formatKHR(line.lineGrossKHR)}
                     </span>
                   </div>
@@ -418,13 +418,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   {group.headerLabel}
                 </div>
                 {group.lines.map((line) => (
-                  <div key={line.id} className="flex justify-between gap-2 lottery-digits text-xs leading-snug">
+                  <div key={line.id} className="flex justify-between gap-2 lottery-digits text-[15px] font-bold leading-snug">
                     <span>
                       {line.normalizedCode}
                       {line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : ''} -{' '}
                       {formatReceiptUnitRate(line)}
                     </span>
-                    <span className="font-semibold whitespace-nowrap">{formatKHR(line.lineGrossKHR)}</span>
+                    <span className="font-bold whitespace-nowrap">{formatKHR(line.lineGrossKHR)}</span>
                   </div>
                 ))}
               </section>
