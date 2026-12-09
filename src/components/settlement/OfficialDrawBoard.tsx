@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Eye, Plus, X } from 'lucide-react';
 import {
   BatchTierKey,
@@ -99,6 +99,12 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
 }) => {
   const [editMode, setEditMode] = useState(false);
   const [forceShowS4, setForceShowS4] = useState(false);
+
+  // Reset manual S4 override whenever date or session changes so 3-province
+  // weekdays (Sun-Fri) never stay stuck showing an empty 4th column.
+  useEffect(() => {
+    setForceShowS4(false);
+  }, [selectedDate, selectedSession]);
 
   const schema = useMemo(() => getCycleTierSchema(selectedSession), [selectedSession]);
   const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
@@ -207,7 +213,11 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
           </div>
           <div className="km-label text-xs font-semibold text-white/95">
             {selectedSession === 'PM_1630'
-              ? `${viWeekday} · ${visiblePmStations.length} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}`
+              ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}${
+                  showS4Column && weekdayStationCount < 4
+                    ? ` (+ ${bi('Manual S4', 'S4 បញ្ចូលដៃ', lang)})`
+                    : ''
+                }`
               : `${viWeekday} · XSMB · 27 ${bi('Draws', 'លេខ', lang)}`}
           </div>
         </div>
@@ -229,6 +239,8 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                   const isMain = resolvedMainRegionId === rid;
                   const postRole = getPostRoleForStation(rid);
                   const stationName = getStationDisplayName(rid, idx);
+                  const isUnscheduledEmptyS4 =
+                    rid === 'S4' && weekdayStationCount < 4 && !s4HasData;
                   return (
                     <th
                       key={rid}
@@ -244,7 +256,9 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                         />
                       ) : (
                         <div className="text-[15px] sm:text-[17px] font-extrabold tracking-tight text-[#0265dc] dark:text-[#60a5fa]">
-                          {stationName}
+                          {isUnscheduledEmptyS4
+                            ? bi('No 4th Draw (Sat Only)', 'គ្មានខេត្តទី ៤ (ថ្ងៃសៅរ៍)', lang)
+                            : stationName}
                         </div>
                       )}
                       <div className="mt-1 flex items-center justify-center">
@@ -308,6 +322,8 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
 
                     {visiblePmStations.map((rid) => {
                       const values = regionsForm[rid]?.tiers?.[tier.key] ?? [];
+                      const isUnscheduledEmptyS4 =
+                        rid === 'S4' && weekdayStationCount < 4 && !s4HasData;
                       return (
                         <td
                           key={`${rid}_${tier.key}`}
@@ -317,7 +333,9 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                             {Array.from({ length: tier.count }, (_, slotIdx) => {
                               const val = values[slotIdx] ?? '';
                               const revealed = isCellRevealed(rid, tier.key, slotIdx);
-                              const placeholder = '•'.repeat(tier.digits);
+                              const placeholder = isUnscheduledEmptyS4
+                                ? '—'
+                                : '•'.repeat(tier.digits);
 
                               if (editMode) {
                                 return (
