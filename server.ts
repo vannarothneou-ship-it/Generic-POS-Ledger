@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { SessionId } from './src/types/pos.ts';
 import { getOfficialResults } from './server/officialResultsService.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
+import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +29,12 @@ function isValidIsoDate(val: string): boolean {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+  app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -50,12 +56,17 @@ async function startServer() {
         : 'PM_1630';
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
-    if (!isValidIsoDate(rawDate)) {
-      res.status(400).json({ error: 'Invalid date parameter. Expected YYYY-MM-DD.' });
-      return;
-    }
-    if (rawSession !== 'PM_1630' && rawSession !== 'EV_1830') {
-      res.status(400).json({ error: 'Invalid session parameter. Expected PM_1630 or EV_1830.' });
+    const parsedQuery = officialResultsQuerySchema.safeParse({
+      date: rawDate,
+      session: rawSession,
+    });
+    if (!parsedQuery.success || !isValidIsoDate(rawDate)) {
+      res.status(400).json(
+        buildApiError(
+          'INVALID_QUERY',
+          'Invalid date or session parameter. Expected YYYY-MM-DD and PM_1630 | EV_1830.'
+        )
+      );
       return;
     }
     try {

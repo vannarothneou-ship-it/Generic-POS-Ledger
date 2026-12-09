@@ -1,5 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BatchOrder, BuyerProfile, LedgerPayment, OrderLine, PaymentMode, SessionId } from '../types/pos';
+import type {
+  BatchOrder,
+  BuyerProfile,
+  LedgerPayment,
+  OrderLine,
+  PaymentMode,
+  SessionId,
+  WindowReferenceRecord,
+} from '../types/pos';
 
 export interface SaveOrderRpcParams {
   entityId: string;
@@ -31,6 +39,14 @@ export interface RecordCollectionRpcParams {
   note: string;
   idempotencyKey: string;
   targetOrderId?: string | null;
+}
+
+export interface MarkClaimedRpcParams {
+  entityId: string;
+  orderId: string;
+  paymentDate: string;
+  payoutKHR?: number;
+  idempotencyKey: string;
 }
 
 export class SupabaseConflictError extends Error {
@@ -118,6 +134,39 @@ export class SupabasePosRepository {
     });
     if (error) {
       throw new Error(`Remote customer save failed: ${error.message}`);
+    }
+  }
+
+  async markInvoiceClaimed(params: MarkClaimedRpcParams): Promise<void> {
+    const { error } = await this.client.rpc('pos_mark_invoice_claimed', {
+      p_entity_id: params.entityId,
+      p_order_id: params.orderId,
+      p_payment_date: params.paymentDate,
+      p_payout_khr: params.payoutKHR ?? 0,
+      p_idempotency_key: params.idempotencyKey,
+    });
+    if (error) {
+      throw new Error(`Remote invoice claim failed: ${error.message}`);
+    }
+  }
+
+  async upsertWindowResult(entityId: string, record: WindowReferenceRecord): Promise<void> {
+    const { error } = await this.client.from('window_results').upsert({
+      entity_id: entityId,
+      window_date: record.date,
+      session: record.session,
+      status: record.status,
+      active_main_region_id: record.activeMainRegionId ?? 'S1',
+      posts_json: record.posts,
+      regions_json: record.regions ?? null,
+      post_overrides_json: record.postOverrides ?? null,
+      source_label: record.sourceLabel ?? null,
+      fetched_at: record.fetchedAt ?? null,
+      confirmed_at: record.confirmedAt ?? null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      throw new Error(`Remote window result save failed: ${error.message}`);
     }
   }
 

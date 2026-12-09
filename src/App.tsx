@@ -20,8 +20,10 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DashboardSummary } from './components/DashboardSummary';
 import { HeaderDisplayPopover } from './components/HeaderDisplayPopover';
+import { ModuleSkeleton } from './components/ModuleSkeleton';
 import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
+import { ToastHost } from './components/ToastHost';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
 import { BatchOrder, LanguageMode } from './types/pos';
 import { bi, formatWholeNumber } from './utils/formatters';
@@ -713,18 +715,8 @@ export default function App() {
         {/* Main Viewport */}
         <main className="app-main-pad mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
           <AppErrorBoundary key={activeModule}>
-            <div key={activeModule} className="module-enter space-y-4">
-            <Suspense
-              fallback={
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="ledger-card km-label rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-muted)]"
-                >
-                  {bi('Loading module…', 'កំពុងផ្ទុកទំព័រ…', lang)}
-                </div>
-              }
-            >
+            <div key={activeModule} className="motion-view-enter space-y-4">
+            <Suspense fallback={<ModuleSkeleton />}>
               {activeModule === 'pos' && (
                 <>
                   <PosModule
@@ -960,6 +952,8 @@ export default function App() {
           />
         </Suspense>
       )}
+      {/* Global Non-Blocking Toast Stack */}
+      <ToastHost />
     </div>
   );
 }

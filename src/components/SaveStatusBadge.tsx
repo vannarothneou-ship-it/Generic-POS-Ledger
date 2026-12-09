@@ -40,16 +40,33 @@ export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadge
     );
   }
 
-  if (sync.status === 'pending') {
-    const offline = !sync.isOnline;
-    const label = offline
-      ? `${bi('Offline', 'ក្រៅបណ្តាញ', lang)} · ${sync.pendingCount} ${bi('queued', 'កំពុងរង់ចាំ', lang)}`
-      : bi('Saving…', 'កំពុងរក្សាទុក…', lang);
+  if (!sync.isOnline && sync.status === 'synced') {
     return (
       <span
         role="status"
         data-testid="save-status-badge"
-        className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
+        className={`${base} border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200`}
+      >
+        <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {bi('Offline · Saved', 'ក្រៅបណ្តាញ · រក្សាទុក', lang)}
+      </span>
+    );
+  }
+
+  if (sync.status === 'pending') {
+    const offline = !sync.isOnline;
+    const label = offline
+      ? `${bi('Offline', 'ក្រៅបណ្តាញ', lang)} · ${sync.pendingCount} ${bi('queued', 'កំពុងរង់ចាំ', lang)}`
+      : bi('Syncing…', 'កំពុងសមកាលកម្ម…', lang);
+    return (
+      <span
+        role="status"
+        data-testid="save-status-badge"
+        className={`${base} ${
+          offline
+            ? 'border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
+            : 'border-blue-200 bg-blue-50/80 text-[#2563EB] dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 motion-sync-pulse'
+        }`}
       >
         {offline ? (
           <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

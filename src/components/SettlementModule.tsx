@@ -1021,6 +1021,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           loSlot2D={loSlot2D}
           loSlot3D={loSlot3D}
           recentlyRevealedKeys={recentlyRevealedKeys}
+          isLiveWatching={isLiveWatching}
         />
       </div>
 
