@@ -89,7 +89,7 @@
   display: flex;
   flex-direction: column;
   will-change: transform;
-  animation: lottery-reel-spin var(--reel-dur, 620ms) linear infinite;
+  animation: lottery-reel-spin var(--reel-dur, 2100ms) linear infinite;
   animation-delay: var(--reel-delay, 0ms);
 }
 

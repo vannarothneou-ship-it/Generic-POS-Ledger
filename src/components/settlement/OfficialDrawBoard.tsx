@@ -47,8 +47,8 @@ const RollingNumberReel: React.FC<{ digits: number; seed: number }> = ({ digits,
     className="inline-flex items-center justify-center gap-[0.04em]"
   >
     {Array.from({ length: digits }, (_, idx) => {
-      const durMs = 520 + ((seed * 73 + idx * 137) % 340);
-      const delayMs = -((seed * 191 + idx * 241) % 600);
+      const durMs = 1850 + ((seed * 113 + idx * 211) % 750);
+      const delayMs = -((seed * 277 + idx * 389) % 1800);
       return (
         <span key={idx} className="lottery-reel-window">
           <span
