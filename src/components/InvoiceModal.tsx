@@ -15,6 +15,7 @@ import {
   groupOrderLinesForReceipt,
 } from '../utils/invoiceFormatter';
 import { buildInvoiceVerificationPayload } from '../utils/invoiceSecurity';
+import { copyInvoiceScreenshotToClipboard } from '../utils/invoiceImage';
 import { AccessibleModal } from './AccessibleModal';
 import { PrintPortal } from './PrintPortal';
 import { triggerPrint, type PrintPreset } from '../utils/printEngine';
@@ -38,7 +39,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   restoreFocusSelector,
   onClose,
 }) => {
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<'idle' | 'copied' | 'downloaded'>('idle');
+  const [isCapturing, setIsCapturing] = useState(false);
   const [printPreset, setPrintPreset] = useState<PrintPreset>('thermal80');
   const [isPrinting, setIsPrinting] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -83,21 +85,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   if (!order || !sessionCfg) return null;
 
-  const handleCopyText = async () => {
-    const receiptText = buildGroupedPlainTextReceipt(order, hostName, exchangeRate);
+  const handleCopyScreenshot = async () => {
+    setIsCapturing(true);
     try {
-      await navigator.clipboard.writeText(receiptText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      const outcome = await copyInvoiceScreenshotToClipboard({
+        order,
+        exchangeRate,
+        currencyDisplay,
+        languageMode,
+        qrDataUrl: qrDataUrl || undefined,
+        sealCode: signedQr?.sealCode,
+      });
+      setCopiedMode(outcome);
+      window.setTimeout(() => setCopiedMode('idle'), 2800);
     } catch {
-      const ta = document.createElement('textarea');
-      ta.value = receiptText;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      // Fallback to text copy if canvas fails
+      const receiptText = buildGroupedPlainTextReceipt(order, hostName, exchangeRate);
+      await navigator.clipboard?.writeText(receiptText).catch(() => undefined);
+      setCopiedMode('copied');
+      window.setTimeout(() => setCopiedMode('idle'), 2400);
+    } finally {
+      setIsCapturing(false);
     }
   };
 
@@ -114,10 +122,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         });
         return;
       } catch {
-        // User cancelled or share unavailable; fall back to clipboard copy
+        // User cancelled or share unavailable; fall back to screenshot copy
       }
     }
-    await handleCopyText();
+    await handleCopyScreenshot();
   };
 
   const handlePrint = async () => {
@@ -357,18 +365,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
         <button
           type="button"
-          onClick={handleCopyText}
-          className="apple-btn-secondary-pill km-label min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap"
+          disabled={isCapturing}
+          onClick={() => void handleCopyScreenshot()}
+          className="apple-btn-secondary-pill km-label min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap disabled:opacity-60"
         >
-          {copied ? (
+          {copiedMode !== 'idle' ? (
             <>
               <Check className="h-3.5 w-3.5 text-[var(--status-success-fg)]" aria-hidden="true" />
-              <span>{bi('Copied Receipt', 'បានចម្លងវិក្កយបត្រ', languageMode)}</span>
+              <span>
+                {copiedMode === 'copied'
+                  ? bi('Copied Image · Paste in Chat!', 'បានចម្លងរូប · Paste ក្នុង Telegram!', languageMode)
+                  : bi('Saved PNG Image', 'បានទាញយករូប PNG', languageMode)}
+              </span>
             </>
           ) : (
             <>
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Copy Text Receipt', 'ចម្លងអត្ថបទវិក្កយបត្រ', languageMode)}</span>
+              <span>
+                {isCapturing
+                  ? bi('Capturing…', 'កំពុងថតរូប…', languageMode)
+                  : bi('Copy Invoice Image', 'ចម្លងរូបវិក្កយបត្រ (Telegram)', languageMode)}
+              </span>
             </>
           )}
         </button>
