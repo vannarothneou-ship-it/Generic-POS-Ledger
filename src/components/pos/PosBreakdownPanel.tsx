@@ -332,7 +332,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     totals.grossTotalKHR !== totals.netTotalKHR && (buyerDiscountPct > 0 || totals.discountAmountKHR > 0);
 
   return (
-    <div className="ledger-card flex-1 rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] shadow-xs flex flex-col">
+    <div className="ledger-card flex-1 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] flex flex-col">
       {/* Header & Progressive Disclosure */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 dark:border-[var(--border-hairline)] px-4 sm:px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -853,7 +853,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             }
             onClick={onSaveAndIssue}
             aria-keyshortcuts="Control+Enter Meta+Enter"
-            className="km-label h-12 w-full rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
+            className="km-label h-12 w-full rounded-2xl bg-[#111214] hover:bg-[#27292e] dark:bg-[#F5F4F0] dark:hover:bg-[#e5e4df] text-white dark:text-[#111214] font-semibold text-base shadow-sm active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
           >
             <Receipt className="h-4 w-4" aria-hidden="true" />
             <span>

@@ -7,30 +7,32 @@
   --font-display: "Inter", "Kantumruy Pro", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Inter", "Kantumruy Pro", ui-monospace, monospace;
 
-  /* Light Institutional Ledger Tokens */
-  --bg-canvas: #f8fafc;
+  /* Warm Editorial Light Tokens */
+  --bg-canvas: #eceee9;
+  --bg-canvas-warm: #f3f2ee;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #475569;
-  --accent-primary: #0265dc;
-  --accent-primary-hover: #0052b4;
+  --bg-subtle: #f6f7f4;
+  --border-hairline: rgba(17, 18, 20, 0.07);
+  --border-strong: rgba(17, 18, 20, 0.16);
+  --text-primary: #111214;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --accent-primary: #111214;
+  --accent-primary-hover: #27292e;
   --surface-raised: #ffffff;
-  --surface-inset: #f1f5f9;
-  --text-tertiary: #475569;
-  --focus-ring: #0265dc;
-  --radius-control: 10px;
-  --radius-panel: 16px;
-  --radius-small: 8px;
-  --radius-sheet: 20px;
-  --accent-tint: rgba(2, 101, 220, 0.09);
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(15, 23, 42, 0.09);
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ease-ios: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --surface-inset: #f3f2ee;
+  --text-tertiary: #6b7280;
+  --focus-ring: #111214;
+  --radius-control: 12px;
+  --radius-panel: 20px;
+  --radius-small: 10px;
+  --radius-sheet: 24px;
+  --accent-tint: rgba(17, 18, 20, 0.07);
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-border: rgba(17, 18, 20, 0.07);
+  --card-shadow: 0 8px 24px -4px rgba(17, 18, 20, 0.04), 0 1px 2px rgba(17, 18, 20, 0.03);
+  --editorial-gradient: linear-gradient(135deg, #f4a58a 0%, #f7d6d0 52%, #dce3f5 100%);
+  --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --type-xs: 0.6875rem;
@@ -38,50 +40,54 @@
   --type-body: 0.8125rem;
   --type-section: 0.9375rem;
   --type-display: 1.5rem;
-  --status-success-bg: #e7f6ef;
-  --status-success-fg: #0f5c3e;
-  --status-success-border: #a7dec6;
-  --status-warning-bg: #fef5e3;
-  --status-warning-fg: #7c4a08;
-  --status-warning-border: #edd095;
-  --status-danger-bg: #fdecec;
-  --status-danger-fg: #991b1b;
-  --status-danger-border: #efb6b9;
-  --status-neutral-bg: #eef2f7;
-  --status-neutral-fg: #263140;
-  --status-neutral-border: #cfd7e3;
+  --status-success-bg: #ecfdf5;
+  --status-success-fg: #047857;
+  --status-success-border: #a7f3d0;
+  --status-warning-bg: #fffbeb;
+  --status-warning-fg: #b45309;
+  --status-warning-border: #fde68a;
+  --status-danger-bg: #fef2f2;
+  --status-danger-fg: #b91c1c;
+  --status-danger-border: #fecaca;
+  --status-neutral-bg: #f3f2ee;
+  --status-neutral-fg: #374151;
+  --status-neutral-border: rgba(17, 18, 20, 0.1);
 }
 
 html.dark {
-  --bg-canvas: #0b0e14;
-  --bg-surface: #131822;
-  --bg-subtle: #1b2230;
-  --border-hairline: #252f42;
-  --border-strong: #37445c;
-  --text-primary: #f8fafc;
-  --text-secondary: #dce3ee;
-  --text-muted: #94a3b8;
-  --accent-primary: #d4b170;
-  --accent-tint: rgba(212, 177, 112, 0.14);
-  --surface-raised: #1a2130;
-  --surface-inset: #0e121a;
-  --text-tertiary: #94a3b8;
-  --focus-ring: #d4b170;
-  --glass-bg: rgba(19, 24, 34, 0.86);
-  --glass-border: rgba(255, 255, 255, 0.09);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --status-success-bg: rgba(16, 185, 129, 0.13);
+  /* Obsidian Dark Mode Tokens */
+  --bg-canvas: #0c0d0f;
+  --bg-canvas-warm: #111317;
+  --bg-surface: #15171b;
+  --bg-subtle: #1d2026;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #f5f4f0;
+  --text-secondary: #d4d3ce;
+  --text-muted: #9ca3af;
+  --accent-primary: #f5f4f0;
+  --accent-primary-hover: #e5e4df;
+  --accent-tint: rgba(245, 244, 240, 0.12);
+  --surface-raised: #1d2026;
+  --surface-inset: #111317;
+  --text-tertiary: #9ca3af;
+  --focus-ring: #f5f4f0;
+  --glass-bg: rgba(21, 23, 27, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --editorial-gradient: linear-gradient(135deg, rgba(244, 165, 138, 0.22) 0%, rgba(247, 214, 208, 0.14) 52%, rgba(220, 227, 245, 0.18) 100%);
+  --status-success-bg: rgba(16, 185, 129, 0.14);
   --status-success-fg: #6ee7b7;
-  --status-success-border: rgba(52, 211, 153, 0.38);
-  --status-warning-bg: rgba(245, 158, 11, 0.13);
+  --status-success-border: rgba(52, 211, 153, 0.36);
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
   --status-warning-fg: #fbbf24;
-  --status-warning-border: rgba(245, 158, 11, 0.38);
-  --status-danger-bg: rgba(248, 113, 113, 0.13);
+  --status-warning-border: rgba(245, 158, 11, 0.36);
+  --status-danger-bg: rgba(239, 68, 68, 0.14);
   --status-danger-fg: #fca5a5;
-  --status-danger-border: rgba(248, 113, 113, 0.38);
-  --status-neutral-bg: #1e2636;
-  --status-neutral-fg: #e2e8f0;
-  --status-neutral-border: #334155;
+  --status-danger-border: rgba(239, 68, 68, 0.36);
+  --status-neutral-bg: #1d2026;
+  --status-neutral-fg: #e5e7eb;
+  --status-neutral-border: rgba(255, 255, 255, 0.12);
 }
 
 html {
@@ -152,56 +158,56 @@ body {
   contain-intrinsic-size: auto 72px;
 }
 
-/* Primary & Secondary CTA Controls (Flat Institutional 6px radius) */
+/* Primary & Secondary CTA Controls (Obsidian Editorial Focus) */
 .apple-btn-primary {
-  background-color: #0066cc;
+  background-color: #111214;
   color: #ffffff;
   border-radius: var(--radius-control);
   transition: background-color 150ms ease, transform 160ms var(--ease-ios);
 }
 .apple-btn-primary:hover:not(:disabled) {
-  background-color: #0055b3;
+  background-color: #27292e;
 }
 .apple-btn-primary:active:not(:disabled) {
   transform: scale(0.98);
 }
 .apple-btn-primary:focus-visible {
-  outline: 2px solid #0071e3;
+  outline: 2px solid #111214;
   outline-offset: 2px;
 }
 
 html.dark .apple-btn-primary {
-  background-color: #C9A86A;
-  color: #0F1115;
+  background-color: #f5f4f0;
+  color: #111214;
   font-weight: 600;
 }
 html.dark .apple-btn-primary:hover:not(:disabled) {
-  background-color: #d6b87c;
+  background-color: #e4e3de;
 }
 html.dark .apple-btn-primary:focus-visible {
-  outline: 2px solid #C9A86A;
+  outline: 2px solid #f5f4f0;
   outline-offset: 2px;
 }
 
 .apple-btn-secondary-pill {
   background-color: transparent;
-  color: #0066cc;
-  border: 1px solid #0066cc;
+  color: #111214;
+  border: 1px solid rgba(17, 18, 20, 0.2);
   border-radius: var(--radius-control);
   transition: background-color 150ms ease, transform 160ms var(--ease-ios);
 }
 .apple-btn-secondary-pill:hover:not(:disabled) {
-  background-color: rgba(0, 102, 204, 0.08);
+  background-color: rgba(17, 18, 20, 0.06);
 }
 .apple-btn-secondary-pill:active:not(:disabled) {
   transform: scale(0.98);
 }
 html.dark .apple-btn-secondary-pill {
-  color: #C9A86A;
-  border-color: rgba(201, 168, 106, 0.55);
+  color: #f5f4f0;
+  border-color: rgba(245, 244, 240, 0.24);
 }
 html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
-  background-color: rgba(201, 168, 106, 0.14);
+  background-color: rgba(245, 244, 240, 0.1);
 }
 
 .apple-btn-press {
@@ -221,15 +227,42 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
 }
 
 .font-mono-digits {
-  font-family: var(--font-mono);
+  font-family: 'Arial', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 500;
   font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
 }
 
-/* Official Vietnamese lottery result numerals: crisp Arial Bold with tabular alignment & open (unslashed) zero */
+/* Editorial Numeric System: crisp Arial weight 500 with tabular alignment & open (unslashed) zero */
 .lottery-digits {
-  font-family: Arial, 'Helvetica Neue', 'Liberation Sans', sans-serif;
+  font-family: 'Arial', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 500;
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+
+.editorial-hero-gradient {
+  background: var(--editorial-gradient);
+}
+
+.editorial-focus-input:focus {
+  border-color: var(--focus-ring) !important;
+  box-shadow: 0 0 0 3px rgba(17, 18, 20, 0.08);
+  outline: none;
+}
+
+html.dark .editorial-focus-input:focus {
+  box-shadow: 0 0 0 3px rgba(245, 244, 240, 0.12);
+}
+
+/* GPU-composited scaleX progress bar fill (never animates width) */
+.motion-bar-scale {
+  transform-origin: left center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 /* Sleek, unobtrusive custom scrollbars across tables and panels */

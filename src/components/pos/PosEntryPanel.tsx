@@ -198,7 +198,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
     : bi('Cash', 'លុយសុទ្ធ', lang);
 
   return (
-    <div className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 shadow-xs space-y-5">
+    <div className="ledger-card rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--card-shadow)] space-y-5">
       {/* Card Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
         <h2 className="apple-display km-label text-lg font-bold text-slate-900 dark:text-[var(--text-primary)]">
@@ -403,7 +403,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
           aria-describedby="pos-shortcut-hint"
           placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
-          className="lottery-digits block min-h-[160px] w-full rounded-t-xl rounded-b-none border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] p-3.5 text-lg leading-relaxed tracking-wide font-bold text-slate-900 dark:text-[var(--text-primary)] placeholder:font-normal placeholder:text-slate-400 focus:border-[#0265DC] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
+          className="editorial-focus-input lottery-digits block min-h-[160px] w-full rounded-t-2xl rounded-b-none border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-3.5 text-lg leading-relaxed tracking-wide font-semibold text-[var(--text-primary)] placeholder:font-normal placeholder:text-[var(--text-muted)]"
         />
 
         {/* Attached Action Footer */}
