@@ -190,6 +190,34 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     });
   }, [dateRange, selectedDate, orders, windowResults, loRuleInput]);
 
+  const sparklineSalesPoints = useMemo(() => {
+    const slice = historySeries.slice(-7).map((d) => d.totalNet);
+    if (slice.length < 2) return '';
+    const max = Math.max(1, ...slice);
+    const min = Math.min(0, ...slice);
+    const span = Math.max(1, max - min);
+    return slice
+      .map((v, i) => {
+        const x = (i / (slice.length - 1)) * 68;
+        const y = 20 - ((v - min) / span) * 18;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [historySeries]);
+
+  const sparklinePayoutPoints = useMemo(() => {
+    const slice = historySeries.slice(-7).map((d) => d.totalSettlement);
+    if (slice.length < 2) return '';
+    const max = Math.max(1, ...slice);
+    return slice
+      .map((v, i) => {
+        const x = (i / (slice.length - 1)) * 68;
+        const y = 20 - (v / max) * 18;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [historySeries]);
+
   const periodRollup = useMemo(() => {
     const totalSales = historySeries.reduce((s, d) => s + d.totalNet, 0);
     const totalPayout = historySeries.reduce((s, d) => s + d.totalSettlement, 0);
@@ -485,8 +513,22 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
-              {bi('Net Collected', 'ប្រាក់សុទ្ធ', lang)}
+            <div className="flex items-center justify-between gap-2">
+              <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
+                {bi('Net Collected', 'ប្រាក់សុទ្ធ', lang)}
+              </div>
+              {sparklineSalesPoints && (
+                <svg width="70" height="22" viewBox="0 0 70 22" aria-hidden="true" className="shrink-0">
+                  <polyline
+                    fill="none"
+                    stroke="#2563EB"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={sparklineSalesPoints}
+                  />
+                </svg>
+              )}
             </div>
             <div className="mt-1.5 font-mono-digits text-2xl font-bold text-slate-900 dark:text-[var(--text-primary)]">
               {formatKHR(activeMetrics.netCollectedKHR)}
@@ -498,8 +540,22 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
-              {bi('Total Settlement Rebates', 'ប្រាក់ត្រូវសងសរុប', lang)}
+            <div className="flex items-center justify-between gap-2">
+              <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
+                {bi('Total Settlement Rebates', 'ប្រាក់ត្រូវសងសរុប', lang)}
+              </div>
+              {sparklinePayoutPoints && (
+                <svg width="70" height="22" viewBox="0 0 70 22" aria-hidden="true" className="shrink-0">
+                  <polyline
+                    fill="none"
+                    stroke="#F59E0B"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={sparklinePayoutPoints}
+                  />
+                </svg>
+              )}
             </div>
             <div className="mt-1.5 font-mono-digits text-2xl font-bold text-[var(--status-warning-fg)]">
               {formatKHR(activeMetrics.totalSettlementKHR)}
