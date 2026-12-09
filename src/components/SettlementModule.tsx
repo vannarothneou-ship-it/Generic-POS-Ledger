@@ -35,6 +35,7 @@ import {
   formatTimeShort,
   formatUSD,
 } from '../utils/formatters';
+import { triggerPrint } from '../utils/printEngine';
 import { hasRegionReferenceData, resolveEffectivePosts } from '../utils/settlementSelectors';
 import {
   computeCustomerSettlementPreviews,
@@ -816,19 +817,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const isLiveWatching = liveWatchManual || liveStatus.phase === 'live' || liveStatus.phase === 'waiting';
 
   const handlePrintSlip3Up = () => {
-    const prevTarget = document.body.dataset.printTarget;
-    document.body.dataset.printTarget = 'slip-3up';
-    const cleanup = () => {
-      if (prevTarget) {
-        document.body.dataset.printTarget = prevTarget;
-      } else {
-        delete document.body.dataset.printTarget;
-      }
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    window.setTimeout(cleanup, 1500);
+    void triggerPrint('slip-3up', 'a4');
   };
 
   return (

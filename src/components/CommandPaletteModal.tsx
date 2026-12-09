@@ -20,6 +20,7 @@ export type CommandNavModule =
   | 'pos'
   | 'exposure'
   | 'simulator'
+  | 'intelligence'
   | 'settlement'
   | 'cashflow'
   | 'settings';

@@ -567,8 +567,18 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                               />
                               <input
                                 type="text"
+                                autoFocus
                                 value={voidReasonInput}
                                 onChange={(e) => onChangeVoidReason(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && voidReasonInput.trim()) {
+                                    e.preventDefault();
+                                    onConfirmVoidOrder(order.id, voidReasonInput.trim());
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    onCancelVoidPrompt();
+                                  }
+                                }}
                                 aria-label={bi('Void reason', 'មូលហេតុនៃការលុប', lang)}
                                 placeholder={bi(
                                   'Enter required reason to void this ticket...',

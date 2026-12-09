@@ -21,7 +21,8 @@ import {
   PostId,
   SessionId,
 } from '../types/pos';
-import { bi } from '../utils/formatters';
+import { bi, formatKHR } from '../utils/formatters';
+import { detectDraftAnomalies } from '../utils/entryAnomalyGuard';
 import {
   computeBatchBreakdownTotals,
   filterBuyers,
@@ -175,6 +176,31 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [mobilePane, setMobilePane] = useState<'ENTRY' | 'BREAKDOWN'>('ENTRY');
   const [draftNotice, setDraftNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [lastSavedToastOrder, setLastSavedToastOrder] = useState<BatchOrder | null>(null);
+  const savedToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pos_rapid_counter_mode_v1', rapidCounterMode ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [rapidCounterMode]);
+
+  useEffect(() => {
+    return () => {
+      if (savedToastTimerRef.current !== null) {
+        window.clearTimeout(savedToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Undo history stack for non-destructive batch edits/clear/toggles
   const [undoStack, setUndoStack] = useState<PosSnapshot[]>([]);
@@ -774,7 +800,18 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setRawText('');
     setUndoStack([]);
     unlockSubmission();
-    onViewInvoice(saved);
+    if (rapidCounterMode && !editingOrderId) {
+      setLastSavedToastOrder(saved);
+      if (savedToastTimerRef.current !== null) {
+        window.clearTimeout(savedToastTimerRef.current);
+      }
+      savedToastTimerRef.current = window.setTimeout(() => {
+        setLastSavedToastOrder(null);
+      }, 5000);
+      focusEntryTextarea();
+    } else {
+      onViewInvoice(saved);
+    }
   };
 
   const handleStartEditOrder = (order: BatchOrder) => {
@@ -832,8 +869,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
     }
   };
 
+  const deferredOrderSearch = useDeferredValue(orderSearch);
   const filteredOrders = useMemo(() => {
-    const q = orderSearch.trim().toLowerCase();
+    const q = deferredOrderSearch.trim().toLowerCase();
     return sessionOrders.filter((o) => {
       if (orderFilter === 'ACTIVE' && o.status !== 'ACTIVE') return false;
       if (orderFilter === 'VOIDED' && o.status !== 'VOIDED') return false;
@@ -847,7 +885,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
       }
       return true;
     });
-  }, [sessionOrders, orderFilter, orderSearch]);
+  }, [sessionOrders, orderFilter, deferredOrderSearch]);
+
+  const draftAnomalies = useMemo(
+    () => detectDraftAnomalies(activeLines, selectedBuyer?.id, sessionOrders),
+    [activeLines, selectedBuyer?.id, sessionOrders]
+  );
 
   const budgetPct =
     buyerSessionStats.limitKHR && buyerSessionStats.limitKHR > 0
@@ -859,12 +902,68 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   return (
     <div className="pos-workspace space-y-4" onKeyDown={handleWorkspaceKeyDown}>
+      {/* Rapid Counter Mode & Saved Ticket Non-Blocking Toast */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-pressed={rapidCounterMode}
+          onClick={() => setRapidCounterMode((prev) => !prev)}
+          className={`apple-btn-press km-label min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+            rapidCounterMode
+              ? 'border-[#0F766E] bg-emerald-50 text-[#0F766E] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+          }`}
+        >
+          <span>
+            {bi('Rapid Counter Mode', 'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រ)', lang)}:{' '}
+            {rapidCounterMode ? 'ON' : 'OFF'}
+          </span>
+        </button>
+
+        {lastSavedToastOrder && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="popover-in inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--status-success-fg)]"
+          >
+            <span className="km-label font-mono-digits">
+              {bi('Saved', 'បានរក្សាទុក', lang)} #{lastSavedToastOrder.id} ·{' '}
+              {formatKHR(lastSavedToastOrder.netTotalKHR)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onViewInvoice(lastSavedToastOrder);
+                setLastSavedToastOrder(null);
+              }}
+              className="underline font-bold"
+            >
+              {bi('View / Print', 'មើល / បោះពុម្ព', lang)}
+            </button>
+          </div>
+        )}
+      </div>
+
       {draftNotice && (
         <div
           role="status"
           className="km-label rounded-[6px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-sm text-[var(--status-warning-fg)]"
         >
           {draftNotice}
+        </div>
+      )}
+
+      {draftAnomalies.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-1 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-fg)]"
+        >
+          {draftAnomalies.map((warn) => (
+            <div key={warn.code} className="km-label font-medium">
+              ⚠ {bi(warn.messageEn, warn.messageKm, lang)}
+            </div>
+          ))}
         </div>
       )}
 
@@ -977,6 +1076,37 @@ export const PosModule: React.FC<PosModuleProps> = ({
             onUndo={handleUndo}
             parsedErrors={parsedBatch.errors}
           />
+
+          {/* Mobile Quick-Submit Bar on Entry Pane (avoids extra tab switch) */}
+          {activeLines.length > 0 && (
+            <div className="md:hidden flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-xs">
+              <div className="min-w-0">
+                <div className="km-label text-[11px] text-[var(--text-muted)]">
+                  {activeLines.length} {bi('lines', 'ជួរ', lang)} · {totals.totalExpandedEntries}{' '}
+                  {bi('bets', 'ក្បាល', lang)}
+                </div>
+                <div className="font-mono-digits text-base font-bold text-[var(--text-primary)] tabular-nums">
+                  {formatKHR(totals.netTotalKHR)}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={
+                  isLocked ||
+                  isSubmitting ||
+                  hasInvalidEmptyPostsLine ||
+                  hasInvalidBatchInput ||
+                  !selectedBuyer
+                }
+                onClick={handleSaveAndIssue}
+                className="apple-btn-primary km-label min-h-[44px] px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-45"
+              >
+                {editingOrderId
+                  ? bi('Update Ticket', 'រក្សាទុកការកែ', lang)
+                  : bi('Save & Issue', 'រក្សាទុក & ចេញវិក្កយបត្រ', lang)}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className={`md:col-span-7 flex flex-col ${mobilePane === 'BREAKDOWN' ? 'block' : 'hidden md:flex'}`}>

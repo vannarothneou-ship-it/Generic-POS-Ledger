@@ -333,43 +333,94 @@ html.dark.high-contrast textarea {
   }
 }
 
-/* Print styles for Thermal Receipt / Invoice & Daily Closing Report */
+/* Screen-hidden top-level print portal */
+.print-portal-only {
+  display: none;
+}
+
+/* Print / Export PDF Engine (A4 Report & 80mm Thermal Presets) */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@page thermal80 {
+  size: 80mm auto;
+  margin: 3mm 4mm;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
-  }
-  body:not([data-print-target="closing"]) #printable-invoice,
-  body:not([data-print-target="closing"]) #printable-invoice * {
-    visibility: visible;
-  }
-  body:not([data-print-target="closing"]) #printable-invoice {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    max-width: 420px;
-    padding: 16px;
+  :root,
+  html,
+  html.dark,
+  html.high-contrast,
+  html.dark.high-contrast {
+    --bg-canvas: #ffffff !important;
+    --bg-surface: #ffffff !important;
+    --bg-subtle: #f8fafc !important;
+    --border-hairline: #cbd5e1 !important;
+    --border-strong: #64748b !important;
+    --text-primary: #000000 !important;
+    --text-secondary: #1e293b !important;
+    --text-muted: #475569 !important;
+    font-size: 13px !important;
     background: #ffffff !important;
     color: #000000 !important;
-    border: none !important;
-    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  body[data-print-target="closing"] #printable-closing-report,
-  body[data-print-target="closing"] #printable-closing-report * {
-    visibility: visible;
+
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
   }
-  body[data-print-target="closing"] #printable-closing-report {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+
+  /* Portal-based printing: hide #root completely so zero blank pages or modal clipping occur */
+  body[data-print-target="invoice"] #root,
+  body[data-print-target="closing"] #root,
+  body[data-print-target="session-ledger"] #root {
+    display: none !important;
+  }
+
+  body[data-print-target="invoice"] #print-sheet-root[data-print-portal-target="invoice"],
+  body[data-print-target="closing"] #print-sheet-root[data-print-portal-target="closing"],
+  body[data-print-target="session-ledger"] #print-sheet-root[data-print-portal-target="session-ledger"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
     max-height: none !important;
     overflow: visible !important;
-    padding: 16px;
     background: #ffffff !important;
     color: #000000 !important;
-    border: none !important;
-    box-shadow: none !important;
+  }
+
+  #print-sheet-root.print-preset--thermal80 {
+    page: thermal80;
+    max-width: 74mm !important;
+    margin: 0 auto !important;
+    font-size: 11px !important;
+  }
+
+  #print-sheet-root.print-preset--a4 {
+    max-width: 100% !important;
+  }
+
+  #print-sheet-root thead {
+    display: table-header-group;
+  }
+
+  #print-sheet-root tr,
+  #print-sheet-root .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Legacy 3-up settlement slip fallback */
+  body[data-print-target="slip-3up"] * {
+    visibility: hidden;
   }
   body[data-print-target="slip-3up"] #printable-slip-3up,
   body[data-print-target="slip-3up"] #printable-slip-3up * {

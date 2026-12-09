@@ -33,6 +33,11 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/ai-summary', async (req, res) => {
+    const { default: aiSummaryHandler } = await import('./api/ai-summary.js');
+    await aiSummaryHandler(req, res);
+  });
+
   app.get('/api/results', async (req, res) => {
     const rawDate =
       typeof req.query.date === 'string' && req.query.date.trim()

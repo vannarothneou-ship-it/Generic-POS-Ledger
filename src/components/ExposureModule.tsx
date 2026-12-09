@@ -62,9 +62,39 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
   const [searchNum, setSearchNum] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Per-channel inline custom caps & temporary pause states
-  const [channelCaps, setChannelCaps] = useState<Partial<Record<ChannelKey, number>>>({});
-  const [pausedChannels, setPausedChannels] = useState<Record<string, boolean>>({});
+  // Per-channel inline custom caps & temporary pause states (persisted across tab switches)
+  const [channelCaps, setChannelCaps] = useState<Partial<Record<ChannelKey, number>>>(() => {
+    try {
+      const raw = window.localStorage.getItem('pos_exposure_channel_caps_v1');
+      return raw ? (JSON.parse(raw) as Partial<Record<ChannelKey, number>>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [pausedChannels, setPausedChannels] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem('pos_exposure_paused_channels_v1');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pos_exposure_channel_caps_v1', JSON.stringify(channelCaps));
+    } catch {
+      // ignore storage errors
+    }
+  }, [channelCaps]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pos_exposure_paused_channels_v1', JSON.stringify(pausedChannels));
+    } catch {
+      // ignore storage errors
+    }
+  }, [pausedChannels]);
   const [editingChannel, setEditingChannel] = useState<ChannelKey | null>(null);
   const [capDraftInput, setCapDraftInput] = useState<string>('');
   const [globalCapOpen, setGlobalCapOpen] = useState<boolean>(false);
