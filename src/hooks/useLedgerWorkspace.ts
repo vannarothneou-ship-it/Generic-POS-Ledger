@@ -138,9 +138,10 @@ export function useLedgerWorkspace() {
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--ui-scale-px', getDisplayScalePx(settings.displayScale));
+    root.style.setProperty('--lottery-digit-weight', String(settings.lotteryDigitWeight ?? 500));
     root.classList.toggle('high-contrast', Boolean(settings.highContrast));
     root.classList.toggle('dark', settings.themeMode === 'dark');
-  }, [settings.displayScale, settings.highContrast, settings.themeMode]);
+  }, [settings.displayScale, settings.lotteryDigitWeight, settings.highContrast, settings.themeMode]);
 
   const sessionOrders = useMemo(
     () =>

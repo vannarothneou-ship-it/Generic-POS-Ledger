@@ -183,7 +183,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                 onChange={(e) => setHedgePct(Number(e.target.value))}
                 className="w-24 accent-[#2563EB]"
               />
-              <span className="lottery-digits w-10 text-right text-xs font-bold text-[#2563EB]">
+              <span className="tabular-nums w-10 text-right text-xs font-bold text-[#2563EB]">
                 {hedgePct}%
               </span>
             </div>
@@ -206,7 +206,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               {bi('Win / Profit Odds', 'ឱកាសចំណេញ', lang)}
             </div>
             <div
-              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
+              className={`mt-1 tabular-nums text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.probabilityOfProfitPct >= 60
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : monteCarlo.probabilityOfProfitPct >= 45
@@ -216,7 +216,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             >
               {monteCarlo.probabilityOfProfitPct.toFixed(1)}%
             </div>
-            <div className="km-label lottery-digits mt-1 text-[11px] text-[var(--text-muted)]">
+            <div className="km-label tabular-nums mt-1 text-[11px] text-[var(--text-muted)]">
               {bi('Retained', 'លក់កាន់ទុក', lang)}: {formatKHR(monteCarlo.totalNetCollectedKHR)}
             </div>
           </div>
@@ -226,7 +226,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               {bi('Normal Day (Median)', 'លទ្ធផលមធ្យម', lang)}
             </div>
             <div
-              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
+              className={`mt-1 tabular-nums text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.p50ProfitKHR >= 0
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400'
@@ -234,7 +234,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             >
               {formatKHR(monteCarlo.p50ProfitKHR)}
             </div>
-            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 tabular-nums text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p50ProfitKHR, rate)}
             </div>
           </div>
@@ -244,7 +244,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               {bi('Heavy Hit Risk (1 in 10)', 'ហានិភ័យធ្ងន់ (១០%)', lang)}
             </div>
             <div
-              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
+              className={`mt-1 tabular-nums text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.p10ProfitKHR >= 0
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400'
@@ -252,7 +252,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             >
               {formatKHR(monteCarlo.p10ProfitKHR)}
             </div>
-            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 tabular-nums text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p10ProfitKHR, rate)}
             </div>
           </div>
@@ -261,10 +261,10 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Best Case (Top 10%)', 'លទ្ធផលល្អបំផុត (៩០%)', lang)}
             </div>
-            <div className="mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold text-emerald-600 dark:text-emerald-400">
+            <div className="mt-1 tabular-nums text-2xl sm:text-[1.75rem] leading-tight font-extrabold text-emerald-600 dark:text-emerald-400">
               {formatKHR(monteCarlo.p90ProfitKHR)}
             </div>
-            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 tabular-nums text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p90ProfitKHR, rate)}
             </div>
           </div>
@@ -273,10 +273,10 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         {/* Visual Profit vs Loss Odds Bar */}
         <div className="mt-3.5 space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className="km-label lottery-digits text-emerald-600 dark:text-emerald-400">
+            <span className="km-label tabular-nums text-emerald-600 dark:text-emerald-400">
               {bi('Profit Odds', 'ឱកាសចំណេញ', lang)}: {monteCarlo.probabilityOfProfitPct.toFixed(1)}%
             </span>
-            <span className="km-label lottery-digits text-rose-600 dark:text-rose-400">
+            <span className="km-label tabular-nums text-rose-600 dark:text-rose-400">
               {bi('Loss Odds', 'ឱកាសខាត', lang)}: {(100 - monteCarlo.probabilityOfProfitPct).toFixed(1)}%
             </span>
           </div>
@@ -318,7 +318,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               const barWidth = Math.max(2, (bucket.percentage / maxBucketPct) * 100);
               return (
                 <div key={idx} className="grid grid-cols-12 items-center gap-3 text-xs">
-                  <div className="col-span-4 sm:col-span-3 lottery-digits font-semibold text-[var(--text-secondary)] truncate">
+                  <div className="col-span-4 sm:col-span-3 tabular-nums font-semibold text-[var(--text-secondary)] truncate">
                     {bucket.label} ៛
                   </div>
                   <div className="col-span-5 sm:col-span-7">
@@ -331,7 +331,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                       />
                     </div>
                   </div>
-                  <div className="col-span-3 sm:col-span-2 text-right lottery-digits font-bold text-[var(--text-primary)]">
+                  <div className="col-span-3 sm:col-span-2 text-right tabular-nums font-bold text-[var(--text-primary)]">
                     {bucket.percentage.toFixed(1)}%
                   </div>
                 </div>

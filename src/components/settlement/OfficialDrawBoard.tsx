@@ -33,6 +33,7 @@ interface OfficialDrawBoardProps {
   loSlot3D: number;
   recentlyRevealedKeys?: Set<string>;
   isLiveWatching?: boolean;
+  liveReelSpeed?: 'slow' | 'normal' | 'off';
 }
 
 const REEL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -41,14 +42,20 @@ const REEL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
  * 60fps GPU-composited mechanical rolling digit reel for live waiting draw slots.
  * Each digit column spins at a slightly staggered speed for an authentic live-draw feel.
  */
-const RollingNumberReel: React.FC<{ digits: number; seed: number }> = ({ digits, seed }) => (
+const RollingNumberReel: React.FC<{ digits: number; seed: number; speed?: 'slow' | 'normal' }> = ({
+  digits,
+  seed,
+  speed = 'normal',
+}) => (
   <span
     aria-label="Drawing number"
     className="inline-flex items-center justify-center gap-[0.04em]"
   >
     {Array.from({ length: digits }, (_, idx) => {
-      const durMs = 1850 + ((seed * 113 + idx * 211) % 750);
-      const delayMs = -((seed * 277 + idx * 389) % 1800);
+      const baseDur = speed === 'slow' ? 2800 : 1850;
+      const spread = speed === 'slow' ? 1100 : 750;
+      const durMs = baseDur + ((seed * 113 + idx * 211) % spread);
+      const delayMs = -((seed * 277 + idx * 389) % baseDur);
       return (
         <span key={idx} className="lottery-reel-window">
           <span
@@ -135,6 +142,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   loSlot3D,
   recentlyRevealedKeys,
   isLiveWatching = false,
+  liveReelSpeed = 'normal',
 }) => {
   const [editMode, setEditMode] = useState(false);
   const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
@@ -171,7 +179,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   const activeRollingSlotByRegion = useMemo(() => {
     const map = new Map<RegionId, string>();
     const anyBoardHasData = Object.values(regionsForm).some((col) => hasAnyStationDigits(col));
-    const shouldRoll = isLiveWatching || anyBoardHasData;
+    const shouldRoll = liveReelSpeed !== 'off' && (isLiveWatching || anyBoardHasData);
     if (!shouldRoll) return map;
 
     if (selectedSession === 'PM_1630') {
@@ -213,7 +221,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
       }
     }
     return map;
-  }, [regionsForm, isLiveWatching, selectedSession, visiblePmStations, weekdayStationCount, s4HasData, schema]);
+  }, [regionsForm, isLiveWatching, liveReelSpeed, selectedSession, visiblePmStations, weekdayStationCount, s4HasData, schema]);
 
   return (
     <section className="ledger-card rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
@@ -482,6 +490,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                     <RollingNumberReel
                                       digits={tier.digits}
                                       seed={tierIdx * 31 + slotIdx * 17 + rid.charCodeAt(1)}
+                                      speed={liveReelSpeed === 'slow' ? 'slow' : 'normal'}
                                     />
                                   ) : (
                                     placeholder
@@ -604,6 +613,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                 <RollingNumberReel
                                   digits={tier.digits}
                                   seed={tierIdx * 29 + slotIdx * 13 + 7}
+                                  speed={liveReelSpeed === 'slow' ? 'slow' : 'normal'}
                                 />
                               ) : (
                                 placeholder

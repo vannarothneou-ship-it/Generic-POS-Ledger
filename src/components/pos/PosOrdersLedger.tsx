@@ -161,15 +161,15 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
           <h2 className="apple-display km-label text-sm sm:text-base font-bold text-slate-900 dark:text-[var(--text-primary)]">
             {bi('Ticket List', 'បញ្ជីសំបុត្រ', lang)}
           </h2>
-          <span className="lottery-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-secondary)] whitespace-nowrap">
+          <span className="tabular-nums rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-secondary)] whitespace-nowrap">
             {selectedDate} · {sessionClockLabel}
           </span>
-          <span className="lottery-digits inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+          <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
             <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
             {formatKHR(rollups.activeTotalKHR)}
           </span>
           {rollups.creditDueKHR > 0 && (
-            <span className="lottery-digits inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
               <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
               {formatKHR(rollups.creditDueKHR)}
             </span>
@@ -219,7 +219,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                       : 'text-slate-500 dark:text-[var(--text-secondary)] hover:text-slate-800 dark:hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {f.label} <span className="lottery-digits opacity-70">{f.count}</span>
+                  {f.label} <span className="tabular-nums opacity-70">{f.count}</span>
                 </button>
               );
             })}
@@ -326,7 +326,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                       <td className="py-2.5 pr-3 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`lottery-digits text-[13px] font-bold ${
+                            className={`tabular-nums text-[13px] font-bold ${
                               isVoided
                                 ? 'text-slate-400 line-through'
                                 : 'text-slate-900 dark:text-[var(--text-primary)]'
@@ -342,13 +342,13 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                                 onViewHistory(order);
                               }}
                               title={bi('Revision history', 'ប្រវត្តិកែប្រែ', lang)}
-                              className="lottery-digits inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                              className="tabular-nums inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                             >
                               v{order.version}
                             </button>
                           )}
                         </div>
-                        <div className="lottery-digits text-[11px] text-slate-400">
+                        <div className="tabular-nums text-[11px] text-slate-400">
                           {formatTimeShort(order.updatedAt)}
                         </div>
                       </td>
@@ -360,7 +360,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                             {displayCustomer}
                           </span>
                           {order.discountPercent > 0 && (
-                            <span className="lottery-digits rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            <span className="tabular-nums rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                               -{order.discountPercent}%
                             </span>
                           )}
@@ -378,7 +378,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                             return (
                               <span
                                 key={line.id}
-                                className="lottery-digits inline-flex items-center gap-1 rounded-md border border-slate-200/90 dark:border-[var(--border-hairline)] bg-slate-50/90 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11.5px] whitespace-nowrap"
+                                className="tabular-nums inline-flex items-center gap-1 rounded-md border border-slate-200/90 dark:border-[var(--border-hairline)] bg-slate-50/90 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11.5px] whitespace-nowrap"
                               >
                                 <span className="font-bold text-slate-800 dark:text-[var(--text-primary)]">
                                   {line.normalizedCode}
@@ -405,13 +405,13 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                                   [order.id]: !prev[order.id],
                                 }));
                               }}
-                              className="lottery-digits inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                              className="tabular-nums inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                             >
                               {isExpanded ? bi('Less', 'តិច', lang) : `+${hiddenCount}`}
                             </button>
                           )}
 
-                          <span className="km-label lottery-digits text-[11px] text-slate-400 whitespace-nowrap">
+                          <span className="km-label tabular-nums text-[11px] text-slate-400 whitespace-nowrap">
                             · {order.totalExpandedEntries}
                           </span>
                         </div>
@@ -461,7 +461,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                               )}
                             </button>
                             {order.paidAmountKHR > 0 && (
-                              <div className="mt-0.5 lottery-digits text-[10px] text-slate-400">
+                              <div className="mt-0.5 tabular-nums text-[10px] text-slate-400">
                                 {formatCompactKHR(order.paidAmountKHR)} /{' '}
                                 {formatCompactKHR(order.netTotalKHR)}
                               </div>
@@ -507,7 +507,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                       </td>
 
                       {/* Col 5: Right-Aligned Total Due (Arial KHR + USD) */}
-                      <td className="py-2.5 pr-3 align-middle text-right lottery-digits whitespace-nowrap">
+                      <td className="py-2.5 pr-3 align-middle text-right tabular-nums whitespace-nowrap">
                         <div
                           className={`text-[13.5px] font-bold ${
                             isVoided
@@ -698,7 +698,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
       {/* Show latest 6 / Show all toggle footer */}
       {!isSearchActive && filteredOrders.length > DEFAULT_VISIBLE_ROWS && (
         <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 dark:border-[var(--border-hairline)] pt-2.5">
-          <span className="km-label lottery-digits text-xs text-slate-400">
+          <span className="km-label tabular-nums text-xs text-slate-400">
             {displayedOrders.length} / {filteredOrders.length}
           </span>
           <button

@@ -110,7 +110,9 @@ export default function App() {
     handleSaveBuyer,
   } = useLedgerWorkspace();
 
-  const [activeModule, setActiveModuleRaw] = useState<NavModule>('settlement');
+  const [activeModule, setActiveModuleRaw] = useState<NavModule>(
+    () => settings.defaultStartModule ?? 'settlement'
+  );
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
     try {
@@ -929,6 +931,7 @@ export default function App() {
             orders={orders}
             exchangeRate={settings.exchangeRateKHRPerUSD}
             languageMode={lang}
+            claimWindowHours={settings.claimWindowHours ?? 72}
             onOpenOrderInvoice={(order) => setInvoiceOrder(order)}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
           />
@@ -944,6 +947,7 @@ export default function App() {
             exchangeRate={settings.exchangeRateKHRPerUSD}
             currencyDisplay={settings.currencyDisplay}
             languageMode={lang}
+            claimWindowHours={settings.claimWindowHours ?? 72}
             restoreFocusSelector={activeModule === 'pos' ? '#shorthand-batch-input' : undefined}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
             onClose={() => {

@@ -264,6 +264,10 @@ export interface AppSettings {
   currencyDisplay: CurrencyDisplay;
   languageMode: LanguageMode;
   hostOverrideCutoff: boolean;
+  lotteryDigitWeight?: 400 | 500 | 600;
+  claimWindowHours?: 48 | 72 | 168;
+  liveReelSpeed?: 'slow' | 'normal' | 'off';
+  defaultStartModule?: 'settlement' | 'pos';
   loRuleConfig?: LoRuleConfig;
   loRuleBySession?: Record<SessionId, LoRuleConfig>;
 }

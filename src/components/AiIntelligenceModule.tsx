@@ -253,7 +253,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                   type="button"
                   aria-pressed={insightDays === days}
                   onClick={() => setInsightDays(days)}
-                  className={`lottery-digits h-8 rounded-lg px-3 transition-colors ${
+                  className={`tabular-nums h-8 rounded-lg px-3 transition-colors ${
                     insightDays === days
                       ? 'bg-[var(--bg-surface)] text-[#2563EB] dark:text-blue-300 shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -289,7 +289,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                   : bi('Live Statistical Brief', 'សង្ខេបស្ថិតិផ្ទាល់', lang)}
               </span>
             </div>
-            <p className="km-label lottery-digits text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)]">
+            <p className="km-label tabular-nums text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)]">
               {briefText}
             </p>
           </div>
@@ -346,7 +346,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 />
               </svg>
               <div className="absolute bottom-1 text-center">
-                <div className="lottery-digits text-2xl font-extrabold leading-none text-[var(--text-primary)]">
+                <div className="tabular-nums text-2xl font-extrabold leading-none text-[var(--text-primary)]">
                   {concentrationScore}
                 </div>
                 <div className="text-[10px] font-semibold text-[var(--text-muted)]">/ 100</div>
@@ -358,10 +358,10 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 <div className="km-label text-[11px] text-[var(--text-muted)]">
                   {bi('Peak Single Liability', 'ហានិភ័យខ្ពស់បំផុត ១ លេខ', lang)}
                 </div>
-                <div className="mt-1 lottery-digits text-lg font-extrabold text-[var(--text-primary)] leading-tight">
+                <div className="mt-1 tabular-nums text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                   {formatCompactKHR(maxSingleLiabilityKHR)}
                 </div>
-                <div className="lottery-digits text-[11px] text-[var(--text-muted)]">
+                <div className="tabular-nums text-[11px] text-[var(--text-muted)]">
                   {formatUSD(maxSingleLiabilityKHR, rate)}
                 </div>
               </div>
@@ -370,7 +370,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 <div className="km-label text-[11px] text-[var(--text-muted)]">
                   {bi('Over-Cap Numbers', 'លេខលើសដែនកំណត់', lang)}
                 </div>
-                <div className="mt-1 lottery-digits text-lg font-extrabold text-[var(--text-primary)] leading-tight">
+                <div className="mt-1 tabular-nums text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                   {overThresholdCount}
                 </div>
                 <div className="km-label text-[11px] text-[var(--text-muted)]">
@@ -425,10 +425,10 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                       className="w-full text-left rounded-xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 hover:bg-amber-100/70 dark:hover:bg-amber-950/40 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="lottery-digits font-bold text-amber-900 dark:text-amber-200">
+                        <span className="tabular-nums font-bold text-amber-900 dark:text-amber-200">
                           {rec.post} · {rec.number}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 lottery-digits font-bold text-amber-800 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1.5 tabular-nums font-bold text-amber-800 dark:text-amber-300">
                           <span>{bi('Transfer', 'ផ្ទេរ', lang)} {formatKHR(rec.excessVolumeToTransferKHR)}</span>
                           {copiedKey === rowKey ? (
                             <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -468,7 +468,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {bi(`${insightDays}-Day Financial Health`, `សុខភាពហិរញ្ញវត្ថុ ${insightDays} ថ្ងៃ`, lang)}
               </h3>
             </div>
-            <span className="lottery-digits rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+            <span className="tabular-nums rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
               {insights.fromDate} → {insights.toDate}
             </span>
           </div>
@@ -479,7 +479,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
               <div className="km-label text-[11px] text-[var(--text-muted)]">
                 {bi('Payout Ratio', 'អត្រាសង', lang)}
               </div>
-              <div className="mt-1 lottery-digits text-lg font-extrabold text-[var(--text-primary)] leading-tight">
+              <div className="mt-1 tabular-nums text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                 {insights.payoutRatioPct}%
               </div>
               <div className="km-label text-[10px] text-[var(--text-muted)]">
@@ -496,7 +496,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {bi('Net Profit', 'ចំណេញសុទ្ធ', lang)}
               </div>
               <div
-                className={`mt-1 lottery-digits text-lg font-extrabold leading-tight ${
+                className={`mt-1 tabular-nums text-lg font-extrabold leading-tight ${
                   insights.totalMarginKHR >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
@@ -505,7 +505,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {insights.totalMarginKHR >= 0 ? '+' : ''}
                 {formatCompactKHR(insights.totalMarginKHR)}
               </div>
-              <div className="lottery-digits text-[10px] text-[var(--text-muted)]">
+              <div className="tabular-nums text-[10px] text-[var(--text-muted)]">
                 {formatUSD(insights.totalMarginKHR, rate)}
               </div>
             </div>
@@ -515,7 +515,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {bi('Reserve Buffer', 'សមតុល្យបម្រុង', lang)}
               </div>
               <div
-                className={`mt-1 lottery-digits text-lg font-extrabold leading-tight ${
+                className={`mt-1 tabular-nums text-lg font-extrabold leading-tight ${
                   insights.reserveHealthKHR >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
@@ -523,7 +523,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
               >
                 {formatCompactKHR(insights.reserveHealthKHR)}
               </div>
-              <div className="lottery-digits text-[10px] text-[var(--text-muted)]">
+              <div className="tabular-nums text-[10px] text-[var(--text-muted)]">
                 {formatUSD(insights.reserveHealthKHR, rate)}
               </div>
             </div>
@@ -535,7 +535,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
               <span className="km-label font-semibold text-[var(--text-muted)]">
                 {bi('Payout vs. Breakeven (100%)', 'អត្រាសងធៀបនឹងចំណុចស្មើដើម (100%)', lang)}
               </span>
-              <span className="lottery-digits font-bold text-[var(--text-primary)]">
+              <span className="tabular-nums font-bold text-[var(--text-primary)]">
                 {insights.payoutRatioPct}%
               </span>
             </div>
@@ -559,7 +559,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
               <span className="km-label font-semibold text-[var(--text-muted)]">
                 {bi('Sales Share by Channel', 'សមាមាត្រការលក់តាមប៉ុស្តិ៍', lang)}
               </span>
-              <span className="lottery-digits font-semibold text-[var(--text-secondary)]">
+              <span className="tabular-nums font-semibold text-[var(--text-secondary)]">
                 {formatKHR(insights.totalNetSalesKHR)}
               </span>
             </div>
@@ -588,14 +588,14 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                     key={ch.channel}
                     className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-2"
                   >
-                    <div className="flex items-center justify-between gap-1 lottery-digits">
+                    <div className="flex items-center justify-between gap-1 tabular-nums">
                       <span className="inline-flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
                         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
                         {ch.channel}
                       </span>
                       <span className="font-bold text-[var(--text-secondary)]">{ch.sharePct}%</span>
                     </div>
-                    <div className="mt-0.5 lottery-digits text-[11px] text-[var(--text-muted)]">
+                    <div className="mt-0.5 tabular-nums text-[11px] text-[var(--text-muted)]">
                       {formatCompactKHR(ch.grossKHR)}
                     </div>
                   </div>
@@ -614,7 +614,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
             <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
               {bi('Historical Draw Statistics', 'ស្ថិតិលទ្ធផលប្រវត្តិសាស្ត្រ', lang)}
             </h3>
-            <span className="lottery-digits km-label rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+            <span className="tabular-nums km-label rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
               {historical.drawCount} {bi('draws', 'វគ្គ', lang)} · {bi('Repeat', 'ចេញផ្ទួន', lang)}{' '}
               {activeRepeatPct}%
             </span>
@@ -648,7 +648,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                   type="button"
                   aria-pressed={drawWindow === n}
                   onClick={() => setDrawWindow(n)}
-                  className={`lottery-digits km-label h-8 rounded-lg px-2.5 transition-colors ${
+                  className={`tabular-nums km-label h-8 rounded-lg px-2.5 transition-colors ${
                     drawWindow === n
                       ? 'bg-[var(--bg-surface)] text-[#2563EB] dark:text-blue-300 shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -692,7 +692,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                   const pct = Math.max(14, Math.round((item.count / maxHotHits) * 100));
                   return (
                     <div key={item.number} className="flex items-center gap-2.5">
-                      <span className="lottery-digits w-9 text-sm font-extrabold text-[var(--text-primary)]">
+                      <span className="tabular-nums w-9 text-sm font-extrabold text-[var(--text-primary)]">
                         {item.number}
                       </span>
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-rose-100 dark:bg-rose-950/60">
@@ -701,7 +701,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <span className="lottery-digits w-9 text-right text-xs font-bold text-rose-600 dark:text-rose-400">
+                      <span className="tabular-nums w-9 text-right text-xs font-bold text-rose-600 dark:text-rose-400">
                         {item.count}×
                       </span>
                     </div>
@@ -722,7 +722,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {activeCold.slice(0, 10).map((item) => (
                   <div
                     key={item.number}
-                    className="flex items-center justify-between rounded-lg border border-sky-200/80 dark:border-sky-800/60 bg-white dark:bg-[var(--bg-surface)] px-2.5 py-1.5 lottery-digits"
+                    className="flex items-center justify-between rounded-lg border border-sky-200/80 dark:border-sky-800/60 bg-white dark:bg-[var(--bg-surface)] px-2.5 py-1.5 tabular-nums"
                   >
                     <span className="text-sm font-bold text-[var(--text-primary)]">{item.number}</span>
                     <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
@@ -745,7 +745,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {activeOverdue.slice(0, 10).map((item) => (
                   <div
                     key={item.number}
-                    className="flex items-center justify-between rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-white dark:bg-[var(--bg-surface)] px-2.5 py-1.5 lottery-digits"
+                    className="flex items-center justify-between rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-white dark:bg-[var(--bg-surface)] px-2.5 py-1.5 tabular-nums"
                   >
                     <span className="text-sm font-bold text-[var(--text-primary)]">{item.number}</span>
                     <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
