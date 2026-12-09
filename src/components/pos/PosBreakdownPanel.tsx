@@ -162,18 +162,27 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
 
   const openInlineEdit = (line: OrderLine) => {
     setEditingLineId(line.id);
-    setEditLineDraft(line.rawInput || line.normalizedCode);
+    setEditLineDraft(line.normalizedCode);
     setEditLineError(null);
   };
 
-  const commitInlineEdit = (lineId: string) => {
-    const err = onEditLineShorthand(lineId, editLineDraft);
-    if (err) {
-      setEditLineError(err);
+  const commitInlineEdit = (line: OrderLine) => {
+    const trimmed = editLineDraft.trim();
+    if (!trimmed || trimmed === line.normalizedCode) {
+      setEditingLineId(null);
+      setEditLineError(null);
       return;
     }
+    // Preserve the line's existing unit rate & currency when editing only the number code
+    const hasExplicitRate = /[-\s]\d/.test(trimmed);
+    const rateSuffix = `${line.originalAmount}${line.currency === 'USD' ? '$' : ''}`;
+    const nextShorthand = hasExplicitRate ? trimmed : `${trimmed}-${rateSuffix}`;
+    const err = onEditLineShorthand(line.id, nextShorthand);
+    if (err) {
+      // On invalid number input, cleanly revert without spawning a bulky drawer
+      setEditLineError(null);
+    }
     setEditingLineId(null);
-    setEditLineError(null);
   };
 
   const handleRowPointerDown = (e: React.PointerEvent<HTMLTableRowElement>, lineId: string) => {
@@ -439,18 +448,45 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             : 'hover:bg-slate-50/90 dark:hover:bg-[var(--bg-subtle)]'
                       }`}
                     >
-                      {/* Col 1: Number + Combo / Pin badge */}
+                      {/* Col 1: Direct In-Place Number Edit (click/tab to edit number only; auto-saves on blur/Tab/Enter) */}
                       <td className="py-2.5 pr-1.5 whitespace-nowrap align-middle">
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => (isInlineEditing ? setEditingLineId(null) : openInlineEdit(line))}
-                            aria-label={bi(`Edit line ${line.normalizedCode}`, `កែជួរ ${line.normalizedCode}`, lang)}
-                            title={bi('Tap to edit row (or swipe right)', 'ចុចដើម្បីកែជួរ (ឬអូសទៅស្តាំ)', lang)}
-                            className="apple-btn-press pos-compact-btn lottery-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] rounded-md px-1 -mx-1 tabular-nums"
-                          >
-                            {line.normalizedCode}
-                          </button>
+                          {isInlineEditing ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editLineDraft}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) => {
+                                setEditLineDraft(e.target.value);
+                                setEditLineError(null);
+                              }}
+                              onBlur={() => commitInlineEdit(line)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitInlineEdit(line);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setEditingLineId(null);
+                                  setEditLineError(null);
+                                }
+                              }}
+                              aria-label={bi(`Edit number for ${line.normalizedCode}`, `កែលេខសម្រាប់ ${line.normalizedCode}`, lang)}
+                              className="lottery-digits h-8 w-[88px] rounded-md border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-1.5 text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#0265DC]/25"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openInlineEdit(line)}
+                              onFocus={() => openInlineEdit(line)}
+                              aria-label={bi(`Edit number ${line.normalizedCode}`, `កែលេខ ${line.normalizedCode}`, lang)}
+                              title={bi('Click or Tab to edit number directly', 'ចុច ឬ Tab ដើម្បីកែលេខដោយផ្ទាល់', lang)}
+                              className="apple-btn-press pos-compact-btn lottery-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] hover:bg-blue-50/70 dark:hover:bg-[var(--bg-subtle)] rounded-md px-1.5 py-0.5 -mx-1 tabular-nums"
+                            >
+                              {line.normalizedCode}
+                            </button>
+                          )}
 
                           {line.expandedNumbers.length > 1 && (
                             <button
@@ -658,72 +694,6 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                         </span>
                       </td>
                     </tr>
-
-                    {isInlineEditing && (
-                      <tr className="bg-slate-50 dark:bg-[var(--surface-inset)]">
-                        <td colSpan={4} className="px-3 py-2.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <input
-                              type="text"
-                              autoFocus
-                              value={editLineDraft}
-                              onChange={(e) => {
-                                setEditLineDraft(e.target.value);
-                                setEditLineError(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  commitInlineEdit(line.id);
-                                } else if (e.key === 'Escape') {
-                                  e.preventDefault();
-                                  setEditingLineId(null);
-                                  setEditLineError(null);
-                                }
-                              }}
-                              aria-label={bi(`Edit shorthand for ${line.normalizedCode}`, `កែកូដខ្លីសម្រាប់ ${line.normalizedCode}`, lang)}
-                              className="lottery-digits h-9 flex-1 min-w-[180px] rounded-lg border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-3 text-sm font-semibold text-slate-900 dark:text-[var(--text-primary)] focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => commitInlineEdit(line.id)}
-                              className="pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg bg-[#0265DC] hover:bg-[#0052B4] px-3 text-xs font-semibold text-white"
-                            >
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{bi('Apply', 'អនុវត្ត', lang)}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingLineId(null);
-                                setEditLineError(null);
-                              }}
-                              className="apple-btn-press pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
-                            >
-                              <X className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{bi('Cancel', 'បោះបង់', lang)}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingLineId(null);
-                                setEditLineError(null);
-                                onDeleteLine(line.id);
-                              }}
-                              className="apple-btn-press pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2.5 text-xs font-semibold text-[var(--status-danger-fg)]"
-                            >
-                              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{bi('Delete', 'លុប', lang)}</span>
-                            </button>
-                          </div>
-                          {editLineError && (
-                            <p role="alert" className="km-label mt-1.5 text-xs font-medium text-[var(--status-danger-fg)]">
-                              {editLineError}
-                            </p>
-                          )}
-                        </td>
-                      </tr>
-                    )}
 
                     {isExpandedOpen && line.expandedNumbers.length > 1 && (
                       <tr className="bg-slate-50/80 dark:bg-[var(--surface-inset)]">

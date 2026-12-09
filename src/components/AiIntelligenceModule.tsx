@@ -483,7 +483,94 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 {historical.overdue2D.map((item) => (
                   <span
                     key={item.number}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 font-mono-digits text-xs font-bold"
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 lottery-digits text-xs font-bold"
+                  >
+                    <span>{item.number}</span>
+                    <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                      {item.drawsSinceLastSeen}d
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Historical Draw Analytics (3D / ៣ លេខ) */}
+      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-[#7C3AED] dark:text-violet-400" aria-hidden="true" />
+            <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
+              {bi('Historical Draw Statistics (3D)', 'ស្ថិតិលទ្ធផលប្រវត្តិសាស្ត្រ (៣ លេខ)', lang)}
+            </h3>
+            <span className="lottery-digits rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+              {historical.drawCount} {bi('confirmed draws', 'វគ្គបានបញ្ជាក់', lang)} ·{' '}
+              {bi('Repeat', 'ចេញផ្ទួន', lang)} {historical.repeatRate3DPct}%
+            </span>
+          </div>
+        </div>
+
+        {historical.drawCount === 0 ? (
+          <p className="km-label py-6 text-center text-xs text-[var(--text-muted)]">
+            {bi(
+              'Confirm draw results in Results & Settle to populate 3D frequency statistics.',
+              'សូមបញ្ជាក់លទ្ធផលក្នុងទំព័រ "លទ្ធផល និងទូទាត់" ដើម្បីមើលស្ថិតិ ៣ លេខ។',
+              lang
+            )}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {/* Hot 3D Numbers */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">{bi('Most Frequent (Hot 3D)', 'ចេញញឹកញាប់បំផុត (៣ លេខ)', lang)}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {historical.hot3D.map((item) => (
+                  <span
+                    key={item.number}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 lottery-digits text-xs font-bold"
+                  >
+                    <span>{item.number}</span>
+                    <span className="text-[10px] text-rose-600 dark:text-rose-400">×{item.count}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Cold 3D Numbers */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400">
+                <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">{bi('Least Frequent (Cold 3D)', 'ចេញតិចបំផុត (៣ លេខ)', lang)}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {historical.cold3D.map((item) => (
+                  <span
+                    key={item.number}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-200 dark:border-sky-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 lottery-digits text-xs font-bold"
+                  >
+                    <span>{item.number}</span>
+                    <span className="text-[10px] text-sky-600 dark:text-sky-400">×{item.count}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Overdue 3D / Longest Gap */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">{bi('Longest Gap (Skip 3D)', 'ខានចេញយូរជាងគេ (៣ លេខ)', lang)}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {historical.overdue3D.map((item) => (
+                  <span
+                    key={item.number}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 lottery-digits text-xs font-bold"
                   >
                     <span>{item.number}</span>
                     <span className="text-[10px] text-amber-600 dark:text-amber-400">
