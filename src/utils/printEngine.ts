@@ -31,7 +31,7 @@ export async function triggerPrint(
   if (preset === 'thermal80') {
     pageStyle.textContent = '@page { size: 80mm auto; margin: 3mm 4mm; }';
   } else if (target === 'slip-4up' || target === 'slip-3up') {
-    pageStyle.textContent = '@page { size: A4 portrait; margin: 4mm; }';
+    pageStyle.textContent = '@page { size: A4 landscape; margin: 4mm; }';
   } else {
     pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
   }

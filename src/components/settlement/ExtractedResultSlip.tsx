@@ -118,26 +118,26 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
     { num: 15, key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '', placeholder: '•••••' },
   ];
 
-  /** Full-height A4 Portrait 4-Up Print Slip (official Khmer layout filling 100% height & width) */
+  /** Full-height A4 Landscape 4-Up Print Slip (official Khmer layout filling 100% height & width) */
   const renderPrintSlipColumn = () => (
     <div className="slip-4up-col overflow-hidden border border-[#111827] bg-white text-black">
       {selectedSession === 'PM_1630' ? (
         <>
           <div
-            className="flex shrink-0 items-center justify-center border-b border-[#6b7280] py-1.5 text-center text-[13px] font-bold"
+            className="flex shrink-0 items-center justify-center border-b border-[#6b7280] py-1 text-center text-[14px] font-bold"
             style={{ color: '#15803d' }}
           >
             <span className="km-label">យួនល្ងាច ម៉ោង៤</span>
           </div>
-          <div className="grid shrink-0 grid-cols-12 border-b border-[#6b7280] text-[12px] font-bold">
+          <div className="grid shrink-0 grid-cols-12 border-b border-[#6b7280] text-[13px] font-bold">
             <div
-              className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] py-1"
+              className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] py-0.5"
               style={{ color: '#b91c1c' }}
             >
               <span className="km-label">ថ្ងៃ:</span>
             </div>
             <div
-              className="col-span-8 flex items-center justify-center py-1 font-mono-digits underline decoration-1 underline-offset-2"
+              className="col-span-8 flex items-center justify-center py-0.5 lottery-digits underline decoration-1 underline-offset-2"
               style={{ color: '#b91c1c' }}
             >
               {formatDdMmYyyy(selectedDate)}
@@ -145,23 +145,23 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           </div>
           <div className="grid shrink-0 grid-cols-12 border-b border-[#6b7280]">
             <div
-              className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] font-serif text-[20px] font-bold"
+              className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] font-serif text-[22px] font-bold"
               style={{ color: '#0e7490' }}
             >
               A
             </div>
-            <div className="col-span-8 divide-y divide-[#d1d5db] text-center font-mono-digits text-[17px] font-bold leading-tight">
-              <div className="py-1">{effectivePosts.A.twoDigit || '••'}</div>
-              <div className="py-1">{effectivePosts.A.threeDigit || '•••'}</div>
+            <div className="col-span-8 divide-y divide-[#d1d5db] text-center lottery-digits text-[19px] font-bold leading-tight">
+              <div className="py-0.5">{effectivePosts.A.twoDigit || '••'}</div>
+              <div className="py-0.5">{effectivePosts.A.threeDigit || '•••'}</div>
             </div>
           </div>
           <div className="flex flex-1 flex-col divide-y divide-[#d1d5db] border-b border-[#6b7280]">
             {pmNumberedRows.map((row) => (
               <div key={row.num} className="grid flex-1 grid-cols-12 items-center">
-                <div className="col-span-4 flex h-full items-center justify-end border-r border-[#9ca3af] pr-1.5 font-mono-digits text-[10px] font-medium text-[#374151]">
+                <div className="col-span-4 flex h-full items-center justify-end border-r border-[#9ca3af] pr-2 lottery-digits text-[10px] font-medium text-[#374151]">
                   {row.num}
                 </div>
-                <div className="col-span-8 flex h-full items-center justify-end pr-2 font-mono-digits text-[14px] font-bold tracking-wider text-black">
+                <div className="col-span-8 flex h-full items-center justify-end pr-2.5 lottery-digits text-[15px] font-bold tracking-wide text-black">
                   {row.val || row.placeholder}
                 </div>
               </div>
@@ -173,12 +173,12 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               return (
                 <div key={post} className="grid grid-cols-12 items-center">
                   <div
-                    className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] py-1 font-serif text-[16px] font-bold leading-none"
+                    className="col-span-4 flex items-center justify-center border-r border-[#9ca3af] py-0.5 font-serif text-[17px] font-bold leading-none"
                     style={{ color: '#0e7490' }}
                   >
                     {POST_LABELS[post].short}
                   </div>
-                  <div className="col-span-8 flex items-center justify-center py-1 font-mono-digits text-[15px] font-bold tracking-wide text-black">
+                  <div className="col-span-8 flex items-center justify-center py-0.5 lottery-digits text-[17px] font-bold tracking-wide text-black">
                     {code.twoDigit || '••'} - {code.threeDigit || '•••'}
                   </div>
                 </div>
@@ -194,7 +194,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           >
             <span className="km-label">យួនយប់ ម៉ោង៦</span>
           </div>
-          <div className="grid shrink-0 grid-cols-12 border-b border-[#6b7280] text-[11px] font-bold">
+          <div className="grid shrink-0 grid-cols-12 border-b border-[#6b7280] text-[12px] font-bold">
             <div
               className="col-span-3 flex items-center justify-center border-r border-[#9ca3af] py-0.5"
               style={{ color: '#b91c1c' }}
@@ -202,7 +202,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               <span className="km-label">ថ្ងៃ:</span>
             </div>
             <div
-              className="col-span-9 flex items-center justify-center py-0.5 font-mono-digits underline decoration-1 underline-offset-2"
+              className="col-span-9 flex items-center justify-center py-0.5 lottery-digits underline decoration-1 underline-offset-2"
               style={{ color: '#b91c1c' }}
             >
               {formatDdMmYyyy(selectedDate)}
@@ -230,7 +230,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                 return (
                   <div
                     key={rowIdx}
-                    className="grid grid-cols-2 divide-x divide-[#d1d5db] font-mono-digits text-[12px] font-bold leading-tight"
+                    className="grid grid-cols-2 divide-x divide-[#d1d5db] lottery-digits text-[12px] font-bold leading-tight"
                   >
                     <div className="py-[1px] text-center">{val2 || '••'}</div>
                     <div className="py-[1px] text-center">{rowIdx < 3 ? val3 || '•••' : ''}</div>
@@ -245,14 +245,14 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               return (
                 <div key={post} className="grid grid-cols-12 items-center">
                   <div
-                    className="col-span-3 flex items-center justify-center border-r border-[#9ca3af] py-[2px] font-serif text-[14px] font-bold"
+                    className="col-span-3 flex items-center justify-center border-r border-[#9ca3af] py-[1px] font-serif text-[14px] font-bold"
                     style={{ color: '#0e7490' }}
                   >
                     {post}
                   </div>
-                  <div className="col-span-9 grid grid-cols-2 divide-x divide-[#d1d5db] font-mono-digits text-[13px] font-bold">
-                    <span className="py-[2px] text-center">{code.twoDigit || '••'}</span>
-                    <span className="py-[2px] text-center">{code.threeDigit || '•••'}</span>
+                  <div className="col-span-9 grid grid-cols-2 divide-x divide-[#d1d5db] lottery-digits text-[13px] font-bold">
+                    <span className="py-[1px] text-center">{code.twoDigit || '••'}</span>
+                    <span className="py-[1px] text-center">{code.threeDigit || '•••'}</span>
                   </div>
                 </div>
               );
@@ -265,11 +265,11 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                 <div key={slot.sequenceNumber} className="grid flex-1 grid-cols-12 items-center">
                   <div className="col-span-3 flex h-full items-center justify-between border-r border-[#9ca3af] px-1 text-[9px] text-[#374151]">
                     <span>{slot.tierLabel}</span>
-                    <span className="font-mono-digits font-semibold text-black">
+                    <span className="lottery-digits font-semibold text-black">
                       {slot.sequenceNumber}
                     </span>
                   </div>
-                  <div className="col-span-9 flex h-full items-center justify-center font-mono-digits text-[12px] font-bold tracking-wider text-black">
+                  <div className="col-span-9 flex h-full items-center justify-center lottery-digits text-[12px] font-bold tracking-wide text-black">
                     {val || '•'.repeat(slot.digits)}
                   </div>
                 </div>
@@ -313,7 +313,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               <div className="col-span-4 flex items-center justify-center border-r border-[var(--border-strong)] py-2 font-mono-digits text-2xl font-bold">
                 A
               </div>
-              <div className="col-span-8 divide-y divide-[var(--border-hairline)] text-center font-mono-digits">
+              <div className="col-span-8 divide-y divide-[var(--border-hairline)] text-center lottery-digits">
                 <div
                   className={`font-bold tracking-wider ${postAValSize} ${
                     isRevealed('post:A:2d') ? 'live-slot-reveal' : ''
@@ -389,7 +389,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   {row.items.map((item) => (
                     <div
                       key={item.key}
-                      className={`px-2 text-center font-mono-digits font-semibold tracking-wider ${rowPad} ${
+                      className={`px-2 text-center lottery-digits font-bold tracking-wider ${rowPad} ${
                         isRevealed(item.key) ? 'live-slot-reveal' : ''
                       }`}
                     >
@@ -447,7 +447,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                       )}
                     </div>
                     <div
-                      className={`col-span-8 flex items-center justify-center font-mono-digits font-bold tracking-wider ${postBadgeSize}`}
+                      className={`col-span-8 flex items-center justify-center lottery-digits font-bold tracking-wider ${postBadgeSize}`}
                     >
                       {code.twoDigit || '••'} - {code.threeDigit || '•••'}
                     </div>
@@ -495,7 +495,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   return (
                     <div
                       key={rowIdx}
-                      className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] font-mono-digits text-lg font-bold"
+                      className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] lottery-digits text-lg font-bold"
                     >
                       <div
                         className={`py-0.5 text-center ${
@@ -539,7 +539,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     <div className="col-span-3 flex items-center justify-center border-r border-[var(--border-strong)] py-1 font-mono-digits text-xl font-bold">
                       {post}
                     </div>
-                    <div className="col-span-9 grid grid-cols-2 divide-x divide-[var(--border-hairline)] font-mono-digits text-lg font-bold tracking-wider">
+                    <div className="col-span-9 grid grid-cols-2 divide-x divide-[var(--border-hairline)] lottery-digits text-lg font-bold tracking-wider">
                       <span className="py-1 text-center">{code.twoDigit || '••'}</span>
                       <span className="py-1 text-center">{code.threeDigit || '•••'}</span>
                     </div>
@@ -566,7 +566,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                         {slot.sequenceNumber}
                       </span>
                     </div>
-                    <div className="col-span-9 px-2 py-0.5 text-center font-mono-digits text-base font-semibold tracking-wider">
+                    <div className="col-span-9 px-2 py-0.5 text-center lottery-digits text-base font-bold tracking-wider">
                       {val || '•'.repeat(slot.digits)}
                     </div>
                   </div>
