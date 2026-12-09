@@ -31,7 +31,7 @@ export const DEFAULT_LO_RULE_CONFIG = DEFAULT_PM_LO_RULE_CONFIG;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   hostName: 'Generic-POS-Ledger',
-  exchangeRateKHRPerUSD: 4000,
+  exchangeRateKHRPerUSD: 4050,
   defaultRateFactorT2: 80,
   defaultRateFactorT3: 700,
   riskAlertThresholdKHR: 4_500_000,

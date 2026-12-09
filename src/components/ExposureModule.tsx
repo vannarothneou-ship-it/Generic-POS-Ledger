@@ -110,6 +110,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     const clampedLayoff = Math.min(Math.max(0, grossKHR - commissionKHR), layoffKHR);
     const houseKeepKHR = Math.max(0, grossKHR - commissionKHR - clampedLayoff);
     const denom = Math.max(1, grossKHR);
+    const peakLiabilityKHR = allExposures[0]?.projectedSettlementKHR ?? 0;
+    const peakUtilPct = Math.min(200, Math.round((peakLiabilityKHR / capKHR) * 100));
     return {
       grossKHR,
       commissionKHR,
@@ -118,6 +120,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
       housePct: Math.round((houseKeepKHR / denom) * 100),
       commPct: Math.round((commissionKHR / denom) * 100),
       layoffPct: Math.round((clampedLayoff / denom) * 100),
+      peakLiabilityKHR,
+      peakUtilPct,
       overCount: allExposures.filter((e) => e.projectedSettlementKHR > capKHR).length,
       warningCount: allExposures.filter(
         (e) => e.projectedSettlementKHR <= capKHR && e.projectedSettlementKHR >= capKHR * 0.7
@@ -190,7 +194,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `limits-split-${selectedSession.toLowerCase()}.csv`;
+    a.download = `risk-allocation-${selectedSession.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -202,32 +206,81 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     }
   };
 
+  // Circular capacity ring geometry (r = 34, circ = 213.6)
+  const ringR = 34;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc * (1 - Math.min(100, splitSummary.peakUtilPct) / 100);
+  const ringColor =
+    splitSummary.peakUtilPct > 100 ? '#EF4444' : splitSummary.peakUtilPct >= 70 ? '#F59E0B' : '#10B981';
+
   return (
     <div className="space-y-4">
-      {/* 1. Clean Top Header & Risk Cap Control */}
-      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300">
-              <Shield className="h-5 w-5" aria-hidden="true" />
+      {/* 1. Editorial Coral-Blush-Lavender Hero Insight Banner + Cap Control */}
+      <section className="editorial-hero-gradient rounded-[24px] border border-[var(--border-hairline)] p-5 sm:p-6 shadow-[var(--card-shadow)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {/* Circular Capacity Progress Ring */}
+            <div className="relative flex h-[80px] w-[80px] shrink-0 items-center justify-center rounded-2xl bg-white/85 dark:bg-[#15171B]/90 shadow-xs">
+              <svg width="78" height="78" viewBox="0 0 84 84" className="-rotate-90" aria-hidden="true">
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={ringR}
+                  fill="none"
+                  stroke="currentColor"
+                  className="text-black/10 dark:text-white/10"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={ringR}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCirc}
+                  strokeDashoffset={ringOffset}
+                  style={{ transition: 'stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                />
+              </svg>
+              <span className="absolute lottery-digits text-sm font-bold text-[#111214] dark:text-[#F5F4F0]">
+                {splitSummary.peakUtilPct}%
+              </span>
             </div>
+
             <div>
-              <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
-                {bi('Limits & Risk Split', 'ដែនកំណត់ & បែងចែកហានិភ័យ', lang)}
-              </h2>
-              <p className="km-label text-xs text-[var(--text-muted)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <Shield className="h-4 w-4 text-[#111214] dark:text-[#F5F4F0]" aria-hidden="true" />
+                <h2 className="apple-display km-label text-lg font-bold text-[#111214] dark:text-[#F5F4F0]">
+                  {bi('Risk & Allocation Monitor', 'តាមដានការបែងចែក និងដែនកំណត់', lang)}
+                </h2>
+              </div>
+              <p className="km-label mt-0.5 text-xs text-[#111214]/75 dark:text-[#F5F4F0]/80">
                 {bi(
-                  'Set your max payout per number and copy over-limit bets to forward to a master host.',
-                  'កំណត់ប្រាក់សងអតិបរមាក្នុង ១ លេខ និងចម្លងលេខលើសដែនកំណត់ដើម្បីផ្ទេរចេញទៅមេធំ។',
+                  `Peak single-number liability ${formatKHR(splitSummary.peakLiabilityKHR)} against ${formatKHR(capKHR)} cap.`,
+                  `ហានិភ័យខ្ពស់បំផុត ១ លេខ ${formatKHR(splitSummary.peakLiabilityKHR)} ធៀបនឹងដែនកំណត់ ${formatKHR(capKHR)}។`,
                   lang
                 )}
               </p>
+              {splitSummary.overCount > 0 && (
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#A31C18] px-3 py-0.5 text-[11px] font-semibold text-white">
+                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="km-label lottery-digits">
+                    {bi(
+                      `Needs Attention · ${splitSummary.overCount} numbers over cap`,
+                      `ត្រូវយកចិត្តទុកដាក់ · ${splitSummary.overCount} លេខលើសដែនកំណត់`,
+                      lang
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Cap Selector + Export */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1">
+            <div className="inline-flex items-center gap-1 rounded-2xl border border-black/10 bg-white/90 dark:bg-[#15171B]/90 p-1 shadow-xs">
               <SlidersHorizontal className="ml-1.5 h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               {CAP_PRESETS.map((preset) => (
                 <button
@@ -237,9 +290,9 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                     onUpdateThreshold(preset);
                     setCapDraft(String(preset));
                   }}
-                  className={`lottery-digits h-7 rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                  className={`lottery-digits h-8 rounded-xl px-2.5 text-[11px] font-medium transition-colors ${
                     capKHR === preset
-                      ? 'bg-[#2563EB] text-white shadow-xs'
+                      ? 'bg-[#111214] text-white dark:bg-[#F5F4F0] dark:text-[#111214]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -256,7 +309,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   if (e.key === 'Enter') applyCustomCap();
                 }}
                 aria-label={bi('Custom risk cap in KHR', 'ដែនកំណត់ផ្ទាល់ខ្លួន', lang)}
-                className="lottery-digits h-7 w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-right text-xs font-bold text-[var(--text-primary)] focus:border-[#2563EB] focus:outline-none"
+                className="editorial-focus-input lottery-digits h-8 w-24 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-right text-xs font-medium text-[var(--text-primary)]"
               />
             </div>
 
@@ -265,7 +318,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               onClick={handleExportCsv}
               title={bi('Export CSV', 'នាំចេញ CSV', lang)}
               aria-label={bi('Export CSV', 'នាំចេញ CSV', lang)}
-              className="apple-btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-slate-300 hover:text-[var(--text-primary)]"
+              className="apple-btn-press inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-black/10 bg-white/90 dark:bg-[#15171B]/90 text-[var(--text-primary)] hover:bg-white shadow-xs"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -273,15 +326,15 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
         </div>
       </section>
 
-      {/* 2. Middle Infographic Row: Post Risk Bars + Session Capital Split */}
+      {/* 2. Middle Bento Row: Post Risk Comparison Bars + Inline Allocation Sankey */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left (7 cols): Post Utilization Bars */}
-        <section className="lg:col-span-7 ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3">
+        {/* Left (7 cols): Paired Exposure vs. Cap Bars (GPU scaleX) */}
+        <section className="lg:col-span-7 ledger-card rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
-              {bi('Risk Fill by Post', 'កម្រិតហានិភ័យតាមប៉ុស្តិ៍', lang)}
+              {bi('Channel Exposure vs. Cap', 'ហានិភ័យតាមប៉ុស្តិ៍ធៀបនឹងដែនកំណត់', lang)}
             </h3>
-            <span className="lottery-digits km-label text-[11px] font-semibold text-[var(--text-muted)]">
+            <span className="lottery-digits km-label text-[11px] text-[var(--text-muted)]">
               {bi('Cap', 'ដែនកំណត់', lang)}: {formatKHR(capKHR)}
             </span>
           </div>
@@ -290,62 +343,63 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             {channelRows.map((ch) => {
               const barColor =
                 ch.utilPct > 100
-                  ? 'bg-rose-500'
+                  ? 'bg-[#EF4444]'
                   : ch.utilPct >= 70
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500';
+                    ? 'bg-[#F59E0B]'
+                    : 'bg-[#10B981]';
               const isSelected = channelFilter === ch.key;
+              const scaleRatio = Math.max(0.02, Math.min(1, ch.utilPct / 100));
               return (
                 <button
                   key={ch.key}
                   type="button"
                   onClick={() => setChannelFilter((cur) => (cur === ch.key ? 'ALL' : ch.key))}
-                  className={`w-full text-left rounded-xl border p-2.5 transition-colors ${
+                  className={`w-full text-left rounded-2xl border p-3 transition-colors ${
                     isSelected
-                      ? 'border-[#2563EB] bg-blue-50/50 dark:bg-blue-950/30'
+                      ? 'border-[#111214] dark:border-[#F5F4F0] bg-[var(--bg-subtle)]'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 hover:bg-[var(--bg-subtle)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="lottery-digits inline-flex h-6 min-w-[32px] items-center justify-center rounded-md bg-white dark:bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 font-extrabold text-[var(--text-primary)]">
+                      <span className="lottery-digits inline-flex h-7 min-w-[34px] items-center justify-center rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 font-semibold text-[var(--text-primary)]">
                         {ch.label}
                       </span>
                       {ch.peakEntry ? (
-                        <span className="km-label lottery-digits text-[11px] text-[var(--text-secondary)]">
+                        <span className="km-label lottery-digits text-xs text-[var(--text-secondary)]">
                           {bi('Top', 'ខ្ពស់បំផុត', lang)}:{' '}
                           <strong className="text-[var(--text-primary)]">{ch.peakEntry.number}</strong>{' '}
                           ({formatCompactKHR(ch.peakLiabilityKHR)})
                         </span>
                       ) : (
-                        <span className="km-label text-[11px] text-[var(--text-muted)]">
+                        <span className="km-label text-xs text-[var(--text-muted)]">
                           {bi('No bets', 'គ្មានលេខ', lang)}
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-2 lottery-digits">
                       {ch.overCount > 0 && (
-                        <span className="rounded-full bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                        <span className="rounded-full bg-[#FEF2F2] dark:bg-rose-950/50 px-2 py-0.5 text-[10px] font-semibold text-[#EF4444]">
                           {ch.overCount} {bi('over', 'លើស', lang)}
                         </span>
                       )}
                       <span
-                        className={`text-xs font-extrabold ${
+                        className={`text-xs font-semibold ${
                           ch.utilPct > 100
-                            ? 'text-rose-600 dark:text-rose-400'
+                            ? 'text-[#EF4444]'
                             : ch.utilPct >= 70
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-[#F59E0B]'
+                              : 'text-[#10B981]'
                         }`}
                       >
                         {ch.utilPct}%
                       </span>
                     </div>
                   </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                  <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-black/6 dark:bg-white/10">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                      style={{ width: `${Math.min(100, ch.utilPct)}%` }}
+                      className={`motion-bar-scale h-full w-full rounded-full ${barColor}`}
+                      style={{ transform: `scaleX(${ch.peakLiabilityKHR > 0 ? scaleRatio : 0})` }}
                     />
                   </div>
                 </button>
@@ -354,57 +408,71 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
           </div>
         </section>
 
-        {/* Right (5 cols): Capital Split Summary */}
-        <section className="lg:col-span-5 ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 flex flex-col justify-between gap-4">
+        {/* Right (5 cols): Editorial Allocation Sankey & Approval Tray */}
+        <section className="lg:col-span-5 ledger-card rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)] flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
-                {bi('Session Volume Split', 'ការបែងចែកទំហំលក់វគ្គនេះ', lang)}
+                {bi('Volume Allocation Flow', 'លំហូរបែងចែកទំហំលក់', lang)}
               </h3>
-              <span className="lottery-digits text-xs font-bold text-[var(--text-secondary)]">
+              <span className="lottery-digits text-xs font-semibold text-[var(--text-secondary)]">
                 {formatKHR(splitSummary.grossKHR)}
               </span>
             </div>
 
-            {/* 100% Stacked Split Bar */}
-            <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 gap-0.5">
-              <div
-                className="bg-[#2563EB] h-full first:rounded-l-full"
-                style={{ width: `${Math.max(splitSummary.housePct > 0 ? 4 : 0, splitSummary.housePct)}%` }}
-                title={`House Keep ${splitSummary.housePct}%`}
+            {/* Compact SVG Allocation Sankey */}
+            <svg viewBox="0 0 320 116" className="w-full h-28" role="img" aria-label="Allocation Sankey Flow">
+              {/* Source Gross Block */}
+              <rect x="4" y="14" width="12" height="88" rx="6" fill="#111214" className="dark:fill-[#F5F4F0]" />
+              {/* House Keep Ribbon (#10B981) */}
+              <path
+                d={`M 16 32 C 120 32, 180 24, 304 24`}
+                fill="none"
+                stroke="#10B981"
+                strokeOpacity="0.65"
+                strokeWidth={Math.max(4, (splitSummary.housePct / 100) * 44)}
               />
-              <div
-                className="bg-[#7C3AED] h-full"
-                style={{ width: `${Math.max(splitSummary.commPct > 0 ? 4 : 0, splitSummary.commPct)}%` }}
-                title={`Commission ${splitSummary.commPct}%`}
+              {/* Commission Ribbon (#7C3AED) */}
+              <path
+                d={`M 16 66 C 120 66, 180 64, 304 64`}
+                fill="none"
+                stroke="#7C3AED"
+                strokeOpacity="0.65"
+                strokeWidth={Math.max(3, (splitSummary.commPct / 100) * 44)}
               />
-              <div
-                className="bg-amber-500 h-full last:rounded-r-full"
-                style={{ width: `${Math.max(splitSummary.layoffPct > 0 ? 4 : 0, splitSummary.layoffPct)}%` }}
-                title={`Lay-off ${splitSummary.layoffPct}%`}
+              {/* Layoff Ribbon (#F59E0B / #EF4444) */}
+              <path
+                d={`M 16 90 C 120 90, 180 96, 304 96`}
+                fill="none"
+                stroke={splitSummary.overCount > 0 ? '#EF4444' : '#F59E0B'}
+                strokeOpacity="0.7"
+                strokeWidth={Math.max(3, (splitSummary.layoffPct / 100) * 44)}
               />
-            </div>
+              <rect x="304" y="10" width="10" height="28" rx="5" fill="#10B981" />
+              <rect x="304" y="50" width="10" height="28" rx="5" fill="#7C3AED" />
+              <rect x="304" y="84" width="10" height="24" rx="5" fill={splitSummary.overCount > 0 ? '#EF4444' : '#F59E0B'} />
+            </svg>
 
             {/* 3 Clear Breakdown Tiles */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
                   <span className="km-label text-xs font-semibold text-[var(--text-primary)]">
                     {bi('House Net Keep', 'ចំណែករក្សាទុកផ្ទះ', lang)}
                   </span>
                 </div>
                 <div className="text-right lottery-digits">
-                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                  <div className="text-sm font-semibold text-[var(--text-primary)]">
                     {formatKHR(splitSummary.houseKeepKHR)}
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
+                  <div className="text-[11px] text-[var(--text-muted)]">
                     {splitSummary.housePct}% · {formatUSD(splitSummary.houseKeepKHR, rate)}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />
                   <span className="km-label text-xs font-semibold text-[var(--text-primary)]">
@@ -412,27 +480,27 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   </span>
                 </div>
                 <div className="text-right lottery-digits">
-                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                  <div className="text-sm font-semibold text-[var(--text-primary)]">
                     {formatKHR(splitSummary.commissionKHR)}
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
+                  <div className="text-[11px] text-[var(--text-muted)]">
                     {splitSummary.commPct}% · {formatUSD(splitSummary.commissionKHR, rate)}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-2xl border border-[#FDE68A] dark:border-amber-800/60 bg-[#FFFBEB] dark:bg-amber-950/30 px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                  <span className="km-label text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" />
+                  <span className="km-label text-xs font-semibold text-[#92400E] dark:text-amber-200">
                     {bi('Suggested Lay-off', 'គួរផ្ទេរចេញទៅមេធំ', lang)}
                   </span>
                 </div>
                 <div className="text-right lottery-digits">
-                  <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">
+                  <div className="text-sm font-semibold text-[#92400E] dark:text-amber-300">
                     {formatKHR(splitSummary.layoffKHR)}
                   </div>
-                  <div className="text-[10px] text-amber-700/80 dark:text-amber-400">
+                  <div className="text-[11px] text-[#B45309]/80 dark:text-amber-400">
                     {splitSummary.overCount} {bi('over-cap numbers', 'លេខលើសដែន', lang)}
                   </div>
                 </div>
@@ -444,7 +512,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <button
               type="button"
               onClick={handleCopyAllOverCap}
-              className="apple-btn-primary km-label h-10 w-full inline-flex items-center justify-center gap-2 rounded-xl text-xs font-semibold"
+              className="apple-btn-primary km-label min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-2xl text-xs font-semibold"
             >
               {copiedKey === 'ALL_OVER' ? (
                 <>
@@ -468,19 +536,19 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
         </section>
       </div>
 
-      {/* 3. Actionable Number Exposure & Lay-off Table */}
-      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3">
+      {/* 3. Actionable Number Exposure & Lay-off Approval Tray */}
+      <section className="ledger-card rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-hairline)] pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 text-[#A31C18] dark:text-amber-400" aria-hidden="true" />
             <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
-              {bi('Hot & Over-Limit Numbers', 'តារាងលេខហានិភ័យ និងផ្ទេរចេញ', lang)}
+              {bi('Hot & Over-Limit Approval Tray', 'តារាងលេខហានិភ័យ និងផ្ទេរចេញ', lang)}
             </h3>
             {channelFilter !== 'ALL' && (
               <button
                 type="button"
                 onClick={() => setChannelFilter('ALL')}
-                className="km-label rounded-full bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 text-[11px] font-bold text-[#2563EB] dark:text-blue-300"
+                className="km-label rounded-full bg-[#111214] text-white dark:bg-[#F5F4F0] dark:text-[#111214] px-2.5 py-0.5 text-[11px] font-semibold"
               >
                 {channelFilter} ×
               </button>
@@ -488,7 +556,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-[11px] font-semibold">
+            <div className="inline-flex rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
               {(
                 [
                   { id: 'ALL', label: bi('All', 'ទាំងអស់', lang) },
@@ -500,9 +568,9 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`km-label h-7 rounded-md px-2.5 transition-colors ${
+                  className={`km-label h-8 rounded-lg px-2.5 transition-colors ${
                     statusFilter === tab.id
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      ? 'bg-[#111214] text-white dark:bg-[#F5F4F0] dark:text-[#111214] shadow-xs'
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
@@ -518,7 +586,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 value={searchNum}
                 onChange={(e) => setSearchNum(e.target.value)}
                 placeholder={bi('Search #...', 'ស្វែងរកលេខ...', lang)}
-                className="h-8 w-36 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs focus:border-[#2563EB] focus:outline-none"
+                className="editorial-focus-input h-9 w-36 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs"
               />
             </div>
           </div>
@@ -533,11 +601,11 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <table className="w-full text-left text-[13px]">
               <thead>
                 <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-2 pr-3 whitespace-nowrap">{bi('Number · Post', 'លេខ · ប៉ុស្តិ៍', lang)}</th>
-                  <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Bet Volume', 'ទំហំលក់', lang)}</th>
-                  <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Max Payout', 'ហានិភ័យសង', lang)}</th>
-                  <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Lay-off', 'ផ្ទេរចេញ', lang)}</th>
-                  <th className="py-2 text-right whitespace-nowrap">{bi('Copy', 'ចម្លង', lang)}</th>
+                  <th className="py-2.5 pr-3 whitespace-nowrap">{bi('Number · Post', 'លេខ · ប៉ុស្តិ៍', lang)}</th>
+                  <th className="py-2.5 pr-3 text-right whitespace-nowrap">{bi('Bet Volume', 'ទំហំលក់', lang)}</th>
+                  <th className="py-2.5 pr-3 text-right whitespace-nowrap">{bi('Max Payout', 'ហានិភ័យសង', lang)}</th>
+                  <th className="py-2.5 pr-3 text-right whitespace-nowrap">{bi('Lay-off', 'ផ្ទេរចេញ', lang)}</th>
+                  <th className="py-2.5 text-right whitespace-nowrap">{bi('Copy', 'ចម្លង', lang)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -547,12 +615,12 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   const channelTag = entry.allocationMode === 'LO' ? 'Lo' : formatPostBadge(entry.post);
                   const shorthand = `${entry.number}-${transferKHR > 0 ? transferKHR : entry.totalUnitVolumeKHR}${entry.allocationMode === 'LO' ? 'lo' : entry.post}`;
                   return (
-                    <tr key={entry.key} className="hover:bg-[var(--bg-subtle)]/60">
+                    <tr key={entry.key} className="hover:bg-[var(--bg-subtle)]/70">
                       <td className="py-2.5 pr-3 whitespace-nowrap lottery-digits">
-                        <span className="text-sm font-extrabold text-[var(--text-primary)]">
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">
                           {entry.number}
                         </span>
-                        <span className="ml-2 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                        <span className="ml-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                           {channelTag}
                         </span>
                       </td>
@@ -561,11 +629,11 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                       </td>
                       <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits">
                         <span
-                          className={`font-bold ${
+                          className={`font-semibold ${
                             pct > 100
-                              ? 'text-rose-600 dark:text-rose-400'
+                              ? 'text-[#EF4444]'
                               : pct >= 70
-                                ? 'text-amber-600 dark:text-amber-400'
+                                ? 'text-[#F59E0B]'
                                 : 'text-[var(--text-primary)]'
                           }`}
                         >
@@ -573,7 +641,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                         </span>
                         <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">({pct}%)</span>
                       </td>
-                      <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits font-bold text-amber-700 dark:text-amber-300">
+                      <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits font-semibold text-[#B45309] dark:text-amber-300">
                         {transferKHR > 0 ? formatKHR(transferKHR) : '—'}
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
@@ -581,10 +649,10 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                           type="button"
                           onClick={() => void copyText(entry.key, shorthand)}
                           title={bi(`Copy ${shorthand}`, `ចម្លង ${shorthand}`, lang)}
-                          className="apple-btn-press inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB]"
+                          className="apple-btn-press inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[11px] font-medium text-[var(--text-primary)] hover:border-[#111214] dark:hover:border-[#F5F4F0]"
                         >
                           {copiedKey === entry.key ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <Check className="h-3.5 w-3.5 text-[#10B981]" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )}
