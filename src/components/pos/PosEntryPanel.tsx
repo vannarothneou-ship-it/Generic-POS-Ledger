@@ -368,7 +368,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
           aria-describedby="pos-shortcut-hint"
           placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
-          className="font-mono-digits block min-h-[160px] w-full rounded-t-xl rounded-b-none border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] p-3.5 text-lg leading-relaxed tracking-wide font-semibold text-slate-900 dark:text-[var(--text-primary)] placeholder:text-slate-400 focus:border-[#0265DC] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
+          className="lottery-digits block min-h-[160px] w-full rounded-t-xl rounded-b-none border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] p-3.5 text-lg leading-relaxed tracking-wide font-bold text-slate-900 dark:text-[var(--text-primary)] placeholder:font-normal placeholder:text-slate-400 focus:border-[#0265DC] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
         />
 
         {/* Attached Action Footer */}

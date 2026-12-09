@@ -53,6 +53,8 @@ interface PosBreakdownPanelProps {
   hasInvalidEmptyPostsLine: boolean;
   hasInvalidBatchInput: boolean;
   onSaveAndIssue: () => void;
+  onSaveAndClose?: () => void;
+  onCancelEdit?: () => void;
 }
 
 export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
@@ -81,6 +83,8 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
   hasInvalidEmptyPostsLine,
   hasInvalidBatchInput,
   onSaveAndIssue,
+  onSaveAndClose,
+  onCancelEdit,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -324,8 +328,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
           <h2 className="apple-display km-label text-lg font-bold text-slate-900 dark:text-[var(--text-primary)]">
             {bi('Ticket Summary', 'សង្ខេបលម្អិតសំបុត្រ', lang)}
           </h2>
+          {editingOrderId && (
+            <span className="lottery-digits inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300">
+              {bi('Editing', 'កំពុងកែ', lang)} #{editingOrderId}
+            </span>
+          )}
 
-          <div className="inline-flex items-center gap-1.5 font-mono-digits text-xs tabular-nums">
+          <div className="inline-flex items-center gap-1.5 lottery-digits text-xs tabular-nums">
             <span className="km-label rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
               {activeLines.length} {bi('lines', 'ជួរ', lang)}
             </span>
@@ -362,7 +371,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
           </div>
         </div>
 
-        <div className="font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+        <div className="lottery-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
           1 USD = {rate.toLocaleString()} KHR
         </div>
       </div>
@@ -371,10 +380,10 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
       {activeLines.length === 0 ? (
         <div className="km-label flex-1 px-5 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
           {bi('Enter numbers on the left (e.g.', 'សូមវាយលេខនៅខាងឆ្វេង (ឧ.', lang)}{' '}
-          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">213x100B</span>,{' '}
-          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">888-500BCD</span>
+          <span className="lottery-digits font-semibold text-slate-800 dark:text-slate-100">213x100B</span>,{' '}
+          <span className="lottery-digits font-semibold text-slate-800 dark:text-slate-100">888-500BCD</span>
           {lang === 'KM' ? ' ឬ ' : ', or '}
-          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">542</span>
+          <span className="lottery-digits font-semibold text-slate-800 dark:text-slate-100">542</span>
           {bi(') and tap + Add Batch.', ') រួចចុច + បន្ថែម ដើម្បីមើលតារាងសង្ខេប។', lang)}
         </div>
       ) : (
@@ -438,7 +447,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             onClick={() => (isInlineEditing ? setEditingLineId(null) : openInlineEdit(line))}
                             aria-label={bi(`Edit line ${line.normalizedCode}`, `កែជួរ ${line.normalizedCode}`, lang)}
                             title={bi('Tap to edit row (or swipe right)', 'ចុចដើម្បីកែជួរ (ឬអូសទៅស្តាំ)', lang)}
-                            className="apple-btn-press pos-compact-btn font-mono-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] rounded-md px-1 -mx-1 tabular-nums"
+                            className="apple-btn-press pos-compact-btn lottery-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] rounded-md px-1 -mx-1 tabular-nums"
                           >
                             {line.normalizedCode}
                           </button>
@@ -449,7 +458,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               onClick={() => onToggleExpandedLine(line.id)}
                               aria-expanded={isExpandedOpen}
                               title={bi('Expand or collapse permutations', 'ពង្រីក ឬបង្រួមលេខត្រឡប់', lang)}
-                              className="apple-btn-press pos-compact-btn inline-flex items-center gap-0.5 rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-digits text-xs font-semibold text-[#0265DC] dark:text-[#d4b170]"
+                              className="apple-btn-press pos-compact-btn inline-flex items-center gap-0.5 rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 lottery-digits text-xs font-semibold text-[#0265DC] dark:text-[#d4b170]"
                             >
                               {isExpandedOpen ? (
                                 <ChevronUp className="h-3 w-3" aria-hidden="true" />
@@ -569,7 +578,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             }`}
                           >
                             <span>Lo</span>
-                            <span className="font-mono-digits text-[10px]">
+                            <span className="lottery-digits text-[10px]">
                               {isLo ? `${loTierTag}×${loSlots}` : loTierTag}
                             </span>
                           </button>
@@ -623,7 +632,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 onStepLineRate(line.id, -1);
                               }
                             }}
-                            className="font-mono-digits h-7 w-16 sm:w-[4.5rem] bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            className="lottery-digits h-7 w-16 sm:w-[4.5rem] bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
@@ -644,7 +653,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
 
                       {/* Col 4: Far Right-Aligned Row Subtotal (Combos × Unit Amount) */}
                       <td className="py-2.5 pl-1.5 whitespace-nowrap text-right align-middle">
-                        <span className="font-mono-digits text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)]">
+                        <span className="lottery-digits text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)]">
                           {formatKHR(line.lineGrossKHR)}
                         </span>
                       </td>
@@ -673,7 +682,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }
                               }}
                               aria-label={bi(`Edit shorthand for ${line.normalizedCode}`, `កែកូដខ្លីសម្រាប់ ${line.normalizedCode}`, lang)}
-                              className="font-mono-digits h-9 flex-1 min-w-[180px] rounded-lg border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-3 text-sm font-semibold text-slate-900 dark:text-[var(--text-primary)] focus:outline-none"
+                              className="lottery-digits h-9 flex-1 min-w-[180px] rounded-lg border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-3 text-sm font-semibold text-slate-900 dark:text-[var(--text-primary)] focus:outline-none"
                             />
                             <button
                               type="button"
@@ -723,7 +732,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             {line.expandedNumbers.map((num) => (
                               <span
                                 key={num}
-                                className="font-mono-digits rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-slate-800 dark:text-[var(--text-primary)]"
+                                className="lottery-digits rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-slate-800 dark:text-[var(--text-primary)]"
                               >
                                 {num}
                               </span>
@@ -747,7 +756,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             <>
               <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
                 <span className="km-label">{bi('Gross Total', 'សរុបដើម', lang)}</span>
-                <span className="font-mono-digits font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                <span className="lottery-digits font-semibold tabular-nums text-slate-800 dark:text-slate-100">
                   {formatKHR(totals.grossTotalKHR)} · {formatUSD(totals.grossTotalKHR, rate)}
                 </span>
               </div>
@@ -755,7 +764,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                 <span className="km-label">
                   {bi('Discount', 'កាត់ទឹក', lang)} ({buyerDiscountPct}%)
                 </span>
-                <span className="font-mono-digits font-semibold tabular-nums text-[#0D9488] dark:text-emerald-400">
+                <span className="lottery-digits font-semibold tabular-nums text-[#0D9488] dark:text-emerald-400">
                   -{formatKHR(totals.discountAmountKHR)}
                 </span>
               </div>
@@ -772,13 +781,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             </span>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="apple-display font-mono-digits text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-none">
+              <span className="apple-display lottery-digits text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-none">
                 {settings.currencyDisplay === 'USD'
                   ? formatUSD(totals.netTotalKHR, rate)
                   : formatKHR(totals.netTotalKHR)}
               </span>
               {settings.currencyDisplay !== 'KHR' && (
-                <span className="font-mono-digits rounded-md bg-slate-200/75 dark:bg-slate-700/80 px-2 py-0.5 text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                <span className="lottery-digits rounded-md bg-slate-200/75 dark:bg-slate-700/80 px-2 py-0.5 text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
                   ≈{' '}
                   {settings.currencyDisplay === 'USD'
                     ? formatKHR(totals.netTotalKHR)
@@ -802,29 +811,76 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={
-            isLocked ||
-            isSubmitting ||
-            activeLines.length === 0 ||
-            hasInvalidEmptyPostsLine ||
-            hasInvalidBatchInput ||
-            !selectedBuyer
-          }
-          onClick={onSaveAndIssue}
-          aria-keyshortcuts="Control+Enter Meta+Enter"
-          className="km-label h-12 w-full rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
-        >
-          <Receipt className="h-4 w-4" aria-hidden="true" />
-          <span>
-            {isSubmitting
-              ? bi('Ticket saved', 'បានរក្សាទុកសំបុត្រ', lang)
-              : editingOrderId
-                ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
+        {editingOrderId ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {onCancelEdit && (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                className="apple-btn-press km-label h-12 rounded-xl border border-slate-300 dark:border-[var(--border-strong)] bg-white dark:bg-[var(--bg-surface)] px-4 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+              >
+                {bi('Cancel', 'បោះបង់', lang)}
+              </button>
+            )}
+            {onSaveAndClose && (
+              <button
+                type="button"
+                disabled={
+                  isLocked ||
+                  isSubmitting ||
+                  activeLines.length === 0 ||
+                  hasInvalidEmptyPostsLine ||
+                  hasInvalidBatchInput ||
+                  !selectedBuyer
+                }
+                onClick={onSaveAndClose}
+                className="km-label h-12 flex-1 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-sm shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-4 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+                <span>{bi('Save & Close', 'រក្សាទុក និងបិទ', lang)}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={
+                isLocked ||
+                isSubmitting ||
+                activeLines.length === 0 ||
+                hasInvalidEmptyPostsLine ||
+                hasInvalidBatchInput ||
+                !selectedBuyer
+              }
+              onClick={onSaveAndIssue}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="km-label h-12 flex-1 rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-sm shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-4 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600"
+            >
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              <span>{bi('Save & Print', 'រក្សាទុក & វិក្កយបត្រ', lang)}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={
+              isLocked ||
+              isSubmitting ||
+              activeLines.length === 0 ||
+              hasInvalidEmptyPostsLine ||
+              hasInvalidBatchInput ||
+              !selectedBuyer
+            }
+            onClick={onSaveAndIssue}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            className="km-label h-12 w-full rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
+          >
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {isSubmitting
+                ? bi('Ticket saved', 'បានរក្សាទុកសំបុត្រ', lang)
                 : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
-          </span>
-        </button>
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

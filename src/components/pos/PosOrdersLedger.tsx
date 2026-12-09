@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Download,
   Edit3,
@@ -45,6 +47,7 @@ interface PosOrdersLedgerProps {
   onChangeVoidReason: (reason: string) => void;
   onConfirmVoidOrder: (orderId: string, reason: string) => void;
   onQuickMarkPaid?: (order: BatchOrder) => void;
+  editingOrderId?: string | null;
 }
 
 function cleanCustomerName(rawName: string): string {
@@ -80,13 +83,23 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
   onChangeVoidReason,
   onConfirmVoidOrder,
   onQuickMarkPaid,
+  editingOrderId,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
 
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const [showAllOrders, setShowAllOrders] = useState(false);
   const [openMenuOrderId, setOpenMenuOrderId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const DEFAULT_VISIBLE_ROWS = 6;
+  const isSearchActive = orderSearch.trim().length > 0;
+  const displayedOrders =
+    showAllOrders || isSearchActive
+      ? filteredOrders
+      : filteredOrders.slice(0, DEFAULT_VISIBLE_ROWS);
+  const hiddenOrdersCount = Math.max(0, filteredOrders.length - displayedOrders.length);
 
   useEffect(() => {
     if (!openMenuOrderId) return;
@@ -268,8 +281,10 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                 </td>
               </tr>
             ) : (
-              filteredOrders.map((order) => {
+              displayedOrders.map((order) => {
                 const isVoided = order.status === 'VOIDED';
+                const isEditingThis = editingOrderId === order.id;
+                const canClickToEdit = !isVoided && !isLocked;
                 const unpaidKHR = Math.max(0, order.netTotalKHR - order.paidAmountKHR);
                 const isUnpaidCredit =
                   !isVoided && order.paymentMode === 'CREDIT' && unpaidKHR > 0;
@@ -290,10 +305,26 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                 return (
                   <React.Fragment key={order.id}>
                     <tr
+                      onClick={() => {
+                        if (!canClickToEdit) return;
+                        onStartEditOrder(order);
+                        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      title={
+                        canClickToEdit
+                          ? bi('Click row to edit in Ticket Summary', 'ចុចលើជួរដើម្បីកែប្រែក្នុងសង្ខេបលម្អិតសំបុត្រ', lang)
+                          : undefined
+                      }
                       className={`ledger-row-virtual transition-colors ${
-                        isVoided
-                          ? 'bg-rose-50/40 dark:bg-rose-950/15'
-                          : 'hover:bg-slate-50/80 dark:hover:bg-[var(--bg-subtle)]/60'
+                        isEditingThis
+                          ? 'bg-amber-50/75 dark:bg-amber-950/30 ring-1 ring-inset ring-amber-300 dark:ring-amber-700'
+                          : isVoided
+                            ? 'bg-rose-50/40 dark:bg-rose-950/15'
+                            : canClickToEdit
+                              ? 'cursor-pointer hover:bg-blue-50/50 dark:hover:bg-[var(--bg-subtle)]/70'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-[var(--bg-subtle)]/60'
                       }`}
                     >
                       {/* Col 1: Ticket ID + Revision Pill + Time */}
@@ -454,7 +485,10 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                       </td>
 
                       {/* Col 6: Safe Touch Actions (Invoice, Edit, ••• Overflow) */}
-                      <td className="py-3 align-top text-right">
+                      <td
+                        className="py-3 align-top text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="relative inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -616,6 +650,48 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
           </tbody>
         </table>
       </div>
+
+      {/* Show latest 6 / Show all toggle footer */}
+      {!isSearchActive && filteredOrders.length > DEFAULT_VISIBLE_ROWS && (
+        <div className="mt-3 flex items-center justify-between border-t border-slate-100 dark:border-[var(--border-hairline)] pt-3">
+          <span className="km-label text-xs text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
+            {showAllOrders
+              ? bi(
+                  `Showing all ${filteredOrders.length} tickets`,
+                  `កំពុងបង្ហាញសំបុត្រទាំងអស់ ${filteredOrders.length}`,
+                  lang
+                )
+              : bi(
+                  `Showing latest ${displayedOrders.length} of ${filteredOrders.length} tickets`,
+                  `កំពុងបង្ហាញ ${displayedOrders.length} ចុងក្រោយ ក្នុងចំណោម ${filteredOrders.length}`,
+                  lang
+                )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAllOrders((prev) => !prev)}
+            className="apple-btn-press km-label inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC]"
+          >
+            {showAllOrders ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi(`Show latest ${DEFAULT_VISIBLE_ROWS}`, `បង្ហាញ ${DEFAULT_VISIBLE_ROWS} ចុងក្រោយ`, lang)}</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {bi(
+                    `Show all (${hiddenOrdersCount} more)`,
+                    `បង្ហាញទាំងអស់ (+${hiddenOrdersCount})`,
+                    lang
+                  )}
+                </span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </section>
   );
 };

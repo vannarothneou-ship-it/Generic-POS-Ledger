@@ -74,6 +74,7 @@ interface PosModuleProps {
   onQuickMarkPaid?: (order: BatchOrder) => string | null | void;
   onViewInvoice: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
+  rapidCounterMode?: boolean;
 }
 
 const DEFAULT_SAMPLE_INPUT = `213x100B
@@ -135,6 +136,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onQuickMarkPaid,
   onViewInvoice,
   onSaveBuyer,
+  rapidCounterMode: rapidCounterModeProp,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -176,23 +178,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [mobilePane, setMobilePane] = useState<'ENTRY' | 'BREAKDOWN'>('ENTRY');
   const [draftNotice, setDraftNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
+  const [rapidCounterModeLocal] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
     } catch {
       return false;
     }
   });
+  const rapidCounterMode = rapidCounterModeProp ?? rapidCounterModeLocal;
   const [lastSavedToastOrder, setLastSavedToastOrder] = useState<BatchOrder | null>(null);
   const savedToastTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('pos_rapid_counter_mode_v1', rapidCounterMode ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
-  }, [rapidCounterMode]);
 
   useEffect(() => {
     return () => {
@@ -748,7 +743,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   // Do not issue a partial order when one or more raw input lines failed parsing.
   const hasInvalidBatchInput = !manualLinesOverride && parsedBatch.errors.length > 0;
 
-  const handleSaveAndIssue = () => {
+  const saveOrderWithMode = (suppressInvoice: boolean) => {
     if (!submissionGateRef.current.tryAcquire()) return;
     if (
       !selectedBuyer ||
@@ -800,7 +795,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setRawText('');
     setUndoStack([]);
     unlockSubmission();
-    if (rapidCounterMode && !editingOrderId) {
+    if (suppressInvoice || (rapidCounterMode && !editingOrderId)) {
       setLastSavedToastOrder(saved);
       if (savedToastTimerRef.current !== null) {
         window.clearTimeout(savedToastTimerRef.current);
@@ -813,6 +808,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
       onViewInvoice(saved);
     }
   };
+
+  const handleSaveAndIssue = () => saveOrderWithMode(false);
+  const handleSaveAndClose = () => saveOrderWithMode(true);
 
   const handleStartEditOrder = (order: BatchOrder) => {
     pushUndoSnapshot();
@@ -902,47 +900,29 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   return (
     <div className="pos-workspace space-y-4" onKeyDown={handleWorkspaceKeyDown}>
-      {/* Rapid Counter Mode & Saved Ticket Non-Blocking Toast */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-pressed={rapidCounterMode}
-          onClick={() => setRapidCounterMode((prev) => !prev)}
-          className={`apple-btn-press km-label min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-            rapidCounterMode
-              ? 'border-[#0F766E] bg-emerald-50 text-[#0F766E] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-          }`}
+      {/* Saved Ticket Non-Blocking Toast (Rapid Counter Mode lives in Top Nav) */}
+      {lastSavedToastOrder && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="popover-in inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--status-success-fg)]"
         >
-          <span>
-            {bi('Rapid Counter Mode', 'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រ)', lang)}:{' '}
-            {rapidCounterMode ? 'ON' : 'OFF'}
+          <span className="km-label lottery-digits">
+            {bi('Saved', 'បានរក្សាទុក', lang)} #{lastSavedToastOrder.id} ·{' '}
+            {formatKHR(lastSavedToastOrder.netTotalKHR)}
           </span>
-        </button>
-
-        {lastSavedToastOrder && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="popover-in inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--status-success-fg)]"
+          <button
+            type="button"
+            onClick={() => {
+              onViewInvoice(lastSavedToastOrder);
+              setLastSavedToastOrder(null);
+            }}
+            className="underline font-bold"
           >
-            <span className="km-label font-mono-digits">
-              {bi('Saved', 'បានរក្សាទុក', lang)} #{lastSavedToastOrder.id} ·{' '}
-              {formatKHR(lastSavedToastOrder.netTotalKHR)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                onViewInvoice(lastSavedToastOrder);
-                setLastSavedToastOrder(null);
-              }}
-              className="underline font-bold"
-            >
-              {bi('View / Print', 'មើល / បោះពុម្ព', lang)}
-            </button>
-          </div>
-        )}
-      </div>
+            {bi('View / Print', 'មើល / បោះពុម្ព', lang)}
+          </button>
+        </div>
+      )}
 
       {draftNotice && (
         <div
@@ -1138,6 +1118,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
             hasInvalidEmptyPostsLine={hasInvalidEmptyPostsLine}
             hasInvalidBatchInput={hasInvalidBatchInput}
             onSaveAndIssue={handleSaveAndIssue}
+            onSaveAndClose={handleSaveAndClose}
+            onCancelEdit={handleCancelEdit}
           />
         </div>
       </div>
@@ -1158,6 +1140,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         onViewInvoice={onViewInvoice}
         onViewHistory={setHistoryModalOrder}
         onStartEditOrder={handleStartEditOrder}
+        editingOrderId={editingOrderId}
         voidPromptId={voidPromptId}
         voidReasonInput={voidReasonInput}
         onOpenVoidPrompt={(orderId) => {
