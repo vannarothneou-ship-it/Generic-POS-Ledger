@@ -203,10 +203,19 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     };
   }, [historySeries]);
 
-  const maxChartVal = Math.max(
+  const rawMaxChartVal = Math.max(
     10_000,
     ...historySeries.map((d) => Math.max(d.totalNet, d.totalSettlement))
   );
+  // Compute a clean rounded Y-axis ceiling (multiple of 4 nice steps, e.g. 2M/4M/6M/8M)
+  const maxChartVal = (() => {
+    const roughStep = rawMaxChartVal / 4;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+    const residual = roughStep / magnitude;
+    const niceUnit =
+      residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 2.5 ? 2.5 : residual <= 5 ? 5 : 10;
+    return niceUnit * magnitude * 4;
+  })();
 
   const breakdown = useMemo(
     () => getCashflowBreakdown(orders, selectedDate, scope),
@@ -756,16 +765,23 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   {/* Bars for Net Sales & Payouts per day */}
                   {historySeries.map((day, idx) => {
                     const step = plotW / Math.max(1, historySeries.length);
-                    const barGroupW = Math.max(4, Math.min(18, step * 0.68));
+                    const barGroupW = Math.max(5, Math.min(20, step * 0.7));
                     const cx = padL + step * idx + step / 2;
                     const salesH = (day.totalNet / maxChartVal) * plotH;
                     const payoutH = (day.totalSettlement / maxChartVal) * plotH;
                     const isActive = hoveredIdx === idx;
+                    const isDimmed = hoveredIdx !== null && !isActive;
+                    const labelStep = Math.max(1, Math.ceil(historySeries.length / 7));
+                    const isLast = idx === historySeries.length - 1;
+                    const tooCloseToLast =
+                      !isLast &&
+                      historySeries.length > 10 &&
+                      historySeries.length - 1 - idx < Math.max(2, Math.ceil(labelStep * 0.6));
                     const showLabel =
-                      historySeries.length <= 12 ||
+                      historySeries.length <= 10 ||
                       idx === 0 ||
-                      idx === historySeries.length - 1 ||
-                      idx % Math.ceil(historySeries.length / 8) === 0;
+                      isLast ||
+                      (!tooCloseToLast && idx % labelStep === 0);
 
                     return (
                       <g
@@ -774,21 +790,34 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         className="cursor-pointer"
                       >
                         {isActive && (
-                          <rect
-                            x={cx - step / 2}
-                            y={padT}
-                            width={step}
-                            height={plotH}
-                            className="fill-blue-500/8 dark:fill-amber-400/10"
-                          />
+                          <>
+                            <rect
+                              x={cx - step / 2}
+                              y={padT}
+                              width={step}
+                              height={plotH}
+                              rx={4}
+                              className="fill-blue-500/8 dark:fill-amber-400/10"
+                            />
+                            <line
+                              x1={cx}
+                              y1={padT}
+                              x2={cx}
+                              y2={padT + plotH}
+                              stroke="currentColor"
+                              strokeDasharray="2 2"
+                              className="text-blue-400/60 dark:text-amber-300/50"
+                            />
+                          </>
                         )}
                         {/* Total Net Sales Bar */}
                         <rect
                           x={cx - barGroupW / 2}
                           y={padT + plotH - salesH}
-                          width={barGroupW * 0.58}
+                          width={barGroupW * 0.54}
                           height={Math.max(1, salesH)}
-                          rx={2}
+                          rx={2.5}
+                          opacity={isDimmed ? 0.55 : 1}
                           className={
                             isActive
                               ? 'fill-[#0052B4] dark:fill-[#e2c285]'
@@ -797,19 +826,24 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                         />
                         {/* Settlement Payout Bar */}
                         <rect
-                          x={cx - barGroupW / 2 + barGroupW * 0.62}
+                          x={cx - barGroupW / 2 + barGroupW * 0.58}
                           y={padT + plotH - payoutH}
-                          width={barGroupW * 0.38}
+                          width={barGroupW * 0.42}
                           height={Math.max(0, payoutH)}
-                          rx={2}
-                          className="fill-amber-500"
+                          rx={2.5}
+                          opacity={isDimmed ? 0.55 : 1}
+                          className={isActive ? 'fill-amber-600' : 'fill-amber-500'}
                         />
                         {showLabel && (
                           <text
                             x={cx}
                             y={chartH - 8}
                             textAnchor="middle"
-                            className="fill-slate-500 dark:fill-slate-400 font-mono text-[9.5px]"
+                            className={`font-mono text-[9.5px] ${
+                              isActive
+                                ? 'fill-slate-900 dark:fill-white font-bold'
+                                : 'fill-slate-500 dark:fill-slate-400'
+                            }`}
                           >
                             {day.shortDate}
                           </text>
@@ -818,24 +852,47 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                     );
                   })}
 
-                  {/* Net Profit Trend Line Overlay */}
+                  {/* Net Margin Line + Color-Coded Surplus/Deficit Markers */}
                   {historySeries.length > 1 && (
-                    <polyline
-                      fill="none"
-                      stroke="#0F766E"
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      points={historySeries
-                        .map((day, idx) => {
-                          const step = plotW / Math.max(1, historySeries.length);
-                          const x = padL + step * idx + step / 2;
-                          const clamped = Math.max(0, day.netProfit);
-                          const y = padT + plotH - (clamped / maxChartVal) * plotH;
-                          return `${x},${y}`;
-                        })
-                        .join(' ')}
-                    />
+                    <g pointerEvents="none">
+                      <polyline
+                        fill="none"
+                        stroke="#0F766E"
+                        strokeWidth="1.75"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        opacity="0.85"
+                        points={historySeries
+                          .map((day, idx) => {
+                            const step = plotW / Math.max(1, historySeries.length);
+                            const x = padL + step * idx + step / 2;
+                            const clamped = Math.max(0, day.netProfit);
+                            const y = padT + plotH - (clamped / maxChartVal) * plotH;
+                            return `${x},${y}`;
+                          })
+                          .join(' ')}
+                      />
+                      {historySeries.map((day, idx) => {
+                        const step = plotW / Math.max(1, historySeries.length);
+                        const x = padL + step * idx + step / 2;
+                        const clamped = Math.max(0, day.netProfit);
+                        const y = padT + plotH - (clamped / maxChartVal) * plotH;
+                        const isActive = hoveredIdx === idx;
+                        const isLoss = day.netProfit < 0;
+                        if (!isActive && !isLoss && historySeries.length > 14) return null;
+                        return (
+                          <circle
+                            key={`dot-${day.date}`}
+                            cx={x}
+                            cy={y}
+                            r={isActive ? 4 : isLoss ? 2.8 : 2.5}
+                            fill={isLoss ? '#DC2626' : '#0F766E'}
+                            stroke="#ffffff"
+                            strokeWidth="1.25"
+                          />
+                        );
+                      })}
+                    </g>
                   )}
                 </svg>
 
