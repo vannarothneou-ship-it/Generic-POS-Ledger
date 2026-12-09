@@ -13,7 +13,7 @@ import {
   WindowReferenceRecord,
 } from '../types/pos';
 import { getTodayISO } from '../utils/formatters';
-import { calculateDiscountKHR, sumKHR } from '../utils/money';
+import { getReversedPaymentIds } from '../utils/ledgerSelectors';
 import { assertOrderCanBeEdited, assertOrderCanBeVoided } from '../utils/orderFinancialGuards';
 import { allocateCreditPayment } from '../utils/paymentAllocation';
 import { reverseCreditCollection } from '../utils/paymentReversal';
@@ -98,11 +98,21 @@ export const ledgerDataApi = {
     params: SaveOrderParams,
     nowISO = new Date().toISOString()
   ): { nextState: AppStateSnapshot; savedOrder: BatchOrder } {
+    if (!params.buyer?.id?.trim()) {
+      throw new Error('A valid customer is required.');
+    }
+    if (!Array.isArray(params.lines) || params.lines.length === 0) {
+      throw new Error('At least one valid bet line is required to save an order.');
+    }
+    if (params.lines.some((line) => line.allocationMode !== 'LO' && line.posts.length === 0)) {
+      throw new Error('Every channel bet line must target at least one post.');
+    }
+
     const totals = computeBatchBreakdownTotals(params.lines, params.buyer.discountPercent);
-    const totalExpandedEntries = totals.totalExpandedEntries;
-    const grossTotalKHR = sumKHR(params.lines.map((line) => line.lineGrossKHR));
-    const discountAmountKHR = calculateDiscountKHR(grossTotalKHR, params.buyer.discountPercent);
-    const netTotalKHR = grossTotalKHR - discountAmountKHR;
+    if (totals.grossTotalKHR <= 0) {
+      throw new Error('Order gross total must be greater than zero.');
+    }
+    const { totalExpandedEntries, grossTotalKHR, discountAmountKHR, netTotalKHR } = totals;
     const paidAmountKHR = params.paymentMode === 'CASH' ? netTotalKHR : 0;
 
     if (params.editingOrderId) {
@@ -291,7 +301,8 @@ export const ledgerDataApi = {
     amountKHR: number,
     direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT',
     note: string,
-    nowISO = new Date().toISOString()
+    nowISO = new Date().toISOString(),
+    targetOrderId?: string
   ): AppStateSnapshot {
     if (!buyer?.id?.trim()) {
       throw new Error('A valid customer is required.');
@@ -300,17 +311,26 @@ export const ledgerDataApi = {
       throw new Error('Payment amount must be a positive whole-riel amount.');
     }
     const isCollection = direction === 'COLLECT_CREDIT';
+    const reversedIds = getReversedPaymentIds(state.payments);
     const priorUnallocatedCollectionsKHR = state.payments
       .filter(
         (payment) =>
           payment.buyerId === buyer.id &&
           payment.direction === 'COLLECT_CREDIT' &&
+          !reversedIds.has(payment.id) &&
           (!payment.allocations || payment.allocations.length === 0)
       )
       .reduce((sum, payment) => sum + payment.amountKHR, 0);
 
     const allocationResult = isCollection
-      ? allocateCreditPayment(state.orders, buyer.id, amountKHR, priorUnallocatedCollectionsKHR)
+      ? allocateCreditPayment(
+          state.orders,
+          buyer.id,
+          amountKHR,
+          priorUnallocatedCollectionsKHR,
+          nowISO,
+          targetOrderId
+        )
       : null;
 
     const settlementAllocation =

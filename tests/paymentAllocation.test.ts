@@ -165,3 +165,28 @@ test('Payment allocation: supports deterministic timestamps and preserves source
   assert.equal(result.orders[0].updatedAt, '2026-12-05T12:00:00.000Z');
   assert.equal(first.paidAmountKHR, 0);
 });
+
+test('Payment allocation: skips orders fully covered by legacy unallocated collections (no zero allocations)', () => {
+  const first = order('PM-LEGACY-FULL-1', 5000, '2026-12-04T08:00:00.000Z');
+  const second = order('PM-LEGACY-FULL-2', 7000, '2026-12-04T09:00:00.000Z');
+  const result = allocateCreditPayment([first, second], buyer.id, 3000, 5000);
+  assert.deepEqual(result.allocations, [{ orderId: 'PM-LEGACY-FULL-2', amountKHR: 3000 }]);
+  assert.equal(result.orders.find((o) => o.id === first.id)?.paidAmountKHR, 0);
+  assert.equal(result.orders.find((o) => o.id === second.id)?.paidAmountKHR, 3000);
+});
+
+test('Payment allocation: prioritizes targetOrderId when quick-paying a specific ticket', () => {
+  const first = order('PM-TARGET-1', 5000, '2026-12-04T08:00:00.000Z');
+  const second = order('PM-TARGET-2', 3000, '2026-12-04T09:00:00.000Z');
+  const result = allocateCreditPayment(
+    [first, second],
+    buyer.id,
+    3000,
+    0,
+    '2026-12-05T12:00:00.000Z',
+    second.id
+  );
+  assert.deepEqual(result.allocations, [{ orderId: second.id, amountKHR: 3000 }]);
+  assert.equal(result.orders.find((o) => o.id === first.id)?.paidAmountKHR, 0);
+  assert.equal(result.orders.find((o) => o.id === second.id)?.paidAmountKHR, 3000);
+});

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import type { AppSettings, BatchOrder, SessionId, WindowReferenceRecord } from '../types/pos';
 import { bi, formatKHR, formatUSD } from '../utils/formatters';
-import { selectCashflowSummary } from '../utils/ledgerSelectors';
+import { computeSessionMetrics, getWindowKey } from '../utils/settlementEngine';
 
 interface DashboardSummaryProps {
   orders: BatchOrder[];
@@ -38,13 +38,13 @@ export function DashboardSummary({
 
   const metrics = useMemo(() => {
     try {
-      return selectCashflowSummary(
-        orders,
-        windowResults,
+      return computeSessionMetrics(
         selectedDate,
         selectedSession,
+        orders,
+        windowResults[getWindowKey(selectedDate, selectedSession)],
         settings.loRuleBySession ?? settings.loRuleConfig
-      ).activeMetrics;
+      );
     } catch {
       return null; // malformed data is surfaced by the owning module; never crash the shell
     }

@@ -1255,12 +1255,12 @@ export function computeSessionMetrics(
  * Legacy cleared flags and legacy unallocated payouts are honored so historical
  * records are not paid a second time.
  */
-export function computeOutstandingSettlementByOrder(
+function computeSettlementBalancesInternal(
   orders: BatchOrder[],
   windowResults: Record<string, WindowReferenceRecord>,
   payments: LedgerPayment[],
   loRuleInput?: LoRuleInput
-): Map<string, number> {
+): { dueByOrder: Map<string, number>; rebateByOrder: Map<string, number> } {
   const activeOrders = orders.filter((order) => order.status === 'ACTIVE');
   assertUniqueActiveOrderIds(activeOrders);
   activeOrders.forEach(assertValidSettlementOrder);
@@ -1278,6 +1278,7 @@ export function computeOutstandingSettlementByOrder(
       }
     }
   }
+  const confirmedRebateByOrder = new Map(rebateByOrder);
 
   const reversedIds = new Set(
     payments.map((payment) => payment.reversalOfPaymentId).filter((id): id is string => Boolean(id))
@@ -1378,7 +1379,16 @@ export function computeOutstandingSettlementByOrder(
     dueByOrder.set(orderId, due - allocated);
   }
 
-  return dueByOrder;
+  return { dueByOrder, rebateByOrder: confirmedRebateByOrder };
+}
+
+export function computeOutstandingSettlementByOrder(
+  orders: BatchOrder[],
+  windowResults: Record<string, WindowReferenceRecord>,
+  payments: LedgerPayment[],
+  loRuleInput?: LoRuleInput
+): Map<string, number> {
+  return computeSettlementBalancesInternal(orders, windowResults, payments, loRuleInput).dueByOrder;
 }
 
 export function allocateSettlementPayout(
@@ -1448,18 +1458,14 @@ export function computeCustomerLedgerSummaries(
   // Fail closed on duplicate IDs and malformed reversal relationships before totals are derived.
   assertValidPaymentHistory(payments);
 
-  // Validate and calculate remaining order-level payout capacity without changing
-  // the established customer-level net balance formula.
-  computeOutstandingSettlementByOrder(activeOrders, windowResults, payments, loRuleInput);
-  const orderRebateMap = new Map<string, number>();
-  const confirmedWindows = Object.values(windowResults).filter((w) => w.status === 'CONFIRMED');
-  for (const winRef of confirmedWindows) {
-    const sessionOrders = activeOrders.filter(
-      (o) => o.date === winRef.date && o.session === winRef.session
-    );
-    const { settlements } = settleSession(sessionOrders, winRef, loRuleInput);
-    for (const st of settlements) orderRebateMap.set(st.order.id, st.totalRebateKHR);
-  }
+  // Validate and calculate remaining order-level payout capacity and confirmed rebates
+  // in a single pass over confirmed windows.
+  const { rebateByOrder: orderRebateMap } = computeSettlementBalancesInternal(
+    activeOrders,
+    windowResults,
+    payments,
+    loRuleInput
+  );
 
   const reversedPaymentIds = new Set(
     payments.map((payment) => payment.reversalOfPaymentId).filter((id): id is string => Boolean(id))

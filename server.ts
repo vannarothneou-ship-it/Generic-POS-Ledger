@@ -52,13 +52,23 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid session parameter. Expected PM_1630 or EV_1830.' });
       return;
     }
-    const payload = await getOfficialResults({
-      date: rawDate,
-      session: rawSession as SessionId,
-      refresh: forceRefresh,
-    });
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(payload);
+    try {
+      const payload = await getOfficialResults({
+        date: rawDate,
+        session: rawSession as SessionId,
+        refresh: forceRefresh,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(payload);
+    } catch (error) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(502).json({
+        error:
+          error instanceof Error
+            ? `Official results feed unavailable: ${error.message}`
+            : 'Official results feed unavailable.',
+      });
+    }
   });
 
   const isProd = process.env.NODE_ENV === 'production';

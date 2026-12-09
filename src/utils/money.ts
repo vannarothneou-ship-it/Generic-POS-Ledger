@@ -30,7 +30,9 @@ export function addKHR(...amounts: number[]): number {
   for (const amount of amounts) {
     assertFinite(amount, 'KHR amount');
     total += amount;
-    assertSafeInteger(total, 'KHR total');
+    if (Math.abs(total) > Number.MAX_SAFE_INTEGER) {
+      throw new RangeError('KHR total exceeds the safe integer range.');
+    }
   }
   return roundKHR(total);
 }
@@ -57,11 +59,14 @@ export function multiplyKHR(amount: number, ...factors: number[]): number {
 }
 
 export function calculateDiscountKHR(grossKHR: number, discountPercent: number): number {
+  assertFinite(grossKHR, 'KHR gross amount');
   assertFinite(discountPercent, 'Discount percentage');
   if (discountPercent < 0 || discountPercent > 100) {
     throw new RangeError('Discount percentage must stay within 0 and 100.');
   }
-  return multiplyKHR(grossKHR, discountPercent / 100);
+  const scaled = grossKHR * discountPercent;
+  assertFinite(scaled, 'KHR discount multiplication result');
+  return roundKHR(scaled / 100);
 }
 
 export function convertToKHR(

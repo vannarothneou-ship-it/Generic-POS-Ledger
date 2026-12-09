@@ -223,9 +223,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
       return next;
     });
 
-    if (finalOffset <= -48) {
+    if (finalOffset <= -68) {
       onDeleteLine(line.id);
-    } else if (finalOffset >= 48) {
+    } else if (finalOffset >= 56) {
       openInlineEdit(line);
     }
     window.setTimeout(() => {
@@ -257,11 +257,6 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
       return;
     }
     const inputEl = e.currentTarget.querySelector('input');
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // jsdom or unsupported pointer capture
-    }
     betScrubRef.current = {
       lineId,
       pointerId: e.pointerId,
@@ -277,6 +272,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
     const STEP_PX = 14;
     const deltaFromStart = Math.abs(e.clientX - scrub.lastStepX);
     if (deltaFromStart >= 6 && scrubbingLineId !== lineId) {
+      try {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+      } catch {
+        // jsdom or unsupported pointer capture
+      }
       setScrubbingLineId(lineId);
       scrub.inputEl?.blur();
     }
@@ -477,8 +479,8 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                       </td>
 
                       {/* Col 2: Inline Post Toggle Pills (36x36 touch targets + vertical divider before Lo) */}
-                      <td className="py-2.5 px-1 whitespace-nowrap align-middle">
-                        <div className="inline-flex items-center gap-0.5 touch-none select-none">
+                      <td className="py-2.5 px-1 align-middle">
+                        <div className="inline-flex flex-wrap items-center gap-0.5 touch-none select-none">
                           {sessionPosts.map((p) => {
                             const isActive = !isLo && line.posts.includes(p);
                             return (
@@ -607,6 +609,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                           />
                           <input
                             type="text"
+                            inputMode="decimal"
                             aria-label={bi(`Unit bet for ${line.normalizedCode}`, `ទឹកប្រាក់សម្រាប់ ${line.normalizedCode}`, lang)}
                             value={displayAmountValue}
                             onChange={(e) => onInlineAmountChange(line, e.target.value)}
@@ -620,7 +623,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 onStepLineRate(line.id, -1);
                               }
                             }}
-                            className="font-mono-digits h-7 w-11 bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            className="font-mono-digits h-7 w-16 sm:w-[4.5rem] bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
@@ -690,6 +693,18 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>{bi('Cancel', 'បោះបង់', lang)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingLineId(null);
+                                setEditLineError(null);
+                                onDeleteLine(line.id);
+                              }}
+                              className="apple-btn-press pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2.5 text-xs font-semibold text-[var(--status-danger-fg)]"
+                            >
+                              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{bi('Delete', 'លុប', lang)}</span>
                             </button>
                           </div>
                           {editLineError && (

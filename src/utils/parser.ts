@@ -324,6 +324,10 @@ export function parseSingleOrderLine(
 ): { line?: OrderLine; hasExplicitChannel?: boolean; error?: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) return { error: 'Empty line' };
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
+    return { error: 'Exchange rate must be a finite number greater than zero.' };
+  }
+  const safeExchangeRate = exchangeRate;
 
   const allowedPosts = getSessionPosts(session);
   let activePosts = defaultPosts.filter((p) => allowedPosts.includes(p));
@@ -409,7 +413,7 @@ export function parseSingleOrderLine(
     const fallbackUnitKHR = convertToKHR(
       fallbackRate.originalAmount,
       fallbackRate.currency,
-      exchangeRate
+      safeExchangeRate
     );
     const fallbackResolved = {
       currency: fallbackRate.currency,
@@ -426,7 +430,7 @@ export function parseSingleOrderLine(
       };
     }
 
-    const maybeAmount = parseInlineAmount(rest[0], defaultCurrency, exchangeRate);
+    const maybeAmount = parseInlineAmount(rest[0], defaultCurrency, safeExchangeRate);
     if (maybeAmount) {
       return {
         ok: true,
@@ -588,7 +592,7 @@ export function parseSingleOrderLine(
     return {
       hasExplicitChannel,
       line: {
-        id: `${idPrefix}_${Math.random().toString(36).slice(2, 8)}`,
+        id: `${idPrefix}_${startStr}_${endStr}${hasVariant ? 'x' : ''}`,
         rawInput: trimmed,
         normalizedCode: `${startStr}~${endStr}${hasVariant ? 'x' : ''}`,
         skuTier,
@@ -598,7 +602,7 @@ export function parseSingleOrderLine(
         expandedNumbers,
         currency: parsedAmount.currency,
         originalAmount: parsedAmount.originalAmount,
-        exchangeRateKHRPerUSD: parsedAmount.currency === 'USD' ? exchangeRate : undefined,
+        exchangeRateKHRPerUSD: parsedAmount.currency === 'USD' ? safeExchangeRate : undefined,
         unitRateKHR: parsedAmount.unitRateKHR,
         hasExplicitAmount,
         rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
@@ -639,7 +643,7 @@ export function parseSingleOrderLine(
   return {
     hasExplicitChannel,
     line: {
-      id: `${idPrefix}_${Math.random().toString(36).slice(2, 8)}`,
+      id: `${idPrefix}_${baseDigits}${isVariant ? 'x' : ''}`,
       rawInput: trimmed,
       normalizedCode: `${baseDigits}${isVariant ? 'x' : ''}`,
       skuTier,
@@ -649,7 +653,7 @@ export function parseSingleOrderLine(
       expandedNumbers,
       currency: parsedAmount.currency,
       originalAmount: parsedAmount.originalAmount,
-      exchangeRateKHRPerUSD: parsedAmount.currency === 'USD' ? exchangeRate : undefined,
+      exchangeRateKHRPerUSD: parsedAmount.currency === 'USD' ? safeExchangeRate : undefined,
       unitRateKHR: parsedAmount.unitRateKHR,
       hasExplicitAmount,
       rateOrigin: hasExplicitAmount ? 'EXPLICIT' : 'QUICK_PRICE',
@@ -793,7 +797,8 @@ export function recalcLineSubtotal(
   session: SessionId = 'PM_1630',
   loRuleInput?: LoRuleInput
 ): OrderLine {
-  const unitRateKHR = convertToKHR(line.originalAmount, line.currency, exchangeRate);
+  const safeExchangeRate = Number.isFinite(exchangeRate) && exchangeRate > 0 ? exchangeRate : 4000;
+  const unitRateKHR = convertToKHR(line.originalAmount, line.currency, safeExchangeRate);
   const loSlotCount =
     line.allocationMode === 'LO'
       ? loRuleInput
@@ -809,7 +814,7 @@ export function recalcLineSubtotal(
     ...(line.allocationMode === 'LO'
       ? { loSlotCount }
       : { loSlotCount: undefined }),
-    exchangeRateKHRPerUSD: line.currency === 'USD' ? exchangeRate : undefined,
+    exchangeRateKHRPerUSD: line.currency === 'USD' ? safeExchangeRate : undefined,
     unitRateKHR,
     lineGrossKHR: calculateLineGrossKHR(line.expandedNumbers.length, unitRateKHR, slotCount),
   };

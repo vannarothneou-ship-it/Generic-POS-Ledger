@@ -13,6 +13,7 @@ import {
   isPostAllowedInSession,
   LanguageMode,
   OrderCurrency,
+  OrderLine,
   PaymentMode,
   PostId,
   SessionId,
@@ -32,6 +33,7 @@ interface UsePosCheckoutDraftParams {
   targetMode: AllocationMode;
   inputCurrency: OrderCurrency;
   rawText: string;
+  stagedLines: OrderLine[];
   paymentMode: PaymentMode;
   rolloverSourceId: string | undefined;
   onRestoreState: (state: {
@@ -40,6 +42,7 @@ interface UsePosCheckoutDraftParams {
     targetMode: AllocationMode;
     inputCurrency: OrderCurrency;
     rawText: string;
+    stagedLines: OrderLine[];
     paymentMode: PaymentMode;
     rolloverSourceId: string | undefined;
   }) => void;
@@ -59,6 +62,7 @@ export function usePosCheckoutDraft({
   targetMode,
   inputCurrency,
   rawText,
+  stagedLines,
   paymentMode,
   rolloverSourceId,
   onRestoreState,
@@ -110,6 +114,7 @@ export function usePosCheckoutDraft({
         targetMode: draft.targetMode,
         inputCurrency: draft.inputCurrency,
         rawText: draft.rawText,
+        stagedLines: Array.isArray(draft.stagedLines) ? draft.stagedLines : [],
         paymentMode: draft.paymentMode,
         rolloverSourceId: draft.rolloverFromOrderId,
       });
@@ -133,6 +138,7 @@ export function usePosCheckoutDraft({
         targetMode: 'CHANNEL',
         inputCurrency: 'KHR',
         rawText: defaultSampleInput,
+        stagedLines: [],
         paymentMode: buyers[0]?.defaultPaymentMode ?? 'CASH',
         rolloverSourceId: undefined,
       });
@@ -152,7 +158,7 @@ export function usePosCheckoutDraft({
 
   useEffect(() => {
     if (restoredDraftScope !== checkoutScopeKey || editingOrderId !== null) return;
-    if (!rawText.trim()) return;
+    if (!rawText.trim() && stagedLines.length === 0) return;
     const saved = saveCheckoutDraft(checkoutScopeKey, {
       version: 1,
       selectedBuyerId,
@@ -160,6 +166,7 @@ export function usePosCheckoutDraft({
       targetMode,
       inputCurrency,
       rawText,
+      ...(stagedLines.length > 0 ? { stagedLines } : {}),
       paymentMode,
       rolloverFromOrderId: rolloverSourceId,
       savedAt: new Date().toISOString(),
@@ -188,6 +195,7 @@ export function usePosCheckoutDraft({
     targetMode,
     inputCurrency,
     rawText,
+    stagedLines,
     paymentMode,
     rolloverSourceId,
     lang,

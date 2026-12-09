@@ -1,4 +1,4 @@
-import { AllocationMode, OrderCurrency, PaymentMode, PostId } from '../types/pos';
+import { AllocationMode, OrderCurrency, OrderLine, PaymentMode, PostId } from '../types/pos';
 
 export interface CheckoutDraft {
   version: 1;
@@ -7,6 +7,7 @@ export interface CheckoutDraft {
   targetMode: AllocationMode;
   inputCurrency: OrderCurrency;
   rawText: string;
+  stagedLines?: OrderLine[];
   paymentMode: PaymentMode;
   savedAt: string;
   rolloverFromOrderId?: string;
@@ -45,6 +46,7 @@ export function isCheckoutDraft(value: unknown): value is CheckoutDraft {
     (value.inputCurrency === 'KHR' || value.inputCurrency === 'USD') &&
     typeof value.rawText === 'string' &&
     value.rawText.length <= 100_000 &&
+    (value.stagedLines === undefined || Array.isArray(value.stagedLines)) &&
     (value.paymentMode === 'CASH' || value.paymentMode === 'CREDIT') &&
     typeof value.savedAt === 'string' &&
     Number.isFinite(Date.parse(value.savedAt)) &&

@@ -89,7 +89,7 @@ html {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  transition: font-size 180ms var(--ease-ios), background-color 220ms var(--ease-ios), color 220ms var(--ease-ios);
+  transition: background-color 220ms var(--ease-ios), color 220ms var(--ease-ios);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -140,9 +140,16 @@ body {
   line-height: 1.25;
 }
 
-/* Comfortable Khmer script line-height */
-.km-label {
+/* Comfortable Khmer script line-height & safe zero tracking so subscripts stay attached */
+.km-label,
+:lang(km) {
   line-height: 1.55;
+  letter-spacing: 0 !important;
+}
+
+.ledger-row-virtual {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 
 /* Primary & Secondary CTA Controls (Flat Institutional 6px radius) */
@@ -546,7 +553,6 @@ html.high-contrast .glass-bar {
 /* Floating left rail (desktop) */
 .floating-rail {
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms var(--ease-ios), border-color 200ms var(--ease-ios);
-  will-change: width;
 }
 
 /* Smooth GPU-composited popovers and progress bars */

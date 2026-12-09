@@ -8,8 +8,7 @@ import {
   SkuTier,
 } from '../types/pos';
 
-export function getTodayISO(): string {
-  const now = new Date();
+export function getTodayISO(now: Date = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -27,16 +26,21 @@ export function offsetDateISO(baseISO: string, deltaDays: number): string {
 }
 
 export function formatKHR(amount: number): string {
+  if (!Number.isFinite(amount)) return '0 ៛';
   const rounded = Math.round(amount);
-  const sign = rounded < 0 ? '-' : '';
-  return `${sign}${Math.abs(rounded).toLocaleString('en-US')} ៛`;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const sign = normalized < 0 ? '-' : '';
+  return `${sign}${Math.abs(normalized).toLocaleString('en-US')} ៛`;
 }
 
 export function formatUSD(amountKHR: number, rate: number): string {
-  const safeRate = rate > 0 ? rate : 4000;
-  const usd = amountKHR / safeRate;
-  const sign = usd < 0 ? '-' : '';
-  return `${sign}$${Math.abs(usd).toLocaleString('en-US', {
+  if (!Number.isFinite(amountKHR)) return '$0.00';
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 4000;
+  const roundedCents = Math.round((amountKHR / safeRate) * 100);
+  const normalizedCents = Object.is(roundedCents, -0) ? 0 : roundedCents;
+  const sign = normalizedCents < 0 ? '-' : '';
+  const usd = Math.abs(normalizedCents) / 100;
+  return `${sign}$${usd.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -53,15 +57,18 @@ export function formatMoney(
 }
 
 export function formatCompactKHR(amountKHR: number): string {
-  const abs = Math.abs(amountKHR);
-  const sign = amountKHR < 0 ? '-' : '';
+  if (!Number.isFinite(amountKHR)) return '0 ៛';
+  const rounded = Math.round(amountKHR);
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const abs = Math.abs(normalized);
+  const sign = normalized < 0 ? '-' : '';
   if (abs >= 1_000_000) {
     return `${sign}${(abs / 1_000_000).toFixed(2)}M ៛`;
   }
   if (abs >= 1_000) {
     return `${sign}${Math.round(abs / 1_000).toLocaleString('en-US')}k ៛`;
   }
-  return `${sign}${Math.round(abs).toLocaleString('en-US')} ៛`;
+  return `${sign}${abs.toLocaleString('en-US')} ៛`;
 }
 
 export function getDisplayScalePx(scale: DisplayScale): string {
@@ -135,7 +142,7 @@ export function getCutoffStatus(
   session: SessionId,
   now: Date = new Date()
 ): { isLocked: boolean; countdownText: string; isPastDate: boolean; isFutureDate: boolean } {
-  const todayISO = getTodayISO();
+  const todayISO = getTodayISO(now);
   const cfg = SESSION_CONFIGS[session];
 
   if (dateISO < todayISO) {

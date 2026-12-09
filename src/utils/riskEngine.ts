@@ -102,8 +102,11 @@ export function computeSessionExposure(
             };
             map.set(key, entry);
           }
-          entry.totalUnitVolumeKHR += line.unitRateKHR;
-          entry.projectedSettlementKHR += line.unitRateKHR * factor;
+          entry.totalUnitVolumeKHR = addKHR(entry.totalUnitVolumeKHR, line.unitRateKHR);
+          entry.projectedSettlementKHR = addKHR(
+            entry.projectedSettlementKHR,
+            multiplyKHR(line.unitRateKHR, factor)
+          );
           entry.orderIds.add(order.id);
         }
       }
@@ -157,11 +160,12 @@ export function runMonteCarloSimulation(
   const liabilityT2 = Array.from({ length: postCount }, () => new Float64Array(100));
   const liabilityT3 = Array.from({ length: postCount }, () => new Float64Array(1000));
 
-  // S1 Lo (ឡូ) pool arrays
+  // S1 Lo (ឡូ) pool arrays, scaled by active Lo station count when multi-station Lo is bet
   const loLiabilityT2 = new Float64Array(100);
   const loLiabilityT3 = new Float64Array(1000);
   let hasLoT2 = false;
   let hasLoT3 = false;
+  let maxLoStations = 1;
 
   for (const order of activeOrders) {
     for (const line of order.lines) {
@@ -169,6 +173,9 @@ export function runMonteCarloSimulation(
       const lineLiability = multiplyKHR(line.unitRateKHR, factor);
 
       if (line.allocationMode === 'LO') {
+        const stationMultiplier =
+          inferredSession === 'PM_1630' ? Math.max(1, line.loRegions?.length ?? 1) : 1;
+        if (stationMultiplier > maxLoStations) maxLoStations = stationMultiplier;
         if (line.skuTier === 'TIER_2') {
           hasLoT2 = true;
           for (const num of line.expandedNumbers) {
@@ -217,13 +224,23 @@ export function runMonteCarloSimulation(
     let cycleSettlement = 0;
     for (const post of sessionPosts) {
       const p = POST_INDEX[post];
-      const d2 = Math.floor(random() * 100);
-      const d3 = Math.floor(random() * 1000);
-      cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
+      if (inferredSession === 'EV_1830' && post === 'A') {
+        // 6:30 PM Post A has 4x 2D prizes (G.7) and 3x 3D prizes (G.6)
+        for (let a2 = 0; a2 < 4; a2++) {
+          cycleSettlement += liabilityT2[p][Math.floor(random() * 100)];
+        }
+        for (let a3 = 0; a3 < 3; a3++) {
+          cycleSettlement += liabilityT3[p][Math.floor(random() * 1000)];
+        }
+      } else {
+        const d2 = Math.floor(random() * 100);
+        const d3 = Math.floor(random() * 1000);
+        cycleSettlement += liabilityT2[p][d2] + liabilityT3[p][d3];
+      }
     }
 
-    const loDraws2D = inferredSession === 'EV_1830' ? 27 : 18;
-    const loDraws3D = inferredSession === 'EV_1830' ? 23 : 17;
+    const loDraws2D = (inferredSession === 'EV_1830' ? 27 : 18) * maxLoStations;
+    const loDraws3D = (inferredSession === 'EV_1830' ? 23 : 17) * maxLoStations;
     if (hasLoT2) {
       for (let k = 0; k < loDraws2D; k++) {
         cycleSettlement += loLiabilityT2[Math.floor(random() * 100)];

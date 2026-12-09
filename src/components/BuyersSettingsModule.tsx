@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Database, Download, Moon, RotateCcw, Sun, Upload, UserPlus } from 'lucide-react';
 import {
   AppSettings,
@@ -38,6 +38,13 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
+  const [exchangeRateDraft, setExchangeRateDraft] = useState<string>(
+    String(settings.exchangeRateKHRPerUSD)
+  );
+
+  useEffect(() => {
+    setExchangeRateDraft(String(settings.exchangeRateKHRPerUSD));
+  }, [settings.exchangeRateKHRPerUSD]);
 
   const openNewBuyer = () => {
     setEditingBuyer(null);
@@ -187,13 +194,22 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               <input
                 id="settings-exchange-rate"
                 type="number"
+                inputMode="numeric"
                 min={1000}
                 step={50}
-                value={settings.exchangeRateKHRPerUSD}
+                value={exchangeRateDraft}
                 onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v) && v >= 100) {
+                  const raw = e.target.value;
+                  setExchangeRateDraft(raw);
+                  const v = Number(raw);
+                  if (raw.trim() !== '' && Number.isFinite(v) && v >= 100) {
                     onUpdateSettings({ exchangeRateKHRPerUSD: v });
+                  }
+                }}
+                onBlur={() => {
+                  const v = Number(exchangeRateDraft);
+                  if (!Number.isFinite(v) || v < 100) {
+                    setExchangeRateDraft(String(settings.exchangeRateKHRPerUSD));
                   }
                 }}
                 className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
