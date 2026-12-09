@@ -294,13 +294,6 @@ export default function App() {
       headingEn: 'Risk & Ledger',
       headingKm: 'ហានិភ័យ និងហិរញ្ញវត្ថុ',
       items: [
-        { id: 'exposure', labelEn: 'Limits & Split', labelKm: 'ដែនកំណត់ & បែងចែក', icon: ShieldAlert },
-        {
-          id: 'simulator',
-          labelEn: 'Margin Simulator',
-          labelKm: 'វិភាគប្រាក់ចំណេញ',
-          icon: Activity,
-        },
         {
           id: 'intelligence',
           labelEn: 'AI Intelligence',
@@ -308,6 +301,13 @@ export default function App() {
           icon: Sparkles,
         },
         { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ និងជំពាក់', icon: BarChart3 },
+        { id: 'exposure', labelEn: 'Limits & Split', labelKm: 'ដែនកំណត់ & បែងចែក', icon: ShieldAlert },
+        {
+          id: 'simulator',
+          labelEn: 'Margin Simulator',
+          labelKm: 'វិភាគប្រាក់ចំណេញ',
+          icon: Activity,
+        },
       ],
     },
     {

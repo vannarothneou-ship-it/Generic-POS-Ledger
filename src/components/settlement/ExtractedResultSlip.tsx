@@ -212,14 +212,14 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
 
         {/* Post A */}
         <div className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-          <div className="col-span-3 flex items-center justify-center border-r border-[#64748b] lottery-digits text-[28px] font-bold leading-none text-[#0f172a]">
+          <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[28px] font-bold leading-[1.05] text-[#0f172a]">
             A
           </div>
-          <div className="col-span-9 grid min-h-0 grid-rows-2 divide-y divide-[#cbd5e1] lottery-digits text-[26px] font-bold leading-none text-[#0f172a]">
-            <div className="flex items-center justify-center">
+          <div className="col-span-9 grid h-full min-h-0 grid-rows-2 divide-y divide-[#cbd5e1] lottery-digits text-[26px] font-bold leading-[1.05] text-[#0f172a]">
+            <div className="flex h-full w-full items-center justify-center">
               {effectivePosts.A.twoDigit || '••'}
             </div>
-            <div className="flex items-center justify-center">
+            <div className="flex h-full w-full items-center justify-center">
               {effectivePosts.A.threeDigit || '•••'}
             </div>
           </div>
@@ -228,17 +228,17 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
         {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
         {pmGroupedRows.map((row) => (
           <div key={row.label} className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-            <div className="col-span-3 flex items-center justify-center border-r border-[#64748b] px-1 lottery-digits text-[12px] font-semibold text-[#475569]">
+            <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] px-1 lottery-digits text-[12px] font-semibold leading-[1.05] text-[#475569]">
               {row.label}
             </div>
             <div
-              className="col-span-9 grid min-h-0 divide-y divide-[#cbd5e1]"
+              className="col-span-9 grid h-full min-h-0 divide-y divide-[#cbd5e1]"
               style={{ gridTemplateRows: `repeat(${row.items.length}, 1fr)` }}
             >
               {row.items.map((item) => (
                 <div
                   key={item.key}
-                  className="flex min-h-0 items-center justify-center lottery-digits text-[22px] font-bold leading-none tracking-[0.04em] text-[#0f172a]"
+                  className="flex h-full min-h-0 w-full items-center justify-center lottery-digits text-[22px] font-bold leading-[1.05] tracking-[0.04em] text-[#0f172a]"
                 >
                   {item.val || row.placeholder}
                 </div>
@@ -255,22 +255,22 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           return (
             <div
               key={post}
-              className={`grid min-h-0 grid-cols-12 items-center ${
+              className={`grid min-h-0 grid-cols-12 ${
                 idx < slipBottomPosts.length - 1 ? 'border-b border-[#64748b]' : ''
               }`}
               style={isFin ? { backgroundColor: '#f8fafc' } : undefined}
             >
-              <div className="col-span-3 flex h-full flex-col items-center justify-center border-r border-[#64748b] px-0.5 leading-none">
-                <span className="lottery-digits text-[21px] font-bold leading-none text-[#0f172a]">
+              <div className="col-span-3 flex h-full w-full flex-col items-center justify-center border-r border-[#64748b] px-0.5 leading-[1.05]">
+                <span className="lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
                   {POST_LABELS[post].short}
                 </span>
                 {sourceStationLabel && (
-                  <span className="mt-0.5 max-w-full truncate text-[8.5px] font-medium leading-none text-[#64748b]">
+                  <span className="mt-0.5 max-w-full truncate text-[8.5px] font-medium leading-[1.05] text-[#64748b]">
                     {sourceStationLabel}
                   </span>
                 )}
               </div>
-              <div className="col-span-9 flex h-full items-center justify-center lottery-digits text-[23px] font-bold leading-none tracking-[0.03em] text-[#0f172a]">
+              <div className="col-span-9 flex h-full w-full items-center justify-center lottery-digits text-[23px] font-bold leading-[1.05] tracking-[0.03em] text-[#0f172a]">
                 {code.twoDigit || '••'} - {code.threeDigit || '•••'}
               </div>
             </div>
@@ -299,10 +299,10 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
 
         {/* Post A (4x 2D G.7 | 3x 3D G.6) */}
         <div className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-          <div className="col-span-3 flex items-center justify-center border-r border-[#64748b] lottery-digits text-[26px] font-bold leading-none text-[#0f172a]">
+          <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[26px] font-bold leading-[1.05] text-[#0f172a]">
             A
           </div>
-          <div className="col-span-9 grid min-h-0 grid-rows-4 divide-y divide-[#cbd5e1]">
+          <div className="col-span-9 grid h-full min-h-0 grid-rows-4 divide-y divide-[#cbd5e1]">
             {[0, 1, 2, 3].map((rowIdx) => {
               const val2 =
                 effectivePosts.A.twoDigits?.[rowIdx] ??
@@ -317,10 +317,10 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               return (
                 <div
                   key={rowIdx}
-                  className="grid min-h-0 grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[20px] font-bold leading-none text-[#0f172a]"
+                  className="grid h-full min-h-0 grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[20px] font-bold leading-[1.05] text-[#0f172a]"
                 >
-                  <div className="flex items-center justify-center">{val2 || '••'}</div>
-                  <div className="flex items-center justify-center">
+                  <div className="flex h-full w-full items-center justify-center">{val2 || '••'}</div>
+                  <div className="flex h-full w-full items-center justify-center">
                     {rowIdx < 3 ? val3 || '•••' : ''}
                   </div>
                 </div>
@@ -333,13 +333,13 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
         {slipBottomPosts.map((post) => {
           const code = effectivePosts[post];
           return (
-            <div key={post} className="grid min-h-0 grid-cols-12 items-center border-b border-[#64748b]">
-              <div className="col-span-3 flex h-full items-center justify-center border-r border-[#64748b] lottery-digits text-[21px] font-bold leading-none text-[#0f172a]">
+            <div key={post} className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
+              <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
                 {post}
               </div>
-              <div className="col-span-9 grid h-full grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[21px] font-bold leading-none text-[#0f172a]">
-                <span className="flex items-center justify-center">{code.twoDigit || '••'}</span>
-                <span className="flex items-center justify-center">{code.threeDigit || '•••'}</span>
+              <div className="col-span-9 grid h-full min-h-0 grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
+                <span className="flex h-full w-full items-center justify-center">{code.twoDigit || '••'}</span>
+                <span className="flex h-full w-full items-center justify-center">{code.threeDigit || '•••'}</span>
               </div>
             </div>
           );
@@ -351,17 +351,17 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           return (
             <div
               key={slot.sequenceNumber}
-              className={`grid min-h-0 grid-cols-12 items-center ${
+              className={`grid min-h-0 grid-cols-12 ${
                 idx < EV_SEQUENCE_SLOTS.length - 1 ? 'border-b border-[#cbd5e1]' : ''
               }`}
             >
-              <div className="col-span-3 flex h-full items-center justify-between border-r border-[#64748b] px-1.5 text-[10px] leading-none text-[#475569]">
+              <div className="col-span-3 flex h-full w-full items-center justify-between border-r border-[#64748b] px-1.5 text-[10px] leading-[1.05] text-[#475569]">
                 <span>{slot.tierLabel}</span>
                 <span className="lottery-digits font-semibold text-[#0f172a]">
                   {slot.sequenceNumber}
                 </span>
               </div>
-              <div className="col-span-9 flex h-full items-center justify-center lottery-digits text-[20px] font-bold leading-none tracking-[0.04em] text-[#0f172a]">
+              <div className="col-span-9 flex h-full w-full items-center justify-center lottery-digits text-[20px] font-bold leading-[1.05] tracking-[0.04em] text-[#0f172a]">
                 {val || '•'.repeat(slot.digits)}
               </div>
             </div>

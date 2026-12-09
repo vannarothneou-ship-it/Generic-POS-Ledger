@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SessionId } from './src/types/pos.ts';
 import { getOfficialResults } from './server/officialResultsService.ts';
+import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,11 +59,47 @@ async function startServer() {
       return;
     }
     try {
-      const payload = await getOfficialResults({
+      let payload = await getOfficialResults({
         date: rawDate,
         session: rawSession as SessionId,
         refresh: forceRefresh,
       });
+
+      // Local dev fallback: if local ISP/DNS blocks Vietnamese lottery domains,
+      // proxy the live cloud deployment's /api/results and re-derive posts with latest local rules.
+      if (payload.status === 'UNAVAILABLE') {
+        const upstreamBase = (
+          process.env.RESULTS_UPSTREAM_URL || 'https://hobby-2123-psi.vercel.app'
+        ).replace(/\/+$/, '');
+        try {
+          const qs = new URLSearchParams({
+            date: rawDate,
+            session: rawSession,
+            ...(forceRefresh ? { refresh: '1' } : {}),
+          });
+          const upstreamRes = await fetch(`${upstreamBase}/api/results?${qs.toString()}`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (upstreamRes.ok) {
+            const upstreamJson = (await upstreamRes.json()) as typeof payload;
+            if (upstreamJson && upstreamJson.status !== 'UNAVAILABLE' && upstreamJson.record) {
+              if (upstreamJson.record.regions) {
+                upstreamJson.record.posts = derivePostsFromRegions(
+                  upstreamJson.record.regions,
+                  rawSession as SessionId,
+                  {},
+                  upstreamJson.record.activeMainRegionId ?? 'S1'
+                );
+              }
+              payload = upstreamJson;
+            }
+          }
+        } catch {
+          // Keep original UNAVAILABLE payload if upstream proxy is also unreachable
+        }
+      }
+
       res.setHeader('Cache-Control', 'no-store');
       res.json(payload);
     } catch (error) {
