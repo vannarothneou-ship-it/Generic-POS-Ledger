@@ -277,7 +277,7 @@ test('PosModule breakdown uses left-to-right Number|Posts|Bet|Subtotal flow, and
   assert.ok(satSettle.getAllByText(/Hậu Giang/i).length >= 1);
   assert.ok(satSettle.getByRole('button', { name: /Live Watch/i }));
   assert.ok(satSettle.getByRole('button', { name: /4-Up A4/i }));
-  const slip4Up = satSettle.container.querySelector('#printable-slip-4up');
+  const slip4Up = document.querySelector('#print-sheet-root[data-print-portal-target="slip-4up"] #printable-slip-4up');
   assert.ok(slip4Up);
   assert.equal(slip4Up?.children.length, 4);
   fireEvent.click(satSettle.getByRole('button', { name: /Edit \/ Override/i }));
