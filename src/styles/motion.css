@@ -1,0 +1,159 @@
+/*
+ * 60fps GPU-Only Motion System
+ * Strictly animates composited properties (`transform` and `opacity`) only.
+ * Never animates width, height, top, left, margin, or padding.
+ */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-micro: 160ms;
+  --dur-ui: 240ms;
+  --dur-view: 220ms;
+}
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes motion-view-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes motion-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes motion-sync-pulse {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+/* 60fps GPU-only vertical digit reel for live lottery draw waiting slots */
+@keyframes lottery-reel-spin {
+  0% {
+    transform: translate3d(0, 0%, 0);
+  }
+  100% {
+    transform: translate3d(0, -90.909%, 0);
+  }
+}
+
+.lottery-reel-window {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: 1.18em;
+  overflow: hidden;
+  line-height: 1.18em;
+  vertical-align: middle;
+}
+
+.lottery-reel-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+  animation: lottery-reel-spin var(--reel-dur, 620ms) linear infinite;
+  animation-delay: var(--reel-delay, 0ms);
+}
+
+.lottery-reel-digit {
+  height: 1.18em;
+  line-height: 1.18em;
+  text-align: center;
+}
+
+.motion-modal-backdrop {
+  animation: motion-fade-in 180ms var(--ease-out-expo) both;
+  will-change: opacity;
+}
+
+.motion-modal-panel {
+  animation: motion-modal-in var(--dur-ui) var(--ease-out-expo) both;
+  will-change: transform, opacity;
+}
+
+.motion-view-enter {
+  animation: motion-view-fade var(--dur-view) var(--ease-out-expo) both;
+  will-change: transform, opacity;
+}
+
+.motion-toast-enter {
+  animation: motion-toast-in 210ms var(--ease-out-expo) both;
+  will-change: transform, opacity;
+}
+
+.motion-sync-pulse {
+  animation: motion-sync-pulse 1.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+/* Tactile press feedback (GPU transform only, never delays clicks) */
+.motion-press {
+  transition: transform var(--dur-micro) var(--ease-out-expo), opacity var(--dur-micro) ease;
+}
+.motion-press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Smooth sliding indicator bar on active navigation items */
+.motion-nav-pill {
+  transition: transform 220ms var(--ease-out-expo), opacity 180ms ease;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-modal-backdrop,
+  .motion-modal-panel,
+  .motion-view-enter,
+  .motion-toast-enter,
+  .motion-sync-pulse,
+  .lottery-reel-strip {
+    animation: none !important;
+    will-change: auto !important;
+  }
+
+  .motion-press,
+  .motion-nav-pill {
+    transition: none !important;
+  }
+  .motion-press:active:not(:disabled) {
+    transform: none !important;
+  }
+}

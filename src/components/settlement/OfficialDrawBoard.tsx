@@ -32,7 +32,45 @@ interface OfficialDrawBoardProps {
   loSlot2D: number;
   loSlot3D: number;
   recentlyRevealedKeys?: Set<string>;
+  isLiveWatching?: boolean;
 }
+
+const REEL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+/**
+ * 60fps GPU-composited mechanical rolling digit reel for live waiting draw slots.
+ * Each digit column spins at a slightly staggered speed for an authentic live-draw feel.
+ */
+const RollingNumberReel: React.FC<{ digits: number; seed: number }> = ({ digits, seed }) => (
+  <span
+    aria-label="Drawing number"
+    className="inline-flex items-center justify-center gap-[0.04em]"
+  >
+    {Array.from({ length: digits }, (_, idx) => {
+      const durMs = 520 + ((seed * 73 + idx * 137) % 340);
+      const delayMs = -((seed * 191 + idx * 241) % 600);
+      return (
+        <span key={idx} className="lottery-reel-window">
+          <span
+            className="lottery-reel-strip"
+            style={
+              {
+                '--reel-dur': `${durMs}ms`,
+                '--reel-delay': `${delayMs}ms`,
+              } as React.CSSProperties
+            }
+          >
+            {REEL_DIGITS.map((d, dIdx) => (
+              <span key={dIdx} className="lottery-reel-digit">
+                {d}
+              </span>
+            ))}
+          </span>
+        </span>
+      );
+    })}
+  </span>
+);
 
 const VI_WEEKDAYS = [
   'Chủ nhật',
@@ -96,6 +134,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   loSlot2D,
   loSlot3D,
   recentlyRevealedKeys,
+  isLiveWatching = false,
 }) => {
   const [editMode, setEditMode] = useState(false);
   const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
@@ -127,6 +166,54 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
 
   const isCellRevealed = (rid: RegionId, tierKey: BatchTierKey, idx: number): boolean =>
     Boolean(recentlyRevealedKeys?.has(`region:${rid}:${tierKey}:${idx}`));
+
+  // Determine the next-to-drop active rolling slot per station while live / in-progress
+  const activeRollingSlotByRegion = useMemo(() => {
+    const map = new Map<RegionId, string>();
+    const anyBoardHasData = Object.values(regionsForm).some((col) => hasAnyStationDigits(col));
+    const shouldRoll = isLiveWatching || anyBoardHasData;
+    if (!shouldRoll) return map;
+
+    if (selectedSession === 'PM_1630') {
+      for (const rid of visiblePmStations) {
+        if (rid === 'S4' && weekdayStationCount < 4 && !s4HasData) continue;
+        const col = regionsForm[rid];
+        outerPm: for (const tier of schema) {
+          const vals = col?.tiers?.[tier.key] ?? [];
+          for (let i = 0; i < tier.count; i++) {
+            if (!(vals[i] ?? '').trim()) {
+              map.set(rid, `${tier.key}:${i}`);
+              break outerPm;
+            }
+          }
+        }
+      }
+    } else {
+      const evDrawOrder: BatchTierKey[] = [
+        'tier1',
+        'tier2',
+        'tier3',
+        'tier4',
+        'tier5',
+        'tier6',
+        'tier7',
+        'primary',
+      ];
+      const col = regionsForm.S1;
+      outerEv: for (const tKey of evDrawOrder) {
+        const tier = schema.find((s) => s.key === tKey);
+        if (!tier) continue;
+        const vals = col?.tiers?.[tKey] ?? [];
+        for (let i = 0; i < tier.count; i++) {
+          if (!(vals[i] ?? '').trim()) {
+            map.set('S1', `${tKey}:${i}`);
+            break outerEv;
+          }
+        }
+      }
+    }
+    return map;
+  }, [regionsForm, isLiveWatching, selectedSession, visiblePmStations, weekdayStationCount, s4HasData, schema]);
 
   return (
     <section className="ledger-card rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
@@ -371,14 +458,34 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                     ? 'text-[22px] sm:text-[28px] font-extrabold leading-[1.15] tracking-wide text-[#991b1b] dark:text-rose-400'
                                     : 'text-[18px] sm:text-[22px] font-bold leading-[1.28] tracking-wider text-slate-950 dark:text-slate-50';
 
+                              const isRollingNow =
+                                !val &&
+                                !isUnscheduledEmptyS4 &&
+                                activeRollingSlotByRegion.get(rid) === `${tier.key}:${slotIdx}`;
+
                               return (
                                 <div
                                   key={slotIdx}
                                   className={`lottery-digits w-full rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
-                                    !val ? 'opacity-45' : ''
+                                    isRollingNow
+                                      ? 'bg-amber-50/90 dark:bg-amber-950/35 text-amber-600 dark:text-amber-400'
+                                      : !val
+                                        ? isLiveWatching && !isUnscheduledEmptyS4
+                                          ? 'opacity-45 motion-sync-pulse'
+                                          : 'opacity-45'
+                                        : ''
                                   } ${revealed ? 'live-slot-reveal' : ''}`}
                                 >
-                                  {val || placeholder}
+                                  {val ? (
+                                    val
+                                  ) : isRollingNow ? (
+                                    <RollingNumberReel
+                                      digits={tier.digits}
+                                      seed={tierIdx * 31 + slotIdx * 17 + rid.charCodeAt(1)}
+                                    />
+                                  ) : (
+                                    placeholder
+                                  )}
                                 </div>
                               );
                             })}
@@ -475,14 +582,32 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                 ? 'text-[26px] sm:text-[32px] font-extrabold leading-tight tracking-wide text-[#991b1b] dark:text-rose-400'
                                 : 'text-[19px] sm:text-[23px] font-bold leading-snug tracking-wider text-slate-950 dark:text-slate-50';
 
+                          const isRollingNow =
+                            !val && activeRollingSlotByRegion.get('S1') === `${tier.key}:${slotIdx}`;
+
                           return (
                             <div
                               key={slotIdx}
                               className={`lottery-digits rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
-                                !val ? 'opacity-45' : ''
+                                isRollingNow
+                                  ? 'bg-amber-50/90 dark:bg-amber-950/35 text-amber-600 dark:text-amber-400'
+                                  : !val
+                                    ? isLiveWatching
+                                      ? 'opacity-45 motion-sync-pulse'
+                                      : 'opacity-45'
+                                    : ''
                               } ${revealed ? 'live-slot-reveal' : ''}`}
                             >
-                              {val || placeholder}
+                              {val ? (
+                                val
+                              ) : isRollingNow ? (
+                                <RollingNumberReel
+                                  digits={tier.digits}
+                                  seed={tierIdx * 29 + slotIdx * 13 + 7}
+                                />
+                              ) : (
+                                placeholder
+                              )}
                             </div>
                           );
                         })}
