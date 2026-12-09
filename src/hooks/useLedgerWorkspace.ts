@@ -18,6 +18,7 @@ import type {
 } from '../types/pos';
 import { getCutoffStatus, getDisplayScalePx, getTodayISO } from '../utils/formatters';
 import { getWindowKey } from '../utils/settlementEngine';
+import { emitAppToast } from '../components/ToastHost';
 
 /**
  * Owns all persisted ledger state (buyers, orders, results, payments, settings)
@@ -59,16 +60,34 @@ export function useLedgerWorkspace() {
 
   useEffect(() => queue.subscribe(setSyncSnapshot), [queue]);
 
-  // Online / offline awareness for the queue.
+  // Online / offline + mobile background-to-foreground resume resilience.
   useEffect(() => {
-    const goOnline = () => queue.setOnline(true);
-    const goOffline = () => queue.setOnline(false);
+    const goOnline = () => {
+      queue.setOnline(true);
+      emitAppToast('Back online — syncing pending changes', 'success');
+    };
+    const goOffline = () => {
+      queue.setOnline(false);
+      emitAppToast('Offline mode — changes are saved locally', 'warning');
+    };
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      const nowOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      queue.setOnline(nowOnline);
+      if (nowOnline) {
+        void queue.flush();
+      }
+    };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) queue.setOnline(false);
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
     return () => {
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
     };
   }, [queue]);
 
@@ -243,6 +262,7 @@ export function useLedgerWorkspace() {
   const handleMarkInvoiceClaimed = useCallback(
     (orderId: string) => {
       commit(ledgerDataApi.markInvoiceClaimed(appStateRef.current, orderId, selectedDate));
+      emitAppToast(`#${orderId} marked as Claimed / Paid`, 'success');
     },
     [commit, selectedDate]
   );

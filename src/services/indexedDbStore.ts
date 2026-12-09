@@ -1,6 +1,12 @@
 import type { AppStateSnapshot } from './repository';
 
-export type OutboxOperation = 'SAVE_ORDER' | 'VOID_ORDER' | 'RECORD_COLLECTION' | 'UPSERT_BUYER';
+export type OutboxOperation =
+  | 'SAVE_ORDER'
+  | 'VOID_ORDER'
+  | 'RECORD_COLLECTION'
+  | 'UPSERT_BUYER'
+  | 'MARK_CLAIMED'
+  | 'SAVE_WINDOW_RESULT';
 
 export interface OutboxMutation {
   id: string;
@@ -9,8 +15,35 @@ export interface OutboxMutation {
   operation: OutboxOperation;
   payload: Record<string, unknown>;
   createdAt: string;
+  updatedAt: string;
   retryCount: number;
   lastError?: string;
+}
+
+export function generateClientMutationUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `mut_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function createOutboxMutation(
+  entityId: string,
+  operation: OutboxOperation,
+  payload: Record<string, unknown>,
+  nowISO = new Date().toISOString()
+): OutboxMutation {
+  const uuid = generateClientMutationUuid();
+  return {
+    id: uuid,
+    idempotencyKey: `${operation.toLowerCase()}_${uuid}`,
+    entityId,
+    operation,
+    payload,
+    createdAt: nowISO,
+    updatedAt: nowISO,
+    retryCount: 0,
+  };
 }
 
 const DB_NAME = 'generic_pos_ledger_idb_v1';
