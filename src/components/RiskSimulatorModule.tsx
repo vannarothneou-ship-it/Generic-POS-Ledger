@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Check, Copy, Minus, Play, Plus, ShieldCheck, Sliders, TrendingUp } from 'lucide-react';
 import { AppSettings, BatchOrder, getSessionPosts, SessionId } from '../types/pos';
 import {
@@ -39,6 +39,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   const [stressMode, setStressMode] = useState<'AVERAGE' | 'WORST_CASE'>('WORST_CASE');
   const [protectionMatches, setProtectionMatches] = useState<number>(2);
   const [hedgePct, setHedgePct] = useState<number>(0);
+  const deferredHedgePct = useDeferredValue(hedgePct);
   const [selectedHotKeys, setSelectedHotKeys] = useState<string[]>([]);
   const [copiedHedge, setCopiedHedge] = useState<boolean>(false);
 
@@ -54,7 +55,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
 
   // Build simulated orders when the operator moves the Lay-off Hedge Slider (0..100%)
   const simulatedOrders = useMemo(() => {
-    if (hedgePct <= 0) return sessionOrders;
+    if (deferredHedgePct <= 0) return sessionOrders;
     const overCapNumbers = new Set(
       exposures
         .filter((e) => e.exceedsThreshold)
@@ -62,7 +63,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
     );
     if (overCapNumbers.size === 0) return sessionOrders;
 
-    const retainRatio = Math.max(0, 1 - hedgePct / 100);
+    const retainRatio = Math.max(0, 1 - deferredHedgePct / 100);
     return sessionOrders.map((order) => {
       if (order.status !== 'ACTIVE') return order;
       let changed = false;
@@ -91,7 +92,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         netTotalKHR: grossTotalKHR - discountAmountKHR,
       };
     });
-  }, [sessionOrders, exposures, hedgePct]);
+  }, [sessionOrders, exposures, deferredHedgePct]);
 
   const monteCarlo = useMemo(
     () => runMonteCarloSimulation(simulatedOrders, 10000, simSeed, selectedSession),

@@ -14,6 +14,8 @@ import {
   groupOrderLinesForReceipt,
 } from '../utils/invoiceFormatter';
 import { AccessibleModal } from './AccessibleModal';
+import { PrintPortal } from './PrintPortal';
+import { triggerPrint, type PrintPreset } from '../utils/printEngine';
 
 interface InvoiceModalProps {
   order: BatchOrder | null;
@@ -35,6 +37,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [printPreset, setPrintPreset] = useState<PrintPreset>('thermal80');
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const sessionCfg = useMemo(
     () => (order ? SESSION_CONFIGS[order.session] : null),
@@ -85,8 +89,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     await handleCopyText();
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    setIsPrinting(true);
+    try {
+      await triggerPrint('invoice', printPreset);
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   const formattedCustomer = order.buyerName.split('·')[0]?.trim() || order.buyerName;
@@ -244,8 +253,40 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="no-print flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3 rounded-b-[6px]">
+      {/* Action Buttons + Print Format Preset */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3 rounded-b-[6px]">
+        <div
+          role="group"
+          aria-label={bi('PDF / Print format preset', 'ទម្រង់បោះពុម្ព PDF', languageMode)}
+          className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold"
+        >
+          <button
+            type="button"
+            aria-pressed={printPreset === 'thermal80'}
+            onClick={() => setPrintPreset('thermal80')}
+            className={`min-h-[34px] rounded-md px-2.5 ${
+              printPreset === 'thermal80'
+                ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            80mm
+          </button>
+          <button
+            type="button"
+            aria-pressed={printPreset === 'a4'}
+            onClick={() => setPrintPreset('a4')}
+            className={`min-h-[34px] rounded-md px-2.5 ${
+              printPreset === 'a4'
+                ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            A4
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
         {canWebShare && (
           <button
             type="button"
@@ -278,13 +319,82 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         <button
           type="button"
           data-autofocus="true"
-          onClick={handlePrint}
-          className="apple-btn-primary km-label min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
+          disabled={isPrinting}
+          onClick={() => void handlePrint()}
+          className="apple-btn-primary km-label min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
         >
           <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{bi('Print Invoice', 'បោះពុម្ពវិក្កយបត្រ', languageMode)}</span>
+          <span>
+            {isPrinting
+              ? bi('Preparing PDF…', 'កំពុងរៀបចំ PDF…', languageMode)
+              : bi('Print / Save PDF', 'បោះពុម្ព / រក្សាទុក PDF', languageMode)}
+          </span>
         </button>
+        </div>
       </div>
+
+      {/* Dedicated Top-Level Print Portal (zero modal clipping & crisp Khmer shaping) */}
+      <PrintPortal active={Boolean(order)} target="invoice" preset={printPreset}>
+        <article className="text-black bg-white">
+          <header className="pb-2 mb-2 border-b border-dashed border-slate-400">
+            <div className="km-label text-sm font-bold">{hostName}</div>
+            <div className="font-mono-digits text-xs font-bold">
+              {bi('Invoice', 'វិក្កយបត្រ', languageMode)} #{order.id} · {sessionCfg.windowTimeLabel}
+              {order.version > 1 ? ` · v${order.version}` : ''}
+              {order.status === 'VOIDED' ? ' [VOIDED]' : ''}
+            </div>
+            <div className="km-label text-xs text-slate-700">
+              {formattedCustomer} · {formatDateFriendly(order.date, languageMode)},{' '}
+              {formatTimeShort(order.createdAt, languageMode)}
+            </div>
+          </header>
+
+          <div className="space-y-2">
+            {lineGroups.map((group) => (
+              <section key={group.key} className="print-avoid-break pb-1.5 border-b border-dashed border-slate-300">
+                <div className="km-label font-mono-digits text-xs font-bold mb-1">
+                  {group.headerLabel}
+                </div>
+                {group.lines.map((line) => (
+                  <div key={line.id} className="flex justify-between gap-2 font-mono-digits text-xs leading-snug">
+                    <span>
+                      {line.normalizedCode}
+                      {line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : ''} -{' '}
+                      {formatReceiptUnitRate(line)}
+                    </span>
+                    <span className="font-semibold whitespace-nowrap">{formatKHR(line.lineGrossKHR)}</span>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+
+          <footer className="print-avoid-break mt-2 pt-2 border-t border-slate-900 space-y-1">
+            {order.discountPercent > 0 && (
+              <div className="flex justify-between font-mono-digits text-xs text-slate-700">
+                <span className="km-label">
+                  {bi('Gross / Discount', 'សរុប / កាត់ទឹក', languageMode)} ({order.discountPercent}%)
+                </span>
+                <span>
+                  {formatKHR(order.grossTotalKHR)} / -{formatKHR(order.discountAmountKHR)}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between items-baseline font-mono-digits">
+              <span className="km-label text-xs font-bold uppercase">
+                {order.status === 'VOIDED'
+                  ? bi('VOIDED', 'បានលុប', languageMode)
+                  : order.paymentMode === 'CASH'
+                    ? bi('PAID · CASH', 'បង់រួច · សាច់ប្រាក់', languageMode)
+                    : bi('CREDIT', 'ជំពាក់', languageMode)}
+              </span>
+              <span className="text-base font-bold">
+                {formatKHR(order.netTotalKHR)} ({formatUSD(order.netTotalKHR, exchangeRate)})
+              </span>
+            </div>
+          </footer>
+        </article>
+      </PrintPortal>
     </AccessibleModal>
   );
 };

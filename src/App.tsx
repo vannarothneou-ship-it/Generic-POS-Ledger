@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -41,6 +42,11 @@ const RiskSimulatorModule = lazy(() =>
     default: module.RiskSimulatorModule,
   }))
 );
+const AiIntelligenceModule = lazy(() =>
+  import('./components/AiIntelligenceModule').then((module) => ({
+    default: module.AiIntelligenceModule,
+  }))
+);
 const SettlementModule = lazy(() =>
   import('./components/SettlementModule').then((module) => ({ default: module.SettlementModule }))
 );
@@ -62,7 +68,7 @@ const ledgerAccessUiEnabled =
   (import.meta as ImportMeta & { env?: Record<string, unknown> }).env
     ?.VITE_LEDGER_ACCESS_ENABLED === 'true';
 
-type NavModule = 'pos' | 'exposure' | 'simulator' | 'settlement' | 'cashflow' | 'settings';
+type NavModule = 'pos' | 'exposure' | 'simulator' | 'intelligence' | 'settlement' | 'cashflow' | 'settings';
 
 export default function App() {
   const {
@@ -277,6 +283,12 @@ export default function App() {
           labelEn: 'Margin Simulator',
           labelKm: 'វិភាគប្រាក់ចំណេញ',
           icon: Activity,
+        },
+        {
+          id: 'intelligence',
+          labelEn: 'AI Intelligence',
+          labelKm: 'មជ្ឈមណ្ឌលវិភាគ AI',
+          icon: Sparkles,
         },
         { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ និងជំពាក់', icon: BarChart3 },
       ],
@@ -805,6 +817,19 @@ export default function App() {
                   onUpdateMaxLoss={(maxLossKHR) =>
                     updateSettings({ maxAcceptableSessionLossKHR: maxLossKHR })
                   }
+                />
+              )}
+
+              {activeModule === 'intelligence' && (
+                <AiIntelligenceModule
+                  selectedDate={selectedDate}
+                  selectedSession={selectedSession}
+                  orders={orders}
+                  sessionOrders={sessionOrders}
+                  windowResults={windowResults}
+                  payments={payments}
+                  buyers={buyers}
+                  settings={settings}
                 />
               )}
 

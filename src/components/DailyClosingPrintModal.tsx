@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { AccessibleModal } from './AccessibleModal';
+import { PrintPortal } from './PrintPortal';
 import type {
   AppSettings,
   BatchOrder,
@@ -10,6 +11,7 @@ import type {
 } from '../types/pos';
 import { bi, formatKHR, formatUSD } from '../utils/formatters';
 import { selectDailyClosingReport, type CashflowScope } from '../utils/ledgerSelectors';
+import { triggerPrint } from '../utils/printEngine';
 
 interface DailyClosingPrintModalProps {
   isOpen: boolean;
@@ -36,6 +38,7 @@ export function DailyClosingPrintModal({
 }: DailyClosingPrintModalProps) {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const report = useMemo(() => {
     if (!isOpen) return null;
@@ -78,20 +81,23 @@ export function DailyClosingPrintModal({
       ]
     : [];
 
-  const handlePrint = () => {
-    const prevTarget = document.body.dataset.printTarget;
-    document.body.dataset.printTarget = 'closing';
-    const cleanup = () => {
-      if (prevTarget) {
-        document.body.dataset.printTarget = prevTarget;
-      } else {
-        delete document.body.dataset.printTarget;
-      }
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    window.setTimeout(cleanup, 1500);
+  const openCustomerBalances = useMemo(
+    () =>
+      (report?.customerBalances ?? [])
+        .filter((row) => Math.abs(row.netBalanceDueFromBuyerKHR) > 0)
+        .sort(
+          (a, b) => Math.abs(b.netBalanceDueFromBuyerKHR) - Math.abs(a.netBalanceDueFromBuyerKHR)
+        ),
+    [report]
+  );
+
+  const handlePrint = async () => {
+    setIsPrinting(true);
+    try {
+      await triggerPrint('closing', 'a4');
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   return (
@@ -151,17 +157,118 @@ export function DailyClosingPrintModal({
           </tbody>
         </table>
 
+        {openCustomerBalances.length > 0 && (
+          <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
+            <h3 className="km-label text-xs font-semibold text-[var(--text-secondary)] mb-2">
+              {bi('Customer Open Balances', 'សមតុល្យអតិថិជននៅសល់', lang)} ({openCustomerBalances.length})
+            </h3>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)]">
+                  <th className="py-1 text-left">{bi('Customer', 'អតិថិជន', lang)}</th>
+                  <th className="py-1 text-right">{bi('Net Balance', 'សមតុល្យសុទ្ធ', lang)}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {openCustomerBalances.map((cb) => (
+                  <tr key={cb.buyer.id}>
+                    <td className="km-label py-1 pr-2 font-medium">{cb.buyer.name}</td>
+                    <td className="font-mono-digits py-1 text-right tabular-nums">
+                      {formatKHR(cb.netBalanceDueFromBuyerKHR)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
         <div className="no-print mt-4 flex justify-end">
           <button
             type="button"
-            onClick={handlePrint}
-            className="apple-btn-primary km-label inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-sm font-semibold"
+            disabled={isPrinting}
+            onClick={() => void handlePrint()}
+            className="apple-btn-primary km-label inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-sm font-semibold disabled:opacity-60"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            {bi('Print / Save PDF', 'បោះពុម្ព / រក្សាទុក PDF', lang)}
+            {isPrinting
+              ? bi('Preparing PDF…', 'កំពុងរៀបចំ PDF…', lang)
+              : bi('Print / Save PDF (A4)', 'បោះពុម្ព / រក្សាទុក PDF (A4)', lang)}
           </button>
         </div>
       </div>
+
+      {/* Dedicated A4 Print Portal (zero modal clipping & repeating table headers) */}
+      <PrintPortal active={isOpen} target="closing" preset="a4">
+        <article className="text-black bg-white space-y-4">
+          <header className="border-b-2 border-slate-900 pb-3">
+            <div className="km-label text-xs font-semibold text-slate-600">{settings.hostName}</div>
+            <h1 className="km-label text-lg font-bold">
+              {bi('Daily Closing & Session P&L Report', 'របាយការណ៍បិទបញ្ជី និងចំណេញខាតតាមវគ្គ', lang)}
+            </h1>
+            <p className="km-label text-xs text-slate-700 tabular-nums">
+              {selectedDate} · {scopeLabel} · 1 USD = {rate.toLocaleString('en-US')} KHR
+            </p>
+          </header>
+
+          <section className="print-avoid-break">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="km-label border-b border-slate-400 text-xs text-slate-700">
+                  <th className="py-1.5 text-left">{bi('Metric', 'ចំណងជើង', lang)}</th>
+                  <th className="py-1.5 text-right">KHR</th>
+                  <th className="py-1.5 text-right">USD</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {rows.map((row) => (
+                  <tr key={row.label}>
+                    <td className={`km-label py-1.5 pr-3 ${row.strong ? 'font-bold' : ''}`}>
+                      {row.label}
+                    </td>
+                    <td className={`font-mono-digits py-1.5 text-right ${row.strong ? 'font-bold' : ''}`}>
+                      {formatKHR(row.value)}
+                    </td>
+                    <td className="font-mono-digits py-1.5 text-right text-slate-700">
+                      {formatUSD(row.value, rate)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          {openCustomerBalances.length > 0 && (
+            <section className="pt-2">
+              <h2 className="km-label text-sm font-bold mb-2">
+                {bi('Customer Open Balances', 'សមតុល្យអតិថិជននៅសល់', lang)}
+              </h2>
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="km-label border-b border-slate-400 text-slate-700">
+                    <th className="py-1.5 text-left">{bi('Customer', 'អតិថិជន', lang)}</th>
+                    <th className="py-1.5 text-right">{bi('Unpaid Credit', 'ជំពាក់', lang)}</th>
+                    <th className="py-1.5 text-right">{bi('Rebate Due', 'ត្រូវសងរង្វាន់', lang)}</th>
+                    <th className="py-1.5 text-right">{bi('Net Balance', 'សមតុល្យសុទ្ធ', lang)}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {openCustomerBalances.map((cb) => (
+                    <tr key={cb.buyer.id}>
+                      <td className="km-label py-1.5 pr-2 font-medium">{cb.buyer.name}</td>
+                      <td className="font-mono-digits py-1.5 text-right">{formatKHR(cb.unpaidCreditKHR)}</td>
+                      <td className="font-mono-digits py-1.5 text-right">{formatKHR(cb.unsettledCreditKHR)}</td>
+                      <td className="font-mono-digits py-1.5 text-right font-bold">
+                        {formatKHR(cb.netBalanceDueFromBuyerKHR)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </article>
+      </PrintPortal>
     </AccessibleModal>
   );
 }
