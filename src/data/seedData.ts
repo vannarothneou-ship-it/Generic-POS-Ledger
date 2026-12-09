@@ -767,6 +767,109 @@ export function createSeedDataset(): {
     }),
   ];
 
+  // Expand TODAY to 44 realistic tickets (24 PM + 20 EV) with high-volume batches up to 45–50 numbers each
+  const todayExpandedBuyers = [
+    byId.b_sokha,
+    byId.b_dara,
+    byId.b_vanna,
+    byId.b_bopha,
+    byId.b_visal,
+    byId.b_chanthy,
+    byId.b_kosal,
+    byId.b_mony,
+    byId.b_pich,
+    byId.b_walkin,
+  ];
+  const finPosts: PostId[] = ['F', 'I', 'N'];
+  const allPmPosts: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+  const pmHighVolumeTemplates: Array<
+    Array<{ raw: string; posts: PostId[]; allocationMode?: 'CHANNEL' | 'LO' }>
+  > = [
+    [
+      { raw: '00~19 500', posts: ['A', 'B'] },
+      { raw: '20~39 500', posts: ['C', 'D'] },
+      { raw: '123x 500', posts: ABCD_POSTS },
+      { raw: '88 1000', posts: finPosts },
+    ],
+    [
+      { raw: '10~29 1000', posts: ABCD_POSTS },
+      { raw: '50~69 500', posts: ['A', 'B'] },
+      { raw: '456x 500', posts: ['C', 'D'] },
+      { raw: '68 1000 lo', posts: allPmPosts, allocationMode: 'LO' },
+    ],
+    [
+      { raw: '01~24 500', posts: ['A', 'B', 'C'] },
+      { raw: '70~89 500', posts: ['B', 'C', 'D'] },
+      { raw: '789x 500', posts: ['A'] },
+    ],
+    [
+      { raw: '30~49 500', posts: ABCD_POSTS },
+      { raw: '80~99 500', posts: finPosts },
+      { raw: '234x 500', posts: ['A', 'B'] },
+      { raw: '55 2000', posts: ['A'] },
+    ],
+    [
+      { raw: '05~24 1000', posts: ['A', 'D'] },
+      { raw: '60~79 500', posts: ['B', 'C'] },
+      { raw: '345x 500', posts: ABCD_POSTS },
+      { raw: '79 1000 lo', posts: allPmPosts, allocationMode: 'LO' },
+    ],
+  ];
+  const evHighVolumeTemplates: Array<
+    Array<{ raw: string; posts: PostId[]; allocationMode?: 'CHANNEL' | 'LO' }>
+  > = [
+    [
+      { raw: '00~19 500', posts: ['A', 'B'] },
+      { raw: '20~39 500', posts: ['C', 'D'] },
+      { raw: '123x 500', posts: ABCD_POSTS },
+    ],
+    [
+      { raw: '10~29 1000', posts: ABCD_POSTS },
+      { raw: '50~69 500', posts: ['A', 'B'] },
+      { raw: '678x 500', posts: ['C', 'D'] },
+      { raw: '16 1000 lo', posts: ABCD_POSTS, allocationMode: 'LO' },
+    ],
+    [
+      { raw: '40~59 500', posts: ['A', 'B', 'C'] },
+      { raw: '70~89 500', posts: ['B', 'C', 'D'] },
+      { raw: '369x 500', posts: ['A'] },
+    ],
+    [
+      { raw: '01~24 500', posts: ABCD_POSTS },
+      { raw: '75~94 500', posts: ['A', 'D'] },
+      { raw: '258x 500', posts: ['B', 'C'] },
+    ],
+  ];
+
+  for (let i = 21; i <= 28; i++) {
+    const buyer = todayExpandedBuyers[i % todayExpandedBuyers.length];
+    orders.push(
+      buildOrder({
+        id: `PM-${String(i).padStart(4, '0')}`,
+        date: today,
+        session: 'PM_1630',
+        buyer,
+        paymentMode: buyer.defaultPaymentMode,
+        createdAtOffsetMin: 2 + (28 - i) * 3,
+        entries: pmHighVolumeTemplates[i % pmHighVolumeTemplates.length],
+      })
+    );
+  }
+  for (let i = 15; i <= 20; i++) {
+    const buyer = todayExpandedBuyers[(i + 3) % todayExpandedBuyers.length];
+    orders.push(
+      buildOrder({
+        id: `EV-${String(i).padStart(4, '0')}`,
+        date: today,
+        session: 'EV_1830',
+        buyer,
+        paymentMode: buyer.defaultPaymentMode,
+        createdAtOffsetMin: 2 + (20 - i) * 3,
+        entries: evHighVolumeTemplates[i % evHighVolumeTemplates.length],
+      })
+    );
+  }
+
   // ================= RICH MULTI-MONTH DATA (NOV/DEC 2026 + FULL JAN 2027, 1M–3M KHR/DAY) =================
   const windowResults: Record<string, WindowReferenceRecord> = {};
 
@@ -954,6 +1057,42 @@ export function createSeedDataset(): {
         ],
       })
     );
+
+    // For the 3 most recent trailing days (e.g. yesterday, -2d, -3d), expand to ~34 tickets/day
+    // with realistic 25–48 number batches so testing recent history matches live counter volume.
+    const daysAgoFromToday = Math.round(
+      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000
+    );
+    if (daysAgoFromToday >= 1 && daysAgoFromToday <= 3) {
+      for (let extraIdx = 10; extraIdx <= 23; extraIdx++) {
+        const bPm = todayExpandedBuyers[(idx + extraIdx) % todayExpandedBuyers.length];
+        orders.push(
+          buildOrder({
+            id: `PM-${tag}-${extraIdx}`,
+            date: dateISO,
+            session: 'PM_1630',
+            buyer: bPm,
+            paymentMode: extraIdx % 5 === 0 ? 'CREDIT' : 'CASH',
+            createdAtOffsetMin: 10 + extraIdx * 3,
+            entries: pmHighVolumeTemplates[(idx + extraIdx) % pmHighVolumeTemplates.length],
+          })
+        );
+      }
+      for (let extraIdx = 10; extraIdx <= 21; extraIdx++) {
+        const bEv = todayExpandedBuyers[(idx + extraIdx + 2) % todayExpandedBuyers.length];
+        orders.push(
+          buildOrder({
+            id: `EV-${tag}-${extraIdx}`,
+            date: dateISO,
+            session: 'EV_1830',
+            buyer: bEv,
+            paymentMode: extraIdx % 6 === 0 ? 'CREDIT' : 'CASH',
+            createdAtOffsetMin: 10 + extraIdx * 3,
+            entries: evHighVolumeTemplates[(idx + extraIdx) % evHighVolumeTemplates.length],
+          })
+        );
+      }
+    }
 
     // Confirmed window results for every seeded day (today remains open for live POS & Settlement)
     windowResults[getWindowKey(dateISO, 'PM_1630')] = {

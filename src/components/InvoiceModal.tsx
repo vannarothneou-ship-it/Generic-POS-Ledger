@@ -194,26 +194,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
 
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.lines.map((line) => (
                   <div
                     key={line.id}
                     className="flex items-baseline justify-between gap-4 py-1"
                   >
-                    <div className="lottery-digits text-[16px] leading-snug font-medium text-[var(--text-primary)]">
+                    <div className="lottery-digits text-[20px] sm:text-[22px] leading-snug font-bold text-[var(--text-primary)]">
                       <span>{line.normalizedCode}</span>
-                      {line.expandedNumbers.length > 1 && (
-                        <span className="text-[var(--text-muted)]">
-                          ({line.expandedNumbers.length})
-                        </span>
-                      )}
-                      <span className="mx-1.5 text-[var(--text-muted)]">-</span>
-                      <span className="font-normal text-[var(--text-secondary)]">
+                      <span className="mx-1.5 font-semibold text-[var(--text-muted)]">-</span>
+                      <span className="font-bold text-[var(--text-primary)]">
                         {formatReceiptUnitRate(line)}
                       </span>
                     </div>
 
-                    <span className="text-right lottery-digits text-[16px] font-medium text-[var(--text-primary)] whitespace-nowrap">
+                    <span className="text-right lottery-digits text-[20px] sm:text-[22px] font-bold text-[var(--text-primary)] whitespace-nowrap">
                       {formatKHR(line.lineGrossKHR)}
                     </span>
                   </div>
@@ -399,8 +394,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       <PrintPortal active={Boolean(order)} target="invoice" preset={printPreset}>
         <article className="text-black bg-white">
           <header className="pb-2 mb-2 border-b border-dashed border-slate-400">
-            <div className="km-label text-sm font-bold">{hostName}</div>
-            <div className="lottery-digits text-xs font-bold">
+            <div className="lottery-digits text-sm font-bold">
               {bi('Invoice', 'វិក្កយបត្រ', languageMode)} #{order.id} · {sessionCfg.windowTimeLabel}
               {order.version > 1 ? ` · v${order.version}` : ''}
               {order.status === 'VOIDED' ? ' [VOIDED]' : ''}
@@ -418,13 +412,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   {group.headerLabel}
                 </div>
                 {group.lines.map((line) => (
-                  <div key={line.id} className="flex justify-between gap-2 lottery-digits text-xs leading-snug">
+                  <div key={line.id} className="flex justify-between gap-2 lottery-digits text-[15px] font-bold leading-snug">
                     <span>
-                      {line.normalizedCode}
-                      {line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : ''} -{' '}
-                      {formatReceiptUnitRate(line)}
+                      {line.normalizedCode} - {formatReceiptUnitRate(line)}
                     </span>
-                    <span className="font-semibold whitespace-nowrap">{formatKHR(line.lineGrossKHR)}</span>
+                    <span className="font-bold whitespace-nowrap">{formatKHR(line.lineGrossKHR)}</span>
                   </div>
                 ))}
               </section>

@@ -162,12 +162,12 @@ test('PosModule supports + Add Batch staging, removes old L1..L5 preview, keeps 
 
   const textarea = view.getByLabelText(/Batch ticket shorthand entry/i) as HTMLTextAreaElement;
 
-  // Inline breakdown row Edit button opens shorthand edit input and updates line
-  const edit213Btn = view.getByRole('button', { name: 'Edit line 213x' });
+  // Inline breakdown row Number button opens direct in-place input and auto-saves on blur
+  const edit213Btn = view.getByRole('button', { name: 'Edit number 213x' });
   fireEvent.click(edit213Btn);
-  const editInput = view.getByLabelText('Edit shorthand for 213x') as HTMLInputElement;
-  fireEvent.change(editInput, { target: { value: '213x-200CD' } });
-  fireEvent.click(view.getByRole('button', { name: 'Apply' }));
+  const editInput = view.getByLabelText('Edit number for 213x') as HTMLInputElement;
+  fireEvent.change(editInput, { target: { value: '213x' } });
+  fireEvent.blur(editInput);
   assert.ok(textarea.value.includes('213x'));
 
   // Clicking + Add Batch stages parsed rows into Card 2 and clears textarea ready for next batch
@@ -250,13 +250,17 @@ test('PosModule breakdown uses left-to-right Number|Posts|Bet|Subtotal flow, and
   assert.equal(posView.queryByRole('button', { name: /Increase bet for/i }), null);
   assert.ok(posView.getByLabelText('Unit bet for 213x'));
 
-  // Clicking the far-right subtotal cell (index 3) opens the inline canvas editor
-  const rowEl = posView.getByRole('button', { name: 'Edit line 213x' }).closest('tr');
+  // Clicking the number or row opens direct in-place number editing (no sub-row drawer) and auto-saves on blur
+  const rowEl = posView.getByRole('button', { name: 'Edit number 213x' }).closest('tr');
   assert.ok(rowEl);
   const subtotalCell = rowEl.querySelectorAll('td')[3];
   assert.ok(subtotalCell);
   fireEvent.click(subtotalCell);
-  assert.ok(posView.getByLabelText('Edit shorthand for 213x'));
+  const inlineInput = posView.getByLabelText('Edit number for 213x');
+  assert.ok(inlineInput);
+  fireEvent.change(inlineInput, { target: { value: '68' } });
+  fireEvent.blur(inlineInput);
+  assert.ok(posView.getByRole('button', { name: 'Edit number 68' }));
   await assertZeroAxeViolations(posView.container);
   posView.unmount();
 
