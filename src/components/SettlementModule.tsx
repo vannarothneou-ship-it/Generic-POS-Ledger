@@ -64,6 +64,7 @@ interface SettlementModuleProps {
   onSaveWindowResult: (record: WindowReferenceRecord) => void;
   onMarkSettlementCleared: (orderId: string) => void;
   onRolloverToEvening: (settlement: OrderSettlement) => void;
+  onViewInvoice?: (order: BatchOrder) => void;
   onUpdateSettings?: (patch: Partial<AppSettings>) => void;
 }
 
@@ -142,6 +143,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   onSaveWindowResult,
   onMarkSettlementCleared,
   onRolloverToEvening,
+  onViewInvoice,
   onUpdateSettings: _onUpdateSettings,
 }) => {
   const lang = settings.languageMode;
@@ -1023,9 +1025,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       </div>
 
       {/* Focused Live Workspace: Extracted Result Slip (Left) | Winners & Settlement (Right) */}
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         <div
-          className={`md:col-span-5 xl:col-span-4 space-y-4 md:sticky md:top-28 ${
+          className={`lg:col-span-5 xl:col-span-4 space-y-4 lg:sticky lg:top-28 ${
             mobileTab === 'POSTS' ? 'block' : 'hidden md:block'
           }`}
         >
@@ -1058,7 +1060,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           />
         </div>
 
-        <div className="md:col-span-7 xl:col-span-8">
+        <div className="lg:col-span-7 xl:col-span-8">
           <SettlementComparisonSection
             lang={lang}
             rate={rate}
@@ -1072,8 +1074,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             comparisonRows={comparisonRows}
             customerPreviews={customerPreviews}
             matchedOrders={settlementSummary.matchedOrders}
+            activeOrders={activeOrders}
             onMarkSettlementCleared={onMarkSettlementCleared}
             onRolloverToEvening={onRolloverToEvening}
+            onViewInvoice={onViewInvoice}
           />
         </div>
       </div>

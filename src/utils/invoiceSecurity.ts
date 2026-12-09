@@ -3,6 +3,9 @@ import type { BatchOrder, OrderLine, SessionId } from '../types/pos';
 const PAYLOAD_PREFIX = 'GPL1';
 const SYSTEM_SEAL_PEPPER = 'GPL-POS-LEDGER-INTEGRITY-V1::9F3A7C2E4B81D065';
 
+/** Default maximum claim window (hours) after draw time before an unclaimed ticket expires. */
+export const DEFAULT_CLAIM_WINDOW_HOURS = 72;
+
 function mixHash32(input: string, seed: number): number {
   let h = seed >>> 0;
   for (let i = 0; i < input.length; i++) {
@@ -37,6 +40,24 @@ export function buildLinesFingerprint(lines: OrderLine[]): string {
   return mixHash32(canonical, 0x243f6a88).toString(16).padStart(8, '0').toUpperCase();
 }
 
+/**
+ * Computes how many hours have elapsed since the ticket's draw time (or creation time).
+ * Returns 0 if the draw time is in the future.
+ */
+export function computeInvoiceAgeHours(order: BatchOrder, nowMs = Date.now()): number {
+  const drawTimeSuffix = order.session === 'EV_1830' ? 'T18:30:00' : 'T16:30:00';
+  const drawDateMs = Date.parse(`${order.date}${drawTimeSuffix}`);
+  const createdMs = Date.parse(order.createdAt);
+  const referenceMs = Number.isFinite(drawDateMs)
+    ? drawDateMs
+    : Number.isFinite(createdMs)
+      ? createdMs
+      : nowMs;
+  const diffMs = nowMs - referenceMs;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return 0;
+  return diffMs / (1000 * 60 * 60);
+}
+
 export interface SignedInvoiceQr {
   payload: string;
   sealCode: string;
@@ -68,6 +89,8 @@ export function buildInvoiceVerificationPayload(order: BatchOrder): SignedInvoic
 
 export type InvoiceVerificationStatus =
   | 'AUTHENTIC'
+  | 'ALREADY_CLAIMED'
+  | 'EXPIRED'
   | 'VOIDED'
   | 'TAMPERED'
   | 'UNVERIFIED_EXTERNAL'
@@ -77,6 +100,8 @@ export interface InvoiceVerificationResult {
   status: InvoiceVerificationStatus;
   reasonEn: string;
   reasonKm: string;
+  ageHours?: number;
+  claimWindowHours?: number;
   parsed?: {
     orderId: string;
     date: string;
@@ -89,13 +114,84 @@ export interface InvoiceVerificationResult {
   matchedOrder?: BatchOrder;
 }
 
+export interface VerifyInvoiceOptions {
+  nowMs?: number;
+  claimWindowHours?: number;
+}
+
+function evaluateMatchedOrderStatus(
+  order: BatchOrder,
+  parsed: NonNullable<InvoiceVerificationResult['parsed']>,
+  successEn: string,
+  successKm: string,
+  options?: VerifyInvoiceOptions
+): InvoiceVerificationResult {
+  const nowMs = options?.nowMs ?? Date.now();
+  const claimWindowHours = options?.claimWindowHours ?? DEFAULT_CLAIM_WINDOW_HOURS;
+  const ageHours = computeInvoiceAgeHours(order, nowMs);
+
+  if (order.status === 'VOIDED') {
+    return {
+      status: 'VOIDED',
+      reasonEn:
+        'Authentic receipt, but this ticket has been VOIDED / CANCELED in the system. Do not pay out.',
+      reasonKm:
+        'វិក្កយបត្រដើមពិតមែន ប៉ុន្តែសំបុត្រនេះត្រូវបានលុបចោល (VOIDED) ក្នុងប្រព័ន្ធហើយ។ ហាមទូទាត់!',
+      ageHours,
+      claimWindowHours,
+      parsed,
+      matchedOrder: order,
+    };
+  }
+
+  if (order.settlementCleared || order.settlementClearedAt) {
+    return {
+      status: 'ALREADY_CLAIMED',
+      reasonEn:
+        'Authentic ticket, but this invoice has ALREADY been marked Claimed / Paid in the system. Do NOT pay twice!',
+      reasonKm:
+        'វិក្កយបត្រដើមពិតមែន ប៉ុន្តែត្រូវបានបញ្ជាក់ថា បើករង្វាន់ / ទូទាត់រួចរាល់ហើយ! ហាមសងម្តងទៀត!',
+      ageHours,
+      claimWindowHours,
+      parsed,
+      matchedOrder: order,
+    };
+  }
+
+  if (ageHours > claimWindowHours) {
+    const roundedHours = Math.floor(ageHours);
+    const days = Math.floor(roundedHours / 24);
+    return {
+      status: 'EXPIRED',
+      reasonEn: `Authentic ticket, but it is ${roundedHours}h (${days}d) past draw time — exceeds the ${claimWindowHours}-hour claim limit. Invalid to claim.`,
+      reasonKm: `វិក្កយបត្រដើមពិតមែន ប៉ុន្តែហួសកំណត់ ${claimWindowHours} ម៉ោងហើយ (${roundedHours} ម៉ោង / ${days} ថ្ងៃ) — ផុតកំណត់មិនអាចបើករង្វាន់បានទេ!`,
+      ageHours,
+      claimWindowHours,
+      parsed,
+      matchedOrder: order,
+    };
+  }
+
+  return {
+    status: 'AUTHENTIC',
+    reasonEn: successEn,
+    reasonKm: successKm,
+    ageHours,
+    claimWindowHours,
+    parsed,
+    matchedOrder: order,
+  };
+}
+
 /**
- * Cryptographically verifies a scanned QR payload and cross-checks it against
- * the system's live ledger orders to detect forged, altered, or voided invoices.
+ * Cryptographically verifies a scanned QR payload, 12-char Seal code, or Ticket ID
+ * and cross-checks it against the system's live ledger orders to detect forged,
+ * altered, voided, already-claimed, or expired (>72h) invoices.
  */
 export function verifyInvoiceQrPayload(
   rawInput: string,
-  orders: BatchOrder[]
+  orders: BatchOrder[],
+  options?: VerifyInvoiceOptions
 ): InvoiceVerificationResult {
   const trimmed = rawInput.trim();
   if (!trimmed) {
@@ -106,6 +202,72 @@ export function verifyInvoiceQrPayload(
     };
   }
 
+  // Support 1: 12-character Security Seal lookup (e.g. "6F22A7886055" or "Seal: 6F22A7886055")
+  const sealMatch = trimmed.match(/^(?:seal\s*[:#-]?\s*)?([0-9a-f]{12})$/i);
+  if (sealMatch) {
+    const targetSeal = sealMatch[1].toUpperCase();
+    for (const order of orders) {
+      const signed = buildInvoiceVerificationPayload(order);
+      if (signed.sealCode === targetSeal) {
+        const parsed = {
+          orderId: order.id,
+          date: order.date,
+          session: order.session,
+          version: order.version,
+          netTotalKHR: order.netTotalKHR,
+          linesFingerprint: signed.linesFingerprint,
+          sealCode: signed.sealCode,
+        };
+        return evaluateMatchedOrderStatus(
+          order,
+          parsed,
+          'Verified authentic via 12-char Security Seal — valid and within the 72-hour claim window.',
+          'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% តាមរយៈកូដ Seal — មានសុពលភាព និងអាចបើករង្វាន់បាន។',
+          options
+        );
+      }
+    }
+    return {
+      status: 'TAMPERED',
+      reasonEn:
+        'Security Seal not found in the live ledger — this invoice may be forged, modified after printing, or from another unsynced device.',
+      reasonKm:
+        'រកមិនឃើញកូដ Seal នេះក្នុងបញ្ជីប្រព័ន្ធទេ — វិក្កយបត្រនេះអាចត្រូវបានកែបន្លំ ឬក្លែងក្លាយ!',
+    };
+  }
+
+  // Support 2: Ticket ID lookup (e.g. "#PM-ZCQ5G9" or "PM-ZCQ5G9" or "EV-261208-1")
+  const idMatch = trimmed.match(/^#?((?:PM|EV)-[A-Z0-9-]+)$/i);
+  if (idMatch) {
+    const candidateId = idMatch[1].toUpperCase();
+    const matchedOrder = orders.find((o) => o.id.toUpperCase() === candidateId);
+    if (!matchedOrder) {
+      return {
+        status: 'INVALID',
+        reasonEn: `Ticket #${candidateId} was not found in this device ledger.`,
+        reasonKm: `រកមិនឃើញលេខសំបុត្រ #${candidateId} ក្នុងបញ្ជីប្រព័ន្ធនេះទេ។`,
+      };
+    }
+    const signed = buildInvoiceVerificationPayload(matchedOrder);
+    const parsed = {
+      orderId: matchedOrder.id,
+      date: matchedOrder.date,
+      session: matchedOrder.session,
+      version: matchedOrder.version,
+      netTotalKHR: matchedOrder.netTotalKHR,
+      linesFingerprint: signed.linesFingerprint,
+      sealCode: signed.sealCode,
+    };
+    return evaluateMatchedOrderStatus(
+      matchedOrder,
+      parsed,
+      `Ticket #${matchedOrder.id} found and valid. Confirm printed Seal matches ${signed.sealCode}.`,
+      `រកឃើញសំបុត្រ #${matchedOrder.id} និងមានសុពលភាព។ សូមផ្ទៀងផ្ទាត់ថា Seal លើក្រដាសត្រូវគ្នានឹង ${signed.sealCode}។`,
+      options
+    );
+  }
+
+  // Support 3: Full cryptographic QR payload (GPL1|...)
   const parts = trimmed.split('|');
   if (parts.length !== 8 || parts[0] !== PAYLOAD_PREFIX) {
     return {
@@ -186,21 +348,11 @@ export function verifyInvoiceQrPayload(
     };
   }
 
-  if (matchedOrder.status === 'VOIDED') {
-    return {
-      status: 'VOIDED',
-      reasonEn: 'Authentic receipt, but this ticket has been VOIDED / CANCELED in the system. Do not pay out.',
-      reasonKm: 'វិក្កយបត្រដើមពិតមែន ប៉ុន្តែសំបុត្រនេះត្រូវបានលុបចោល (VOIDED) ក្នុងប្រព័ន្ធហើយ។ ហាមទូទាត់!',
-      parsed,
-      matchedOrder,
-    };
-  }
-
-  return {
-    status: 'AUTHENTIC',
-    reasonEn: 'Verified authentic — cryptographic seal and all ticket numbers match the live ledger 100%.',
-    reasonKm: 'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% — កូដសុវត្ថិភាព និងលេខឆ្នោតទាំងអស់ត្រូវគ្នានឹងបញ្ជីប្រព័ន្ធ។',
-    parsed,
+  return evaluateMatchedOrderStatus(
     matchedOrder,
-  };
+    parsed,
+    'Verified authentic — cryptographic seal and all ticket numbers match the live ledger 100%, within the 72-hour claim window.',
+    'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% — កូដសុវត្ថិភាព និងលេខឆ្នោតទាំងអស់ត្រូវគ្នានឹងបញ្ជីប្រព័ន្ធ និងមានសុពលភាព។',
+    options
+  );
 }

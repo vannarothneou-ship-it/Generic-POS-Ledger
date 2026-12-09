@@ -44,4 +44,40 @@ test('Invoice QR security: verifies authentic ticket and detects tampered amount
   // 5. Random non-system QR -> INVALID
   const invalidRes = verifyInvoiceQrPayload('https://fake-lottery.example/win', seed.orders);
   assert.equal(invalidRes.status, 'INVALID');
+
+  // 6. 12-char Security Seal manual lookup (raw & with "Seal:" prefix, case-insensitive)
+  const sealOk = verifyInvoiceQrPayload(signed.sealCode.toLowerCase(), seed.orders);
+  assert.equal(sealOk.status, 'AUTHENTIC');
+  assert.equal(sealOk.matchedOrder?.id, activeOrder.id);
+
+  const sealPrefixed = verifyInvoiceQrPayload(`Seal: ${signed.sealCode}`, seed.orders);
+  assert.equal(sealPrefixed.status, 'AUTHENTIC');
+  assert.equal(sealPrefixed.matchedOrder?.id, activeOrder.id);
+
+  // 7. Unknown/forged 12-char Seal -> TAMPERED
+  const fakeSealRes = verifyInvoiceQrPayload('DEADBEEF1234', seed.orders);
+  assert.equal(fakeSealRes.status, 'TAMPERED');
+
+  // 8. Ticket ID lookup (with or without #)
+  const idRes = verifyInvoiceQrPayload(`#${activeOrder.id}`, seed.orders);
+  assert.equal(idRes.status, 'AUTHENTIC');
+  assert.equal(idRes.parsed?.sealCode, signed.sealCode);
+
+  // 9. Already claimed / paid ticket -> ALREADY_CLAIMED (blocks duplicate payout)
+  const claimedLedger = seed.orders.map((o) =>
+    o.id === activeOrder.id
+      ? { ...o, settlementCleared: true, settlementClearedAt: '2026-12-09T07:00:00.000Z' }
+      : o
+  );
+  const claimedRes = verifyInvoiceQrPayload(signed.payload, claimedLedger);
+  assert.equal(claimedRes.status, 'ALREADY_CLAIMED');
+
+  // 10. Unclaimed invoice older than 72 hours -> EXPIRED (invalid to claim)
+  const fourDaysLaterMs = Date.parse(`${activeOrder.date}T16:30:00`) + 96 * 60 * 60 * 1000;
+  const expiredRes = verifyInvoiceQrPayload(signed.payload, seed.orders, {
+    nowMs: fourDaysLaterMs,
+    claimWindowHours: 72,
+  });
+  assert.equal(expiredRes.status, 'EXPIRED');
+  assert.ok((expiredRes.ageHours ?? 0) > 72);
 });

@@ -1,9 +1,13 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BuyerEditorModal } from './BuyerEditorModal';
 import { PosBreakdownPanel } from './pos/PosBreakdownPanel';
 import { PosEntryPanel } from './pos/PosEntryPanel';
 import { PosOrdersLedger } from './pos/PosOrdersLedger';
 import { RevisionHistoryModal } from './pos/RevisionHistoryModal';
+
+const SlipOcrModal = lazy(() =>
+  import('./pos/SlipOcrModal').then((m) => ({ default: m.SlipOcrModal }))
+);
 import { usePosCheckoutDraft } from '../hooks/usePosCheckoutDraft';
 import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
 import type { PosDraftPrefill } from '../services/ledgerDataApi';
@@ -178,6 +182,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [mobilePane, setMobilePane] = useState<'ENTRY' | 'BREAKDOWN'>('ENTRY');
   const [draftNotice, setDraftNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [ocrModalOpen, setOcrModalOpen] = useState(false);
+  const [ocrInitialBlob, setOcrInitialBlob] = useState<Blob | null>(null);
   const [rapidCounterModeLocal] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
@@ -756,6 +762,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       return;
     }
     setIsSubmitting(true);
+    setDraftNotice('');
     let saved: BatchOrder;
     try {
       saved = onSaveOrder({
@@ -815,6 +822,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleStartEditOrder = (order: BatchOrder) => {
     pushUndoSnapshot();
     unlockSubmission();
+    setDraftNotice('');
     setEditingOrderId(order.id);
     setSelectedBuyerId(order.buyerId);
     setPaymentMode(order.paymentMode);
@@ -843,6 +851,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleCancelEdit = () => {
     pushUndoSnapshot();
     unlockSubmission();
+    setDraftNotice('');
     setEditingOrderId(null);
     setEditReason('');
     setStagedLines([]);
@@ -973,9 +982,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
         </button>
       </div>
 
-      {/* Main POS Entry & Live Breakdown Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <div className={`md:col-span-5 space-y-4 ${mobilePane === 'ENTRY' ? 'block' : 'hidden md:block'}`}>
+      {/* Main POS Entry & Live Breakdown Grid (stacks cleanly on Portrait Tablet < lg, 2-col on Landscape Tablet / Desktop >= lg) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`lg:col-span-5 space-y-4 ${mobilePane === 'ENTRY' ? 'block' : 'hidden md:block'}`}>
           <PosEntryPanel
             lang={lang}
             selectedDate={selectedDate}
@@ -1055,6 +1064,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
             canUndo={undoStack.length > 0}
             onUndo={handleUndo}
             parsedErrors={parsedBatch.errors}
+            onOpenSlipOcr={(blob) => {
+              setOcrInitialBlob(blob ?? null);
+              setOcrModalOpen(true);
+            }}
           />
 
           {/* Mobile Quick-Submit Bar on Entry Pane (avoids extra tab switch) */}
@@ -1089,7 +1102,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           )}
         </div>
 
-        <div className={`md:col-span-7 flex flex-col ${mobilePane === 'BREAKDOWN' ? 'block' : 'hidden md:flex'}`}>
+        <div className={`lg:col-span-7 flex flex-col ${mobilePane === 'BREAKDOWN' ? 'block' : 'hidden md:flex'}`}>
           <PosBreakdownPanel
             settings={settings}
             selectedBuyer={selectedBuyer}
@@ -1120,6 +1133,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             onSaveAndIssue={handleSaveAndIssue}
             onSaveAndClose={handleSaveAndClose}
             onCancelEdit={handleCancelEdit}
+            saveError={draftNotice}
           />
         </div>
       </div>
@@ -1160,6 +1174,41 @@ export const PosModule: React.FC<PosModuleProps> = ({
               }
             : undefined
         }
+        onTogglePaymentMode={(order) => {
+          if (isLocked || order.status !== 'ACTIVE') return;
+          setDraftNotice('');
+          const unpaid = Math.max(0, order.netTotalKHR - order.paidAmountKHR);
+          // If CREDIT order already has partial payment, collect remaining balance via FIFO payment
+          if (order.paymentMode === 'CREDIT' && order.paidAmountKHR > 0 && unpaid > 0) {
+            if (onQuickMarkPaid) {
+              const err = onQuickMarkPaid(order);
+              if (typeof err === 'string' && err) setDraftNotice(err);
+            }
+            return;
+          }
+          const buyer = buyers.find((b) => b.id === order.buyerId);
+          if (!buyer) return;
+          const nextMode: PaymentMode = order.paymentMode === 'CASH' ? 'CREDIT' : 'CASH';
+          try {
+            onSaveOrder({
+              editingOrderId: order.id,
+              buyer,
+              paymentMode: nextMode,
+              lines: order.lines,
+              editReason:
+                nextMode === 'CASH'
+                  ? bi('Marked as Paid (Cash)', 'ប្តូរទៅ បង់រួច (សាច់ប្រាក់)', lang)
+                  : bi('Switched to Credit', 'ប្តូរទៅ ជំពាក់', lang),
+              rolloverFromOrderId: order.rolloverFromOrderId,
+            });
+          } catch (error) {
+            setDraftNotice(
+              error instanceof Error
+                ? error.message
+                : bi('Cannot toggle payment status on this ticket.', 'មិនអាចប្តូរស្ថានភាពទូទាត់សំបុត្រនេះបានទេ។', lang)
+            );
+          }
+        }}
       />
 
       <RevisionHistoryModal
@@ -1187,6 +1236,36 @@ export const PosModule: React.FC<PosModuleProps> = ({
           focusEntryTextarea();
         }}
       />
+
+      {ocrModalOpen && (
+        <Suspense fallback={null}>
+          <SlipOcrModal
+            isOpen={ocrModalOpen}
+            onClose={() => {
+              setOcrModalOpen(false);
+              setOcrInitialBlob(null);
+              focusEntryTextarea();
+            }}
+            lang={lang}
+            selectedPosts={selectedPosts}
+            inputCurrency={inputCurrency}
+            exchangeRate={rate}
+            selectedSession={selectedSession}
+            initialImageBlob={ocrInitialBlob}
+            onInsertShorthand={(scannedText, mode) => {
+              pushUndoSnapshot();
+              unlockSubmission();
+              setManualLinesOverride(null);
+              setAmountDrafts({});
+              setRawText((prev) =>
+                mode === 'replace' || !prev.trim()
+                  ? scannedText
+                  : `${prev.trimEnd()}\n${scannedText}`
+              );
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

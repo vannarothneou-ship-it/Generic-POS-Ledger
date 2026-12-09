@@ -149,22 +149,27 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   return (
     <div className="space-y-4">
       {/* 1. Monte Carlo Margin & Lay-off Simulator */}
-      <section className="ledger-card rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
-          <div>
-            <h2 className="apple-display km-label text-base font-semibold text-[var(--text-primary)]">
-              {bi('Profit & Lay-off Simulator (10,000 Draws)', 'ការវិភាគប្រាក់ចំណេញ និងបញ្ជូនបន្ត (១០,០០០ ដង)', lang)}
-            </h2>
-            <p className="km-label text-xs text-[var(--text-muted)]">
-              {bi(
-                `Simulates 10,000 draws across ${sessionPosts.join(', ')} & Lo (S1) (${monteCarlo.executedMs}ms).`,
-                `សាកល្បងលទ្ធផល ១០,០០០ ដងសម្រាប់ប៉ុស្តិ៍ ${sessionPosts.join(', ')} និង Lo (S1) (${monteCarlo.executedMs}ms)។`,
-                lang
-              )}
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <TrendingUp className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
+                {bi('Profit & Lay-off Simulator (10,000 Draws)', 'ការវិភាគប្រាក់ចំណេញ និងបញ្ជូនបន្ត (១០,០០០ ដង)', lang)}
+              </h2>
+              <p className="km-label text-xs text-[var(--text-muted)]">
+                {bi(
+                  `Simulates 10,000 draws across ${sessionPosts.join(', ')} & Lo (S1) (${monteCarlo.executedMs}ms).`,
+                  `សាកល្បងលទ្ធផល ១០,០០០ ដងសម្រាប់ប៉ុស្តិ៍ ${sessionPosts.join(', ')} និង Lo (S1) (${monteCarlo.executedMs}ms)។`,
+                  lang
+                )}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5">
               <label htmlFor="layoff-hedge-slider" className="km-label text-xs font-medium text-[var(--text-secondary)]">
                 {bi('Lay-off Over-Cap', 'បញ្ជូនបន្តលេខលើស', lang)}:
               </label>
@@ -176,9 +181,9 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
                 step={10}
                 value={hedgePct}
                 onChange={(e) => setHedgePct(Number(e.target.value))}
-                className="w-24 accent-[var(--accent-primary)]"
+                className="w-24 accent-[#2563EB]"
               />
-              <span className="font-mono-digits w-10 text-right text-xs font-bold text-[var(--accent-primary)]">
+              <span className="lottery-digits w-10 text-right text-xs font-bold text-[#2563EB]">
                 {hedgePct}%
               </span>
             </div>
@@ -186,7 +191,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             <button
               type="button"
               onClick={() => setSimSeed((s) => s + 1)}
-              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
+              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-semibold whitespace-nowrap"
             >
               <Play className="h-3.5 w-3.5" />
               <span>{bi('Re-Run 10,000 Runs', 'វិភាគឡើងវិញ', lang)}</span>
@@ -196,87 +201,115 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
 
         {/* 4 Clear Operator Outcome Metrics */}
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Win / Profit Odds', 'ឱកាសចំណេញ', lang)}
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
+              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.probabilityOfProfitPct >= 60
-                  ? 'text-[var(--status-success-fg)]'
+                  ? 'text-emerald-600 dark:text-emerald-400'
                   : monteCarlo.probabilityOfProfitPct >= 45
-                  ? 'text-[var(--status-warning-fg)]'
-                  : 'text-[var(--status-danger-fg)]'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {monteCarlo.probabilityOfProfitPct.toFixed(1)}%
             </div>
-            <div className="km-label mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-              {bi('Retained Sales', 'លក់កាន់ទុក', lang)}: {formatKHR(monteCarlo.totalNetCollectedKHR)}
+            <div className="km-label lottery-digits mt-1 text-[11px] text-[var(--text-muted)]">
+              {bi('Retained', 'លក់កាន់ទុក', lang)}: {formatKHR(monteCarlo.totalNetCollectedKHR)}
             </div>
           </div>
 
-          <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Normal Day (Median)', 'លទ្ធផលមធ្យម', lang)}
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
+              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.p50ProfitKHR >= 0
-                  ? 'text-[var(--status-success-fg)]'
-                  : 'text-[var(--status-danger-fg)]'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {formatKHR(monteCarlo.p50ProfitKHR)}
             </div>
-            <div className="mt-1 font-mono-digits text-xs text-[var(--text-muted)]">
+            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p50ProfitKHR, rate)}
             </div>
           </div>
 
-          <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Heavy Hit Risk (1 in 10)', 'ហានិភ័យធ្ងន់ (១០%)', lang)}
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold ${
+              className={`mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold ${
                 monteCarlo.p10ProfitKHR >= 0
-                  ? 'text-[var(--status-success-fg)]'
-                  : 'text-[var(--status-danger-fg)]'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {formatKHR(monteCarlo.p10ProfitKHR)}
             </div>
-            <div className="mt-1 font-mono-digits text-xs text-[var(--text-muted)]">
+            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p10ProfitKHR, rate)}
             </div>
           </div>
 
-          <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Best Case (Top 10%)', 'លទ្ធផលល្អបំផុត (៩០%)', lang)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl sm:text-[1.75rem] leading-tight font-semibold text-[var(--status-success-fg)]">
+            <div className="mt-1 lottery-digits text-2xl sm:text-[1.75rem] leading-tight font-extrabold text-emerald-600 dark:text-emerald-400">
               {formatKHR(monteCarlo.p90ProfitKHR)}
             </div>
-            <div className="mt-1 font-mono-digits text-xs text-[var(--text-muted)]">
+            <div className="mt-1 lottery-digits text-[11px] text-[var(--text-muted)]">
               {formatUSD(monteCarlo.p90ProfitKHR, rate)}
             </div>
           </div>
         </div>
 
+        {/* Visual Profit vs Loss Odds Bar */}
+        <div className="mt-3.5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold">
+            <span className="km-label lottery-digits text-emerald-600 dark:text-emerald-400">
+              {bi('Profit Odds', 'ឱកាសចំណេញ', lang)}: {monteCarlo.probabilityOfProfitPct.toFixed(1)}%
+            </span>
+            <span className="km-label lottery-digits text-rose-600 dark:text-rose-400">
+              {bi('Loss Odds', 'ឱកាសខាត', lang)}: {(100 - monteCarlo.probabilityOfProfitPct).toFixed(1)}%
+            </span>
+          </div>
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-rose-100 dark:bg-rose-950/50 gap-0.5">
+            <div
+              className="h-full rounded-l-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${Math.max(0, Math.min(100, monteCarlo.probabilityOfProfitPct))}%` }}
+            />
+            <div
+              className="h-full rounded-r-full bg-rose-500 transition-all duration-300"
+              style={{ width: `${Math.max(0, 100 - monteCarlo.probabilityOfProfitPct)}%` }}
+            />
+          </div>
+        </div>
+
         {/* Margin Distribution Chart */}
-        <div className="mt-4 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4">
+        <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <TrendingUp className="h-4 w-4 text-[var(--accent-primary)]" />
+            <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
+              <TrendingUp className="h-4 w-4 text-[#2563EB]" />
               <span className="km-label">
                 {bi('Profit & Loss Outcome Distribution (10,000 Draws)', 'បែងចែកលទ្ធផលចំណេញ និងខាត (១០,០០០ ដង)', lang)}
               </span>
             </div>
             <div className="flex items-center gap-4 text-[11px] font-semibold">
-              <span className="text-[var(--status-danger-fg)]">{bi('Deficit (< 0)', 'ខាត (< 0)', lang)}</span>
-              <span className="text-[var(--status-success-fg)]">{bi('Surplus (≥ 0)', 'ចំណេញ (≥ 0)', lang)}</span>
+              <span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                {bi('Deficit (< 0)', 'ខាត (< 0)', lang)}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                {bi('Surplus (≥ 0)', 'ចំណេញ (≥ 0)', lang)}
+              </span>
             </div>
           </div>
 
@@ -285,20 +318,20 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               const barWidth = Math.max(2, (bucket.percentage / maxBucketPct) * 100);
               return (
                 <div key={idx} className="grid grid-cols-12 items-center gap-3 text-xs">
-                  <div className="col-span-4 sm:col-span-3 font-mono-digits font-semibold text-[var(--text-secondary)] truncate">
-                    {bucket.label} KHR
+                  <div className="col-span-4 sm:col-span-3 lottery-digits font-semibold text-[var(--text-secondary)] truncate">
+                    {bucket.label} ៛
                   </div>
                   <div className="col-span-5 sm:col-span-7">
-                    <div className="h-4 w-full rounded-[4px] bg-[var(--surface-inset)] overflow-hidden">
+                    <div className="h-3.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className={`h-full transition-all duration-300 ${
-                          bucket.isProfitZone ? 'bg-[#1F8F7A]' : 'bg-[#DC2626]'
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          bucket.isProfitZone ? 'bg-emerald-500' : 'bg-rose-500'
                         }`}
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
                   </div>
-                  <div className="col-span-3 sm:col-span-2 text-right font-mono-digits font-semibold text-[var(--text-primary)]">
+                  <div className="col-span-3 sm:col-span-2 text-right lottery-digits font-bold text-[var(--text-primary)]">
                     {bucket.percentage.toFixed(1)}%
                   </div>
                 </div>
@@ -311,7 +344,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
       {/* 2. Interactive What-If Scenario Stress Tester & Auto-Rebalance Advisor */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* What-If Stress Tester + Clickable Hot Numbers */}
-        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <section className="md:col-span-6 ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <Sliders className="h-4 w-4 text-[var(--accent-primary)]" />
@@ -501,7 +534,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         </section>
 
         {/* Auto-Rebalance / Lay-off Advisor */}
-        <section className="md:col-span-6 ledger-card rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <section className="md:col-span-6 ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />

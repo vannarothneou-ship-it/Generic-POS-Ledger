@@ -61,7 +61,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   return (
     <div className="space-y-4">
       {/* Display, Accessibility & Currency Preferences */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             {bi('Display Accessibility & Operator Settings', 'ការកំណត់អេក្រង់ និងប្រព័ន្ធប្រតិបត្តិករ', lang)}
@@ -295,7 +295,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
       </section>
 
       {/* Customer & Partner Profiles */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <div>
             <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -334,37 +334,55 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             </thead>
             <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
               {buyers.map((b) => (
-                <tr key={b.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70">
+                <tr key={b.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70 transition-colors">
                   <td className="py-2.5 pr-3">
-                    <div className="font-medium text-[#111827] dark:text-[#F3F4F6]">{b.name}</div>
+                    <div className="font-semibold text-[#111827] dark:text-[#F3F4F6]">{b.name}</div>
                     {b.phone && (
-                      <div className="font-mono-digits text-[11px] text-[#505056] dark:text-[#9CA3AF]">{b.phone}</div>
+                      <div className="lottery-digits text-[11px] text-[#505056] dark:text-[#9CA3AF]">{b.phone}</div>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 km-label text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    {b.role === 'AGENT'
-                      ? bi('Partner', 'ភ្នាក់ងារ', lang)
-                      : b.role === 'VIP'
-                      ? 'VIP'
-                      : bi('Walk-in', 'ទូទៅ', lang)}
+                  <td className="py-2.5 pr-3 whitespace-nowrap">
+                    <span
+                      className={`km-label inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        b.role === 'AGENT'
+                          ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300'
+                          : b.role === 'VIP'
+                            ? 'bg-blue-50 text-[#2563EB] dark:bg-blue-950/50 dark:text-blue-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {b.role === 'AGENT'
+                        ? bi('Partner', 'ភ្នាក់ងារ', lang)
+                        : b.role === 'VIP'
+                          ? 'VIP'
+                          : bi('Walk-in', 'ទូទៅ', lang)}
+                    </span>
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono-digits text-sm font-semibold">
+                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm font-bold whitespace-nowrap">
                     {b.discountPercent}%
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono-digits text-sm">
+                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm font-semibold whitespace-nowrap">
                     {b.rateFactorT2}x / {b.rateFactorT3}x
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono-digits text-sm">
+                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm whitespace-nowrap">
                     {b.sessionBudgetLimitKHR ? formatKHR(b.sessionBudgetLimitKHR) : bi('Unlimited', 'គ្មានកំណត់', lang)}
                   </td>
-                  <td className="py-2.5 pr-3 km-label text-xs font-semibold">
-                    {b.defaultPaymentMode === 'CASH' ? bi('Cash', 'លុយសុទ្ធ', lang) : bi('Credit', 'ជំពាក់', lang)}
+                  <td className="py-2.5 pr-3 whitespace-nowrap">
+                    <span
+                      className={`km-label inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        b.defaultPaymentMode === 'CASH'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                      }`}
+                    >
+                      {b.defaultPaymentMode === 'CASH' ? bi('Cash', 'លុយសុទ្ធ', lang) : bi('Credit', 'ជំពាក់', lang)}
+                    </span>
                   </td>
-                  <td className="py-2.5 text-right">
+                  <td className="py-2.5 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openEditBuyer(b)}
-                      className="apple-btn-press km-label h-8 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+                      className="apple-btn-press km-label h-8 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#2563EB] dark:text-[#C9A86A] hover:border-[#2563EB] dark:hover:border-[#C9A86A]"
                     >
                       {bi('Edit', 'កែប្រែ', lang)}
                     </button>
@@ -377,7 +395,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
       </section>
 
       {/* Supabase-Ready Schema & Demo Data Reset */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
+      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />

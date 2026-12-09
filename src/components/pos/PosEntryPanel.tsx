@@ -8,6 +8,7 @@ import {
   Keyboard,
   Plus,
   RotateCcw,
+  ScanText,
   Search,
   Undo2,
   UserPlus,
@@ -79,6 +80,7 @@ interface PosEntryPanelProps {
   canUndo: boolean;
   onUndo: () => void;
   parsedErrors: ParsedLineResult[];
+  onOpenSlipOcr?: (initialBlob?: Blob) => void;
 }
 
 export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
@@ -130,6 +132,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
   canUndo,
   onUndo,
   parsedErrors,
+  onOpenSlipOcr,
 }) => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [touchNumpadOpen, setTouchNumpadOpen] = useState(false);
@@ -247,6 +250,23 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           </label>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Smart Handwritten Slip OCR Scanner */}
+            {onOpenSlipOcr && (
+              <button
+                type="button"
+                onClick={() => onOpenSlipOcr()}
+                title={bi(
+                  'Scan handwritten paper slip (Photo / Upload / Ctrl+V)',
+                  'ស្កេនក្រដាសលេខអក្សរដៃ (ថតរូប / បង្ហោះ / Ctrl+V)',
+                  lang
+                )}
+                className="apple-btn-press pos-compact-btn km-label h-8 inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/80 dark:bg-blue-950/40 px-2.5 text-xs font-semibold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/70"
+              >
+                <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Scan Slip', 'ស្កេនក្រដាស', lang)}</span>
+              </button>
+            )}
+
             {/* Segmented Currency Toggle */}
             <div
               title={bi('Default currency for plain numbers without $', 'រូបិយប័ណ្ណលំនាំដើមសម្រាប់លេខគ្មាន $', lang)}
@@ -365,6 +385,21 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           value={rawText}
           onChange={onShorthandInputChange}
           onKeyDown={onShorthandKeyDown}
+          onPaste={(e) => {
+            if (!onOpenSlipOcr) return;
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+              if (items[i].type.startsWith('image/')) {
+                const file = items[i].getAsFile();
+                if (file) {
+                  e.preventDefault();
+                  onOpenSlipOcr(file);
+                  return;
+                }
+              }
+            }
+          }}
           aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
           aria-describedby="pos-shortcut-hint"
           placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Printer, Share2, ShieldCheck, X } from 'lucide-react';
+import { BadgeCheck, Check, Clock, Copy, Printer, Share2, ShieldCheck, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BatchOrder, CurrencyDisplay, LanguageMode, SESSION_CONFIGS } from '../types/pos';
 import {
@@ -14,7 +14,11 @@ import {
   formatReceiptUnitRate,
   groupOrderLinesForReceipt,
 } from '../utils/invoiceFormatter';
-import { buildInvoiceVerificationPayload } from '../utils/invoiceSecurity';
+import {
+  buildInvoiceVerificationPayload,
+  computeInvoiceAgeHours,
+  DEFAULT_CLAIM_WINDOW_HOURS,
+} from '../utils/invoiceSecurity';
 import { copyInvoiceScreenshotToClipboard } from '../utils/invoiceImage';
 import { AccessibleModal } from './AccessibleModal';
 import { PrintPortal } from './PrintPortal';
@@ -27,6 +31,7 @@ interface InvoiceModalProps {
   currencyDisplay: CurrencyDisplay;
   languageMode?: LanguageMode;
   restoreFocusSelector?: string;
+  onMarkInvoiceClaimed?: (orderId: string) => void;
   onClose: () => void;
 }
 
@@ -37,6 +42,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   currencyDisplay,
   languageMode = 'BILINGUAL',
   restoreFocusSelector,
+  onMarkInvoiceClaimed,
   onClose,
 }) => {
   const [copiedMode, setCopiedMode] = useState<'idle' | 'copied' | 'downloaded'>('idle');
@@ -138,6 +144,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   const formattedCustomer = order.buyerName.split('·')[0]?.trim() || order.buyerName;
+  const invoiceAgeHours = computeInvoiceAgeHours(order);
+  const isExpiredUnclaimed =
+    order.status === 'ACTIVE' &&
+    !order.settlementCleared &&
+    invoiceAgeHours > DEFAULT_CLAIM_WINDOW_HOURS;
 
   return (
     <AccessibleModal
@@ -167,6 +178,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 {order.status === 'VOIDED' && (
                   <span className="status-badge status-badge--danger lottery-digits">
                     {bi('VOIDED', 'បានលុប', languageMode)}
+                  </span>
+                )}
+                {order.settlementCleared && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                    {bi('CLAIMED', 'បានបើករង្វាន់រួច', languageMode)}
+                  </span>
+                )}
+                {isExpiredUnclaimed && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    {bi('EXPIRED (>72h)', 'ផុតកំណត់ (>72ម៉ោង)', languageMode)}
                   </span>
                 )}
               </div>
@@ -352,6 +375,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
+        {onMarkInvoiceClaimed &&
+          order.status === 'ACTIVE' &&
+          !order.settlementCleared &&
+          !isExpiredUnclaimed && (
+            <button
+              type="button"
+              onClick={() => onMarkInvoiceClaimed(order.id)}
+              className="apple-btn-press km-label min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] px-3.5 text-xs font-semibold text-white whitespace-nowrap"
+            >
+              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Mark Claimed', 'បញ្ជាក់បើករង្វាន់រួច', languageMode)}</span>
+            </button>
+          )}
         {canWebShare && (
           <button
             type="button"

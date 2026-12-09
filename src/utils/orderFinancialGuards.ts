@@ -45,7 +45,14 @@ export function assertOrderCanBeEdited(
   if (order.status !== 'ACTIVE') {
     throw new OrderFinancialGuardError('Voided orders cannot be edited.');
   }
-  if (hasOrderFinancialActivity(order, payments)) {
+  const hasBlockingEditActivity =
+    order.paymentMode === 'CASH'
+      ? hasOrderFinancialActivity({ ...order, paidAmountKHR: 0 }, payments) ||
+        !Number.isSafeInteger(order.paidAmountKHR) ||
+        order.paidAmountKHR < 0 ||
+        order.paidAmountKHR > order.netTotalKHR
+      : hasOrderFinancialActivity(order, payments);
+  if (hasBlockingEditActivity) {
     throw new OrderFinancialGuardError(
       'This order has financial activity. Reverse or reconcile it before making changes.'
     );
