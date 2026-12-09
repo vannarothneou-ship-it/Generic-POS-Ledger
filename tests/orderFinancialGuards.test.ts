@@ -95,6 +95,23 @@ test('fails closed when order financial balances are invalid', () => {
   assert.throws(() => assertOrderCanBeEdited(corrupt, [], corrupt.buyerId), /financial activity/);
 });
 
+test('allows editing an active CASH order before settlement is cleared while still protecting voids', () => {
+  const cashOrder: BatchOrder = {
+    ...baseOrder,
+    paymentMode: 'CASH',
+    paidAmountKHR: baseOrder.netTotalKHR,
+  };
+  assert.doesNotThrow(() => assertOrderCanBeEdited(cashOrder, [], cashOrder.buyerId));
+  assert.throws(
+    () => assertOrderCanBeVoided(cashOrder, [], 'Customer changed number'),
+    /financial activity/
+  );
+  assert.throws(
+    () => assertOrderCanBeEdited({ ...cashOrder, settlementCleared: true }, [], cashOrder.buyerId),
+    /financial activity/
+  );
+});
+
 test('void guard: rejects overlong reasons and accepts a trimmed reason within the limit', () => {
   assert.throws(
     () => assertOrderCanBeVoided(baseOrder, [], 'x'.repeat(241)),

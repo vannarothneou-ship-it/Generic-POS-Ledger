@@ -55,6 +55,7 @@ interface PosBreakdownPanelProps {
   onSaveAndIssue: () => void;
   onSaveAndClose?: () => void;
   onCancelEdit?: () => void;
+  saveError?: string;
 }
 
 export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
@@ -85,6 +86,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
   onSaveAndIssue,
   onSaveAndClose,
   onCancelEdit,
+  saveError,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -767,6 +769,16 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             </div>
           </div>
         </div>
+
+        {saveError && (
+          <div
+            role="alert"
+            className="km-label flex items-start gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--status-danger-fg)]"
+          >
+            <XCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{saveError}</span>
+          </div>
+        )}
 
         {isLocked && (
           <div className="km-label flex items-center gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--status-danger-fg)]">

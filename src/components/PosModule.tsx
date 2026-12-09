@@ -756,6 +756,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       return;
     }
     setIsSubmitting(true);
+    setDraftNotice('');
     let saved: BatchOrder;
     try {
       saved = onSaveOrder({
@@ -815,6 +816,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleStartEditOrder = (order: BatchOrder) => {
     pushUndoSnapshot();
     unlockSubmission();
+    setDraftNotice('');
     setEditingOrderId(order.id);
     setSelectedBuyerId(order.buyerId);
     setPaymentMode(order.paymentMode);
@@ -843,6 +845,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleCancelEdit = () => {
     pushUndoSnapshot();
     unlockSubmission();
+    setDraftNotice('');
     setEditingOrderId(null);
     setEditReason('');
     setStagedLines([]);
@@ -1120,6 +1123,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             onSaveAndIssue={handleSaveAndIssue}
             onSaveAndClose={handleSaveAndClose}
             onCancelEdit={handleCancelEdit}
+            saveError={draftNotice}
           />
         </div>
       </div>
