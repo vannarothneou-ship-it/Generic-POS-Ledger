@@ -110,7 +110,7 @@ export default function App() {
     handleSaveBuyer,
   } = useLedgerWorkspace();
 
-  const [activeModule, setActiveModuleRaw] = useState<NavModule>('pos');
+  const [activeModule, setActiveModuleRaw] = useState<NavModule>('settlement');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
     try {
@@ -146,19 +146,21 @@ export default function App() {
   const mobileNavCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem('pos_ledger_sidebar_collapsed_v2');
+      const saved =
+        window.localStorage.getItem('pos_ledger_sidebar_collapsed') ??
+        window.localStorage.getItem('generic_pos_pro_sidebar_collapsed');
       if (saved !== null) return saved === '1';
-      // Default to fixed 64px editorial floating icon rail on desktop & iPad
-      return true;
+      // Default to compact 68px icon rail on iPad/tablet viewports (768px-1279px)
+      return window.innerWidth >= 768 && window.innerWidth < 1280;
     } catch {
-      return true;
+      return false;
     }
   });
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        'pos_ledger_sidebar_collapsed_v2',
+        'pos_ledger_sidebar_collapsed',
         sidebarCollapsed ? '1' : '0'
       );
     } catch {
@@ -302,7 +304,7 @@ export default function App() {
           icon: Sparkles,
         },
         { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ និងជំពាក់', icon: BarChart3 },
-        { id: 'exposure', labelEn: 'Risk & Allocation', labelKm: 'តាមដានការបែងចែក', icon: ShieldAlert },
+        { id: 'exposure', labelEn: 'Limits & Split', labelKm: 'ដែនកំណត់ & បែងចែក', icon: ShieldAlert },
         {
           id: 'simulator',
           labelEn: 'Margin Simulator',
@@ -375,10 +377,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col md:flex-row">
-      {/* Desktop & Tablet Fixed 64px Floating Editorial Icon Rail (expandable to 228px) */}
+      {/* Desktop & Tablet Detached Floating Left Rail (68px icon rail <-> 216px/244px expanded) */}
       <aside
-        className={`floating-rail hidden md:flex md:shrink-0 md:flex-col md:sticky md:top-3 md:ml-3 md:my-3 md:h-[calc(100vh-1.5rem)] rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] overflow-hidden ${
-          sidebarCollapsed ? 'md:w-[64px]' : 'md:w-[228px]'
+        className={`floating-rail glass-bar hidden md:flex md:shrink-0 md:flex-col md:sticky md:top-3 md:ml-2 lg:ml-3 md:my-3 md:h-[calc(100vh-1.5rem)] rounded-2xl border border-[var(--glass-border)] shadow-lg shadow-slate-900/5 dark:shadow-black/30 overflow-hidden ${
+          sidebarCollapsed ? 'md:w-[68px]' : 'md:w-[196px] lg:w-[244px]'
         }`}
       >
         <div
@@ -389,7 +391,7 @@ export default function App() {
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               aria-hidden="true"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#111214] dark:bg-[#F5F4F0] text-white dark:text-[#111214] lottery-digits text-xs font-bold tracking-tight"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0265DC] dark:bg-[#d4b170] text-white dark:text-[#0b0e14] font-mono-digits text-xs font-bold tracking-tight shadow-xs"
             >
               PL
             </div>
@@ -442,13 +444,11 @@ export default function App() {
                     aria-label={sidebarCollapsed ? itemLabel : undefined}
                     title={sidebarCollapsed ? itemLabel : undefined}
                     onClick={() => setActiveModule(item.id)}
-                    className={`apple-btn-press flex items-center transition-all ${
-                      sidebarCollapsed
-                        ? 'mx-auto h-[44px] w-[44px] justify-center rounded-2xl px-0'
-                        : 'min-h-[44px] w-full gap-2.5 rounded-2xl px-3 py-2 text-left'
+                    className={`apple-btn-press min-h-[42px] w-full flex items-center rounded-xl transition-all ${
+                      sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3 py-2 text-left'
                     } ${
                       active
-                        ? 'bg-[#111214] text-white dark:bg-[#F5F4F0] dark:text-[#111214] shadow-sm'
+                        ? 'nav-item-active shadow-xs'
                         : 'border border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -599,8 +599,8 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Floating Pill Bar */}
-        <header className="md:sticky md:top-3 z-30 mx-3 mt-3 sm:mx-5 rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[var(--card-shadow)] px-4 py-2.5 sm:px-5 no-print">
+        {/* Unified Single-Row Top Command Bar */}
+        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-4 py-2.5 sm:px-6 no-print">
           <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-2.5">
             {/* Left: Menu + Page Title + Inline Date & Session Controls */}
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -649,16 +649,8 @@ export default function App() {
               )}
             </div>
 
-            {/* Right: Calm Utility Cluster (Live FX + Rapid Mode + Verify QR + Sync + Display Popover) */}
+            {/* Right: Calm Utility Cluster (Rapid Mode + Verify QR + Sync + Quick Jump + Display Popover) */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveModule('settings')}
-                title={bi('Edit exchange rate in Settings', 'កែអត្រាប្តូរប្រាក់ក្នុងការកំណត់', lang)}
-                className="apple-btn-press hidden xl:inline-flex h-[34px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 lottery-digits text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] whitespace-nowrap"
-              >
-                1 USD = {formatWholeNumber(settings.exchangeRateKHRPerUSD)} KHR
-              </button>
               {activeModule === 'pos' && (
                 <button
                   type="button"
