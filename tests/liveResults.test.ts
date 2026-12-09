@@ -68,7 +68,7 @@ test('HTML table fallback parses all three Monday stations so F, I and N have re
   assert.equal(posts.D.threeDigit, '510');
   assert.deepEqual(posts.F, { twoDigit: '82', threeDigit: '760' });
   assert.deepEqual(posts.I, { twoDigit: '74', threeDigit: '714' });
-  assert.deepEqual(posts.N, { twoDigit: '', threeDigit: '' }); // no 4th station on Mondays
+  assert.deepEqual(posts.N, { twoDigit: '49', threeDigit: '744' }); // 3-station Monday: Post N derives from S2 Đồng Tháp ĐB B-split
   assert.equal(isResultComplete(parsed, '2026-12-07', 'PM_1630'), true);
 });
 

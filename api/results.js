@@ -149,10 +149,14 @@ function derivePostsFromRegions(regions, session, postOverrides, activeMainRegio
         const col = regions[otherRegions[idx]];
         const t8 = getTierDigits(col, "tier8", 0);
         const t7 = getTierDigits(col, "tier7", 0);
-        derived[fp] = {
-          twoDigit: t8.length >= 2 ? t8.slice(-2) : "",
-          threeDigit: t7.length >= 3 ? t7.slice(-3) : ""
-        };
+        const twoDigit = t8.length >= 2 ? t8.slice(-2) : "";
+        const threeDigit = t7.length >= 3 ? t7.slice(-3) : "";
+        if (fp === "N" && !twoDigit && !threeDigit) {
+          const s2Primary = getTierDigits(regions[otherRegions[0]], "primary", 0);
+          derived.N = extractDbSplits(s2Primary).B;
+        } else {
+          derived[fp] = { twoDigit, threeDigit };
+        }
       });
     } else {
       const primary0 = getTierDigits(mainCol, "primary", 0);

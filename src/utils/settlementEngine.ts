@@ -411,7 +411,7 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
       case 'I':
         return 'Station 3 (S3) · G.8 (2D) & G.7 (3D)';
       case 'N':
-        return 'Station 4 (S4) · G.8 (2D) & G.7 (3D)';
+        return 'Station 4 (Sat) · or S2 ĐB₅ [0–1] / [2–4] (Sun–Fri)';
     }
   }
   switch (post) {
@@ -445,9 +445,12 @@ export function getSourcePostsForCell(
       return [];
     }
     const otherRegions = PM_STATION_REGIONS.filter((r) => r !== activeMainRegionId);
-    const finPost = (['F', 'I', 'N'] as const)[otherRegions.indexOf(regionId)];
+    const finIdx = otherRegions.indexOf(regionId);
+    const finPost = (['F', 'I', 'N'] as const)[finIdx];
     if (!finPost) return [];
     if ((tierKey === 'tier8' || tierKey === 'tier7') && idx === 0) return [finPost];
+    // Sun–Fri (3-station days): Post N is derived from S2's Giải Đặc Biệt B-split
+    if (finIdx === 0 && tierKey === 'primary' && idx === 0) return ['N'];
     return [];
   }
   if (regionId !== 'S1') return [];
@@ -508,10 +511,15 @@ export function derivePostsFromRegions(
         const col = regions[otherRegions[idx]];
         const t8 = getTierDigits(col, 'tier8', 0);
         const t7 = getTierDigits(col, 'tier7', 0);
-        derived[fp] = {
-          twoDigit: t8.length >= 2 ? t8.slice(-2) : '',
-          threeDigit: t7.length >= 3 ? t7.slice(-3) : '',
-        };
+        const twoDigit = t8.length >= 2 ? t8.slice(-2) : '';
+        const threeDigit = t7.length >= 3 ? t7.slice(-3) : '';
+        if (fp === 'N' && !twoDigit && !threeDigit) {
+          // On 3-station days (Sun–Fri, no S4 draw), Post N derives from S2's Giải Đặc Biệt (B-split: digits[1..2] / digits[3..5]).
+          const s2Primary = getTierDigits(regions[otherRegions[0]], 'primary', 0);
+          derived.N = extractDbSplits(s2Primary).B;
+        } else {
+          derived[fp] = { twoDigit, threeDigit };
+        }
       });
     } else {
       const primary0 = getTierDigits(mainCol, 'primary', 0);

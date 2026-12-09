@@ -817,7 +817,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const isLiveWatching = liveWatchManual || liveStatus.phase === 'live' || liveStatus.phase === 'waiting';
 
   const handlePrintSlip3Up = () => {
-    void triggerPrint('slip-3up', 'a4');
+    void triggerPrint('slip-4up', 'a4');
   };
 
   return (

@@ -375,7 +375,8 @@ test('Official XSMN (16:30 glued markers + weekday sorting S1..S4) and XSMB (18:
   assert.deepEqual(friParsed.record.posts.A, { twoDigit: '16', threeDigit: '614' });
   assert.deepEqual(friParsed.record.posts.F, { twoDigit: '26', threeDigit: '867' });
   assert.deepEqual(friParsed.record.posts.I, { twoDigit: '88', threeDigit: '045' });
-  assert.deepEqual(friParsed.record.posts.N, { twoDigit: '', threeDigit: '' });
+  // Friday (2026-12-04): 3 stations -> S2 Bình Dương ĐB (560743) derives Post N = 60 / 743
+  assert.deepEqual(friParsed.record.posts.N, { twoDigit: '60', threeDigit: '743' });
 
   const xsmbXml = `<?xml version="1.0" encoding="utf-8"?>
     <rss version="2.0"><channel>
@@ -452,4 +453,40 @@ test('Official XSMN HTML table parsing: 4-station Saturday (05/12/2026) with dat
   assert.deepEqual(parsed.record.posts.F, { twoDigit: '25', threeDigit: '413' });
   assert.deepEqual(parsed.record.posts.I, { twoDigit: '33', threeDigit: '839' });
   assert.deepEqual(parsed.record.posts.N, { twoDigit: '73', threeDigit: '901' });
+});
+
+test('Daily Post N derivation on 3-station weekday (Tuesday 08/12/2026): derives Post N from S2 ĐB B-split', () => {
+  const html = `
+    <html><body>
+      <table>
+        <tr>
+          <th>Thứ ba</th>
+          <th>Bến Tre</th>
+          <th>Vũng Tàu</th>
+          <th>Bạc Liêu</th>
+        </tr>
+        <tr><td>08/12/2026</td><td>XSBT</td><td>XSVT</td><td>XSBL</td></tr>
+        <tr><td>Giải tám</td><td>61</td><td>20</td><td>59</td></tr>
+        <tr><td>Giải bảy</td><td>252</td><td>924</td><td>617</td></tr>
+        <tr><td>Giải sáu</td><td>8551 0225 3510</td><td>9615 9668 9330</td><td>3644 3304 2477</td></tr>
+        <tr><td>Giải năm</td><td>4264</td><td>3939</td><td>0561</td></tr>
+        <tr><td>Giải tư</td><td>05437 92457 95299 00785 42609 18560 76295</td><td>54678 28273 89712 98189 45282 69973 65220</td><td>20282 19458 50461 66101 20305 32850 38762</td></tr>
+        <tr><td>Giải ba</td><td>79395 88912</td><td>64963 54678</td><td>18328 50522</td></tr>
+        <tr><td>Giải nhì</td><td>46472</td><td>39414</td><td>20857</td></tr>
+        <tr><td>Giải nhất</td><td>64615</td><td>40382</td><td>48130</td></tr>
+        <tr><td>Giải Đặc Biệt</td><td>106515</td><td>808562</td><td>751744</td></tr>
+      </table>
+    </body></html>
+  `;
+
+  const parsed = parseOfficialHtmlTables(html, '2026-12-08', 'PM_1630', 'minhngoc-style');
+  assert.ok(parsed);
+  assert.equal(parsed.stationCount, 3);
+  assert.deepEqual(parsed.record.posts.A, { twoDigit: '61', threeDigit: '252' });
+  assert.deepEqual(parsed.record.posts.B, { twoDigit: '06', threeDigit: '515' });
+  assert.deepEqual(parsed.record.posts.C, { twoDigit: '15', threeDigit: '065' });
+  assert.deepEqual(parsed.record.posts.D, { twoDigit: '05', threeDigit: '651' });
+  assert.deepEqual(parsed.record.posts.F, { twoDigit: '20', threeDigit: '924' });
+  assert.deepEqual(parsed.record.posts.I, { twoDigit: '59', threeDigit: '617' });
+  assert.deepEqual(parsed.record.posts.N, { twoDigit: '08', threeDigit: '562' });
 });
