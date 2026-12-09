@@ -1,9 +1,13 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BuyerEditorModal } from './BuyerEditorModal';
 import { PosBreakdownPanel } from './pos/PosBreakdownPanel';
 import { PosEntryPanel } from './pos/PosEntryPanel';
 import { PosOrdersLedger } from './pos/PosOrdersLedger';
 import { RevisionHistoryModal } from './pos/RevisionHistoryModal';
+
+const SlipOcrModal = lazy(() =>
+  import('./pos/SlipOcrModal').then((m) => ({ default: m.SlipOcrModal }))
+);
 import { usePosCheckoutDraft } from '../hooks/usePosCheckoutDraft';
 import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
 import type { PosDraftPrefill } from '../services/ledgerDataApi';
@@ -178,6 +182,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [mobilePane, setMobilePane] = useState<'ENTRY' | 'BREAKDOWN'>('ENTRY');
   const [draftNotice, setDraftNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [ocrModalOpen, setOcrModalOpen] = useState(false);
+  const [ocrInitialBlob, setOcrInitialBlob] = useState<Blob | null>(null);
   const [rapidCounterModeLocal] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
@@ -1058,6 +1064,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
             canUndo={undoStack.length > 0}
             onUndo={handleUndo}
             parsedErrors={parsedBatch.errors}
+            onOpenSlipOcr={(blob) => {
+              setOcrInitialBlob(blob ?? null);
+              setOcrModalOpen(true);
+            }}
           />
 
           {/* Mobile Quick-Submit Bar on Entry Pane (avoids extra tab switch) */}
@@ -1226,6 +1236,36 @@ export const PosModule: React.FC<PosModuleProps> = ({
           focusEntryTextarea();
         }}
       />
+
+      {ocrModalOpen && (
+        <Suspense fallback={null}>
+          <SlipOcrModal
+            isOpen={ocrModalOpen}
+            onClose={() => {
+              setOcrModalOpen(false);
+              setOcrInitialBlob(null);
+              focusEntryTextarea();
+            }}
+            lang={lang}
+            selectedPosts={selectedPosts}
+            inputCurrency={inputCurrency}
+            exchangeRate={rate}
+            selectedSession={selectedSession}
+            initialImageBlob={ocrInitialBlob}
+            onInsertShorthand={(scannedText, mode) => {
+              pushUndoSnapshot();
+              unlockSubmission();
+              setManualLinesOverride(null);
+              setAmountDrafts({});
+              setRawText((prev) =>
+                mode === 'replace' || !prev.trim()
+                  ? scannedText
+                  : `${prev.trimEnd()}\n${scannedText}`
+              );
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
