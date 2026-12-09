@@ -381,7 +381,9 @@ html.dark.high-contrast textarea {
   /* Portal-based printing: hide #root completely so zero blank pages or modal clipping occur */
   body[data-print-target="invoice"] #root,
   body[data-print-target="closing"] #root,
-  body[data-print-target="session-ledger"] #root {
+  body[data-print-target="session-ledger"] #root,
+  body[data-print-target="slip-4up"] #root,
+  body[data-print-target="slip-3up"] #root {
     display: none !important;
   }
 
@@ -395,6 +397,47 @@ html.dark.high-contrast textarea {
     overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  /* 4-up A4 Portrait single-page full-fill official extracted result slip */
+  body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
+  body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: 288mm !important;
+    max-height: 288mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body[data-print-target="slip-4up"] #printable-slip-4up,
+  body[data-print-target="slip-3up"] #printable-slip-4up {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 2mm !important;
+    width: 100% !important;
+    height: 100% !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-col,
+  body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-col {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    box-sizing: border-box !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   #print-sheet-root.print-preset--thermal80 {
@@ -418,32 +461,6 @@ html.dark.high-contrast textarea {
     page-break-inside: avoid;
   }
 
-  /* 4-up A4 official extracted result slip layout */
-  body[data-print-target="slip-4up"] *,
-  body[data-print-target="slip-3up"] * {
-    visibility: hidden;
-  }
-  body[data-print-target="slip-4up"] #printable-slip-4up,
-  body[data-print-target="slip-4up"] #printable-slip-4up *,
-  body[data-print-target="slip-3up"] #printable-slip-4up,
-  body[data-print-target="slip-3up"] #printable-slip-4up * {
-    visibility: visible;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  body[data-print-target="slip-4up"] #printable-slip-4up,
-  body[data-print-target="slip-3up"] #printable-slip-4up {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    display: grid !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 2.5mm !important;
-    padding: 3mm !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
   .no-print {
     display: none !important;
   }

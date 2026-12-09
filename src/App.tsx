@@ -268,8 +268,8 @@ export default function App() {
       headingEn: 'Daily Desk',
       headingKm: 'ប្រតិបត្តិការប្រចាំថ្ងៃ',
       items: [
-        { id: 'pos', labelEn: 'POS & Orders', labelKm: 'ការលក់ និងវិក្កយបត្រ', icon: Receipt },
         { id: 'settlement', labelEn: 'Results & Settle', labelKm: 'លទ្ធផល និងទូទាត់', icon: CheckSquare },
+        { id: 'pos', labelEn: 'POS & Orders', labelKm: 'ការលក់ និងវិក្កយបត្រ', icon: Receipt },
       ],
     },
     {
@@ -770,7 +770,7 @@ export default function App() {
                 </div>
               }
             >
-              {(activeModule === 'pos' || activeModule === 'settlement') && (
+              {activeModule === 'pos' && (
                 <DashboardSummary
                   orders={orders}
                   windowResults={windowResults}
@@ -834,20 +834,29 @@ export default function App() {
               )}
 
               {activeModule === 'settlement' && (
-                <SettlementModule
-                  selectedDate={selectedDate}
-                  selectedSession={selectedSession}
-                  sessionOrders={sessionOrders}
-                  windowResult={currentWindowResult}
-                  settings={settings}
-                  onSaveWindowResult={handleSaveWindowResult}
-                  onMarkSettlementCleared={handleMarkSettlementCleared}
-                  onRolloverToEvening={(os) => {
-                    handleRolloverToEvening(os);
-                    setActiveModule('pos');
-                  }}
-                  onUpdateSettings={updateSettings}
-                />
+                <>
+                  <SettlementModule
+                    selectedDate={selectedDate}
+                    selectedSession={selectedSession}
+                    sessionOrders={sessionOrders}
+                    windowResult={currentWindowResult}
+                    settings={settings}
+                    onSaveWindowResult={handleSaveWindowResult}
+                    onMarkSettlementCleared={handleMarkSettlementCleared}
+                    onRolloverToEvening={(os) => {
+                      handleRolloverToEvening(os);
+                      setActiveModule('pos');
+                    }}
+                    onUpdateSettings={updateSettings}
+                  />
+                  <DashboardSummary
+                    orders={orders}
+                    windowResults={windowResults}
+                    selectedDate={selectedDate}
+                    selectedSession={selectedSession}
+                    settings={settings}
+                  />
+                </>
               )}
 
               {activeModule === 'cashflow' && (
@@ -896,22 +905,22 @@ export default function App() {
         >
           <button
             type="button"
-            aria-current={activeModule === 'pos' ? 'page' : undefined}
-            onClick={() => setActiveModule('pos')}
-            className="tab-bar__item"
-          >
-            <Receipt className="h-[19px] w-[19px]" aria-hidden="true" />
-            <span className="km-label">{bi('POS', 'លក់', lang)}</span>
-          </button>
-
-          <button
-            type="button"
             aria-current={activeModule === 'settlement' ? 'page' : undefined}
             onClick={() => setActiveModule('settlement')}
             className="tab-bar__item"
           >
             <CheckSquare className="h-[19px] w-[19px]" aria-hidden="true" />
             <span className="km-label">{bi('Results', 'លទ្ធផល', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-current={activeModule === 'pos' ? 'page' : undefined}
+            onClick={() => setActiveModule('pos')}
+            className="tab-bar__item"
+          >
+            <Receipt className="h-[19px] w-[19px]" aria-hidden="true" />
+            <span className="km-label">{bi('POS', 'លក់', lang)}</span>
           </button>
 
           <button

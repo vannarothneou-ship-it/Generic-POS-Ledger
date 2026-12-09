@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Edit3, Eye } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Edit3, Eye, EyeOff } from 'lucide-react';
 import {
   BatchTierKey,
   LanguageMode,
@@ -98,14 +98,22 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   recentlyRevealedKeys,
 }) => {
   const [editMode, setEditMode] = useState(false);
+  const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
+  const [showS4, setShowS4] = useState<boolean>(
+    () => weekdayStationCount >= 4 || s4HasData
+  );
+
+  // Reset to 3-table default on Sun–Fri and 4-table on Saturday when switching dates
+  useEffect(() => {
+    setShowS4(weekdayStationCount >= 4 || s4HasData);
+  }, [selectedDate, weekdayStationCount, s4HasData]);
 
   const schema = useMemo(() => getCycleTierSchema(selectedSession), [selectedSession]);
-  const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
 
   const visiblePmStations: RegionId[] = useMemo(() => {
     if (selectedSession !== 'PM_1630') return ['S1'];
-    return [...PM_STATION_REGIONS];
-  }, [selectedSession]);
+    return showS4 ? [...PM_STATION_REGIONS] : ['S1', 'S2', 'S3'];
+  }, [selectedSession, showS4]);
 
   const ddMmYyyy = formatDdMmYyyy(selectedDate);
   const viWeekday = getViWeekday(selectedDate);
@@ -146,6 +154,30 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {selectedSession === 'PM_1630' && (
+            <button
+              type="button"
+              onClick={() => setShowS4((v) => !v)}
+              aria-pressed={showS4}
+              className={`apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-semibold transition-colors ${
+                showS4
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {showS4 ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{bi('Hide S4', 'លាក់ S4', lang)}</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{bi('Show S4', 'បង្ហាញ S4', lang)}</span>
+                </>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setEditMode((v) => !v)}

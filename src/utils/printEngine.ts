@@ -22,6 +22,21 @@ export async function triggerPrint(
   document.body.dataset.printTarget = target;
   document.body.dataset.printPreset = preset;
 
+  // Inject an explicit @page rule so browser print dialogs always default to A4 portrait
+  // (or 80mm thermal) with zero named-page transition blank pages.
+  const existingOverride = document.getElementById('print-page-override');
+  existingOverride?.remove();
+  const pageStyle = document.createElement('style');
+  pageStyle.id = 'print-page-override';
+  if (preset === 'thermal80') {
+    pageStyle.textContent = '@page { size: 80mm auto; margin: 3mm 4mm; }';
+  } else if (target === 'slip-4up' || target === 'slip-3up') {
+    pageStyle.textContent = '@page { size: A4 portrait; margin: 4mm; }';
+  } else {
+    pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+  }
+  document.head.appendChild(pageStyle);
+
   // Wait for web fonts (especially Khmer) with a bounded safety timeout
   if (document.fonts && typeof document.fonts.ready?.then === 'function') {
     await Promise.race([
@@ -47,6 +62,7 @@ export async function triggerPrint(
     } else {
       delete document.body.dataset.printPreset;
     }
+    document.getElementById('print-page-override')?.remove();
     window.removeEventListener('afterprint', cleanup);
     mediaQuery?.removeEventListener?.('change', onMediaChange);
   };
