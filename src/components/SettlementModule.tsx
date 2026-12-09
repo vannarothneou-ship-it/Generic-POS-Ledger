@@ -64,6 +64,7 @@ interface SettlementModuleProps {
   onSaveWindowResult: (record: WindowReferenceRecord) => void;
   onMarkSettlementCleared: (orderId: string) => void;
   onRolloverToEvening: (settlement: OrderSettlement) => void;
+  onViewInvoice?: (order: BatchOrder) => void;
   onUpdateSettings?: (patch: Partial<AppSettings>) => void;
 }
 
@@ -142,6 +143,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   onSaveWindowResult,
   onMarkSettlementCleared,
   onRolloverToEvening,
+  onViewInvoice,
   onUpdateSettings: _onUpdateSettings,
 }) => {
   const lang = settings.languageMode;
@@ -1072,8 +1074,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             comparisonRows={comparisonRows}
             customerPreviews={customerPreviews}
             matchedOrders={settlementSummary.matchedOrders}
+            activeOrders={activeOrders}
             onMarkSettlementCleared={onMarkSettlementCleared}
             onRolloverToEvening={onRolloverToEvening}
+            onViewInvoice={onViewInvoice}
           />
         </div>
       </div>

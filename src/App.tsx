@@ -801,6 +801,7 @@ export default function App() {
                       handleRolloverToEvening(os);
                       setActiveModule('pos');
                     }}
+                    onViewInvoice={setInvoiceOrder}
                     onUpdateSettings={updateSettings}
                   />
                   <DashboardSummary
