@@ -27,6 +27,7 @@ import {
 } from '../src/utils/settlementEngine.ts';
 import {
   formatVnDateVariants,
+  parseOfficialHtmlTables,
   parseOfficialResultText,
   parseOfficialRssFeed,
 } from '../src/utils/officialResultsParser.ts';
@@ -405,4 +406,50 @@ test('Official XSMN (16:30 glued markers + weekday sorting S1..S4) and XSMB (18:
   assert.deepEqual(manualText.record.posts.B, { twoDigit: '90', threeDigit: '123' });
   assert.deepEqual(manualText.record.posts.C, { twoDigit: '23', threeDigit: '901' });
   assert.deepEqual(manualText.record.posts.D, { twoDigit: '93', threeDigit: '012' });
+});
+
+test('Official XSMN HTML table parsing: 4-station Saturday (05/12/2026) with date inside table and Thứ bảy header', () => {
+  const html = `
+    <html><body>
+      <table>
+        <tr>
+          <th>Thứ bảy</th>
+          <th><a href="/xshcm">TP. HCM</a></th>
+          <th><a href="/xsla">Long An</a></th>
+          <th><a href="/xsbp">Bình Phước</a></th>
+          <th><a href="/xshg">Hậu Giang</a></th>
+        </tr>
+        <tr>
+          <td>05/12/2026</td>
+          <td>XSHCM - 12A7</td>
+          <td>XSLA - 12K1</td>
+          <td>XSBP - 12K1-N26</td>
+          <td>XSHG - K1T12</td>
+        </tr>
+        <tr><td>Giải tám</td><td>14</td><td>25</td><td>33</td><td>73</td></tr>
+        <tr><td>Giải bảy</td><td>792</td><td>413</td><td>839</td><td>901</td></tr>
+        <tr><td>Giải sáu</td><td>2342 0835 7903</td><td>7026 6397 4078</td><td>6519 6971 5617</td><td>7303 7179 2487</td></tr>
+        <tr><td>Giải năm</td><td>6401</td><td>6033</td><td>0632</td><td>3609</td></tr>
+        <tr><td>Giải tư</td><td>52329 76522 44252 37464 73940 20370 47145</td><td>54469 02243 10751 53008 13947 67144 95082</td><td>10130 65403 41379 38503 28233 11039 00751</td><td>95465 77562 57646 07883 65289 72704 41501</td></tr>
+        <tr><td>Giải ba</td><td>51506 41983</td><td>89597 13825</td><td>25860 20199</td><td>65018 87832</td></tr>
+        <tr><td>Giải nhì</td><td>57911</td><td>23471</td><td>05742</td><td>82709</td></tr>
+        <tr><td>Giải nhất</td><td>47954</td><td>89691</td><td>64384</td><td>10260</td></tr>
+        <tr><td>Giải Đặc Biệt</td><td>067871</td><td>253843</td><td>565472</td><td>670134</td></tr>
+      </table>
+    </body></html>
+  `;
+
+  const parsed = parseOfficialHtmlTables(html, '2026-12-05', 'PM_1630', 'minhngoc-style');
+  assert.ok(parsed, 'Expected Saturday 4-station HTML table to parse');
+  assert.equal(parsed.stationCount, 4);
+  assert.equal(parsed.expectedStationCount, 4);
+  assert.equal(parsed.record.regions?.S1?.name, 'TP. HCM');
+  assert.equal(parsed.record.regions?.S2?.name, 'Long An');
+  assert.equal(parsed.record.regions?.S3?.name, 'Bình Phước');
+  assert.equal(parsed.record.regions?.S4?.name, 'Hậu Giang');
+  assert.deepEqual(parsed.record.regions?.S4?.tiers.primary, ['670134']);
+  assert.deepEqual(parsed.record.posts.A, { twoDigit: '14', threeDigit: '792' });
+  assert.deepEqual(parsed.record.posts.F, { twoDigit: '25', threeDigit: '413' });
+  assert.deepEqual(parsed.record.posts.I, { twoDigit: '33', threeDigit: '839' });
+  assert.deepEqual(parsed.record.posts.N, { twoDigit: '73', threeDigit: '901' });
 });

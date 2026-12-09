@@ -211,8 +211,7 @@ async function querySource(
         bestLocal = { result: parsed, provider: source.provider, label: source.label, filled };
       }
       if (isResultComplete(parsed, date, session)) return bestLocal;
-      // Partial result from this source: stop probing secondary URLs on same host.
-      return bestLocal;
+      // Partial result (e.g. missing S4 on Saturday): keep probing remaining URLs on same host.
     } catch (error) {
       const msg =
         error instanceof Error && error.name === 'AbortError'
