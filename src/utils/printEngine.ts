@@ -1,4 +1,4 @@
-export type PrintTarget = 'invoice' | 'closing' | 'slip-3up' | 'session-ledger';
+export type PrintTarget = 'invoice' | 'closing' | 'slip-3up' | 'slip-4up' | 'session-ledger';
 export type PrintPreset = 'a4' | 'thermal80';
 
 /**

@@ -99,26 +99,63 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   const s4G7 = s4Col?.tiers?.tier7?.[0] ?? '';
 
   const renderExtractedSlipBody = (compactPrint: boolean = false) => {
-    const headerPad = compactPrint ? 'px-2 py-1 text-xs' : 'px-3 py-2';
-    const rowPad = compactPrint ? 'py-[1px] text-[12px]' : 'py-1 text-base';
-    const postBadgeSize = compactPrint ? 'text-base py-0.5' : 'text-xl py-1.5';
-    const postAValSize = compactPrint ? 'text-base py-0.5' : 'text-2xl py-1.5';
+    const headerTextSize = compactPrint ? 'py-1 text-[13px]' : 'py-1.5 text-base';
+    const dateRowPad = compactPrint ? 'py-0.5 text-[12px]' : 'py-1.5 text-base';
+    const rowPad = compactPrint ? 'py-[1.5px] text-[13px] leading-tight' : 'py-1 text-base';
+    const postBadgeSize = compactPrint ? 'text-[15px] py-[2px] leading-tight' : 'text-xl py-1.5';
+    const postAValSize = compactPrint ? 'text-[16px] py-[2px] leading-tight' : 'text-2xl py-1.5';
+    const mainTiers = regionsForm[resolvedMainRegionId]?.tiers;
+    const pmNumberedRows = [
+      { num: 1, key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '', placeholder: '••••' },
+      { num: 2, key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '', placeholder: '••••' },
+      { num: 3, key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '', placeholder: '••••' },
+      { num: 4, key: 'tier:tier5:0', val: mainTiers?.tier5?.[0] ?? '', placeholder: '••••' },
+      { num: 5, key: 'tier:tier4:0', val: mainTiers?.tier4?.[0] ?? '', placeholder: '•••••' },
+      { num: 6, key: 'tier:tier4:1', val: mainTiers?.tier4?.[1] ?? '', placeholder: '•••••' },
+      { num: 7, key: 'tier:tier4:2', val: mainTiers?.tier4?.[2] ?? '', placeholder: '•••••' },
+      { num: 8, key: 'tier:tier4:3', val: mainTiers?.tier4?.[3] ?? '', placeholder: '•••••' },
+      { num: 9, key: 'tier:tier4:4', val: mainTiers?.tier4?.[4] ?? '', placeholder: '•••••' },
+      { num: 10, key: 'tier:tier4:5', val: mainTiers?.tier4?.[5] ?? '', placeholder: '•••••' },
+      { num: 11, key: 'tier:tier4:6', val: mainTiers?.tier4?.[6] ?? '', placeholder: '•••••' },
+      { num: 12, key: 'tier:tier3:0', val: mainTiers?.tier3?.[0] ?? '', placeholder: '•••••' },
+      { num: 13, key: 'tier:tier3:1', val: mainTiers?.tier3?.[1] ?? '', placeholder: '•••••' },
+      { num: 14, key: 'tier:tier2:0', val: mainTiers?.tier2?.[0] ?? '', placeholder: '•••••' },
+      { num: 15, key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '', placeholder: '•••••' },
+    ];
+
+    const borderOuter = compactPrint
+      ? 'border border-[#111827] bg-white text-black rounded-none'
+      : 'rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]';
+    const borderLine = compactPrint ? 'border-[#9ca3af]' : 'border-[var(--border-strong)]';
+    const borderSoft = compactPrint ? 'border-[#d1d5db]' : 'border-[var(--border-hairline)]';
+    const divideSoft = compactPrint ? 'divide-[#d1d5db]' : 'divide-[var(--border-hairline)]';
 
     return (
-      <div
-        className={`overflow-hidden rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] ${
-          compactPrint ? 'border-dashed rounded-[4px]' : ''
-        }`}
-      >
+      <div className={`overflow-hidden ${borderOuter}`}>
         {selectedSession === 'PM_1630' ? (
           <>
+            {/* Green Official Khmer Title Header */}
             <div
-              className={`flex items-center justify-between border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] ${headerPad}`}
+              className={`border-b ${borderLine} px-2 text-center font-bold tracking-wide text-[#15803d] dark:text-[#4ade80] ${headerTextSize}`}
+              style={compactPrint ? { color: '#15803d' } : undefined}
             >
-              <span className="font-mono-digits font-bold tracking-wider">4:30PM</span>
-              <span className="font-mono-digits text-[11px] font-medium text-[var(--text-muted)]">
-                {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
-              </span>
+              <span className="km-label">យួនល្ងាច ម៉ោង៤</span>
+            </div>
+
+            {/* Red Date Row: ថ្ងៃ: | 08/12/2026 */}
+            <div className={`grid grid-cols-12 border-b ${borderLine}`}>
+              <div
+                className={`col-span-4 flex items-center justify-center border-r ${borderSoft} font-bold text-[#b91c1c] dark:text-[#f87171] ${dateRowPad}`}
+                style={compactPrint ? { color: '#b91c1c' } : undefined}
+              >
+                <span className="km-label">ថ្ងៃ:</span>
+              </div>
+              <div
+                className={`col-span-8 flex items-center justify-center font-mono-digits font-bold underline decoration-1 underline-offset-2 text-[#b91c1c] dark:text-[#f87171] ${dateRowPad}`}
+                style={compactPrint ? { color: '#b91c1c' } : undefined}
+              >
+                {formatDdMmYyyy(selectedDate)}
+              </div>
             </div>
 
             {/* Post A */}
@@ -126,7 +163,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               onMouseEnter={() => !compactPrint && onHoverPost('A')}
               onMouseLeave={() => !compactPrint && onHoverPost(null)}
               onClick={() => !compactPrint && onToggleSelectPost('A')}
-              className={`grid grid-cols-12 border-b border-[var(--border-strong)] transition-colors ${
+              className={`grid grid-cols-12 border-b ${borderLine} transition-colors ${
                 !compactPrint ? 'cursor-pointer' : ''
               } ${
                 !compactPrint && activePostHighlight === 'A'
@@ -135,13 +172,14 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               }`}
             >
               <div
-                className={`col-span-4 flex items-center justify-center border-r border-[var(--border-strong)] font-mono-digits font-bold ${
-                  compactPrint ? 'py-1 text-lg' : 'py-2 text-2xl'
+                className={`col-span-4 flex items-center justify-center border-r ${borderSoft} font-serif font-bold text-[#0e7490] dark:text-[#38bdf8] ${
+                  compactPrint ? 'py-1 text-xl' : 'py-2 text-2xl'
                 }`}
+                style={compactPrint ? { color: '#0e7490' } : undefined}
               >
                 A
               </div>
-              <div className="col-span-8 divide-y divide-[var(--border-hairline)] text-center font-mono-digits">
+              <div className={`col-span-8 divide-y ${divideSoft} text-center font-mono-digits`}>
                 <div
                   className={`font-bold tracking-wider ${postAValSize} ${
                     !compactPrint && isRevealed('post:A:2d') ? 'live-slot-reveal' : ''
@@ -159,94 +197,49 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               </div>
             </div>
 
-            {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
-            {(
-              [
-                {
-                  label: '200N',
-                  items: [
-                    { key: 'tier:tier6:0', val: regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[0] ?? '' },
-                    { key: 'tier:tier6:1', val: regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[1] ?? '' },
-                  ],
-                  placeholder: '••••',
-                },
-                {
-                  label: '500N',
-                  items: [
-                    { key: 'tier:tier6:2', val: regionsForm[resolvedMainRegionId]?.tiers?.tier6?.[2] ?? '' },
-                    { key: 'tier:tier5:0', val: regionsForm[resolvedMainRegionId]?.tiers?.tier5?.[0] ?? '' },
-                  ],
-                  placeholder: '••••',
-                },
-                {
-                  label: '1,5Tr',
-                  items: Array.from({ length: 7 }, (_, i) => ({
-                    key: `tier:tier4:${i}`,
-                    val: regionsForm[resolvedMainRegionId]?.tiers?.tier4?.[i] ?? '',
-                  })),
-                  placeholder: '•••••',
-                },
-                {
-                  label: '5Tr',
-                  items: [
-                    { key: 'tier:tier3:0', val: regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[0] ?? '' },
-                    { key: 'tier:tier3:1', val: regionsForm[resolvedMainRegionId]?.tiers?.tier3?.[1] ?? '' },
-                  ],
-                  placeholder: '•••••',
-                },
-                {
-                  label: '8Tr',
-                  items: [
-                    { key: 'tier:tier2:0', val: regionsForm[resolvedMainRegionId]?.tiers?.tier2?.[0] ?? '' },
-                  ],
-                  placeholder: '•••••',
-                },
-                {
-                  label: '12Tr',
-                  items: [
-                    { key: 'tier:tier1:0', val: regionsForm[resolvedMainRegionId]?.tiers?.tier1?.[0] ?? '' },
-                  ],
-                  placeholder: '•••••',
-                },
-              ] as const
-            ).map((row) => (
-              <div
-                key={row.label}
-                className="grid grid-cols-12 border-b border-[var(--border-strong)]"
-              >
-                <div className="col-span-4 flex items-center justify-center border-r border-[var(--border-strong)] px-2 py-0.5 font-mono-digits text-[11px] font-semibold text-[var(--text-secondary)]">
-                  {row.label}
+            {/* Numbered Lo Rows 1 -> 15 */}
+            <div className={`divide-y ${divideSoft} border-b ${borderLine}`}>
+              {pmNumberedRows.map((row) => (
+                <div key={row.num} className="grid grid-cols-12 items-center">
+                  <div
+                    className={`col-span-4 border-r ${borderSoft} pr-2 text-right font-mono-digits font-medium ${
+                      compactPrint
+                        ? 'py-[1.5px] text-[10px] text-[#374151]'
+                        : 'py-0.5 text-xs text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {row.num}
+                  </div>
+                  <div
+                    className={`col-span-8 pr-2 text-right font-mono-digits font-bold tracking-wider ${rowPad} ${
+                      !compactPrint && isRevealed(row.key) ? 'live-slot-reveal' : ''
+                    }`}
+                  >
+                    {row.val || row.placeholder}
+                  </div>
                 </div>
-                <div className="col-span-8 divide-y divide-[var(--border-hairline)]">
-                  {row.items.map((item) => (
-                    <div
-                      key={item.key}
-                      className={`px-2 text-center font-mono-digits font-semibold tracking-wider ${rowPad} ${
-                        !compactPrint && isRevealed(item.key) ? 'live-slot-reveal' : ''
-                      }`}
-                    >
-                      {item.val || row.placeholder}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
 
             {/* Bottom Derived Slip Rows: B, C, D, F, I, N */}
-            <div className="divide-y divide-[var(--border-strong)]">
+            <div className={`divide-y ${divideSoft}`}>
               {slipBottomPosts.map((post) => {
                 const code = effectivePosts[post];
                 const isActive = !compactPrint && activePostHighlight === post;
                 const isFin = post === 'F' || post === 'I' || post === 'N';
                 const finOrder = post === 'F' ? 1 : post === 'I' ? 2 : post === 'N' ? 3 : 0;
-                const hasCodeDigits =
-                  Boolean(code.twoDigit?.trim()) || Boolean(code.threeDigit?.trim());
-                const noStation = isFin && finOrder >= weekdayStationCount && !hasCodeDigits;
                 const otherRegions = PM_STATION_REGIONS.filter((r) => r !== resolvedMainRegionId);
                 const sourceRid = isFin ? otherRegions[finOrder - 1] : null;
-                const sourceStationLabel = sourceRid
-                  ? getStationDisplayName(sourceRid, PM_STATION_REGIONS.indexOf(sourceRid))
-                  : null;
+                const isNFromS2Db =
+                  post === 'N' &&
+                  !s4G8 &&
+                  !s4G7 &&
+                  (Boolean(code.twoDigit?.trim()) || Boolean(code.threeDigit?.trim()));
+                const sourceStationLabel = isNFromS2Db
+                  ? `${getStationDisplayName(otherRegions[0], PM_STATION_REGIONS.indexOf(otherRegions[0]))} · ĐB`
+                  : sourceRid
+                    ? getStationDisplayName(sourceRid, PM_STATION_REGIONS.indexOf(sourceRid))
+                    : null;
                 const rowRevealed =
                   !compactPrint && (isRevealed(`post:${post}:2d`) || isRevealed(`post:${post}:3d`));
 
@@ -257,49 +250,25 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     onMouseLeave={() => !compactPrint && onHoverPost(null)}
                     onClick={() => !compactPrint && onToggleSelectPost(post)}
                     className={`grid grid-cols-12 transition-colors ${!compactPrint ? 'cursor-pointer' : ''} ${
-                      isActive
-                        ? 'bg-[var(--accent-tint)]'
-                        : isFin
-                          ? 'bg-[var(--bg-subtle)]/65'
-                          : ''
+                      isActive ? 'bg-[var(--accent-tint)]' : ''
                     } ${rowRevealed ? 'live-slot-reveal' : ''}`}
                   >
                     <div
-                      className={`col-span-4 flex flex-col items-center justify-center border-r border-[var(--border-strong)] font-mono-digits font-bold ${postBadgeSize}`}
+                      className={`col-span-4 flex flex-col items-center justify-center border-r ${borderSoft} font-serif font-bold text-[#0e7490] dark:text-[#38bdf8] ${postBadgeSize}`}
+                      style={compactPrint ? { color: '#0e7490' } : undefined}
                     >
                       <span className="leading-none">{POST_LABELS[post].short}</span>
                       {!compactPrint && sourceStationLabel && (
-                        <span className="mt-0.5 max-w-full truncate px-1 text-[10px] font-normal text-[var(--text-muted)]">
-                          {sourceRid === 'S4' && noStation ? 'S4' : sourceStationLabel}
+                        <span className="mt-0.5 max-w-full truncate px-1 font-sans text-[10px] font-normal text-[var(--text-muted)]">
+                          {sourceStationLabel}
                         </span>
                       )}
                     </div>
-                    {noStation ? (
-                      <div className="col-span-8 flex flex-col items-center justify-center py-1 text-[var(--text-muted)]">
-                        <span
-                          className={`font-mono-digits font-bold leading-none ${
-                            compactPrint ? 'text-sm' : 'text-lg'
-                          }`}
-                        >
-                          —
-                        </span>
-                        {!compactPrint && (
-                          <span className="km-label mt-0.5 text-[10px] font-medium leading-tight text-center px-1">
-                            {bi(
-                              `No 4th province today (${weekdayStationCount} draws) · Sat has S4`,
-                              `ថ្ងៃនេះគ្មានខេត្តទី ៤ (មាន ${weekdayStationCount} ប៉ុស្តិ៍) · ថ្ងៃសៅរ៍មាន S4`,
-                              lang
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        className={`col-span-8 flex items-center justify-center font-mono-digits font-bold tracking-wider ${postBadgeSize}`}
-                      >
-                        {code.twoDigit || '••'}-{code.threeDigit || '•••'}
-                      </div>
-                    )}
+                    <div
+                      className={`col-span-8 flex items-center justify-center font-mono-digits font-bold tracking-wide ${postBadgeSize}`}
+                    >
+                      {code.twoDigit || '••'} - {code.threeDigit || '•••'}
+                    </div>
                   </div>
                 );
               })}
@@ -309,12 +278,24 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           /* 6:30 PM Printed Slip Layout (Full 19 -> 1 results, zero scroll) */
           <>
             <div
-              className={`flex items-center justify-between border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] ${headerPad}`}
+              className={`border-b ${borderLine} px-2 text-center font-bold tracking-wide text-[#15803d] dark:text-[#4ade80] ${headerTextSize}`}
+              style={compactPrint ? { color: '#15803d' } : undefined}
             >
-              <span className="font-mono-digits font-bold tracking-wider">6:30PM</span>
-              <span className="font-mono-digits text-[11px] text-[var(--text-muted)]">
-                XSMB · {formatDdMmYyyy(selectedDate)}
-              </span>
+              <span className="km-label">យួនយប់ ម៉ោង៦</span>
+            </div>
+            <div className={`grid grid-cols-12 border-b ${borderLine}`}>
+              <div
+                className={`col-span-3 flex items-center justify-center border-r ${borderSoft} font-bold text-[#b91c1c] dark:text-[#f87171] ${dateRowPad}`}
+                style={compactPrint ? { color: '#b91c1c' } : undefined}
+              >
+                <span className="km-label">ថ្ងៃ:</span>
+              </div>
+              <div
+                className={`col-span-9 flex items-center justify-center font-mono-digits font-bold underline decoration-1 underline-offset-2 text-[#b91c1c] dark:text-[#f87171] ${dateRowPad}`}
+                style={compactPrint ? { color: '#b91c1c' } : undefined}
+              >
+                {formatDdMmYyyy(selectedDate)}
+              </div>
             </div>
 
             {/* Top Block A: 4x 2D (G.7) on left, 3x 3D (G.6) on right */}
@@ -473,11 +454,11 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           <button
             type="button"
             onClick={onPrintSlip3Up}
-            title={bi('Print 3 slips on 1 A4 page', 'បោះពុម្ពក្រដាសលទ្ធផល ៣ សន្លឹកលើក្រដាស A4 មួយ', lang)}
+            title={bi('Print 4 slips on 1 A4 page', 'បោះពុម្ពក្រដាសលទ្ធផល ៤ សន្លឹកលើក្រដាស A4 មួយ', lang)}
             className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{bi('3-Up A4', 'ព្រីន ៣/A4', lang)}</span>
+            <span>{bi('4-Up A4', 'ព្រីន ៤/A4', lang)}</span>
           </button>
           <button
             type="button"
@@ -599,8 +580,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
 
       <div className="mt-3">{renderExtractedSlipBody(false)}</div>
 
-      <div id="printable-slip-3up" className="hidden" aria-hidden="true">
-        {[0, 1, 2].map((copyIdx) => (
+      <div id="printable-slip-4up" className="hidden" aria-hidden="true">
+        {[0, 1, 2, 3].map((copyIdx) => (
           <div key={copyIdx} className="break-inside-avoid">
             {renderExtractedSlipBody(true)}
           </div>

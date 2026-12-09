@@ -418,23 +418,29 @@ html.dark.high-contrast textarea {
     page-break-inside: avoid;
   }
 
-  /* Legacy 3-up settlement slip fallback */
+  /* 4-up A4 official extracted result slip layout */
+  body[data-print-target="slip-4up"] *,
   body[data-print-target="slip-3up"] * {
     visibility: hidden;
   }
-  body[data-print-target="slip-3up"] #printable-slip-3up,
-  body[data-print-target="slip-3up"] #printable-slip-3up * {
+  body[data-print-target="slip-4up"] #printable-slip-4up,
+  body[data-print-target="slip-4up"] #printable-slip-4up *,
+  body[data-print-target="slip-3up"] #printable-slip-4up,
+  body[data-print-target="slip-3up"] #printable-slip-4up * {
     visibility: visible;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  body[data-print-target="slip-3up"] #printable-slip-3up {
+  body[data-print-target="slip-4up"] #printable-slip-4up,
+  body[data-print-target="slip-3up"] #printable-slip-4up {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 4mm !important;
-    padding: 4mm !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 2.5mm !important;
+    padding: 3mm !important;
     background: #ffffff !important;
     color: #000000 !important;
   }

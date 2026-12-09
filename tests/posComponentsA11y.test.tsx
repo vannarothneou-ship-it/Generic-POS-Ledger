@@ -276,13 +276,15 @@ test('PosModule breakdown uses left-to-right Number|Posts|Bet|Subtotal flow, and
   assert.ok(satSettle.getByText(/Official XSMN Multi-Province Board/i));
   assert.ok(satSettle.getAllByText(/Hậu Giang/i).length >= 1);
   assert.ok(satSettle.getByRole('button', { name: /Live Watch/i }));
-  assert.ok(satSettle.getByRole('button', { name: /3-Up A4/i }));
-  assert.ok(satSettle.container.querySelector('#printable-slip-3up'));
+  assert.ok(satSettle.getByRole('button', { name: /4-Up A4/i }));
+  const slip4Up = satSettle.container.querySelector('#printable-slip-4up');
+  assert.ok(slip4Up);
+  assert.equal(slip4Up?.children.length, 4);
   fireEvent.click(satSettle.getByRole('button', { name: /Edit \/ Override/i }));
   assert.ok(satSettle.getByLabelText('Station S4 name'));
   fireEvent.change(satSettle.getByLabelText('Station S4 G.8 (2D)'), { target: { value: '73' } });
   fireEvent.change(satSettle.getByLabelText('Station S4 G.7 (3D)'), { target: { value: '901' } });
-  assert.ok(satSettle.getAllByText('73-901').length >= 1);
+  assert.ok(satSettle.getAllByText('73 - 901').length >= 1);
   satSettle.unmount();
 
   // SettlementModule: 6:30 PM renders Official XSMB Board & all 19 sequence slots without inner scroll clipping
@@ -300,6 +302,6 @@ test('PosModule breakdown uses left-to-right Number|Posts|Bet|Subtotal flow, and
   );
   assert.ok(evSettle.getByText(/Official XSMB Draw Board/i));
   assert.ok(evSettle.getAllByText('19', { exact: true }).length >= 1);
-  assert.equal(evSettle.getAllByText('G.5', { exact: true }).length, 24);
+  assert.equal(evSettle.getAllByText('G.5', { exact: true }).length, 30);
   assert.equal(evSettle.container.querySelector('.max-h-56.overflow-y-auto'), null);
 });
