@@ -13,7 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import type { BatchOrder, LanguageMode } from '../types/pos';
-import { bi, formatKHR, formatUSD } from '../utils/formatters';
+import { SESSION_CONFIGS } from '../types/pos';
+import {
+  bi,
+  formatDateFriendly,
+  formatKHR,
+  formatTimeShort,
+  formatUSD,
+} from '../utils/formatters';
+import {
+  formatReceiptUnitRate,
+  groupOrderLinesForReceipt,
+} from '../utils/invoiceFormatter';
 import {
   verifyInvoiceQrPayload,
   type InvoiceVerificationResult,
@@ -471,49 +482,145 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               </div>
             </div>
 
-            {result.matchedOrder && (
-              <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/20 p-3 text-xs space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="lottery-digits font-bold text-sm">
-                    #{result.matchedOrder.id} · v{result.matchedOrder.version}
-                  </span>
-                  <span className="lottery-digits font-bold text-sm">
-                    {formatKHR(result.matchedOrder.netTotalKHR)} ({formatUSD(result.matchedOrder.netTotalKHR, exchangeRate)})
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-80">
-                  <span className="km-label">{result.matchedOrder.buyerName}</span>
-                  <span className="lottery-digits">
-                    {result.matchedOrder.date} · {result.matchedOrder.session === 'PM_1630' ? '4:30 PM' : '6:30 PM'}
-                  </span>
-                </div>
-                <div className="pt-1 border-t border-black/10 dark:border-white/10 lottery-digits flex flex-wrap gap-1.5">
-                  {result.matchedOrder.lines.map((line) => (
-                    <span
-                      key={line.id}
-                      className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:text-slate-100"
-                    >
-                      {line.rawInput || line.expandedNumbers.join(',')}
-                    </span>
-                  ))}
-                </div>
-                {onOpenOrderInvoice && (
-                  <div className="pt-1.5 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenOrderInvoice(result.matchedOrder!);
-                      }}
-                      className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
-                    >
-                      <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{bi('Open Official Invoice', 'បើកវិក្កយបត្រផ្លូវការ', lang)}</span>
-                    </button>
+            {result.matchedOrder && (() => {
+              const ord = result.matchedOrder;
+              const sessionCfg = SESSION_CONFIGS[ord.session];
+              const groups = groupOrderLinesForReceipt(ord.lines);
+              const customerShort = ord.buyerName.split('·')[0]?.trim() || ord.buyerName;
+              return (
+                <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-slate-900/90 text-[var(--text-primary)] p-4 shadow-sm">
+                  {/* Invoice-style Header */}
+                  <div className="pb-2.5 border-b border-[var(--border-hairline)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="apple-display lottery-digits text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                          {bi('Invoice', 'វិក្កយបត្រ', lang)} #{ord.id} · {sessionCfg.windowTimeLabel}
+                        </span>
+                        {ord.version > 1 && (
+                          <span className="status-badge status-badge--warning lottery-digits">
+                            v{ord.version}
+                          </span>
+                        )}
+                        {ord.status === 'VOIDED' && (
+                          <span className="status-badge status-badge--danger lottery-digits">
+                            {bi('VOIDED', 'បានលុប', lang)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)] km-label">
+                      {customerShort} · {formatDateFriendly(ord.date, lang)},{' '}
+                      {formatTimeShort(ord.createdAt, lang)}
+                    </p>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {/* Invoice-style Post & Lo Grouped Lines */}
+                  <div className="max-h-[38vh] overflow-y-auto divide-y divide-[var(--border-hairline)] py-1.5 pr-1">
+                    {groups.map((group) => (
+                      <div key={group.key} className="py-2 first:pt-1 last:pb-1">
+                        <div className="mb-1">
+                          <span className="km-label lottery-digits text-xs sm:text-sm font-bold tracking-wide text-[var(--text-secondary)] dark:text-[#C9A86A]">
+                            {group.headerLabel}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5">
+                          {group.lines.map((line) => (
+                            <div
+                              key={line.id}
+                              className="flex items-baseline justify-between gap-3 py-0.5"
+                            >
+                              <div className="lottery-digits text-[17px] sm:text-[19px] leading-snug font-bold text-[var(--text-primary)]">
+                                <span>{line.normalizedCode}</span>
+                                <span className="mx-1.5 font-semibold text-[var(--text-muted)]">-</span>
+                                <span>{formatReceiptUnitRate(line)}</span>
+                              </div>
+                              <span className="text-right lottery-digits text-[17px] sm:text-[19px] font-bold text-[var(--text-primary)] whitespace-nowrap">
+                                {formatKHR(line.lineGrossKHR)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Invoice-style Total Footer */}
+                  <div className="mt-1.5 border-t border-[var(--border-hairline)] pt-2.5 space-y-1.5">
+                    {ord.discountPercent > 0 && (
+                      <div className="space-y-0.5 text-xs text-[var(--text-muted)] lottery-digits">
+                        <div className="flex justify-between">
+                          <span className="km-label">{bi('Gross', 'សរុបដើម', lang)}</span>
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {formatKHR(ord.grossTotalKHR)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-[var(--status-success-fg)]">
+                          <span className="km-label">
+                            {bi('Discount', 'កាត់ទឹក', lang)} ({ord.discountPercent}%)
+                          </span>
+                          <span className="font-medium">-{formatKHR(ord.discountAmountKHR)}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="km-label text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          {bi('Total', 'សរុប', lang)}
+                        </span>
+                        <span
+                          className={`status-badge lottery-digits ${
+                            ord.status === 'VOIDED'
+                              ? 'status-badge--danger'
+                              : ord.paymentMode === 'CASH'
+                                ? 'status-badge--success'
+                                : 'status-badge--warning'
+                          }`}
+                        >
+                          {ord.status === 'VOIDED'
+                            ? bi('VOIDED', 'បានលុប', lang)
+                            : ord.paymentMode === 'CASH'
+                              ? bi('PAID · CASH', 'បង់រួច · សាច់ប្រាក់', lang)
+                              : bi('CREDIT', 'ជំពាក់', lang)}
+                        </span>
+                      </div>
+                      <div className="ml-auto text-right lottery-digits whitespace-nowrap">
+                        <div className="text-xl font-bold text-[var(--text-primary)] leading-tight">
+                          {formatKHR(ord.netTotalKHR)}
+                        </div>
+                        <div className="text-xs font-medium text-[var(--text-muted)]">
+                          ({formatUSD(ord.netTotalKHR, exchangeRate)})
+                        </div>
+                      </div>
+                    </div>
+
+                    {onOpenOrderInvoice && (
+                      <div className="pt-2 border-t border-dashed border-[var(--border-hairline)] flex items-center justify-between gap-2">
+                        {result.parsed?.sealCode ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="lottery-digits">Seal: {result.parsed.sealCode}</span>
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenOrderInvoice(ord);
+                          }}
+                          className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
+                        >
+                          <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{bi('Open Official Invoice', 'បើកវិក្កយបត្រផ្លូវការ', lang)}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {result.parsed && !result.matchedOrder && (
               <div className="lottery-digits text-[11px] opacity-80">
@@ -521,7 +628,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               </div>
             )}
 
-            {result.status === 'AUTHENTIC' && result.parsed?.sealCode && (
+            {result.status === 'AUTHENTIC' && result.parsed?.sealCode && !result.matchedOrder && (
               <div className="flex items-center gap-1.5 text-[11px] font-semibold">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="lottery-digits">Seal: {result.parsed.sealCode}</span>
