@@ -579,179 +579,82 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Institutional Utility Header + Quick Command Bar + Session Controls */}
-        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-[16px] pb-[10px] sm:px-[24px] no-print">
-          <div className="mx-auto max-w-[1440px]">
-            <div className="flex flex-wrap items-center justify-between gap-[10px]">
-              <div className="flex items-center gap-[10px] min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileNavOpen(true)}
-                  aria-label={bi('Open navigation menu', 'បើកម៉ឺនុយ', lang)}
-                  aria-expanded={mobileNavOpen}
-                  aria-controls="mobile-nav-dialog"
-                  className="apple-btn-press md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                >
-                  <Menu className="h-[16px] w-[16px]" aria-hidden="true" />
-                </button>
-                <div className="min-w-0">
-                  <h1 className="apple-display km-label text-[16px] sm:text-[18px] font-semibold tracking-tight text-[var(--text-primary)]">
-                    {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
-                  </h1>
-                  {lang === 'BILINGUAL' && activeNav && (
-                    <div className="km-label text-[11px] font-normal text-[var(--text-muted)]">
-                      {activeNav.labelKm}
-                    </div>
-                  )}
-                </div>
+        {/* Unified Single-Row Top Command Bar */}
+        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-4 py-2.5 sm:px-6 no-print">
+          <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-2.5">
+            {/* Left: Menu + Page Title + Inline Date & Session Controls */}
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label={bi('Open navigation menu', 'បើកម៉ឺនុយ', lang)}
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-nav-dialog"
+                className="apple-btn-press md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+              >
+                <Menu className="h-[16px] w-[16px]" aria-hidden="true" />
+              </button>
+
+              <div className="min-w-0">
+                <h1 className="apple-display km-label text-[16px] sm:text-[17px] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+                  {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
+                </h1>
+                {lang === 'BILINGUAL' && activeNav && (
+                  <div className="km-label text-[10px] font-normal text-[var(--text-muted)] leading-tight">
+                    {activeNav.labelKm}
+                  </div>
+                )}
               </div>
 
-              {/* Cohesive Utility Controls + Quick Command Bar */}
-              <div className="flex flex-wrap items-center gap-[8px]">
-                <button
-                  type="button"
-                  onClick={() => setCommandOpen(true)}
-                  title={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
-                  className="apple-btn-press hidden sm:inline-flex min-h-[34px] items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                >
-                  <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                  <span className="km-label hidden lg:inline">
-                    {bi('Quick jump...', 'ស្វែងរករហ័ស...', lang)}
-                  </span>
-                  <span className="sr-only lg:hidden">
-                    {bi('Quick jump', 'ស្វែងរករហ័ស', lang)}
-                  </span>
-                  <kbd className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
-                    ⌘K
-                  </kbd>
-                </button>
-
-                <SaveStatusBadge
-                  sync={syncSnapshot}
-                  languageMode={lang}
-                  onRetry={handleRetrySync}
-                />
-
-                <HeaderDisplayPopover
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
-
-                <div
-                  role="group"
-                  aria-label={bi('Language Display Toggle', 'ប្តូរភាសា', lang)}
-                  className="hidden xl:inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
-                >
-                  {(
-                    [
-                      { id: 'KM', label: 'ខ្មែរ' },
-                      { id: 'EN', label: 'EN' },
-                      { id: 'BILINGUAL', label: 'BOTH' },
-                    ] as Array<{ id: LanguageMode; label: string }>
-                  ).map((mode) => {
-                    const active = lang === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => updateSettings({ languageMode: mode.id })}
-                        aria-pressed={active}
-                        className={`apple-btn-press min-h-[30px] rounded-[7px] px-[10px] py-[2px] text-[11px] font-semibold whitespace-nowrap ${
-                          active
-                            ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div
-                  role="group"
-                  aria-label={bi('Display Size Switcher', 'ទំហំអេក្រង់', lang)}
-                  className="hidden xl:inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
-                >
-                  <Eye
-                    className="ml-[6px] mr-[2px] h-[13px] w-[13px] text-[var(--text-muted)] hidden sm:block"
+              {activeModule !== 'settings' && (
+                <>
+                  <span
                     aria-hidden="true"
+                    className="hidden lg:block h-5 w-px bg-[var(--border-hairline)] mx-0.5"
                   />
-                  {(['75', '100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      onClick={() => updateSettings({ displayScale: sc })}
-                      aria-pressed={settings.displayScale === sc}
-                      className={`apple-btn-press min-h-[30px] rounded-[7px] px-[8px] py-[2px] text-[11px] font-semibold tabular-nums whitespace-nowrap ${
-                        settings.displayScale === sc
-                          ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {sc}%
-                    </button>
-                  ))}
-                </div>
-
-                <div className="hidden xl:inline-flex items-center gap-[4px]">
-                  <button
-                    type="button"
-                    onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}
-                    aria-label={
-                      isDark
-                        ? bi('Switch to Light Mode', 'ប្តូរទៅផ្ទៃភ្លឺ', lang)
-                        : bi('Switch to Dark Mode', 'ប្តូរទៅផ្ទៃងងឹត', lang)
+                  <SessionHeaderBar
+                    embedded
+                    selectedDate={selectedDate}
+                    onChangeDate={setSelectedDate}
+                    selectedSession={selectedSession}
+                    onChangeSession={setSelectedSession}
+                    hostOverrideCutoff={settings.hostOverrideCutoff}
+                    onToggleHostOverride={() =>
+                      updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
                     }
-                    title={
-                      isDark
-                        ? bi('Switch to Light Mode', 'ប្តូរទៅផ្ទៃភ្លឺ', lang)
-                        : bi('Switch to Dark Mode', 'ប្តូរទៅផ្ទៃងងឹត', lang)
-                    }
-                    aria-pressed={isDark}
-                    className="apple-btn-press min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] dark:text-[#d4b170] hover:border-[var(--border-strong)] shrink-0"
-                  >
-                    {isDark ? (
-                      <Sun className="h-[15px] w-[15px]" aria-hidden="true" />
-                    ) : (
-                      <Moon className="h-[15px] w-[15px]" aria-hidden="true" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => updateSettings({ highContrast: !settings.highContrast })}
-                    aria-pressed={settings.highContrast}
-                    className={`apple-btn-press min-h-[34px] inline-flex items-center gap-[6px] rounded-[9px] border px-[10px] py-[4px] text-[11px] font-semibold whitespace-nowrap ${
-                      settings.highContrast
-                        ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Contrast className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
-                    <span className="km-label hidden sm:inline">
-                      {bi('Contrast', 'កម្រិតច្បាស់', lang)}
-                    </span>
-                  </button>
-                </div>
-              </div>
+                    activeOrderCount={activeSessionOrderCount}
+                    languageMode={lang}
+                  />
+                </>
+              )}
             </div>
 
-            {activeModule !== 'settings' && (
-              <SessionHeaderBar
-                embedded
-                selectedDate={selectedDate}
-                onChangeDate={setSelectedDate}
-                selectedSession={selectedSession}
-                onChangeSession={setSelectedSession}
-                hostOverrideCutoff={settings.hostOverrideCutoff}
-                onToggleHostOverride={() =>
-                  updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
-                }
-                activeOrderCount={activeSessionOrderCount}
+            {/* Right: Calm Utility Cluster (Sync + Quick Jump + Display Popover) */}
+            <div className="flex items-center gap-2 shrink-0">
+              <SaveStatusBadge
+                sync={syncSnapshot}
                 languageMode={lang}
+                onRetry={handleRetrySync}
               />
-            )}
+
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                title={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
+                aria-label={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
+                className="apple-btn-press hidden sm:inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
+                  ⌘K
+                </kbd>
+              </button>
+
+              <HeaderDisplayPopover
+                settings={settings}
+                onUpdateSettings={updateSettings}
+              />
+            </div>
           </div>
         </header>
 

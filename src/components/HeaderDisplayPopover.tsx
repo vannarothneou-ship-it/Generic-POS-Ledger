@@ -40,17 +40,19 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative xl:hidden">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={bi('Display & language options', 'ជម្រើសអេក្រង់ និងភាសា', lang)}
-        className="apple-btn-press min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+        className="apple-btn-press h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
       >
         <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="font-mono-digits text-[11px]">{lang === 'BILINGUAL' ? 'BOTH' : lang}</span>
+        <span className="km-label text-[11px]">
+          {lang === 'KM' ? 'ខ្មែរ' : lang === 'BILINGUAL' ? 'BOTH' : 'EN'}
+        </span>
         <span className="font-mono-digits text-[10px] text-[var(--text-muted)]">
           {settings.displayScale}%
         </span>
