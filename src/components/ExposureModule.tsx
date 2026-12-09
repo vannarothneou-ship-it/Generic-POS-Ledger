@@ -110,6 +110,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     const clampedLayoff = Math.min(Math.max(0, grossKHR - commissionKHR), layoffKHR);
     const houseKeepKHR = Math.max(0, grossKHR - commissionKHR - clampedLayoff);
     const denom = Math.max(1, grossKHR);
+    const peakLiabilityKHR = allExposures[0]?.projectedSettlementKHR ?? 0;
+    const peakUtilPct = Math.min(200, Math.round((peakLiabilityKHR / capKHR) * 100));
     return {
       grossKHR,
       commissionKHR,
@@ -118,6 +120,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
       housePct: Math.round((houseKeepKHR / denom) * 100),
       commPct: Math.round((commissionKHR / denom) * 100),
       layoffPct: Math.round((clampedLayoff / denom) * 100),
+      peakLiabilityKHR,
+      peakUtilPct,
       overCount: allExposures.filter((e) => e.projectedSettlementKHR > capKHR).length,
       warningCount: allExposures.filter(
         (e) => e.projectedSettlementKHR <= capKHR && e.projectedSettlementKHR >= capKHR * 0.7
@@ -202,19 +206,64 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     }
   };
 
+  // Circular SVG Capacity Ring geometry (r = 26, circ = 163.36)
+  const ringR = 26;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc * (1 - Math.min(100, splitSummary.peakUtilPct) / 100);
+  const ringColor =
+    splitSummary.peakUtilPct > 100 ? '#EF4444' : splitSummary.peakUtilPct >= 70 ? '#F59E0B' : '#10B981';
+
   return (
     <div className="space-y-4">
-      {/* 1. Clean Top Header & Risk Cap Control */}
+      {/* 1. Clean Top Header + Circular Capacity Ring & Risk Cap Control */}
       <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300">
-              <Shield className="h-5 w-5" aria-hidden="true" />
+          <div className="flex items-center gap-3.5">
+            <div className="relative flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+              <svg width="62" height="62" viewBox="0 0 64 64" className="-rotate-90" aria-hidden="true">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringR}
+                  fill="none"
+                  stroke="currentColor"
+                  className="text-slate-200 dark:text-slate-700"
+                  strokeWidth="6"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringR}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCirc}
+                  strokeDashoffset={ringOffset}
+                  style={{ transition: 'stroke-dashoffset 300ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                />
+              </svg>
+              <span className="absolute tabular-nums text-xs font-bold text-[var(--text-primary)]">
+                {splitSummary.peakUtilPct}%
+              </span>
             </div>
             <div>
-              <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
-                {bi('Limits & Risk Split', 'ដែនកំណត់ & បែងចែកហានិភ័យ', lang)}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <Shield className="h-4 w-4 text-[#0265DC]" aria-hidden="true" />
+                <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
+                  {bi('Limits & Risk Split', 'ដែនកំណត់ & បែងចែកហានិភ័យ', lang)}
+                </h2>
+                {splitSummary.overCount > 0 && (
+                  <span className="km-label tabular-nums inline-flex items-center gap-1 rounded-full bg-[#A31C18] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                    {bi(
+                      `Needs Attention · ${splitSummary.overCount} over`,
+                      `ត្រូវយកចិត្តទុកដាក់ · ${splitSummary.overCount} លើស`,
+                      lang
+                    )}
+                  </span>
+                )}
+              </div>
               <p className="km-label text-xs text-[var(--text-muted)]">
                 {bi(
                   'Set your max payout per number and copy over-limit bets to forward to a master host.',
@@ -344,8 +393,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                      style={{ width: `${Math.min(100, ch.utilPct)}%` }}
+                      className={`motion-bar-scale h-full w-full rounded-full ${barColor}`}
+                      style={{ transform: `scaleX(${ch.peakLiabilityKHR > 0 ? Math.max(0.02, Math.min(1, ch.utilPct / 100)) : 0})` }}
                     />
                   </div>
                 </button>
@@ -366,24 +415,34 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               </span>
             </div>
 
-            {/* 100% Stacked Split Bar */}
-            <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 gap-0.5">
-              <div
-                className="bg-[#2563EB] h-full first:rounded-l-full"
-                style={{ width: `${Math.max(splitSummary.housePct > 0 ? 4 : 0, splitSummary.housePct)}%` }}
-                title={`House Keep ${splitSummary.housePct}%`}
+            {/* Inline SVG Allocation Flow Sankey */}
+            <svg viewBox="0 0 320 96" className="w-full h-24" role="img" aria-label="Session Allocation Flow">
+              <rect x="4" y="10" width="10" height="76" rx="5" fill="#2563EB" />
+              <path
+                d="M 14 26 C 120 26, 180 20, 306 20"
+                fill="none"
+                stroke="#10B981"
+                strokeOpacity="0.65"
+                strokeWidth={Math.max(4, (splitSummary.housePct / 100) * 38)}
               />
-              <div
-                className="bg-[#7C3AED] h-full"
-                style={{ width: `${Math.max(splitSummary.commPct > 0 ? 4 : 0, splitSummary.commPct)}%` }}
-                title={`Commission ${splitSummary.commPct}%`}
+              <path
+                d="M 14 54 C 120 54, 180 52, 306 52"
+                fill="none"
+                stroke="#7C3AED"
+                strokeOpacity="0.65"
+                strokeWidth={Math.max(3, (splitSummary.commPct / 100) * 38)}
               />
-              <div
-                className="bg-amber-500 h-full last:rounded-r-full"
-                style={{ width: `${Math.max(splitSummary.layoffPct > 0 ? 4 : 0, splitSummary.layoffPct)}%` }}
-                title={`Lay-off ${splitSummary.layoffPct}%`}
+              <path
+                d="M 14 76 C 120 76, 180 80, 306 80"
+                fill="none"
+                stroke={splitSummary.overCount > 0 ? '#EF4444' : '#F59E0B'}
+                strokeOpacity="0.7"
+                strokeWidth={Math.max(3, (splitSummary.layoffPct / 100) * 38)}
               />
-            </div>
+              <rect x="306" y="8" width="10" height="24" rx="5" fill="#10B981" />
+              <rect x="306" y="40" width="10" height="24" rx="5" fill="#7C3AED" />
+              <rect x="306" y="68" width="10" height="22" rx="5" fill={splitSummary.overCount > 0 ? '#EF4444' : '#F59E0B'} />
+            </svg>
 
             {/* 3 Clear Breakdown Tiles */}
             <div className="space-y-2">

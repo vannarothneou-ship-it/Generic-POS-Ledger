@@ -234,6 +234,13 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
   font-feature-settings: "tnum" 1, "zero" 0;
 }
 
+/* GPU-composited scaleX progress bar fill (never animates layout width) */
+.motion-bar-scale {
+  transform-origin: left center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
 /* Sleek, unobtrusive custom scrollbars across tables and panels */
 * {
   scrollbar-width: thin;
