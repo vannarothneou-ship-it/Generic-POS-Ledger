@@ -43,18 +43,101 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
       ? bi('OVERRIDE', 'បើកពិសេស', languageMode)
       : bi('LOCKED', 'បិទទទួល', languageMode);
 
+  const tooltipDetail = `${cfg.sourceName} · ${bi('Cutoff', 'បិទ', languageMode)} ${cfg.cutoffTimeLabel} · ${activeOrderCount} ${effectiveOpen ? bi('Active', 'សកម្ម', languageMode) : bi('Locked', 'បានបិទ', languageMode)} · ${cutoff.countdownText} — ${bi('Click to toggle Override', 'ចុចដើម្បីបើក/បិទ ការបើកពិសេស', languageMode)}`;
+
+  const showLiveCountdown = !cutoff.isLocked && /\d/.test(cutoff.countdownText);
+
+  if (embedded) {
+    return (
+      <div
+        role="region"
+        aria-label={bi('Session and Cutoff Controls', 'ការគ្រប់គ្រងវគ្គ និងម៉ោងបិទ', languageMode)}
+        className="flex flex-wrap items-center gap-2"
+      >
+        <input
+          id="session-date-picker"
+          aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
+          type="date"
+          value={selectedDate}
+          onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+          className="h-[34px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] tabular-nums transition-colors hover:border-[var(--border-strong)] focus:border-[var(--focus-ring)] focus:outline-none"
+        />
+
+        <div
+          role="group"
+          aria-label={bi('Window Session Selector', 'ជ្រើសរើសវគ្គចេញលទ្ធផល', languageMode)}
+          className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+        >
+          {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
+            const sCfg = SESSION_CONFIGS[sId];
+            const isSelected = selectedSession === sId;
+            const slotName =
+              languageMode === 'KM'
+                ? sId === 'PM_1630'
+                  ? 'រសៀល'
+                  : 'ល្ងាច'
+                : sId === 'PM_1630'
+                  ? 'PM'
+                  : 'EV';
+            return (
+              <button
+                key={sId}
+                type="button"
+                onClick={() => onChangeSession(sId)}
+                aria-pressed={isSelected}
+                className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
+                  isSelected
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {sCfg.windowTimeLabel} {slotName}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Single unified Window Status + Override toggle pill */}
+        <button
+          type="button"
+          onClick={onToggleHostOverride}
+          aria-pressed={hostOverrideCutoff}
+          title={tooltipDetail}
+          className={`apple-btn-press h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            !cutoff.isLocked
+              ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
+              : hostOverrideCutoff
+                ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-[7px] w-[7px] rounded-full shrink-0 ${
+              !cutoff.isLocked
+                ? 'bg-[#10b981]'
+                : hostOverrideCutoff
+                  ? 'bg-[#d97706]'
+                  : 'bg-[#dc2626]'
+            }`}
+          />
+          <span className="km-label">{statusText}</span>
+          {showLiveCountdown && (
+            <span className="font-mono-digits text-[10px] opacity-85">
+              · {cutoff.countdownText}
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <section
       aria-label={bi('Session and Cutoff Controls', 'ការគ្រប់គ្រងវគ្គ និងម៉ោងបិទ', languageMode)}
-      className={embedded ? 'pt-2.5 mt-2.5 border-t border-[var(--border-hairline)]' : ''}
+      className=""
     >
-      <div
-        className={
-          embedded
-            ? 'flex flex-wrap items-center justify-between gap-[10px]'
-            : 'ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2'
-        }
-      >
+      <div className="ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2">
         {/* Left: Date Picker + Crisp Segmented Window Selector */}
         <div className="flex flex-wrap items-center gap-[8px]">
           <input
