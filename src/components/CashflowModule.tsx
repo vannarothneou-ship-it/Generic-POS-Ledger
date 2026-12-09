@@ -87,6 +87,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [chartViewMode, setChartViewMode] = useState<'CHART' | 'TABLE'>('CHART');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [buyerFilter, setBuyerFilter] = useState<'ALL' | 'OPEN_BALANCE'>('ALL');
+  const [agingBucketFilter, setAgingBucketFilter] = useState<'ALL' | '0_7' | '8_30' | '30_PLUS'>('ALL');
   const [settleModalBuyerId, setSettleModalBuyerId] = useState<string | null>(null);
   const [settleAmountInput, setSettleAmountInput] = useState<string>('');
   const [settleNoteInput, setSettleNoteInput] = useState<string>('');
@@ -241,36 +242,93 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     return buyerSummaries;
   }, [buyerSummaries, buyerFilter]);
 
-  // Aging Receivables (0-7d, 8-30d, 30d+) & Needs Attention Queue
+  // Aging Receivables (0-7d, 8-30d, 30d+) & Needs Attention Queue (unified data source)
   const agingAnalysis = useMemo(() => {
     let bucket0to7 = 0;
     let bucket8to30 = 0;
     let bucket30Plus = 0;
 
+    const summaryByBuyerId = new Map(buyerSummaries.map((row) => [row.buyer.id, row]));
+    const buyerById = new Map(buyers.map((b) => [b.id, b]));
+    const perBuyer = new Map<
+      string,
+      {
+        buyerId: string;
+        name: string;
+        totalUnpaid: number;
+        bucket0to7: number;
+        bucket8to30: number;
+        bucket30Plus: number;
+        maxAgeDays: number;
+        summary?: (typeof buyerSummaries)[number];
+      }
+    >();
+
     for (const o of orders) {
       if (o.status !== 'ACTIVE' || o.paymentMode !== 'CREDIT') continue;
       const unpaid = Math.max(0, o.netTotalKHR - o.paidAmountKHR);
       if (unpaid <= 0) continue;
-      const ageDays = daysBetweenISO(o.date, selectedDate);
-      if (ageDays <= 7) bucket0to7 += unpaid;
-      else if (ageDays <= 30) bucket8to30 += unpaid;
-      else bucket30Plus += unpaid;
+      const ageDays = Math.max(0, daysBetweenISO(o.date, selectedDate));
+      const existing = perBuyer.get(o.buyerId) ?? {
+        buyerId: o.buyerId,
+        name: buyerById.get(o.buyerId)?.name ?? o.buyerName,
+        totalUnpaid: 0,
+        bucket0to7: 0,
+        bucket8to30: 0,
+        bucket30Plus: 0,
+        maxAgeDays: 0,
+        summary: summaryByBuyerId.get(o.buyerId),
+      };
+      existing.totalUnpaid += unpaid;
+      existing.maxAgeDays = Math.max(existing.maxAgeDays, ageDays);
+
+      if (ageDays <= 7) {
+        bucket0to7 += unpaid;
+        existing.bucket0to7 += unpaid;
+      } else if (ageDays <= 30) {
+        bucket8to30 += unpaid;
+        existing.bucket8to30 += unpaid;
+      } else {
+        bucket30Plus += unpaid;
+        existing.bucket30Plus += unpaid;
+      }
+      perBuyer.set(o.buyerId, existing);
     }
 
     const totalReceivable = Math.max(0, bucket0to7 + bucket8to30 + bucket30Plus);
-    const needsAttention = buyerSummaries
-      .filter((row) => row.netBalanceDueFromBuyerKHR > 0)
-      .sort((a, b) => b.netBalanceDueFromBuyerKHR - a.netBalanceDueFromBuyerKHR)
-      .slice(0, 4);
+    const allDebtors = Array.from(perBuyer.values()).sort(
+      (a, b) => b.totalUnpaid - a.totalUnpaid
+    );
+
+    const filteredDebtors = allDebtors
+      .filter((d) => {
+        if (agingBucketFilter === '0_7') return d.bucket0to7 > 0;
+        if (agingBucketFilter === '8_30') return d.bucket8to30 > 0;
+        if (agingBucketFilter === '30_PLUS') return d.bucket30Plus > 0;
+        return d.totalUnpaid > 0;
+      })
+      .map((d) => ({
+        ...d,
+        displayAmount:
+          agingBucketFilter === '0_7'
+            ? d.bucket0to7
+            : agingBucketFilter === '8_30'
+              ? d.bucket8to30
+              : agingBucketFilter === '30_PLUS'
+                ? d.bucket30Plus
+                : d.totalUnpaid,
+      }))
+      .sort((a, b) => b.displayAmount - a.displayAmount)
+      .slice(0, 5);
 
     return {
       bucket0to7,
       bucket8to30,
       bucket30Plus,
       totalReceivable,
-      needsAttention,
+      debtors: filteredDebtors,
     };
-  }, [orders, selectedDate, buyerSummaries]);
+  }, [orders, selectedDate, buyerSummaries, buyers, agingBucketFilter]);
 
   const activeModalBuyerSummary = buyerSummaries.find(
     (b) => b.buyer.id === settleModalBuyerId
@@ -546,7 +604,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         )}
       </section>
 
-      {/* Money Flow Sankey Infographic */}
+      {/* Balanced 3-Stage Cash Flow & Net Profit Sankey */}
       <MoneyFlowSankey
         grossSalesKHR={activeMetrics.grossSalesKHR}
         discountKHR={activeMetrics.discountTotalKHR}
@@ -558,6 +616,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         isSettled={activeMetrics.isSettled}
         exchangeRate={rate}
         languageMode={lang}
+        scopeLabel={selectedDate}
       />
 
       {/* Primary Financial Trend Chart (7D/30D/MTD/YTD/ALL + Chart|Table Toggle) & Aging Receivables */}
@@ -565,8 +624,8 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         <section className="lg:col-span-8 ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
             <div>
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-[#0265DC] dark:text-[#d4b170]" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-[#2563EB] dark:text-[#d4b170]" aria-hidden="true" />
                 <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
                   {bi(
                     'Financial Trend · Sales vs. Payouts & Net Margin',
@@ -574,6 +633,9 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                     lang
                   )}
                 </h3>
+                <span className="font-mono-digits rounded-full border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 dark:text-[var(--text-secondary)]">
+                  {dateRange}
+                </span>
               </div>
               <p className="km-label mt-0.5 text-xs text-slate-500 dark:text-[var(--text-muted)]">
                 {bi(
@@ -657,40 +719,71 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </div>
           </div>
 
-          {/* Period Summary Strip */}
-          <div className="mt-3 grid grid-cols-3 gap-2.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] p-3 text-xs">
-            <div>
-              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
-                {bi(`${dateRange} Net Sales`, `លក់សុទ្ធ (${dateRange})`, lang)}
+          {/* Period Summary Strip with USD Sub-Values & Payout Ratio Badge */}
+          {(() => {
+            const periodPayoutRatio =
+              periodRollup.totalSales > 0
+                ? Math.round((periodRollup.totalPayout / periodRollup.totalSales) * 1000) / 10
+                : 0;
+            const highPayout = periodPayoutRatio >= 100;
+            return (
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] p-3 text-xs">
+                <div>
+                  <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                    {bi(`Net Sales (${dateRange})`, `លក់សុទ្ធ (${dateRange})`, lang)}
+                  </div>
+                  <div className="mt-0.5 font-mono-digits text-sm font-bold text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
+                    {formatKHR(periodRollup.totalSales)}
+                  </div>
+                  <div className="font-mono-digits text-[11px] text-slate-500 tabular-nums">
+                    {formatUSD(periodRollup.totalSales, rate)}
+                  </div>
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                      {bi(`Payouts (${dateRange})`, `ប្រាក់សង (${dateRange})`, lang)}
+                    </span>
+                    <span
+                      className={`font-mono-digits rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                        highPayout
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                      }`}
+                    >
+                      {bi('Ratio', 'អត្រាសង', lang)} {periodPayoutRatio}%
+                    </span>
+                  </div>
+                  <div className="mt-0.5 font-mono-digits text-sm font-bold text-[#D97706] dark:text-amber-300 tabular-nums">
+                    {formatKHR(periodRollup.totalPayout)}
+                  </div>
+                  <div className="font-mono-digits text-[11px] text-slate-500 tabular-nums">
+                    {formatUSD(periodRollup.totalPayout, rate)}
+                  </div>
+                </div>
+                <div className="sm:text-right">
+                  <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                    {periodRollup.totalProfit >= 0
+                      ? bi(`Net Profit (${dateRange})`, `ចំណេញសុទ្ធ (${dateRange})`, lang)
+                      : bi(`Net Loss (${dateRange})`, `ខាតសុទ្ធ (${dateRange})`, lang)}
+                  </div>
+                  <div
+                    className={`mt-0.5 font-mono-digits text-sm font-bold tabular-nums ${
+                      periodRollup.totalProfit >= 0
+                        ? 'text-[#10B981] dark:text-emerald-300'
+                        : 'text-[#EF4444] dark:text-rose-300'
+                    }`}
+                  >
+                    {periodRollup.totalProfit >= 0 ? '+' : ''}
+                    {formatKHR(periodRollup.totalProfit)}
+                  </div>
+                  <div className="font-mono-digits text-[11px] text-slate-500 tabular-nums">
+                    {formatUSD(periodRollup.totalProfit, rate)}
+                  </div>
+                </div>
               </div>
-              <div className="mt-0.5 font-mono text-sm font-bold text-[#0265DC] dark:text-[#d4b170] tabular-nums">
-                {formatKHR(periodRollup.totalSales)}
-              </div>
-            </div>
-            <div>
-              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
-                {bi(`${dateRange} Payouts`, `ប្រាក់សង (${dateRange})`, lang)}
-              </div>
-              <div className="mt-0.5 font-mono text-sm font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-                {formatKHR(periodRollup.totalPayout)}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
-                {bi(`${dateRange} Net Surplus`, `ចំណេញសុទ្ធ (${dateRange})`, lang)}
-              </div>
-              <div
-                className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
-                  periodRollup.totalProfit >= 0
-                    ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-rose-700 dark:text-rose-300'
-                }`}
-              >
-                {periodRollup.totalProfit >= 0 ? '+' : ''}
-                {formatKHR(periodRollup.totalProfit)}
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {chartViewMode === 'CHART' ? (
             <div className="mt-3 space-y-2.5">
@@ -724,194 +817,308 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 </div>
               )}
 
-              {/* Dual-Series SVG Chart */}
-              <div
-                role="region"
-                aria-label={bi('Daily revenue vs settlement chart', 'ក្រាហ្វប្រាក់ចំណូលប្រចាំថ្ងៃ', lang)}
-                tabIndex={0}
-                className="overflow-x-auto"
-              >
-                <svg
-                  viewBox={`0 0 ${chartW} ${chartH}`}
-                  className="h-56 w-full min-w-[520px]"
-                  onMouseLeave={() => setHoveredIdx(null)}
-                >
-                  {/* Horizontal Gridlines */}
-                  {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-                    const y = padT + plotH * (1 - frac);
-                    return (
-                      <g key={frac}>
-                        <line
-                          x1={padL}
-                          y1={y}
-                          x2={chartW - padR}
-                          y2={y}
-                          stroke="currentColor"
-                          className="text-slate-200 dark:text-slate-800"
-                          strokeDasharray={frac === 0 ? undefined : '3 3'}
-                        />
-                        <text
-                          x={padL - 6}
-                          y={y + 3}
-                          textAnchor="end"
-                          className="fill-slate-500 dark:fill-slate-400 font-mono text-[9.5px]"
-                        >
-                          {formatCompactKHR(Math.round(maxChartVal * frac))}
-                        </text>
-                      </g>
-                    );
-                  })}
+              {/* Synchronized 2-Pane SVG Chart: Top (Stacked 4:30+6:30 Sales vs. Payouts) + Bottom (Diverging Net Profit/Loss) */}
+              {(() => {
+                const dualChartH = 296;
+                const topPadT = 14;
+                const topPlotH = 148;
+                const paneGap = 24;
+                const botTop = topPadT + topPlotH + paneGap;
+                const botPlotH = 82;
+                const botZeroY = botTop + botPlotH / 2;
+                const rawMaxAbsProfit = Math.max(
+                  10_000,
+                  ...historySeries.map((d) => Math.abs(d.netProfit))
+                );
+                const niceMaxProfit = (() => {
+                  const rough = rawMaxAbsProfit;
+                  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+                  const res = rough / mag;
+                  const nice = res <= 1 ? 1 : res <= 2 ? 2 : res <= 5 ? 5 : 10;
+                  return nice * mag;
+                })();
+                const avgY =
+                  periodRollup.avgDailySales > 0
+                    ? topPadT + topPlotH - Math.min(1, periodRollup.avgDailySales / maxChartVal) * topPlotH
+                    : null;
+                const step = plotW / Math.max(1, historySeries.length);
+                const labelStep = Math.max(1, Math.ceil(historySeries.length / 7));
 
-                  {/* Bars for Net Sales & Payouts per day */}
-                  {historySeries.map((day, idx) => {
-                    const step = plotW / Math.max(1, historySeries.length);
-                    const barGroupW = Math.max(5, Math.min(20, step * 0.7));
-                    const cx = padL + step * idx + step / 2;
-                    const salesH = (day.totalNet / maxChartVal) * plotH;
-                    const payoutH = (day.totalSettlement / maxChartVal) * plotH;
-                    const isActive = hoveredIdx === idx;
-                    const isDimmed = hoveredIdx !== null && !isActive;
-                    const labelStep = Math.max(1, Math.ceil(historySeries.length / 7));
-                    const isLast = idx === historySeries.length - 1;
-                    const tooCloseToLast =
-                      !isLast &&
-                      historySeries.length > 10 &&
-                      historySeries.length - 1 - idx < Math.max(2, Math.ceil(labelStep * 0.6));
-                    const showLabel =
-                      historySeries.length <= 10 ||
-                      idx === 0 ||
-                      isLast ||
-                      (!tooCloseToLast && idx % labelStep === 0);
-
-                    return (
-                      <g
-                        key={day.date}
-                        onMouseEnter={() => setHoveredIdx(idx)}
-                        className="cursor-pointer"
-                      >
-                        {isActive && (
-                          <>
-                            <rect
-                              x={cx - step / 2}
-                              y={padT}
-                              width={step}
-                              height={plotH}
-                              rx={4}
-                              className="fill-blue-500/8 dark:fill-amber-400/10"
-                            />
-                            <line
-                              x1={cx}
-                              y1={padT}
-                              x2={cx}
-                              y2={padT + plotH}
-                              stroke="currentColor"
-                              strokeDasharray="2 2"
-                              className="text-blue-400/60 dark:text-amber-300/50"
-                            />
-                          </>
-                        )}
-                        {/* Total Net Sales Bar */}
-                        <rect
-                          x={cx - barGroupW / 2}
-                          y={padT + plotH - salesH}
-                          width={barGroupW * 0.54}
-                          height={Math.max(1, salesH)}
-                          rx={2.5}
-                          opacity={isDimmed ? 0.55 : 1}
-                          className={
-                            isActive
-                              ? 'fill-[#0052B4] dark:fill-[#e2c285]'
-                              : 'fill-[#0265DC] dark:fill-[#d4b170]'
-                          }
-                        />
-                        {/* Settlement Payout Bar */}
-                        <rect
-                          x={cx - barGroupW / 2 + barGroupW * 0.58}
-                          y={padT + plotH - payoutH}
-                          width={barGroupW * 0.42}
-                          height={Math.max(0, payoutH)}
-                          rx={2.5}
-                          opacity={isDimmed ? 0.55 : 1}
-                          className={isActive ? 'fill-amber-600' : 'fill-amber-500'}
-                        />
-                        {showLabel && (
-                          <text
-                            x={cx}
-                            y={chartH - 8}
-                            textAnchor="middle"
-                            className={`font-mono text-[9.5px] ${
-                              isActive
-                                ? 'fill-slate-900 dark:fill-white font-bold'
-                                : 'fill-slate-500 dark:fill-slate-400'
-                            }`}
-                          >
-                            {day.shortDate}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-
-                  {/* Net Margin Line + Color-Coded Surplus/Deficit Markers */}
-                  {historySeries.length > 1 && (
-                    <g pointerEvents="none">
-                      <polyline
-                        fill="none"
-                        stroke="#0F766E"
-                        strokeWidth="1.75"
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                        opacity="0.85"
-                        points={historySeries
-                          .map((day, idx) => {
-                            const step = plotW / Math.max(1, historySeries.length);
-                            const x = padL + step * idx + step / 2;
-                            const clamped = Math.max(0, day.netProfit);
-                            const y = padT + plotH - (clamped / maxChartVal) * plotH;
-                            return `${x},${y}`;
-                          })
-                          .join(' ')}
-                      />
-                      {historySeries.map((day, idx) => {
-                        const step = plotW / Math.max(1, historySeries.length);
-                        const x = padL + step * idx + step / 2;
-                        const clamped = Math.max(0, day.netProfit);
-                        const y = padT + plotH - (clamped / maxChartVal) * plotH;
-                        const isActive = hoveredIdx === idx;
-                        const isLoss = day.netProfit < 0;
-                        if (!isActive && !isLoss && historySeries.length > 14) return null;
+                return (
+                  <div
+                    role="region"
+                    aria-label={bi(
+                      'Synchronized daily revenue vs settlement and diverging profit/loss chart',
+                      'ក្រាហ្វប្រាក់ចំណូល ប្រាក់សង និងចំណេញ/ខាតប្រចាំថ្ងៃ',
+                      lang
+                    )}
+                    tabIndex={0}
+                    className="overflow-x-auto"
+                  >
+                    <svg
+                      viewBox={`0 0 ${chartW} ${dualChartH}`}
+                      className="h-[296px] w-full min-w-[540px]"
+                      onMouseLeave={() => setHoveredIdx(null)}
+                    >
+                      {/* TOP PANE: Horizontal Gridlines */}
+                      {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+                        const y = topPadT + topPlotH * (1 - frac);
                         return (
-                          <circle
-                            key={`dot-${day.date}`}
-                            cx={x}
-                            cy={y}
-                            r={isActive ? 4 : isLoss ? 2.8 : 2.5}
-                            fill={isLoss ? '#DC2626' : '#0F766E'}
-                            stroke="#ffffff"
-                            strokeWidth="1.25"
-                          />
+                          <g key={`top-${frac}`}>
+                            <line
+                              x1={padL}
+                              y1={y}
+                              x2={chartW - padR}
+                              y2={y}
+                              stroke="currentColor"
+                              className="text-slate-200 dark:text-slate-800"
+                              strokeDasharray={frac === 0 ? undefined : '3 3'}
+                            />
+                            <text
+                              x={padL - 6}
+                              y={y + 3}
+                              textAnchor="end"
+                              className="fill-slate-500 dark:fill-slate-400 font-mono text-[9.5px]"
+                            >
+                              {formatCompactKHR(Math.round(maxChartVal * frac))}
+                            </text>
+                          </g>
                         );
                       })}
-                    </g>
-                  )}
-                </svg>
 
-                {/* Legend */}
-                <div className="km-label mt-1 flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#0265DC] dark:bg-[#d4b170]" />
-                    {bi('Net Sales (4:30 + 6:30)', 'លក់សុទ្ធ (4:30 + 6:30)', lang)}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-xs bg-amber-500" />
-                    {bi('Settlement Payouts', 'ប្រាក់សងសរុប', lang)}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-0.5 w-4 rounded-full bg-[#0F766E]" />
-                    {bi('Net Margin Line', 'ខ្សែចំណេញសុទ្ធ', lang)}
-                  </span>
-                </div>
-              </div>
+                      {/* Daily Average Reference Line */}
+                      {avgY !== null && (
+                        <g pointerEvents="none">
+                          <line
+                            x1={padL}
+                            y1={avgY}
+                            x2={chartW - padR}
+                            y2={avgY}
+                            stroke="#2563EB"
+                            strokeWidth="1"
+                            strokeDasharray="4 3"
+                            opacity="0.55"
+                          />
+                          <text
+                            x={chartW - padR}
+                            y={avgY - 3}
+                            textAnchor="end"
+                            className="fill-[#2563EB] dark:fill-[#60A5FA] font-mono text-[8.5px] font-semibold"
+                          >
+                            {bi('Avg', 'មធ្យម', lang)} {formatCompactKHR(periodRollup.avgDailySales)}
+                          </text>
+                        </g>
+                      )}
+
+                      {/* BOTTOM PANE: Diverging Profit/Loss Header & Zero Baseline */}
+                      <text
+                        x={padL}
+                        y={botTop - 7}
+                        className="fill-slate-500 dark:fill-slate-400 text-[9.5px] font-semibold"
+                      >
+                        {bi('Net Profit / Loss (0 ៛ Baseline)', 'ចំណេញ/ខាតសុទ្ធ (បន្ទាត់គោល 0 ៛)', lang)}
+                      </text>
+                      {[
+                        { label: `+${formatCompactKHR(niceMaxProfit)}`, y: botTop },
+                        { label: '0 ៛', y: botZeroY },
+                        { label: `-${formatCompactKHR(niceMaxProfit)}`, y: botTop + botPlotH },
+                      ].map((tick) => (
+                        <g key={tick.label}>
+                          <line
+                            x1={padL}
+                            y1={tick.y}
+                            x2={chartW - padR}
+                            y2={tick.y}
+                            stroke="currentColor"
+                            className={
+                              tick.label === '0 ៛'
+                                ? 'text-slate-400 dark:text-slate-600'
+                                : 'text-slate-200 dark:text-slate-800'
+                            }
+                            strokeWidth={tick.label === '0 ៛' ? 1.25 : 1}
+                            strokeDasharray={tick.label === '0 ៛' ? undefined : '3 3'}
+                          />
+                          <text
+                            x={padL - 6}
+                            y={tick.y + 3}
+                            textAnchor="end"
+                            className="fill-slate-500 dark:fill-slate-400 font-mono text-[9px]"
+                          >
+                            {tick.label}
+                          </text>
+                        </g>
+                      ))}
+
+                      {/* Synchronized Daily Columns across BOTH Panes */}
+                      {historySeries.map((day, idx) => {
+                        const barGroupW = Math.max(5, Math.min(20, step * 0.72));
+                        const cx = padL + step * idx + step / 2;
+                        const pmH = (day.pmNet / maxChartVal) * topPlotH;
+                        const evH = (day.evNet / maxChartVal) * topPlotH;
+                        const payoutH = (day.totalSettlement / maxChartVal) * topPlotH;
+                        const salesW = barGroupW * 0.54;
+                        const payoutW = barGroupW * 0.4;
+                        const salesX = cx - barGroupW / 2;
+                        const payoutX = salesX + salesW + barGroupW * 0.06;
+
+                        const profitFrac = Math.min(1, Math.abs(day.netProfit) / niceMaxProfit);
+                        const profitBarH = Math.max(day.netProfit === 0 ? 0 : 2, profitFrac * (botPlotH / 2 - 2));
+                        const profitBarY = day.netProfit >= 0 ? botZeroY - profitBarH : botZeroY;
+                        const profitBarW = Math.max(4, Math.min(14, step * 0.56));
+
+                        const isActive = hoveredIdx === idx;
+                        const isDimmed = hoveredIdx !== null && !isActive;
+                        const isLast = idx === historySeries.length - 1;
+                        const tooCloseToLast =
+                          !isLast &&
+                          historySeries.length > 10 &&
+                          historySeries.length - 1 - idx < Math.max(2, Math.ceil(labelStep * 0.6));
+                        const showLabel =
+                          historySeries.length <= 10 ||
+                          idx === 0 ||
+                          isLast ||
+                          (!tooCloseToLast && idx % labelStep === 0);
+
+                        return (
+                          <g
+                            key={day.date}
+                            onMouseEnter={() => setHoveredIdx(idx)}
+                            className="cursor-pointer"
+                          >
+                            {/* Unified Hover Column & Crosshair spanning both panes */}
+                            <rect
+                              x={cx - step / 2}
+                              y={topPadT}
+                              width={step}
+                              height={botTop + botPlotH - topPadT}
+                              fill="transparent"
+                            />
+                            {isActive && (
+                              <>
+                                <rect
+                                  x={cx - step / 2}
+                                  y={topPadT}
+                                  width={step}
+                                  height={topPlotH}
+                                  rx={3}
+                                  className="fill-blue-500/8 dark:fill-blue-400/12"
+                                />
+                                <rect
+                                  x={cx - step / 2}
+                                  y={botTop}
+                                  width={step}
+                                  height={botPlotH}
+                                  rx={3}
+                                  className="fill-blue-500/8 dark:fill-blue-400/12"
+                                />
+                                <line
+                                  x1={cx}
+                                  y1={topPadT}
+                                  x2={cx}
+                                  y2={botTop + botPlotH}
+                                  stroke="#2563EB"
+                                  strokeDasharray="2 2"
+                                  opacity="0.45"
+                                />
+                              </>
+                            )}
+
+                            {/* TOP PANE: Stacked Sales Bar (4:30 Blue 600 bottom + 6:30 Blue 400 top) */}
+                            {day.pmNet > 0 && (
+                              <rect
+                                x={salesX}
+                                y={topPadT + topPlotH - pmH}
+                                width={salesW}
+                                height={Math.max(1, pmH)}
+                                rx={1.5}
+                                fill="#2563EB"
+                                opacity={isDimmed ? 0.45 : 1}
+                              />
+                            )}
+                            {day.evNet > 0 && (
+                              <rect
+                                x={salesX}
+                                y={topPadT + topPlotH - pmH - evH}
+                                width={salesW}
+                                height={Math.max(1, evH)}
+                                rx={1.5}
+                                fill="#60A5FA"
+                                opacity={isDimmed ? 0.45 : 1}
+                              />
+                            )}
+
+                            {/* TOP PANE: Amber Payout Comparison Bar */}
+                            {day.totalSettlement > 0 && (
+                              <rect
+                                x={payoutX}
+                                y={topPadT + topPlotH - payoutH}
+                                width={payoutW}
+                                height={Math.max(1, payoutH)}
+                                rx={1.5}
+                                fill="#F59E0B"
+                                opacity={isDimmed ? 0.45 : 1}
+                              />
+                            )}
+
+                            {/* BOTTOM PANE: Diverging Profit (+) / Loss (-) Bar */}
+                            {profitBarH > 0 && (
+                              <rect
+                                x={cx - profitBarW / 2}
+                                y={profitBarY}
+                                width={profitBarW}
+                                height={profitBarH}
+                                rx={2}
+                                fill={day.netProfit >= 0 ? '#10B981' : '#EF4444'}
+                                opacity={isDimmed ? 0.45 : 1}
+                              />
+                            )}
+
+                            {/* Shared X-Axis Date Labels */}
+                            {showLabel && (
+                              <text
+                                x={cx}
+                                y={dualChartH - 6}
+                                textAnchor="middle"
+                                className={`font-mono text-[9.5px] ${
+                                  isActive
+                                    ? 'fill-slate-900 dark:fill-white font-bold'
+                                    : 'fill-slate-500 dark:fill-slate-400'
+                                }`}
+                              >
+                                {day.shortDate}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {/* Decoupled Legend */}
+                    <div className="km-label mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#2563EB]" />
+                        {bi('4:30 Sales', 'លក់ 4:30', lang)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#60A5FA]" />
+                        {bi('6:30 Sales', 'លក់ 6:30', lang)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#F59E0B]" />
+                        {bi('Payouts', 'ប្រាក់សង', lang)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#10B981]" />
+                        {bi('Profit (+)', 'ចំណេញ (+)', lang)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#EF4444]" />
+                        {bi('Loss (-)', 'ខាត (-)', lang)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             /* Raw Period Data Table View */
@@ -963,79 +1170,179 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         <div className="lg:col-span-4 space-y-4">
           {/* Aging Receivables (0-7d, 8-30d, 30d+) & Needs Attention Queue */}
           <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[var(--border-hairline)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Clock className="h-4 w-4 text-[#D97706] dark:text-amber-300" aria-hidden="true" />
                 <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
                   {bi('Aging Receivables', 'អាយុកាលបំណុលជំពាក់', lang)}
                 </h3>
+                <span className="km-label rounded-full border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-[var(--text-secondary)]">
+                  {bi('All-Time Open', 'សរុបបច្ចុប្បន្ន', lang)}
+                </span>
               </div>
-              <span className="font-mono text-xs font-bold text-amber-800 dark:text-amber-300 tabular-nums">
-                {formatKHR(agingAnalysis.totalReceivable)}
-              </span>
+              <div className="text-right">
+                <div className="font-mono-digits text-xs font-bold text-[#D97706] dark:text-amber-300 tabular-nums">
+                  {formatKHR(agingAnalysis.totalReceivable)}
+                </div>
+                <div className="font-mono-digits text-[10.5px] text-slate-500 tabular-nums">
+                  {formatUSD(agingAnalysis.totalReceivable, rate)}
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                {
-                  label: bi('0–7 Days', '០–៧ ថ្ងៃ', lang),
-                  val: agingAnalysis.bucket0to7,
-                  tone: 'border-emerald-200 bg-emerald-50/50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-300',
-                },
-                {
-                  label: bi('8–30 Days', '៨–៣០ ថ្ងៃ', lang),
-                  val: agingAnalysis.bucket8to30,
-                  tone: 'border-amber-200 bg-amber-50/50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/25 dark:text-amber-300',
-                },
-                {
-                  label: bi('30+ Days', 'លើស ៣០ ថ្ងៃ', lang),
-                  val: agingAnalysis.bucket30Plus,
-                  tone: 'border-rose-200 bg-rose-50/50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/25 dark:text-rose-300',
-                },
-              ].map((b) => (
-                <div key={b.label} className={`rounded-xl border p-2.5 ${b.tone}`}>
-                  <div className="km-label text-[10.5px] font-semibold">{b.label}</div>
-                  <div className="mt-1 font-mono text-xs font-bold tabular-nums">
-                    {formatCompactKHR(b.val)}
+            {/* 100% Stacked Distribution Bar */}
+            {(() => {
+              const tot = Math.max(1, agingAnalysis.totalReceivable);
+              const p0 = agingAnalysis.totalReceivable > 0 ? Math.round((agingAnalysis.bucket0to7 / tot) * 1000) / 10 : 0;
+              const p8 = agingAnalysis.totalReceivable > 0 ? Math.round((agingAnalysis.bucket8to30 / tot) * 1000) / 10 : 0;
+              const p30 = agingAnalysis.totalReceivable > 0 ? Math.max(0, Math.round((100 - p0 - p8) * 10) / 10) : 0;
+              return (
+                <div className="space-y-2.5">
+                  <div
+                    role="img"
+                    aria-label={bi(
+                      `Debt distribution: ${p0}% 0-7d, ${p8}% 8-30d, ${p30}% 30+d`,
+                      `ការបែងចែកបំណុល៖ ០-៧ថ្ងៃ ${p0}%, ៨-៣០ថ្ងៃ ${p8}%, លើស៣០ថ្ងៃ ${p30}%`,
+                      lang
+                    )}
+                    className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                  >
+                    {p0 > 0 && <div className="h-full bg-[#10B981] transition-all" style={{ width: `${p0}%` }} />}
+                    {p8 > 0 && <div className="h-full bg-[#F59E0B] transition-all" style={{ width: `${p8}%` }} />}
+                    {p30 > 0 && <div className="h-full bg-[#EF4444] transition-all" style={{ width: `${p30}%` }} />}
+                  </div>
+
+                  {/* Interactive Filterable Bucket Cards */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        {
+                          id: '0_7',
+                          label: bi('0–7 Days', '០–៧ ថ្ងៃ', lang),
+                          val: agingAnalysis.bucket0to7,
+                          pct: p0,
+                          tone: 'border-emerald-200 bg-emerald-50/60 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-300',
+                          ring: 'ring-2 ring-[#10B981]',
+                        },
+                        {
+                          id: '8_30',
+                          label: bi('8–30 Days', '៨–៣០ ថ្ងៃ', lang),
+                          val: agingAnalysis.bucket8to30,
+                          pct: p8,
+                          tone: 'border-amber-200 bg-amber-50/60 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/25 dark:text-amber-300',
+                          ring: 'ring-2 ring-[#F59E0B]',
+                        },
+                        {
+                          id: '30_PLUS',
+                          label: bi('30+ Days', 'លើស ៣០ ថ្ងៃ', lang),
+                          val: agingAnalysis.bucket30Plus,
+                          pct: p30,
+                          tone: 'border-rose-200 bg-rose-50/60 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/25 dark:text-rose-300',
+                          ring: 'ring-2 ring-[#EF4444]',
+                        },
+                      ] as const
+                    ).map((b) => {
+                      const active = agingBucketFilter === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setAgingBucketFilter((prev) => (prev === b.id ? 'ALL' : b.id))
+                          }
+                          className={`apple-btn-press rounded-xl border p-2 text-left transition-all ${b.tone} ${
+                            active ? b.ring : 'hover:opacity-90'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="km-label text-[10px] font-semibold">{b.label}</span>
+                            <span className="font-mono-digits text-[9.5px] font-bold opacity-80">
+                              {b.pct}%
+                            </span>
+                          </div>
+                          <div className="mt-1 font-mono-digits text-xs font-bold tabular-nums">
+                            {formatCompactKHR(b.val)}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              ))}
-            </div>
+              );
+            })()}
 
-            {/* Needs Attention Queue */}
+            {/* Needs Attention Queue (Synced with Aging Buckets) */}
             <div className="space-y-1.5 pt-1">
-              <div className="km-label flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)]">
-                <AlertCircle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                {bi('Needs Attention · Top Open Balances', 'ត្រូវតាមដាន · ជំពាក់ច្រើនជាងគេ', lang)}
+              <div className="flex items-center justify-between gap-2">
+                <div className="km-label flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)]">
+                  <AlertCircle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                  {bi('Needs Attention · Top Open Balances', 'ត្រូវតាមដាន · ជំពាក់ច្រើនជាងគេ', lang)}
+                </div>
+                {agingBucketFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setAgingBucketFilter('ALL')}
+                    className="km-label text-[10.5px] font-semibold text-[#2563EB] hover:underline"
+                  >
+                    {bi('Show all', 'បង្ហាញទាំងអស់', lang)}
+                  </button>
+                )}
               </div>
 
-              {agingAnalysis.needsAttention.length === 0 ? (
+              {agingAnalysis.totalReceivable === 0 ? (
                 <div className="km-label rounded-xl bg-slate-50 dark:bg-[var(--bg-subtle)] p-3 text-center text-xs text-slate-500">
                   {bi('All credit accounts settled.', 'គណនីជំពាក់ទាំងអស់បានទូទាត់រួច។', lang)}
                 </div>
+              ) : agingAnalysis.debtors.length === 0 ? (
+                <div className="km-label rounded-xl bg-slate-50 dark:bg-[var(--bg-subtle)] p-3 text-center text-xs text-slate-500">
+                  {bi('No open credit in this aging bucket.', 'គ្មានបំណុលក្នុងចន្លោះថ្ងៃនេះទេ។', lang)}
+                </div>
               ) : (
-                agingAnalysis.needsAttention.map((row) => (
-                  <div
-                    key={row.buyer.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="km-label truncate text-xs font-bold text-slate-900 dark:text-[var(--text-primary)]">
-                        {row.buyer.name.replace(/\s*\(\d+%\)\s*$/g, '')}
-                      </div>
-                      <div className="font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
-                        {formatKHR(row.netBalanceDueFromBuyerKHR)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openSettleForBuyer(row)}
-                      className="apple-btn-press km-label min-h-[30px] shrink-0 rounded-lg bg-[#0F766E] px-2.5 text-[11px] font-semibold text-white hover:bg-[#115E59]"
+                agingAnalysis.debtors.map((row) => {
+                  const ageTone =
+                    row.maxAgeDays > 30
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                      : row.maxAgeDays > 7
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+                  return (
+                    <div
+                      key={row.buyerId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] px-3 py-2"
                     >
-                      {bi('Collect', 'ប្រមូលប្រាក់', lang)}
-                    </button>
-                  </div>
-                ))
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="km-label truncate text-xs font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                            {row.name.replace(/\s*\(\d+%\)\s*$/g, '')}
+                          </span>
+                          <span
+                            className={`font-mono-digits shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold ${ageTone}`}
+                          >
+                            {row.maxAgeDays}d
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 font-mono-digits tabular-nums">
+                          <span className="text-[11.5px] font-bold text-[#D97706] dark:text-amber-300">
+                            {formatKHR(row.displayAmount)}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            {formatUSD(row.displayAmount, rate)}
+                          </span>
+                        </div>
+                      </div>
+                      {row.summary && (
+                        <button
+                          type="button"
+                          onClick={() => openSettleForBuyer(row.summary!)}
+                          className="apple-btn-press km-label min-h-[30px] shrink-0 rounded-lg bg-[#0D9488] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F766E]"
+                        >
+                          {bi('Collect', 'ទូទាត់', lang)}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </section>
@@ -1043,63 +1350,92 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
           {/* Sales Breakdown by Post & 2D / 3D Mix */}
           <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
             <div>
-              <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
-                {scope === 'EV_1830'
-                  ? bi('Volume by Post (A, B, C, D, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A, B, C, D, ឡូ)', lang)
-                  : bi('Volume by Post (A–D, F, I, N, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A–D, F, I, N, ឡូ)', lang)}
-              </h3>
-              <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                  {scope === 'EV_1830'
+                    ? bi('Sales by Channel (A–D, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A–D, ឡូ)', lang)
+                    : bi('Sales by Channel (A–D, F, I, N, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A–D, F, I, N, ឡូ)', lang)}
+                </h3>
+                <span className="font-mono-digits rounded-full border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-[var(--text-secondary)]">
+                  {selectedDate}
+                </span>
+              </div>
+
+              {/* Unified Channel Category Legend */}
+              <div className="km-label mt-2 flex flex-wrap items-center gap-3 text-[10.5px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                  {bi('Main (A–D)', 'ប៉ុស្តិ៍មេ (A–D)', lang)}
+                </span>
+                {scope !== 'EV_1830' && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
+                    {bi('Side (F, I, N)', 'ប៉ុស្តិ៍រង (F, I, N)', lang)}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[#0D9488]" />
+                  {bi('Lo', 'ឡូ', lang)}
+                </span>
+              </div>
+
+              <div className="mt-3 space-y-2.5">
                 {(() => {
                   const visiblePosts = scope === 'EV_1830' ? EV_POSTS : ALL_POSTS;
                   const totalChannelSum =
                     Object.values(breakdown.byPost).reduce((a, b) => a + b, 0) +
                     breakdown.loVolumeKHR;
+                  const loPct =
+                    totalChannelSum > 0
+                      ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
+                      : 0;
                   return (
                     <>
                       {visiblePosts.map((p) => {
                         const val = breakdown.byPost[p];
                         const pct =
                           totalChannelSum > 0 ? Math.round((val / totalChannelSum) * 100) : 0;
+                        const isSidePost = p === 'F' || p === 'I' || p === 'N';
+                        const barColor = isSidePost ? 'bg-[#7C3AED]' : 'bg-[#2563EB]';
                         return (
-                          <div key={p}>
+                          <div
+                            key={p}
+                            className="rounded-lg px-1.5 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)]"
+                          >
                             <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
-                              <span className="km-label">
+                              <span className="km-label font-semibold">
                                 {lang === 'KM' ? POST_LABELS[p].km : POST_LABELS[p].en}
                               </span>
-                              <span className="font-mono-digits">
-                                {formatCompactKHR(val)} ({pct}%)
+                              <span className="font-mono-digits tabular-nums">
+                                <span className="font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                                  {formatCompactKHR(val)}
+                                </span>{' '}
+                                <span className="text-slate-500">({pct}%)</span>
                               </span>
                             </div>
-                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--bg-subtle)]">
+                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                               <div
-                                className="progress-spring h-full rounded-full bg-[#0265DC] dark:bg-[#d4b170]"
+                                className={`progress-spring h-full rounded-full ${barColor}`}
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
                           </div>
                         );
                       })}
-                      <div>
+                      <div className="rounded-lg px-1.5 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)]">
                         <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
-                          <span className="km-label">{bi('Lo', 'ឡូ', lang)}</span>
-                          <span className="font-mono-digits">
-                            {formatCompactKHR(breakdown.loVolumeKHR)} (
-                            {totalChannelSum > 0
-                              ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
-                              : 0}
-                            %)
+                          <span className="km-label font-semibold">{bi('Lo', 'ឡូ', lang)}</span>
+                          <span className="font-mono-digits tabular-nums">
+                            <span className="font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                              {formatCompactKHR(breakdown.loVolumeKHR)}
+                            </span>{' '}
+                            <span className="text-slate-500">({loPct}%)</span>
                           </span>
                         </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--bg-subtle)]">
+                        <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                           <div
-                            className="progress-spring h-full rounded-full bg-[#0F766E]"
-                            style={{
-                              width: `${
-                                totalChannelSum > 0
-                                  ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
-                                  : 0
-                              }%`,
-                            }}
+                            className="progress-spring h-full rounded-full bg-[#0D9488]"
+                            style={{ width: `${loPct}%` }}
                           />
                         </div>
                       </div>
