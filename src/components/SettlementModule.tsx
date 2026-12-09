@@ -1076,7 +1076,12 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             customerPreviews={customerPreviews}
             matchedOrders={settlementSummary.matchedOrders}
             activeOrders={activeOrders}
-            onMarkSettlementCleared={onMarkSettlementCleared}
+            onMarkSettlementCleared={(orderId) => {
+              if (!isConfirmed && hasAnyDigitsEntered) {
+                handleConfirmAndSettle();
+              }
+              onMarkSettlementCleared(orderId);
+            }}
             onRolloverToEvening={onRolloverToEvening}
             onViewInvoice={onViewInvoice}
           />
