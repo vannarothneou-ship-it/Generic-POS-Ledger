@@ -100,7 +100,7 @@ export interface LoPoolEntry {
   sources: Array<{ tier: BatchTierKey; index: number; fullCode: string }>;
 }
 
-export type DisplayScale = '75' | '100' | '125' | '150' | '175';
+export type DisplayScale = '75' | '100' | '150' | '200';
 export type CurrencyDisplay = 'KHR' | 'USD' | 'BOTH';
 export type LanguageMode = 'BILINGUAL' | 'EN' | 'KM';
 
@@ -264,8 +264,8 @@ export interface AppSettings {
   currencyDisplay: CurrencyDisplay;
   languageMode: LanguageMode;
   hostOverrideCutoff: boolean;
-  lotteryDigitWeight?: 400 | 500 | 600;
-  claimWindowHours?: 48 | 72 | 168;
+  lotteryDigitWeight?: 500 | 600 | 700;
+  claimWindowHours?: 48 | 72;
   liveReelSpeed?: 'slow' | 'normal' | 'off';
   defaultStartModule?: 'settlement' | 'pos';
   loRuleConfig?: LoRuleConfig;
