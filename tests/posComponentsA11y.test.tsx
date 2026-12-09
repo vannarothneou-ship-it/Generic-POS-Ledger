@@ -125,7 +125,7 @@ test('AccessibleModal traps dialog semantics, closes on Escape, and passes axe',
   assert.equal(closed, 1);
 });
 
-test('PosModule displays inline parse preview, per-line error alerts, working Undo, and session-scoped posts with zero axe violations', async () => {
+test('PosModule supports + Add Batch staging, removes old L1..L5 preview, keeps per-line error alerts, Undo, and session-scoped posts with zero axe violations', async () => {
   const settingsEn = { ...DEFAULT_SETTINGS, languageMode: 'EN' as const };
   let session: SessionId = 'PM_1630';
 
@@ -148,10 +148,9 @@ test('PosModule displays inline parse preview, per-line error alerts, working Un
 
   const view = render(<PosModule {...makeProps(session)} />);
 
-  // Inline parse preview renders parsed normalized codes and expanded bet counts
-  const preview = view.getByLabelText('Inline line-by-line parse preview');
-  assert.ok(preview.textContent?.includes('213x'));
-  assert.ok(preview.textContent?.includes('6×1 (6 bets)'));
+  // Old inline L1..L5 parse preview box is removed; breakdown table renders rows directly
+  assert.equal(view.queryByLabelText('Inline line-by-line parse preview'), null);
+  assert.ok(view.getByLabelText('Live ticket breakdown table').textContent?.includes('213x'));
 
   // PM_1630 shows 'F', 'I', 'N', 'FIN', and 'All (7)' (no 'ហូ')
   assert.ok(view.getAllByRole('button', { name: 'F' }).length > 0);
@@ -170,6 +169,12 @@ test('PosModule displays inline parse preview, per-line error alerts, working Un
   fireEvent.change(editInput, { target: { value: '213x-200CD' } });
   fireEvent.click(view.getByRole('button', { name: 'Apply' }));
   assert.ok(textarea.value.includes('213x'));
+
+  // Clicking + Add Batch stages parsed rows into Card 2 and clears textarea ready for next batch
+  const addBatchBtn = view.getByRole('button', { name: /Add batch to ticket summary/i });
+  fireEvent.click(addBatchBtn);
+  assert.equal(textarea.value, '');
+  assert.ok(view.getByLabelText('Live ticket breakdown table').textContent?.includes('213x'));
 
   // Enter an invalid line -> shows per-line role="alert" error and disables Save & Issue Invoice
   fireEvent.change(textarea, { target: { value: '21-500\nbad!!line' } });
@@ -220,7 +225,7 @@ test('DailyClosingPrintModal renders accessible report table with matching summa
   await assertZeroAxeViolations(view.baseElement);
 });
 
-test('PosModule breakdown removes +/- steppers, allows row-click canvas editing, and SettlementModule renders 4 stations & 3-up print', async () => {
+test('PosModule breakdown uses left-to-right Number|Posts|Bet|Subtotal flow, and SettlementModule restores OfficialDrawBoard with Saturday 4-station S4 & 3-up print', async () => {
   const posView = render(
     <PosModule
       selectedDate="2026-12-06"
@@ -240,25 +245,25 @@ test('PosModule breakdown removes +/- steppers, allows row-click canvas editing,
     />
   );
 
-  // Breakdown uses drag-scrub without -/+ buttons
+  // Breakdown uses drag-scrub without -/+ buttons and puts Bet before Subtotal
   assert.equal(posView.queryByRole('button', { name: /Decrease bet for/i }), null);
   assert.equal(posView.queryByRole('button', { name: /Increase bet for/i }), null);
   assert.ok(posView.getByLabelText('Unit bet for 213x'));
 
-  // Clicking the row (non-button cell area) opens the inline canvas editor
+  // Clicking the far-right subtotal cell (index 3) opens the inline canvas editor
   const rowEl = posView.getByRole('button', { name: 'Edit line 213x' }).closest('tr');
   assert.ok(rowEl);
-  const subtotalCell = rowEl.querySelectorAll('td')[2];
+  const subtotalCell = rowEl.querySelectorAll('td')[3];
   assert.ok(subtotalCell);
   fireEvent.click(subtotalCell);
   assert.ok(posView.getByLabelText('Edit shorthand for 213x'));
   await assertZeroAxeViolations(posView.container);
   posView.unmount();
 
-  // SettlementModule: 4:30 PM on a Monday still shows 4 stations (S1..S4) + 3-up print container
-  const pmSettle = render(
+  // SettlementModule: Saturday (2026-12-05) renders OfficialDrawBoard with all 4 provinces (including Hậu Giang S4)
+  const satSettle = render(
     <SettlementModule
-      selectedDate="2026-12-07"
+      selectedDate="2026-12-05"
       selectedSession="PM_1630"
       sessionOrders={[]}
       windowResult={undefined}
@@ -268,12 +273,19 @@ test('PosModule breakdown removes +/- steppers, allows row-click canvas editing,
       onRolloverToEvening={() => {}}
     />
   );
-  assert.ok(pmSettle.getByLabelText('Station S4 name'));
-  assert.ok(pmSettle.getByRole('button', { name: /3-Up A4/i }));
-  assert.ok(pmSettle.container.querySelector('#printable-slip-3up'));
-  pmSettle.unmount();
+  assert.ok(satSettle.getByText(/Official XSMN Multi-Province Board/i));
+  assert.ok(satSettle.getAllByText(/Hậu Giang/i).length >= 1);
+  assert.ok(satSettle.getByRole('button', { name: /Live Watch/i }));
+  assert.ok(satSettle.getByRole('button', { name: /3-Up A4/i }));
+  assert.ok(satSettle.container.querySelector('#printable-slip-3up'));
+  fireEvent.click(satSettle.getByRole('button', { name: /Edit \/ Override/i }));
+  assert.ok(satSettle.getByLabelText('Station S4 name'));
+  fireEvent.change(satSettle.getByLabelText('Station S4 G.8 (2D)'), { target: { value: '73' } });
+  fireEvent.change(satSettle.getByLabelText('Station S4 G.7 (3D)'), { target: { value: '901' } });
+  assert.ok(satSettle.getAllByText('73-901').length >= 1);
+  satSettle.unmount();
 
-  // SettlementModule: 6:30 PM renders all 19 sequence slots without inner scroll clipping
+  // SettlementModule: 6:30 PM renders Official XSMB Board & all 19 sequence slots without inner scroll clipping
   const evSettle = render(
     <SettlementModule
       selectedDate="2026-12-07"
@@ -286,7 +298,8 @@ test('PosModule breakdown removes +/- steppers, allows row-click canvas editing,
       onRolloverToEvening={() => {}}
     />
   );
-  assert.ok(evSettle.getByText('19', { exact: true }));
-  assert.equal(evSettle.getAllByText('G.5', { exact: true }).length, 6);
+  assert.ok(evSettle.getByText(/Official XSMB Draw Board/i));
+  assert.ok(evSettle.getAllByText('19', { exact: true }).length >= 1);
+  assert.equal(evSettle.getAllByText('G.5', { exact: true }).length, 24);
   assert.equal(evSettle.container.querySelector('.max-h-56.overflow-y-auto'), null);
 });

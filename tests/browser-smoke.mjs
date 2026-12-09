@@ -77,8 +77,8 @@ try {
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   for (const label of [
     'POS & Orders',
-    'Allocation Monitor',
-    'Margin & Scenario Simulator',
+    'Limits & Split',
+    'Margin Simulator',
     'Results & Settle',
     'Cashflow & Ledger',
     'Customers & Settings',

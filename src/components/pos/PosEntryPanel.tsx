@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
   ChevronDown,
   Edit3,
+  HelpCircle,
+  Plus,
   RotateCcw,
   Search,
   Undo2,
@@ -16,14 +18,13 @@ import {
   FIN_POSTS,
   LanguageMode,
   OrderCurrency,
-  OrderLine,
   ParsedLineResult,
   PaymentMode,
   POST_LABELS,
   PostId,
   SessionId,
 } from '../../types/pos';
-import { bi, formatKHR, formatPostBadge } from '../../utils/formatters';
+import { bi, formatKHR } from '../../utils/formatters';
 import { BuyerSessionStats } from '../../utils/posSelectors';
 
 interface PosEntryPanelProps {
@@ -68,17 +69,14 @@ interface PosEntryPanelProps {
   onShorthandInputChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
   onShorthandKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onInsertTokenAtCursor: (snippet: string) => void;
+  onAddBatch: () => void;
+  canAddBatch: boolean;
+  draftValidCount: number;
   onLoadSample: () => void;
   onClearInput: () => void;
   canUndo: boolean;
   onUndo: () => void;
-  activeLines: OrderLine[];
-  parsedResults: ParsedLineResult[];
   parsedErrors: ParsedLineResult[];
-  pinnedMode: AllocationMode;
-  pinnedPosts: PostId[];
-  manualLinesOverride: boolean;
-  totalExpandedEntries: number;
 }
 
 export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
@@ -122,35 +120,64 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
   onShorthandInputChange,
   onShorthandKeyDown,
   onInsertTokenAtCursor,
+  onAddBatch,
+  canAddBatch,
+  draftValidCount,
   onLoadSample,
   onClearInput,
   canUndo,
   onUndo,
-  activeLines,
-  parsedResults,
   parsedErrors,
-  pinnedMode,
-  pinnedPosts,
-  manualLinesOverride,
-  totalExpandedEntries,
 }) => {
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onDocClick = (ev: MouseEvent) => {
+      if (helpRef.current && !helpRef.current.contains(ev.target as Node)) {
+        setHelpOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setHelpOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [helpOpen]);
+
+  const defaultBuyerPayLabel = selectedBuyer
+    ? selectedBuyer.role === 'WALK_IN'
+      ? bi('Cash', 'លុយសុទ្ធ', lang)
+      : selectedBuyer.role === 'AGENT'
+        ? bi('Credit', 'ជំពាក់', lang)
+        : selectedBuyer.defaultPaymentMode === 'CASH'
+          ? bi('Cash', 'លុយសុទ្ធ', lang)
+          : bi('Credit', 'ជំពាក់', lang)
+    : bi('Cash', 'លុយសុទ្ធ', lang);
+
   return (
-    <div className="ledger-card rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-        <h2 className="apple-display km-label text-[15px] font-semibold text-[var(--text-primary)]">
+    <div className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 shadow-xs space-y-5">
+      {/* Card Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
+        <h2 className="apple-display km-label text-lg font-bold text-slate-900 dark:text-[var(--text-primary)]">
           {editingOrderId
             ? `${bi('Editing Ticket', 'កែប្រែសំបុត្រ', lang)} #${editingOrderId}`
-            : bi('New Batch Ticket', 'បញ្ចូលកន្ទុយលេខជាបណ្តុំ', lang)}
+            : bi('Batch Ticket Entry', 'បញ្ចូលកន្ទុយលេខជាបណ្តុំ', lang)}
         </h2>
         <div className="flex items-center gap-2">
-          <span className="font-mono-digits text-[11px] text-[var(--text-muted)]">
+          <span className="font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
             {selectedDate} · {selectedSession === 'PM_1630' ? '4:30 PM' : '6:30 PM'}
           </span>
           {editingOrderId && (
             <button
               type="button"
               onClick={onCancelEdit}
-              className="apple-btn-press km-label min-h-[36px] inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)]"
+              className="apple-btn-press km-label h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{bi('Cancel', 'បោះបង់', lang)}</span>
@@ -160,7 +187,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
       </div>
 
       {rolloverSourceId && (
-        <div className="mt-3 flex items-center justify-between rounded-[6px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 text-xs font-medium text-[var(--status-success-fg)]">
+        <div className="flex items-center justify-between rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 text-xs font-medium text-[var(--status-success-fg)]">
           <span className="km-label">
             {bi('Rolling over balance from', 'បង្វិលសមតុល្យពីវិក្កយបត្រ', lang)} #{rolloverSourceId}
           </span>
@@ -174,111 +201,31 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
         </div>
       )}
 
-      {/* Target Posts Selector moved to top for rapid numpad/iPad entry */}
-      <div className="mt-3.5">
+      {/* SECTION 1 (Top Priority): Batch Textarea & Add Batch Action */}
+      <div>
+        {/* Toolbar Row */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="km-label text-[13px] font-medium text-[var(--text-secondary)]">
-            {bi('Target Posts', 'ជ្រើសរើសប៉ុស្តិ៍', lang)}{' '}
-            <span className="font-mono-digits text-[11px] text-[var(--text-muted)]">
-              ({targetMode === 'LO'
-                ? `Lo · 2D×${loSlot2D} / 3D×${loSlot3D}`
-                : `${selectedPosts.length} ${bi('active', 'សកម្ម', lang)}`})
-            </span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onSelectPresetPosts([...ABCD_POSTS])}
-              className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-            >
-              {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
-            </button>
-            {selectedSession === 'PM_1630' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onSelectPresetPosts([...FIN_POSTS])}
-                  className="apple-btn-press pos-compact-btn h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                >
-                  FIN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectPresetPosts([...sessionPosts])}
-                  className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                >
-                  {bi('All (7)', 'ទាំង ៧', lang)}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`grid gap-1.5 ${
-            selectedSession === 'PM_1630' ? 'grid-cols-4' : 'grid-cols-5'
-          }`}
-        >
-          {sessionPosts.map((post) => {
-            const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
-            return (
-              <button
-                key={post}
-                type="button"
-                onClick={() => onTogglePost(post)}
-                aria-pressed={active}
-                title={POST_LABELS[post].en}
-                className={`apple-btn-press km-label min-h-[46px] rounded-[6px] border px-2 text-base font-bold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {POST_LABELS[post].short}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={onToggleTargetLo}
-            aria-pressed={targetMode === 'LO'}
-            title={`Lo (ឡូ) · 2D×${loSlot2D} / 3D×${loSlot3D}`}
-            className={`apple-btn-press min-h-[46px] rounded-[6px] border px-2 text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight ${
-              targetMode === 'LO'
-                ? 'border-[#0F766E] bg-[#0F766E] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <span>Lo</span>
-            <span className="font-mono-digits text-[10px] opacity-85">
-              {loSlot2D}/{loSlot3D}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Shorthand Multi-Line Textarea + Docked Symbol Helper Bar */}
-      <div className="mt-4">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <label
             htmlFor="shorthand-batch-input"
-            className="km-label text-[13px] font-medium text-[var(--text-secondary)]"
+            className="km-label text-sm font-semibold text-slate-800 dark:text-slate-100"
           >
             {bi('Batch Shorthand Entry', 'បញ្ចូលលេខជាបណ្តុំ', lang)}
           </label>
+
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Segmented Currency Toggle */}
             <div
               title={bi('Default currency for plain numbers without $', 'រូបិយប័ណ្ណលំនាំដើមសម្រាប់លេខគ្មាន $', lang)}
-              className="inline-flex rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-[11px] font-semibold"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--surface-inset)] p-0.5 text-xs font-semibold"
             >
               <button
                 type="button"
                 aria-pressed={inputCurrency === 'KHR'}
                 onClick={() => onChangeInputCurrency('KHR')}
-                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
+                className={`apple-btn-press pos-compact-btn h-7 rounded-md px-2.5 transition-colors ${
                   inputCurrency === 'KHR'
-                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                    : 'text-[var(--text-secondary)]'
+                    ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 KHR ៛
@@ -287,45 +234,91 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                 type="button"
                 aria-pressed={inputCurrency === 'USD'}
                 onClick={() => onChangeInputCurrency('USD')}
-                className={`apple-btn-press pos-compact-btn h-7 rounded-[4px] px-2 ${
+                className={`apple-btn-press pos-compact-btn h-7 rounded-md px-2.5 transition-colors ${
                   inputCurrency === 'USD'
-                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                    : 'text-[var(--text-secondary)]'
+                    ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 USD $
               </button>
             </div>
 
+            {/* Compact Undo */}
             <button
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
               aria-label={bi('Undo last batch edit', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
               title={bi('Undo last edit (Ctrl/⌘ + Z)', 'ត្រឡប់ការកែចុងក្រោយ', lang)}
-              className="apple-btn-press pos-compact-btn km-label h-7 inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-45"
+              className="apple-btn-press pos-compact-btn km-label h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Undo2 className="h-3 w-3" aria-hidden="true" />
+              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{bi('Undo', 'ត្រឡប់', lang)}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onLoadSample}
-              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[#005bb5] dark:text-[#C9A86A]"
-            >
-              {bi('Sample', 'គំរូ', lang)}
-            </button>
+            {/* Clear Ghost Button */}
             <button
               type="button"
               onClick={onClearInput}
-              className="apple-btn-press pos-compact-btn km-label h-7 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)]"
+              className="apple-btn-press pos-compact-btn km-label h-8 rounded-lg px-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[var(--bg-subtle)] hover:text-slate-900 dark:hover:text-white"
             >
               {bi('Clear', 'សម្អាត', lang)}
             </button>
+
+            {/* Subtle ? Syntax Examples Popover */}
+            <div ref={helpRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setHelpOpen((o) => !o)}
+                aria-expanded={helpOpen}
+                aria-label={bi('Syntax examples', 'គំរូរបៀបវាយលេខ', lang)}
+                title={bi('Syntax examples & sample', 'គំរូរបៀបវាយលេខ', lang)}
+                className="apple-btn-press pos-compact-btn h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-slate-300 hover:border-[#0265DC] hover:text-[#0265DC]"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {helpOpen && (
+                <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-3 shadow-lg">
+                  <div className="km-label text-xs font-bold text-slate-900 dark:text-slate-100">
+                    {bi('Shorthand Examples', 'គំរូរបៀបវាយលេខ', lang)}
+                  </div>
+                  <ul className="mt-2 space-y-1 font-mono-digits text-xs text-slate-700 dark:text-slate-300">
+                    <li>
+                      <span className="font-semibold text-slate-900 dark:text-white">213x100B</span> ·{' '}
+                      <span className="km-label">{bi('Permute 6 combos on B', 'ត្រឡប់ ៦ គ្រាប់ ប៉ុស្តិ៍ B', lang)}</span>
+                    </li>
+                    <li>
+                      <span className="font-semibold text-slate-900 dark:text-white">888-500BCD</span> ·{' '}
+                      <span className="km-label">{bi('Specific posts BCD', 'កំណត់ប៉ុស្តិ៍ BCD', lang)}</span>
+                    </li>
+                    <li>
+                      <span className="font-semibold text-slate-900 dark:text-white">20~29-500</span> ·{' '}
+                      <span className="km-label">{bi('Sequence range', 'អូសលេខជាជួរ', lang)}</span>
+                    </li>
+                    <li>
+                      <span className="font-semibold text-slate-900 dark:text-white">68-500 lo</span> ·{' '}
+                      <span className="km-label">{bi('Lo all draws', 'ឡូគ្រប់រង្វាន់', lang)}</span>
+                    </li>
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLoadSample();
+                      setHelpOpen(false);
+                    }}
+                    className="apple-btn-press km-label mt-2.5 h-8 w-full rounded-lg border border-[#0265DC]/30 bg-[#0265DC]/8 text-xs font-semibold text-[#0265DC] hover:bg-[#0265DC]/15 dark:border-[#d4b170]/40 dark:bg-[#d4b170]/10 dark:text-[#d4b170]"
+                  >
+                    {bi('Load Sample Batch', 'បញ្ចូលគំរូ', lang)}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
+        {/* Textarea Box */}
         <textarea
           ref={textareaRef}
           id="shorthand-batch-input"
@@ -340,150 +333,64 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           aria-keyshortcuts="F2 Escape Control+Enter Meta+Enter"
           aria-describedby="pos-shortcut-hint"
           placeholder={`213x100B\n11-500A\n888-500BCD\n988x200CD\n542`}
-          className="font-mono-digits block w-full rounded-t-[6px] rounded-b-none border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-lg sm:text-xl font-bold tracking-wide leading-relaxed text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:bg-[var(--bg-surface)] focus:outline-none"
+          className="font-mono-digits block min-h-[160px] w-full rounded-t-xl rounded-b-none border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] p-3.5 text-lg leading-relaxed tracking-wide font-semibold text-slate-900 dark:text-[var(--text-primary)] placeholder:text-slate-400 focus:border-[#0265DC] focus:ring-2 focus:ring-blue-500/15 focus:outline-none"
         />
 
-        {/* Seamlessly Docked Symbol Helper Bar */}
-        <div className="rounded-b-[6px] border border-t-0 border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                { label: '000', insert: '000', hint: 'Fast 000' },
-                { label: 'x (Perm)', insert: 'x', hint: 'Expand permutations (/ or *)' },
-                { label: '- (Bet)', insert: '-', hint: 'Number-Bet separator' },
-                { label: '~ (Seq)', insert: '~', hint: 'Sequence e.g. 20~29-500' },
-                { label: '$', insert: '$', hint: 'USD unit bet' },
-              ].map((btn) => (
-                <button
-                  key={btn.label}
-                  type="button"
-                  title={btn.hint}
-                  onClick={() => onInsertTokenAtCursor(btn.insert)}
-                  className="apple-btn-press pos-compact-btn h-7 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-digits text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-            <span id="pos-shortcut-hint" className="km-label text-[11px] font-mono-digits text-[var(--text-muted)]">
-              {bi(
-                'F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter issue',
-                'F2 ចូលវាយ · Esc ចេញ · / ឬ * → x · Ctrl/⌘ + Enter ចេញវិក្កយបត្រ',
-                lang
-              )}
-            </span>
+        {/* Attached Action Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-x border-b border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--surface-inset)] px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { label: '000', insert: '000', hint: bi('Fast 000', 'វាយ 000 រហ័ស', lang) },
+              { label: 'x', insert: 'x', hint: bi('Expand permutations (/ or *)', 'ត្រឡប់លេខ (/ ឬ *)', lang) },
+              { label: '-', insert: '-', hint: bi('Number-Bet separator', 'សញ្ញាបំបែកលេខ និងទឹកប្រាក់', lang) },
+              { label: '~', insert: '~', hint: bi('Sequence e.g. 20~29-500', 'អូសលេខជាជួរ ឧ. 20~29-500', lang) },
+              { label: '$', insert: '$', hint: bi('USD unit bet', 'ទឹកប្រាក់ជាដុល្លារ ($)', lang) },
+            ].map((btn) => (
+              <button
+                key={btn.label}
+                type="button"
+                title={btn.hint}
+                onClick={() => onInsertTokenAtCursor(btn.insert)}
+                className="apple-btn-press pos-compact-btn h-8 min-w-[34px] rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2.5 font-mono-digits text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[var(--bg-subtle)] hover:border-slate-300"
+              >
+                {btn.label}
+              </button>
+            ))}
           </div>
-        </div>
 
-        {/* Live Validation & Pinned Posts Status Bar */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-mono-digits">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="km-label font-semibold text-[var(--status-success-fg)]">
-              {activeLines.length} {bi(activeLines.length === 1 ? 'valid line' : 'valid lines', 'ជួរត្រឹមត្រូវ', lang)}
-            </span>
-            {parsedErrors.length > 0 && !manualLinesOverride && (
-              <span className="km-label font-semibold text-[var(--status-danger-fg)]">
-                {parsedErrors.length} {bi('invalid', 'ខុសទម្រង់', lang)}
-              </span>
-            )}
-            <span className="km-label text-[var(--text-muted)]">
-              {totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
-            </span>
-          </div>
-          <span className="km-label rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-            {bi('Pin Posts', 'ប៉ុស្តិ៍ជាប់', lang)}:{' '}
-            {pinnedMode === 'LO'
-              ? `Lo (2D×${loSlot2D}/3D×${loSlot3D})`
-              : pinnedPosts.map(formatPostBadge).join('') || '—'}
-          </span>
-        </div>
-
-        {/* Inline Per-Line Parse Preview & Line-Level Errors */}
-        {parsedResults.length > 0 && !manualLinesOverride && (
-          <div
-            aria-label={bi('Inline line-by-line parse preview', 'ការមើលលទ្ធផលបំបែកតាមជួរ', lang)}
-            aria-live="polite"
-            className="mt-2 max-h-44 overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] divide-y divide-[var(--border-hairline)] text-xs"
+          <button
+            type="button"
+            onClick={onAddBatch}
+            disabled={!canAddBatch}
+            aria-label={bi('Add batch to ticket summary', 'បន្ថែមចូលសង្ខេបសំបុត្រ', lang)}
+            className="h-9 rounded-lg bg-[#0265DC] hover:bg-[#0052B4] px-4 text-sm font-semibold text-white inline-flex items-center gap-1.5 shadow-xs active:scale-[0.98] transition-all disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-400"
           >
-            {parsedResults.map((res) => {
-              if (res.isHeaderOnly) {
-                return (
-                  <div
-                    key={`prev_${res.lineNumber}`}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-[var(--text-muted)]"
-                  >
-                    <span className="font-mono-digits">
-                      L{res.lineNumber} · {res.rawLine}
-                    </span>
-                    <span className="km-label status-badge">
-                      {res.headerPosts
-                        ? `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: ${res.headerPosts.map(formatPostBadge).join('')}`
-                        : `${bi('Post Pin', 'ប៉ុស្តិ៍ជាប់', lang)}: Lo`}
-                    </span>
-                  </div>
-                );
-              }
-              if (res.error) {
-                return (
-                  <div
-                    key={`prev_${res.lineNumber}`}
-                    role="alert"
-                    className="flex flex-wrap items-start justify-between gap-2 bg-[var(--status-danger-bg)] px-2.5 py-1.5 text-[var(--status-danger-fg)]"
-                  >
-                    <span className="font-mono-digits font-semibold">
-                      {bi('Line', 'ជួរ', lang)} {res.lineNumber} (“{res.rawLine}”)
-                    </span>
-                    <span className="km-label font-medium">{res.error}</span>
-                  </div>
-                );
-              }
-              if (!res.line) return null;
-              const line = res.line;
-              const slots =
-                line.allocationMode === 'LO'
-                  ? line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)
-                  : line.posts.length;
-              const qty = line.expandedNumbers.length * slots;
-              const amtLabel =
-                line.currency === 'USD'
-                  ? `${line.originalAmount}$`
-                  : `${line.originalAmount.toLocaleString('en-US')}៛`;
-              const channelLabel =
-                line.allocationMode === 'LO'
-                  ? `Lo ${line.skuTier === 'TIER_3' ? '3D' : '2D'}×${slots}`
-                  : line.posts.map(formatPostBadge).join('') || '—';
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="km-label">
+              {bi('Add Batch', 'បន្ថែម', lang)}
+              {draftValidCount > 0 ? ` (${draftValidCount})` : ''}
+            </span>
+          </button>
+        </div>
 
-              return (
-                <div
-                  key={`prev_${res.lineNumber}`}
-                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 text-[11px]"
-                >
-                  <div className="flex items-center gap-2 font-mono-digits">
-                    <span className="text-[var(--text-muted)]">L{res.lineNumber}</span>
-                    <span className="font-medium text-[var(--text-primary)]">{line.normalizedCode}</span>
-                    <span className="text-[var(--text-muted)]">
-                      {line.expandedNumbers.length}×{slots} ({qty} {bi('bets', 'ក្បាល', lang)})
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 font-mono-digits">
-                    <span className="text-[var(--text-secondary)]">
-                      {amtLabel} · {channelLabel}
-                    </span>
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {formatKHR(line.lineGrossKHR)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {/* Shortcut Hint Line */}
+        <p
+          id="pos-shortcut-hint"
+          className="km-label mt-1.5 text-[11px] font-mono-digits text-slate-500 dark:text-slate-400"
+        >
+          {bi(
+            'F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter add to ticket',
+            'F2 ចូលវាយ · Esc ចេញ · / ឬ * → x · Ctrl/⌘ + Enter បន្ថែមចូលសំបុត្រ',
+            lang
+          )}
+        </p>
 
-        {parsedErrors.length > 0 && manualLinesOverride && (
+        {/* Per-Line Syntax Error Alerts Only (old valid L1..L5 preview removed) */}
+        {parsedErrors.length > 0 && (
           <div
             role="alert"
             aria-live="assertive"
-            className="mt-2 rounded-[6px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs text-[var(--status-danger-fg)] space-y-1"
+            className="mt-2.5 space-y-1 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-fg)]"
           >
             {parsedErrors.map((err) => (
               <div key={err.lineNumber} className="font-medium">
@@ -497,7 +404,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           <div className="mt-3">
             <label
               htmlFor="edit-revision-reason"
-              className="km-label mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+              className="km-label mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300"
             >
               {bi('Revision Note (Audit Trail)', 'មូលហេតុនៃការកែប្រែ', lang)}
             </label>
@@ -507,25 +414,24 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
               value={editReason}
               onChange={(e) => onChangeEditReason(e.target.value)}
               placeholder={bi('e.g. Buyer adjusted bet or post', 'ឧ. អតិថិជនកែទឹកប្រាក់ ឬប៉ុស្តិ៍', lang)}
-              className="h-10 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[13px] text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+              className="h-10 w-full rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-sm text-slate-900 dark:text-[var(--text-primary)] focus:border-[#0265DC] focus:bg-white dark:focus:bg-[var(--bg-surface)] focus:outline-none"
             />
           </div>
         )}
       </div>
 
-      {/* Buyer / Agent & Payment Mode */}
-      <div className="mt-4 space-y-3 border-t border-[var(--border-hairline)] pt-3.5">
+      {/* SECTION 2 (Middle): Customer / Agent & Payment Mode */}
+      <div className="space-y-3.5 border-t border-slate-200 dark:border-[var(--border-hairline)] pt-4">
+        {/* Customer / Agent Row */}
         <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <label
-              htmlFor="pos-buyer-combobox"
-              className="km-label text-[13px] font-medium text-[var(--text-secondary)]"
-            >
-              {bi('Buyer / Agent', 'អតិថិជន / ភ្នាក់ងារ', lang)}
-            </label>
-          </div>
+          <label
+            htmlFor="pos-buyer-combobox"
+            className="km-label mb-1.5 block text-sm font-semibold text-slate-800 dark:text-slate-100"
+          >
+            {bi('Customer / Agent', 'អតិថិជន / ភ្នាក់ងារ', lang)}
+          </label>
 
-          <div className="flex items-stretch gap-1.5">
+          <div className="flex items-stretch gap-2">
             <div ref={buyerComboRef} className="relative min-w-0 flex-1">
               <button
                 id="pos-buyer-combobox"
@@ -533,19 +439,26 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                 aria-expanded={buyerComboOpen}
                 aria-haspopup="listbox"
                 onClick={onToggleBuyerCombo}
-                className="min-h-[42px] w-full flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-left text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--focus-ring)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-10 w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-3 text-left text-sm font-medium text-slate-900 dark:text-[var(--text-primary)] hover:border-slate-300 focus:border-[#0265DC] focus:outline-none"
               >
-                <span className="min-w-0 flex-1 km-label">
-                  {selectedBuyer ? selectedBuyer.name : bi('Select Buyer / Agent', 'ជ្រើសរើសអតិថិជន', lang)}
+                <span className="min-w-0 flex-1 truncate km-label">
+                  {selectedBuyer
+                    ? selectedBuyer.name.includes('%)')
+                      ? selectedBuyer.name
+                      : `${selectedBuyer.name} (${selectedBuyer.discountPercent}%)`
+                    : bi('Select Customer / Agent', 'ជ្រើសរើសអតិថិជន', lang)}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
               </button>
 
               {buyerComboOpen && (
-                <div className="absolute left-0 right-0 z-40 mt-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-lg overflow-hidden">
-                  <div className="border-b border-[var(--border-hairline)] p-2">
+                <div className="absolute left-0 right-0 z-40 mt-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] shadow-lg overflow-hidden">
+                  <div className="border-b border-slate-200 dark:border-[var(--border-hairline)] p-2">
                     <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+                      <Search
+                        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                        aria-hidden="true"
+                      />
                       <input
                         type="text"
                         autoFocus
@@ -561,17 +474,17 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                         }}
                         aria-label={bi('Search customer name, phone, or code', 'ស្វែងរកឈ្មោះ ឬលេខទូរស័ព្ទអតិថិជន', lang)}
                         placeholder={bi('Search name, phone, or code...', 'ស្វែងរកឈ្មោះ លេខទូរស័ព្ទ ឬកូដ...', lang)}
-                        className="h-9 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-3 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                        className="h-9 w-full rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] pl-8 pr-3 text-xs text-slate-900 dark:text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
                       />
                     </div>
                   </div>
 
                   <ul
                     role="listbox"
-                    className="max-h-60 overflow-y-auto divide-y divide-[var(--border-hairline)] p-1"
+                    className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-[var(--border-hairline)] p-1"
                   >
                     {filteredBuyers.length === 0 ? (
-                      <li className="km-label px-3 py-3 text-center text-xs text-[var(--text-muted)]">
+                      <li className="km-label px-3 py-3 text-center text-xs text-slate-500">
                         {bi('No matching buyer found', 'រកមិនឃើញអតិថិជនត្រូវនឹងការស្វែងរកទេ', lang)}
                       </li>
                     ) : (
@@ -584,27 +497,31 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                               role="option"
                               aria-selected={isSelected}
                               onClick={() => onSelectBuyer(b.id)}
-                              className={`w-full min-h-[42px] rounded-[5px] px-2.5 py-2 text-left transition-colors flex items-start justify-between gap-2 ${
+                              className={`w-full min-h-[42px] rounded-lg px-2.5 py-2 text-left transition-colors flex items-start justify-between gap-2 ${
                                 isSelected
-                                  ? 'bg-[#0066cc]/12 text-[#005bb5] dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                                  : 'hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                                  ? 'bg-[#0265DC]/10 text-[#0265DC] dark:bg-[rgba(212,177,112,0.14)] dark:text-[#d4b170]'
+                                  : 'hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)] text-slate-900 dark:text-[var(--text-primary)]'
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="text-[13px] font-medium leading-snug break-words">
+                                <div className="text-[13px] font-semibold leading-snug break-words">
                                   {b.name}
                                 </div>
-                                <div className="mt-0.5 font-mono-digits text-[11px] text-[var(--text-muted)]">
+                                <div className="mt-0.5 font-mono-digits text-[11px] text-slate-500 dark:text-slate-400">
                                   {b.role === 'AGENT'
                                     ? bi('Agent', 'ភ្នាក់ងារ', lang)
                                     : b.role === 'VIP'
-                                    ? 'VIP'
-                                    : bi('Walk-in', 'អតិថិជនទូទៅ', lang)}
-                                  {b.phone ? ` · ${b.phone}` : ''} · {bi('Disc', 'កាត់ទឹក', lang)} {b.discountPercent}%
+                                      ? 'VIP'
+                                      : bi('Walk-in', 'អតិថិជនទូទៅ', lang)}
+                                  {b.phone ? ` · ${b.phone}` : ''} · {bi('Disc', 'កាត់ទឹក', lang)}{' '}
+                                  {b.discountPercent}%
                                 </div>
                               </div>
                               {isSelected && (
-                                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#005bb5] dark:text-[#C9A86A]" aria-hidden="true" />
+                                <Check
+                                  className="mt-0.5 h-4 w-4 shrink-0 text-[#0265DC] dark:text-[#d4b170]"
+                                  aria-hidden="true"
+                                />
                               )}
                             </button>
                           </li>
@@ -622,136 +539,221 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
               disabled={!selectedBuyer}
               aria-label={bi('Edit selected customer', 'កែប្រែអតិថិជនដែលបានជ្រើស', lang)}
               title={bi('Edit selected customer', 'កែប្រែអតិថិជនដែលបានជ្រើស', lang)}
-              className="apple-btn-press min-h-[42px] w-[42px] shrink-0 inline-flex items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] disabled:opacity-50"
+              className="apple-btn-press h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-slate-300 hover:border-[#0265DC] hover:text-[#0265DC] disabled:opacity-45"
             >
-              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Edit3 className="h-4 w-4" aria-hidden="true" />
             </button>
+
             <button
               type="button"
               onClick={onAddNewBuyer}
               aria-label={bi('Add new customer', 'បន្ថែមអតិថិជនថ្មី', lang)}
               title={bi('Add new buyer or agent', 'បន្ថែមអតិថិជន ឬភ្នាក់ងារថ្មី', lang)}
-              className="apple-btn-primary km-label min-h-[42px] shrink-0 inline-flex items-center justify-center gap-1 px-3 text-xs font-semibold whitespace-nowrap"
+              className="apple-btn-press km-label h-10 shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0265DC] hover:bg-[#0052B4] px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-xs transition-colors"
             >
               <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('New', 'ថ្មី', lang)}</span>
+              <span>{bi('+ New', '+ ថ្មី', lang)}</span>
             </button>
           </div>
         </div>
 
-        {/* Segmented Payment Mode */}
+        {/* Payment Status Row */}
         <div>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="km-label text-[13px] font-medium text-[var(--text-secondary)]">
-              {bi('Payment Mode', 'ការទូទាត់', lang)}
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="km-label text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {bi('Payment', 'ការទូទាត់', lang)}
             </span>
-            {selectedBuyer && (
-              <span className="km-label text-[11px] font-medium text-[var(--text-muted)]">
-                {bi('Default', 'លំនាំដើម', lang)}:{' '}
-                {selectedBuyer.role === 'WALK_IN'
-                  ? bi('Cash', 'លុយសុទ្ធ', lang)
-                  : selectedBuyer.role === 'AGENT'
-                  ? bi('Credit', 'ជំពាក់', lang)
-                  : selectedBuyer.defaultPaymentMode === 'CASH'
-                  ? bi('Cash', 'លុយសុទ្ធ', lang)
-                  : bi('Credit', 'ជំពាក់', lang)}
-              </span>
-            )}
+            <span className="km-label text-xs text-slate-500 dark:text-slate-400">
+              {bi('Default', 'លំនាំដើម', lang)}: {defaultBuyerPayLabel}
+            </span>
           </div>
-          <div className="grid grid-cols-2 gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5">
+
+          <div className="grid min-h-[40px] grid-cols-2 gap-1 rounded-xl bg-slate-100 dark:bg-[var(--surface-inset)] p-1">
             <button
               type="button"
               onClick={() => onChangePaymentMode('CASH')}
               aria-pressed={paymentMode === 'CASH'}
-              className={`apple-btn-press km-label min-h-[38px] rounded-[5px] px-3 text-xs font-semibold whitespace-nowrap ${
+              className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs whitespace-nowrap transition-all ${
                 paymentMode === 'CASH'
-                  ? 'bg-[#0F766E] text-white'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[#0F766E] text-white font-semibold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 font-medium hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {bi('Cash Paid', 'បង់លុយ', lang)}
+              {bi('Paid', 'បង់លុយ', lang)}
             </button>
             <button
               type="button"
               onClick={() => onChangePaymentMode('CREDIT')}
               aria-pressed={paymentMode === 'CREDIT'}
-              className={`apple-btn-press km-label min-h-[38px] rounded-[5px] px-3 text-xs font-semibold whitespace-nowrap ${
+              className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs whitespace-nowrap transition-all ${
                 paymentMode === 'CREDIT'
-                  ? 'bg-[#b45309] text-white'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[#B45309] text-white font-semibold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 font-medium hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {bi('Credit', 'ជំពាក់', lang)}
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Budget Cap Progress Meter */}
-      {selectedBuyer && selectedBuyer.sessionBudgetLimitKHR !== null && (
-        <div
-          className={`mt-3.5 rounded-[6px] border p-3 ${
-            buyerSessionStats.overByKHR > 0
-              ? 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="km-label font-medium text-[var(--text-primary)]">
-              {bi('Session Budget Cap', 'កម្រិតថវិកាវគ្គ', lang)}
-            </span>
-            <span className="font-mono-digits font-semibold text-[var(--text-primary)]">
-              {formatKHR(buyerSessionStats.projectedTotalKHR)} /{' '}
-              {formatKHR(selectedBuyer.sessionBudgetLimitKHR)}
-            </span>
-          </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-[3px] bg-[var(--surface-inset)]">
-            <div
-              className={`h-full transition-all ${
-                buyerSessionStats.overByKHR > 0
-                  ? 'bg-[#DC2626]'
-                  : budgetPct >= 80
-                  ? 'bg-[#D97706]'
-                  : 'bg-[#1F8F7A]'
-              }`}
-              style={{ width: `${budgetPct}%` }}
-            />
-          </div>
-          <div className="km-label mt-1.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-            {bi('Prior', 'ចាស់', lang)}: {formatKHR(buyerSessionStats.alreadySpentKHR)} ·{' '}
-            {bi('Remaining', 'នៅសល់', lang)}: {formatKHR(buyerSessionStats.remainingBeforeDraftKHR)}
-          </div>
+        {/* Budget Cap Progress Meter (shown only if customer has cap) */}
+        {selectedBuyer && selectedBuyer.sessionBudgetLimitKHR !== null && (
+          <div
+            className={`rounded-xl border p-3 ${
+              buyerSessionStats.overByKHR > 0
+                ? 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]'
+                : 'border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="km-label font-semibold text-slate-900 dark:text-slate-100">
+                {bi('Session Budget Cap', 'កម្រិតថវិកាវគ្គ', lang)}
+              </span>
+              <span className="font-mono-digits font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                {formatKHR(buyerSessionStats.projectedTotalKHR)} /{' '}
+                {formatKHR(selectedBuyer.sessionBudgetLimitKHR)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+              <div
+                className={`h-full transition-all ${
+                  buyerSessionStats.overByKHR > 0
+                    ? 'bg-[#DC2626]'
+                    : budgetPct >= 80
+                      ? 'bg-[#D97706]'
+                      : 'bg-[#0D9488]'
+                }`}
+                style={{ width: `${budgetPct}%` }}
+              />
+            </div>
+            <div className="km-label mt-1.5 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
+              {bi('Prior', 'ចាស់', lang)}: {formatKHR(buyerSessionStats.alreadySpentKHR)} ·{' '}
+              {bi('Remaining', 'នៅសល់', lang)}: {formatKHR(buyerSessionStats.remainingBeforeDraftKHR)}
+            </div>
 
-          {buyerSessionStats.overByKHR > 0 && (
-            <div className="mt-2.5 space-y-2 border-t border-[var(--status-danger-border)] pt-2">
-              <div className="km-label flex items-center gap-1.5 text-xs font-semibold text-[var(--status-danger-fg)]">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {bi('Exceeds cap by', 'លើសកម្រិតថវិកាចំនួន', lang)} {formatKHR(buyerSessionStats.overByKHR)}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={onCapToRemainingBudget}
-                  className="apple-btn-press km-label min-h-[38px] rounded-[6px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#b91c1c]"
-                >
-                  {bi('Cap to Remaining', 'កាត់ត្រឹមសល់', lang)} ({formatKHR(buyerSessionStats.remainingBeforeDraftKHR)})
-                </button>
-                {selectedBuyer.allowCreditOverflow && paymentMode !== 'CREDIT' && (
+            {buyerSessionStats.overByKHR > 0 && (
+              <div className="mt-2.5 space-y-2 border-t border-[var(--status-danger-border)] pt-2">
+                <div className="km-label flex items-center gap-1.5 text-xs font-semibold text-[var(--status-danger-fg)]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {bi('Exceeds cap by', 'លើសកម្រិតថវិកាចំនួន', lang)}{' '}
+                    {formatKHR(buyerSessionStats.overByKHR)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    onClick={onMoveOverflowToCredit}
-                    className="apple-btn-press km-label min-h-[38px] rounded-[6px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-2.5 text-xs font-semibold text-[var(--status-warning-fg)]"
+                    onClick={onCapToRemainingBudget}
+                    className="apple-btn-press km-label h-9 rounded-lg bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c]"
                   >
-                    {bi('Move to Credit', 'ប្តូរទៅជំពាក់', lang)}
+                    {bi('Cap to Remaining', 'កាត់ត្រឹមសល់', lang)} (
+                    {formatKHR(buyerSessionStats.remainingBeforeDraftKHR)})
                   </button>
-                )}
+                  {selectedBuyer.allowCreditOverflow && paymentMode !== 'CREDIT' && (
+                    <button
+                      type="button"
+                      onClick={onMoveOverflowToCredit}
+                      className="apple-btn-press km-label h-9 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 text-xs font-semibold text-[var(--status-warning-fg)]"
+                    >
+                      {bi('Move to Credit', 'ប្តូរទៅជំពាក់', lang)}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 3 (Bottom): Batch Post Preset Selector */}
+      <div className="border-t border-slate-200 dark:border-[var(--border-hairline)] pt-4">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="km-label text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {bi('Target Posts', 'ជ្រើសរើសប៉ុស្តិ៍', lang)}
+            </span>
+            <span className="km-label font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+              (
+              {targetMode === 'LO'
+                ? `Lo ${loSlot2D}/${loSlot3D}`
+                : `${selectedPosts.length} ${bi('active', 'សកម្ម', lang)}`}
+              )
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSelectPresetPosts([...ABCD_POSTS])}
+              className="apple-btn-press pos-compact-btn h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
+            >
+              {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
+            </button>
+            {selectedSession === 'PM_1630' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectPresetPosts([...FIN_POSTS])}
+                  className="apple-btn-press pos-compact-btn h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
+                >
+                  FIN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPresetPosts([...sessionPosts])}
+                  className="apple-btn-press pos-compact-btn km-label h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
+                >
+                  {bi('All (7)', 'ទាំង ៧', lang)}
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* 4x2 Post Button Grid */}
+        <div
+          className={`grid gap-2 ${
+            selectedSession === 'PM_1630' ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
+        >
+          {sessionPosts.map((post) => {
+            const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
+            return (
+              <button
+                key={post}
+                type="button"
+                onClick={() => onTogglePost(post)}
+                aria-pressed={active}
+                title={bi(POST_LABELS[post].en, POST_LABELS[post].km, lang)}
+                className={`apple-btn-press km-label h-11 rounded-xl border text-base font-bold whitespace-nowrap transition-all ${
+                  active
+                    ? 'border-[#0265DC] bg-[#0265DC] text-white shadow-xs dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.18)] dark:text-[#d4b170]'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                {POST_LABELS[post].short}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={onToggleTargetLo}
+            aria-pressed={targetMode === 'LO'}
+            title={`${bi('Lo', 'ឡូ', lang)} · 2D×${loSlot2D} / 3D×${loSlot3D}`}
+            className={`apple-btn-press h-11 rounded-xl border text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight transition-all ${
+              targetMode === 'LO'
+                ? 'border-[#0265DC] bg-[#0265DC] text-white shadow-xs dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.18)] dark:text-[#d4b170]'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <span>Lo</span>
+            <span className="font-mono-digits text-[10px] leading-none">
+              {loSlot2D}/{loSlot3D}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

@@ -6,6 +6,8 @@ interface AccessibleModalProps {
   /** id of the element that titles the dialog (aria-labelledby). */
   labelledBy: string;
   maxWidthClass?: string;
+  /** Optional CSS selector to focus when modal closes instead of previouslyFocused. */
+  restoreFocusSelector?: string;
   children: React.ReactNode;
 }
 
@@ -22,11 +24,14 @@ export function AccessibleModal({
   onClose,
   labelledBy,
   maxWidthClass = 'max-w-lg',
+  restoreFocusSelector,
   children,
 }: AccessibleModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const restoreSelectorRef = useRef(restoreFocusSelector);
+  restoreSelectorRef.current = restoreFocusSelector;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,7 +82,17 @@ export function AccessibleModal({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      const customTarget = restoreSelectorRef.current
+        ? document.querySelector<HTMLElement>(restoreSelectorRef.current)
+        : null;
+      if (customTarget && !(customTarget as HTMLButtonElement).disabled) {
+        customTarget.focus();
+      } else if (
+        previouslyFocused?.isConnected &&
+        !(previouslyFocused as HTMLButtonElement).disabled
+      ) {
+        previouslyFocused.focus();
+      }
     };
   }, [isOpen]);
 

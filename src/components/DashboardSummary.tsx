@@ -118,9 +118,9 @@ export function DashboardSummary({
       <dl className="kpi-rail">
         {kpis.map((kpi) => (
           <div key={kpi.id} className={`kpi-card flex flex-col justify-between ${kpi.hero ? 'kpi-card--hero' : 'kpi-card--bento'}`}>
-            <div>
-              <dt className="km-label text-[12px] font-medium text-[var(--text-secondary)]">{kpi.label}</dt>
-              <dd className="m-0">
+            <dt className="km-label text-[12px] font-medium text-[var(--text-secondary)]">{kpi.label}</dt>
+            <dd className="m-0 flex flex-1 flex-col justify-between">
+              <div>
                 <div
                   className={`kpi-value mt-1 ${kpi.hero ? 'text-[26px]' : 'text-[18px]'} ${
                     kpi.tone === 'positive'
@@ -135,36 +135,36 @@ export function DashboardSummary({
                 {kpi.sub && (
                   <div className="km-label mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">{kpi.sub}</div>
                 )}
-              </dd>
-            </div>
-
-            {kpi.hero ? (
-              <div className="mt-2.5">
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
-                  <div
-                    className="bg-[#1F8F7A] transition-all duration-300"
-                    style={{ width: `${cashPct}%` }}
-                  />
-                  <div
-                    className="bg-[#D97706] transition-all duration-300"
-                    style={{ width: `${creditPct}%` }}
-                  />
-                </div>
-                <div className="km-label mt-1 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
-                  <span>{bi('Cash', 'លុយសុទ្ធ', lang)} {cashPct}%</span>
-                  <span>{bi('Credit', 'ជំពាក់', lang)} {creditPct}%</span>
-                </div>
               </div>
-            ) : (
-              kpi.barPct !== undefined && (
-                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${barColor(kpi.barTone)}`}
-                    style={{ width: `${kpi.barPct}%` }}
-                  />
+
+              {kpi.hero ? (
+                <div className="mt-2.5">
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
+                    <div
+                      className="bg-[#1F8F7A] transition-all duration-300"
+                      style={{ width: `${cashPct}%` }}
+                    />
+                    <div
+                      className="bg-[#D97706] transition-all duration-300"
+                      style={{ width: `${creditPct}%` }}
+                    />
+                  </div>
+                  <div className="km-label mt-1 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
+                    <span>{bi('Cash', 'លុយសុទ្ធ', lang)} {cashPct}%</span>
+                    <span>{bi('Credit', 'ជំពាក់', lang)} {creditPct}%</span>
+                  </div>
                 </div>
-              )
-            )}
+              ) : (
+                kpi.barPct !== undefined && (
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-inset)]" aria-hidden="true">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${barColor(kpi.barTone)}`}
+                      style={{ width: `${kpi.barPct}%` }}
+                    />
+                  </div>
+                )
+              )}
+            </dd>
           </div>
         ))}
       </dl>

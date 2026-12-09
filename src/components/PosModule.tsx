@@ -1,17 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { AccessibleModal } from './AccessibleModal';
 import { BuyerEditorModal } from './BuyerEditorModal';
 import { PosBreakdownPanel } from './pos/PosBreakdownPanel';
 import { PosEntryPanel } from './pos/PosEntryPanel';
 import { PosOrdersLedger } from './pos/PosOrdersLedger';
+import { RevisionHistoryModal } from './pos/RevisionHistoryModal';
+import { usePosCheckoutDraft } from '../hooks/usePosCheckoutDraft';
 import { CheckoutSubmissionGate } from '../services/checkoutSubmissionGate';
-import {
-  checkoutDraftKey,
-  clearCheckoutDraft,
-  loadCheckoutDraft,
-  saveCheckoutDraft,
-} from '../services/checkoutDraft';
 import type { PosDraftPrefill } from '../services/ledgerDataApi';
 import {
   ABCD_POSTS,
@@ -27,7 +21,7 @@ import {
   PostId,
   SessionId,
 } from '../types/pos';
-import { bi, formatKHR, formatTimeShort } from '../utils/formatters';
+import { bi } from '../utils/formatters';
 import {
   computeBatchBreakdownTotals,
   filterBuyers,
@@ -54,6 +48,7 @@ interface PosSnapshot {
   rawText: string;
   selectedPosts: PostId[];
   targetMode: AllocationMode;
+  stagedLines: OrderLine[];
   manualLinesOverride: OrderLine[] | null;
 }
 
@@ -75,6 +70,7 @@ interface PosModuleProps {
     rolloverFromOrderId?: string;
   }) => BatchOrder;
   onVoidOrder: (orderId: string, reason: string) => void;
+  onQuickMarkPaid?: (order: BatchOrder) => void;
   onViewInvoice: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
 }
@@ -91,10 +87,12 @@ function snapshotsEqual(a: PosSnapshot, b: PosSnapshot): boolean {
   if (
     a.rawText !== b.rawText ||
     a.targetMode !== b.targetMode ||
-    a.selectedPosts.join(',') !== b.selectedPosts.join(',')
+    a.selectedPosts.join(',') !== b.selectedPosts.join(',') ||
+    a.stagedLines.length !== b.stagedLines.length
   ) {
     return false;
   }
+  if (JSON.stringify(a.stagedLines) !== JSON.stringify(b.stagedLines)) return false;
   if (a.manualLinesOverride === b.manualLinesOverride) return true;
   if (!a.manualLinesOverride || !b.manualLinesOverride) return false;
   if (a.manualLinesOverride.length !== b.manualLinesOverride.length) return false;
@@ -112,6 +110,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onClearPrefill,
   onSaveOrder,
   onVoidOrder,
+  onQuickMarkPaid,
   onViewInvoice,
   onSaveBuyer,
 }) => {
@@ -147,11 +146,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editReason, setEditReason] = useState<string>('');
   const [rolloverSourceId, setRolloverSourceId] = useState<string | undefined>(undefined);
+  const [stagedLines, setStagedLines] = useState<OrderLine[]>([]);
+  const batchSeqRef = useRef<number>(1);
   const [manualLinesOverride, setManualLinesOverride] = useState<OrderLine[] | null>(null);
   const [expandedLineIds, setExpandedLineIds] = useState<Record<string, boolean>>({});
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
   const [mobilePane, setMobilePane] = useState<'ENTRY' | 'BREAKDOWN'>('ENTRY');
-  const [restoredDraftScope, setRestoredDraftScope] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -171,13 +171,46 @@ export const PosModule: React.FC<PosModuleProps> = ({
     });
   }, []);
 
-  const lastRestoredScope = useRef<string | null>(null);
-  const pendingSubmissionRef = useRef<{
-    scopeKey: string;
-    submittedOrderId: string;
-    submittedOrderCreatedAt: string;
-  } | null>(null);
-  const checkoutScopeKey = checkoutDraftKey(selectedDate, selectedSession);
+  const handleRestoreDraftState = useCallback(
+    (state: {
+      selectedBuyerId: string;
+      selectedPosts: PostId[];
+      targetMode: AllocationMode;
+      inputCurrency: OrderCurrency;
+      rawText: string;
+      paymentMode: PaymentMode;
+      rolloverSourceId: string | undefined;
+    }) => {
+      setSelectedBuyerId(state.selectedBuyerId);
+      setSelectedPosts(state.selectedPosts);
+      setTargetMode(state.targetMode);
+      setInputCurrency(state.inputCurrency);
+      setRawText(state.rawText);
+      setPaymentMode(state.paymentMode);
+      setRolloverSourceId(state.rolloverSourceId);
+      setUndoStack([]);
+    },
+    []
+  );
+
+  const { recordSubmittedRecoveryMarker } = usePosCheckoutDraft({
+    selectedDate,
+    selectedSession,
+    buyers,
+    sessionOrders,
+    lang,
+    defaultSampleInput: DEFAULT_SAMPLE_INPUT,
+    editingOrderId,
+    selectedBuyerId,
+    selectedPosts,
+    targetMode,
+    inputCurrency,
+    rawText,
+    paymentMode,
+    rolloverSourceId,
+    onRestoreState: handleRestoreDraftState,
+    setDraftNotice,
+  });
 
   const pushUndoSnapshot = useCallback(
     (override?: PosSnapshot) => {
@@ -185,6 +218,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         rawText,
         selectedPosts: [...selectedPosts],
         targetMode,
+        stagedLines: stagedLines.map((line) => ({ ...line, posts: [...line.posts] })),
         manualLinesOverride: manualLinesOverride
           ? manualLinesOverride.map((line) => ({ ...line, posts: [...line.posts] }))
           : null,
@@ -197,7 +231,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         return next.length > MAX_UNDO_STACK ? next.slice(next.length - MAX_UNDO_STACK) : next;
       });
     },
-    [rawText, selectedPosts, targetMode, manualLinesOverride]
+    [rawText, selectedPosts, targetMode, stagedLines, manualLinesOverride]
   );
 
   const handleUndo = useCallback(() => {
@@ -210,77 +244,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
         latest.selectedPosts.filter((p) => isPostAllowedInSession(p, selectedSession))
       );
       setTargetMode(latest.targetMode);
+      setStagedLines(latest.stagedLines);
       setManualLinesOverride(latest.manualLinesOverride);
       setAmountDrafts({});
       focusEntryTextarea();
       return prev.slice(0, -1);
     });
   }, [unlockSubmission, selectedSession, focusEntryTextarea]);
-
-  // Restore only an unfinished new-order draft. Existing-order edits are
-  // deliberately excluded because their source order may have changed.
-  useEffect(() => {
-    if (lastRestoredScope.current === checkoutScopeKey) return;
-    lastRestoredScope.current = checkoutScopeKey;
-    let draft = loadCheckoutDraft(checkoutScopeKey);
-    pendingSubmissionRef.current = null;
-    if (draft?.submittedOrderId && draft.submittedOrderCreatedAt) {
-      const recoveredOrderExists = sessionOrders.some(
-        (order) =>
-          order.id === draft?.submittedOrderId &&
-          order.createdAt === draft?.submittedOrderCreatedAt
-      );
-      if (recoveredOrderExists) {
-        clearCheckoutDraft(checkoutScopeKey);
-        draft = null;
-      } else {
-        pendingSubmissionRef.current = {
-          scopeKey: checkoutScopeKey,
-          submittedOrderId: draft.submittedOrderId,
-          submittedOrderCreatedAt: draft.submittedOrderCreatedAt,
-        };
-      }
-    }
-    if (draft) {
-      const allowedDraftPosts = draft.selectedPosts.filter((p) =>
-        isPostAllowedInSession(p, selectedSession)
-      );
-      setSelectedBuyerId(
-        buyers.some((buyer) => buyer.id === draft.selectedBuyerId)
-          ? draft.selectedBuyerId
-          : (buyers[0]?.id ?? '')
-      );
-      setSelectedPosts(allowedDraftPosts.length > 0 ? allowedDraftPosts : [...ABCD_POSTS]);
-      setTargetMode(draft.targetMode);
-      setInputCurrency(draft.inputCurrency);
-      setRawText(draft.rawText);
-      setPaymentMode(draft.paymentMode);
-      setRolloverSourceId(draft.rolloverFromOrderId);
-      setDraftNotice(
-        draft.submittedOrderId
-          ? bi(
-              'Recovered a checkout whose previous save could not be confirmed. Verify the order ledger before submitting again.',
-              'បានស្តារសំបុត្រដែលមិនទាន់បញ្ជាក់ការរក្សាទុក។ សូមពិនិត្យបញ្ជីមុននឹងបញ្ជូនម្តងទៀត។',
-              lang
-            )
-          : bi(
-              'Recovered an unfinished checkout draft. Review it before saving the order.',
-              'បានស្តារព្រាងសំបុត្រមិនទាន់រក្សាទុក។ សូមពិនិត្យមុននឹងរក្សាទុក។',
-              lang
-            )
-      );
-    } else {
-      setSelectedBuyerId(buyers[0]?.id ?? '');
-      setSelectedPosts([...ABCD_POSTS]);
-      setTargetMode('CHANNEL');
-      setInputCurrency('KHR');
-      setRawText(DEFAULT_SAMPLE_INPUT);
-      setPaymentMode(buyers[0]?.defaultPaymentMode ?? 'CASH');
-      setDraftNotice('');
-    }
-    setUndoStack([]);
-    setRestoredDraftScope(checkoutScopeKey);
-  }, [checkoutScopeKey, buyers, sessionOrders, selectedSession, lang]);
 
   // Keep selectedPosts strictly scoped to the active session (strip 'ហូ', F, I, N in EV_1830)
   useEffect(() => {
@@ -290,49 +260,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
       return filtered.length > 0 ? filtered : [...ABCD_POSTS];
     });
   }, [selectedSession]);
-
-  useEffect(() => {
-    if (restoredDraftScope !== checkoutScopeKey || editingOrderId !== null) return;
-    if (!rawText.trim()) return;
-    const saved = saveCheckoutDraft(checkoutScopeKey, {
-      version: 1,
-      selectedBuyerId,
-      selectedPosts,
-      targetMode,
-      inputCurrency,
-      rawText,
-      paymentMode,
-      rolloverFromOrderId: rolloverSourceId,
-      savedAt: new Date().toISOString(),
-      ...(pendingSubmissionRef.current?.scopeKey === checkoutScopeKey
-        ? {
-            submittedOrderId: pendingSubmissionRef.current.submittedOrderId,
-            submittedOrderCreatedAt: pendingSubmissionRef.current.submittedOrderCreatedAt,
-          }
-        : {}),
-    });
-    if (!saved) {
-      setDraftNotice(
-        bi(
-          'Checkout draft could not be saved. Do not refresh until your work is saved.',
-          'មិនអាចរក្សាទុកព្រាងសំបុត្របានទេ។ សូមកុំផ្ទុកទំព័រឡើងវិញមុនពេលរក្សាទុករួច។',
-          lang
-        )
-      );
-    }
-  }, [
-    restoredDraftScope,
-    checkoutScopeKey,
-    editingOrderId,
-    selectedBuyerId,
-    selectedPosts,
-    targetMode,
-    inputCurrency,
-    rawText,
-    paymentMode,
-    rolloverSourceId,
-    lang,
-  ]);
 
   // Searchable Customer / Partner Combobox state
   const [buyerComboOpen, setBuyerComboOpen] = useState<boolean>(false);
@@ -413,7 +340,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
     loRuleInput,
   ]);
 
-  const activeLines = manualLinesOverride ?? parsedBatch.lines;
+  const activeLines = useMemo(() => {
+    if (manualLinesOverride !== null) return manualLinesOverride;
+    if (stagedLines.length === 0) return parsedBatch.lines;
+    if (parsedBatch.lines.length === 0) return stagedLines;
+    return [
+      ...stagedLines,
+      ...parsedBatch.lines.map((line) => ({ ...line, id: `draft_${line.id}` })),
+    ];
+  }, [manualLinesOverride, stagedLines, parsedBatch.lines]);
 
   const totals = useMemo(() => {
     return computeBatchBreakdownTotals(activeLines, selectedBuyer?.discountPercent ?? 0);
@@ -428,8 +363,34 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const syncLinesAndShorthand = (updatedLines: OrderLine[]) => {
     pushUndoSnapshot();
     unlockSubmission();
-    setManualLinesOverride(updatedLines);
-    setRawText(formatLinesToShorthand(updatedLines, selectedPosts));
+    if (stagedLines.length > 0) {
+      setStagedLines(updatedLines);
+      setManualLinesOverride(null);
+      setRawText('');
+    } else {
+      setManualLinesOverride(updatedLines);
+      setRawText(formatLinesToShorthand(updatedLines, selectedPosts));
+    }
+  };
+
+  const canAddBatch =
+    rawText.trim().length > 0 && parsedBatch.lines.length > 0 && parsedBatch.errors.length === 0;
+
+  const handleAddBatch = () => {
+    if (!canAddBatch) return;
+    pushUndoSnapshot();
+    unlockSubmission();
+    const baseLines = manualLinesOverride ?? stagedLines;
+    const seq = batchSeqRef.current++;
+    const nextBatch = parsedBatch.lines.map((line, idx) => ({
+      ...line,
+      id: `b${seq}_l${idx}_${line.normalizedCode}`,
+    }));
+    setStagedLines([...baseLines, ...nextBatch]);
+    setManualLinesOverride(null);
+    setAmountDrafts({});
+    setRawText('');
+    focusEntryTextarea();
   };
 
   const handleSelectBuyer = (buyerId: string) => {
@@ -544,7 +505,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const handleShorthandKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      handleSaveAndIssue();
+      if (canAddBatch) {
+        handleAddBatch();
+      } else {
+        handleSaveAndIssue();
+      }
       return;
     }
     // External numpad mapping: / and * insert 'x' for fast variant expansion
@@ -747,7 +712,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
         buyer: selectedBuyer,
         paymentMode,
         lines: activeLines,
-        editReason: editingOrderId ? editReason || 'Adjusted lines/rates before cutoff' : undefined,
+        editReason: editingOrderId
+          ? editReason ||
+            bi('Adjusted lines/rates before cutoff', 'បានកែលេខ/ទឹកប្រាក់មុនម៉ោងបិទ', lang)
+          : undefined,
         rolloverFromOrderId: rolloverSourceId,
       });
     } catch (error) {
@@ -765,37 +733,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
       return;
     }
     if (!editingOrderId) {
-      const recoveryMarkerSaved = saveCheckoutDraft(checkoutScopeKey, {
-        version: 1,
-        selectedBuyerId,
-        selectedPosts,
-        targetMode,
-        inputCurrency,
-        rawText,
-        paymentMode,
-        rolloverFromOrderId: rolloverSourceId,
-        savedAt: new Date().toISOString(),
-        submittedOrderId: saved.id,
-        submittedOrderCreatedAt: saved.createdAt,
-      });
-      pendingSubmissionRef.current = {
-        scopeKey: checkoutScopeKey,
-        submittedOrderId: saved.id,
-        submittedOrderCreatedAt: saved.createdAt,
-      };
-      setDraftNotice(
-        recoveryMarkerSaved
-          ? ''
-          : bi(
-              'Order submitted, but its recovery marker could not be saved. Verify the order ledger before retrying.',
-              'បានបញ្ជូនសំបុត្រ ប៉ុន្តែមិនអាចរក្សាទុកសញ្ញាស្តារឡើងវិញបានទេ។ សូមពិនិត្យបញ្ជីមុននឹងព្យាយាមម្តងទៀត។',
-              lang
-            )
-      );
+      recordSubmittedRecoveryMarker(saved);
     }
     setEditingOrderId(null);
     setEditReason('');
     setRolloverSourceId(undefined);
+    setStagedLines([]);
     setManualLinesOverride(null);
     setAmountDrafts({});
     setRawText('');
@@ -823,6 +766,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       }
     }
     const clonedLines = order.lines.map((l) => ({ ...l, hasExplicitAmount: true }));
+    setStagedLines([]);
     setManualLinesOverride(clonedLines);
     setAmountDrafts({});
     setRawText(formatLinesToShorthand(clonedLines, firstChannelLine?.posts ?? selectedPosts));
@@ -835,6 +779,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     unlockSubmission();
     setEditingOrderId(null);
     setEditReason('');
+    setStagedLines([]);
     setManualLinesOverride(null);
     setAmountDrafts({});
     setRawText(DEFAULT_SAMPLE_INPUT);
@@ -978,6 +923,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
             onShorthandInputChange={handleShorthandInputChange}
             onShorthandKeyDown={handleShorthandKeyDown}
             onInsertTokenAtCursor={insertTokenAtCursor}
+            onAddBatch={handleAddBatch}
+            canAddBatch={canAddBatch}
+            draftValidCount={parsedBatch.lines.length}
             onLoadSample={() => {
               pushUndoSnapshot();
               unlockSubmission();
@@ -996,13 +944,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             }}
             canUndo={undoStack.length > 0}
             onUndo={handleUndo}
-            activeLines={activeLines}
-            parsedResults={parsedBatch.results}
             parsedErrors={parsedBatch.errors}
-            pinnedMode={parsedBatch.pinnedMode}
-            pinnedPosts={parsedBatch.pinnedPosts}
-            manualLinesOverride={manualLinesOverride !== null}
-            totalExpandedEntries={totals.totalExpandedEntries}
           />
         </div>
 
@@ -1064,59 +1006,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
         onCancelVoidPrompt={() => setVoidPromptId(null)}
         onChangeVoidReason={setVoidReasonInput}
         onConfirmVoidOrder={handleConfirmVoidOrder}
+        onQuickMarkPaid={onQuickMarkPaid}
       />
 
-      {/* Revision History Modal */}
-      <AccessibleModal
-        isOpen={Boolean(historyModalOrder)}
+      <RevisionHistoryModal
+        order={historyModalOrder}
+        lang={lang}
         onClose={() => setHistoryModalOrder(null)}
-        labelledBy="revision-history-title"
-        maxWidthClass="max-w-md"
-      >
-        {historyModalOrder && (
-          <div className="p-4">
-            <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
-              <h3
-                id="revision-history-title"
-                className="apple-display km-label text-sm font-semibold text-[var(--text-primary)]"
-              >
-                {bi('Revision Audit', 'ប្រវត្តិកែប្រែ', lang)} · #{historyModalOrder.id}
-              </h3>
-              <button
-                type="button"
-                data-autofocus="true"
-                onClick={() => setHistoryModalOrder(null)}
-                aria-label={bi('Close revision history', 'បិទប្រវត្តិកែប្រែ', lang)}
-                className="apple-btn-press min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="mt-3 space-y-2.5">
-              {historyModalOrder.revisions.map((rev) => (
-                <div
-                  key={rev.version}
-                  className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-xs"
-                >
-                  <div className="flex justify-between font-semibold text-[var(--text-primary)]">
-                    <span className="km-label">
-                      {bi(`Edited from v${rev.version}`, `បានកែពីជំនាន់ v${rev.version}`, lang)}
-                    </span>
-                    <span className="font-mono-digits text-[var(--text-muted)]">
-                      {formatTimeShort(rev.editedAt, lang)}
-                    </span>
-                  </div>
-                  <div className="km-label mt-1 text-[var(--text-secondary)]">{rev.reason}</div>
-                  <div className="mt-1 font-mono-digits text-[var(--text-muted)]">
-                    {bi('Net', 'សុទ្ធ', lang)}: {formatKHR(rev.previousNetKHR)} →{' '}
-                    {formatKHR(rev.newNetKHR)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </AccessibleModal>
+      />
 
       <BuyerEditorModal
         isOpen={buyerModalOpen}

@@ -456,56 +456,211 @@ function parseOfficialRssFeed(xml, drawDate, session, provider) {
     cached: false
   });
 }
-function htmlToLines(html) {
-  return html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<\/(tr|h[1-6]|p|div|li|section|table|caption)>/gi, "\n").replace(/<br\s*\/?>/gi, " ").replace(/<\/t[dh]>/gi, " | ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").split("\n").map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim()).filter(Boolean);
+function mapPrizeLabelToTier(rawLabel, session) {
+  const cleaned = rawLabel.normalize("NFC").replace(/giải/gi, "").replace(/\./g, "").trim().toUpperCase();
+  if (cleaned === "\u0110B" || cleaned === "DB" || cleaned === "DB6" || cleaned === "\u0110B6" || cleaned === "G\u0110B" || cleaned === "GDB" || cleaned.startsWith("\u0110\u1EB6C") || cleaned.startsWith("DAC")) {
+    return "primary";
+  }
+  const numMatch = cleaned.match(/^G?([1-8])$/);
+  if (!numMatch) return null;
+  const n = Number(numMatch[1]);
+  if (n === 8 && session !== "PM_1630") return null;
+  return `tier${n}`;
 }
-var PRIZE_ROW = /^(?:G\.?\s*)?(ĐB|DB|Đặc\s*biệt|[1-8])\s*\|/i;
+function parseOfficialLiveJson(body, drawDate, session, provider) {
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsedJson) || parsedJson.length === 0) return null;
+  const dateVariants = formatVnDateVariants(drawDate);
+  const matching = parsedJson.filter((item) => {
+    const dt = String(item?.CrDateTime ?? "");
+    return dt.length > 0 && dateVariants.some((variant) => dt.includes(variant));
+  });
+  if (matching.length === 0) return null;
+  const schema = getCycleTierSchema(session);
+  const specByKey = new Map(schema.map((spec) => [spec.key, spec]));
+  const totalSlotsPerStation = schema.reduce((sum, t) => sum + t.count, 0);
+  const regions = createEmptyRegions(session);
+  const warnings = [];
+  let stationCount = 0;
+  let regionLabel = session === "PM_1630" ? "XSMN \xB7 S1" : "XSMB \xB7 S1";
+  const extractRangeTokens = (range, expectedDigits) => {
+    const parts = range.split(/[-–|]+/);
+    if (parts.length > 1) {
+      return parts.map((p) => {
+        const digits = p.replace(/\D/g, "");
+        return digits.length >= Math.min(2, expectedDigits) ? digits : "";
+      });
+    }
+    return range.match(/\d{2,6}/g) ?? [];
+  };
+  if (session === "PM_1630") {
+    const sorted = [...matching].sort((a, b) => {
+      const ra = getXsmnScheduleRank(String(a.LotteryName ?? ""), drawDate);
+      const rb = getXsmnScheduleRank(String(b.LotteryName ?? ""), drawDate);
+      return ra - rb;
+    });
+    const used = /* @__PURE__ */ new Set();
+    sorted.slice(0, PM_STATION_REGIONS.length).forEach((item, idx) => {
+      const rid = PM_STATION_REGIONS[idx];
+      const col = regions[rid];
+      if (!col) return;
+      used.add(rid);
+      const name = String(item.LotteryName ?? "").trim();
+      if (name) col.name = name;
+      let count = 0;
+      for (const prize of item.LotPrizes ?? []) {
+        const tier = mapPrizeLabelToTier(String(prize?.Prize ?? ""), session);
+        if (!tier) continue;
+        const spec = specByKey.get(tier);
+        if (!spec) continue;
+        const tokens = extractRangeTokens(String(prize?.Range ?? ""), spec.digits);
+        if (tokens.some(Boolean)) {
+          count += assignTierDigits(col, tier, tokens, spec.digits, spec.count);
+        }
+      }
+      if (count > 0) stationCount += 1;
+      if (rid === "S1" && col.name) {
+        regionLabel = `XSMN \xB7 ${col.name}`;
+      }
+    });
+    for (const rid of PM_STATION_REGIONS) {
+      if (!used.has(rid)) delete regions[rid];
+    }
+  } else {
+    const item = matching[0];
+    const s1 = regions.S1;
+    const name = String(item.LotteryName ?? "").trim();
+    regionLabel = name ? `XSMB \xB7 ${name}` : "XSMB \xB7 S1";
+    s1.name = regionLabel;
+    let count = 0;
+    for (const prize of item.LotPrizes ?? []) {
+      const tier = mapPrizeLabelToTier(String(prize?.Prize ?? ""), session);
+      if (!tier) continue;
+      const spec = specByKey.get(tier);
+      if (!spec) continue;
+      const tokens = extractRangeTokens(String(prize?.Range ?? ""), spec.digits);
+      if (tokens.some(Boolean)) {
+        count += assignTierDigits(s1, tier, tokens, spec.digits, spec.count);
+      }
+    }
+    if (count > 0) stationCount = 1;
+  }
+  const parsedCount = Object.values(regions).reduce(
+    (sum, col) => sum + Object.values(col?.tiers ?? {}).reduce(
+      (n, arr) => n + (arr ?? []).filter((v) => v && v.trim() !== "").length,
+      0
+    ),
+    0
+  );
+  if (parsedCount === 0) return null;
+  const expected = getExpectedStationCount(drawDate, session);
+  const expectedSlots = totalSlotsPerStation * (session === "PM_1630" ? expected : 1);
+  if (parsedCount < expectedSlots) {
+    warnings.push(`Live draw in progress: ${parsedCount}/${expectedSlots} numbers revealed.`);
+  }
+  const activeMainRegionId = "S1";
+  const record = {
+    key: getWindowKey(drawDate, session),
+    date: drawDate,
+    session,
+    posts: derivePostsFromRegions(regions, session, {}, activeMainRegionId),
+    regions,
+    postOverrides: {},
+    activeMainRegionId,
+    status: "DRAFT",
+    sourceLabel: `${provider} \xB7 ${regionLabel}`,
+    fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    officialSourceMeta: {
+      provider,
+      feedStatus: "LIVE",
+      cached: false,
+      regionLabel,
+      ...warnings.length > 0 ? { warning: warnings[0] } : {}
+    }
+  };
+  return {
+    record,
+    parsedCount,
+    totalSlots: expectedSlots,
+    warnings,
+    regionLabel,
+    stationCount,
+    expectedStationCount: expected
+  };
+}
+function stripTagsInline(fragment) {
+  return fragment.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&raquo;/gi, "\xBB").replace(/[ \t\u00a0]+/g, " ").trim();
+}
+function extractHtmlTableRows(tableHtml) {
+  const rowChunks = tableHtml.split(/<tr\b[^>]*>/i).slice(1);
+  const rows = [];
+  for (const chunk of rowChunks) {
+    const cleanRow = chunk.replace(/<\/tr>[\s\S]*$/i, "");
+    const cellChunks = cleanRow.split(/<t[dh]\b[^>]*>/i).slice(1);
+    if (cellChunks.length === 0) continue;
+    const cells = cellChunks.map((cell) => stripTagsInline(cell.replace(/<\/t[dh]>[\s\S]*$/i, "")));
+    if (cells.some(Boolean)) {
+      rows.push(cells);
+    }
+  }
+  return rows;
+}
 function parseOfficialHtmlTables(html, drawDate, session, provider) {
-  const lines = htmlToLines(html);
   const m = drawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return null;
   const dateText = `${m[3]}/${m[2]}/${m[1]}`;
-  const start = lines.findIndex((line) => line.includes(dateText) && !line.includes("|"));
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^loto\b/i.test(line) || /\b\d{2}\/\d{2}\/\d{4}\b/.test(line) && !line.includes("|") && !line.includes(dateText)) {
-      end = i;
-      break;
-    }
-  }
-  const section = lines.slice(start + 1, end);
+  const sanitized = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
   const schema = getCycleTierSchema(session);
   const specByKey = new Map(schema.map((spec) => [spec.key, spec]));
   const totalSlots = schema.reduce((sum, t) => sum + t.count, 0);
-  const header = section.find((line) => /^giải\b/i.test(line) && line.includes("|"));
-  const provinceNames = header ? header.split("|").map((cell) => cell.trim()).filter(Boolean).slice(1) : [];
-  const rows = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const line of section) {
-    const rm = line.match(PRIZE_ROW);
-    if (!rm) continue;
-    const label = rm[1].toUpperCase();
-    let tier = null;
-    if (label === "\u0110B" || label === "DB" || label.startsWith("\u0110\u1EB6C")) tier = "primary";
-    else {
-      const n = Number(label);
-      if (n >= 1 && n <= 8 && !(n === 8 && session !== "PM_1630")) tier = `tier${n}`;
+  let searchPos = 0;
+  let matchedRows = [];
+  let provinceNames = [];
+  while (searchPos < sanitized.length) {
+    const dateIdx = sanitized.indexOf(dateText, searchPos);
+    if (dateIdx < 0) break;
+    searchPos = dateIdx + dateText.length;
+    const afterDate = sanitized.slice(dateIdx);
+    const tableMatch = afterDate.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+    if (!tableMatch) continue;
+    const between = stripTagsInline(afterDate.slice(0, tableMatch.index ?? 0));
+    const otherDates = (between.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).filter((d) => d !== dateText);
+    if (otherDates.length > 0) continue;
+    const rawRows = extractHtmlTableRows(tableMatch[1]);
+    if (rawRows.length === 0) continue;
+    const candidateRows = [];
+    const seen = /* @__PURE__ */ new Set();
+    let candidateProvinces = [];
+    for (const cells of rawRows) {
+      const first = cells[0] ?? "";
+      if (candidateProvinces.length === 0 && /^(?:giải|g)$/i.test(first) && cells.length >= 2) {
+        candidateProvinces = cells.slice(1).filter(Boolean);
+        continue;
+      }
+      const tier = mapPrizeLabelToTier(first, session);
+      if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
+      seen.add(tier);
+      candidateRows.push({ tier, cells: cells.slice(1) });
     }
-    if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
-    seen.add(tier);
-    const cells = line.split("|").map((cell) => cell.trim()).slice(1).filter((cell, idx, arr) => cell !== "" || idx < arr.length - 1);
-    rows.push({ tier, cells });
+    if (candidateRows.length > matchedRows.length) {
+      matchedRows = candidateRows;
+      provinceNames = candidateProvinces;
+      if (matchedRows.length >= schema.length) break;
+    }
   }
-  if (rows.length === 0) return null;
+  if (matchedRows.length === 0) return null;
   const regions = createEmptyRegions(session);
   const warnings = [];
   let parsedCount = 0;
   let stationCount = 0;
   let regionLabel = session === "PM_1630" ? "XSMN \xB7 S1" : "XSMB \xB7 S1";
   if (session === "PM_1630") {
-    const columnCount = Math.max(...rows.map((r) => r.cells.length), provinceNames.length, 1);
+    const columnCount = Math.max(...matchedRows.map((r) => r.cells.length), provinceNames.length, 1);
     const order = Array.from({ length: Math.min(columnCount, PM_STATION_REGIONS.length) }, (_, i) => i);
     if (provinceNames.length >= order.length) {
       order.sort((a, b) => {
@@ -522,15 +677,14 @@ function parseOfficialHtmlTables(html, drawDate, session, provider) {
       used.add(rid);
       if (provinceNames[colIdx]) col.name = provinceNames[colIdx];
       let count = 0;
-      for (const row of rows) {
+      for (const row of matchedRows) {
         const spec = specByKey.get(row.tier);
         const tokens = (row.cells[colIdx] ?? "").match(/\d{2,6}/g) ?? [];
         if (tokens.length > 0) count += assignTierDigits(col, row.tier, tokens, spec.digits, spec.count);
       }
       if (count > 0) stationCount += 1;
-      if (rid === "S1") {
-        parsedCount = count;
-        if (col.name) regionLabel = `XSMN \xB7 ${col.name}`;
+      if (rid === "S1" && col.name) {
+        regionLabel = `XSMN \xB7 ${col.name}`;
       }
     });
     for (const rid of PM_STATION_REGIONS) {
@@ -546,7 +700,7 @@ function parseOfficialHtmlTables(html, drawDate, session, provider) {
     }, 0);
   } else {
     const s1 = regions.S1;
-    for (const row of rows) {
+    for (const row of matchedRows) {
       const spec = specByKey.get(row.tier);
       const tokens = row.cells.join(" ").match(/\d{2,6}/g) ?? [];
       if (tokens.length > 0) parsedCount += assignTierDigits(s1, row.tier, tokens, spec.digits, spec.count);
@@ -610,16 +764,21 @@ function isLiveDrawWindow(drawDate, session, now = /* @__PURE__ */ new Date()) {
 }
 
 // server/officialResultsService.ts
-var FETCH_TIMEOUT_MS = 6e3;
-var LIVE_CACHE_TTL_MS = 15 * 1e3;
+var LIVE_JSON_TIMEOUT_MS = 3500;
+var FALLBACK_TIMEOUT_MS = 4500;
+var LIVE_CACHE_TTL_MS = 3 * 1e3;
 var FINAL_CACHE_TTL_MS = 10 * 60 * 1e3;
-var IDLE_CACHE_TTL_MS = 2 * 60 * 1e3;
-var NEGATIVE_CACHE_TTL_MS = 20 * 1e3;
+var IDLE_CACHE_TTL_MS = 60 * 1e3;
+var NEGATIVE_CACHE_TTL_MS = 4 * 1e3;
 var ALLOWED_FEED_HOSTS = /* @__PURE__ */ new Set([
-  "xskt.com.vn",
-  "www.xskt.com.vn",
+  "live.xoso.com.vn",
+  "live.xosodaiphat.com",
+  "xoso.com.vn",
+  "www.xoso.com.vn",
   "xosodaiphat.com",
-  "www.xosodaiphat.com"
+  "www.xosodaiphat.com",
+  "xskt.com.vn",
+  "www.xskt.com.vn"
 ]);
 function ddmmyyyy(date, sep) {
   const [y, m, d] = date.split("-");
@@ -631,16 +790,27 @@ function weekdaySlug(date) {
 }
 var RESULT_SOURCES = [
   {
-    provider: "XSKT Official RSS",
-    label: "xskt.com.vn",
+    provider: "Xoso Live Feed",
+    label: "live.xoso.com.vn",
+    tier: "live",
     urls: (_date, session) => [
-      session === "PM_1630" ? "https://xskt.com.vn/rss-feed/mien-nam-xsmn.rss" : "https://xskt.com.vn/rss-feed/mien-bac-xsmb.rss"
+      session === "PM_1630" ? "https://live.xoso.com.vn/lotteryLive/2" : "https://live.xoso.com.vn/lotteryLive/1"
     ],
-    parse: parseOfficialRssFeed
+    parse: parseOfficialLiveJson
   },
   {
-    provider: "X\u1ED5 S\u1ED1 \u0110\u1EA1i Ph\xE1t (live tables)",
+    provider: "\u0110\u1EA1i Ph\xE1t Live Feed",
+    label: "live.xosodaiphat.com",
+    tier: "live",
+    urls: (_date, session) => [
+      session === "PM_1630" ? "https://live.xosodaiphat.com/lotteryLive/2" : "https://live.xosodaiphat.com/lotteryLive/1"
+    ],
+    parse: parseOfficialLiveJson
+  },
+  {
+    provider: "X\u1ED5 S\u1ED1 \u0110\u1EA1i Ph\xE1t (tables)",
     label: "xosodaiphat.com",
+    tier: "fallback",
     urls: (date, session) => {
       const prefix = session === "PM_1630" ? "xsmn" : "xsmb";
       const region = session === "PM_1630" ? "mien-nam" : "mien-bac";
@@ -651,21 +821,44 @@ var RESULT_SOURCES = [
       ];
     },
     parse: parseOfficialHtmlTables
+  },
+  {
+    provider: "Xoso.com.vn (tables)",
+    label: "xoso.com.vn",
+    tier: "fallback",
+    urls: (date, session) => {
+      const prefix = session === "PM_1630" ? "xsmn" : "xsmb";
+      const region = session === "PM_1630" ? "mien-nam" : "mien-bac";
+      return [
+        `https://xoso.com.vn/${prefix}-${ddmmyyyy(date, "-")}.html`,
+        `https://xoso.com.vn/xo-so-${region}/${prefix}-p1.html`
+      ];
+    },
+    parse: parseOfficialHtmlTables
+  },
+  {
+    provider: "XSKT Official RSS",
+    label: "xskt.com.vn",
+    tier: "fallback",
+    urls: (_date, session) => [
+      session === "PM_1630" ? "https://xskt.com.vn/rss-feed/mien-nam-xsmn.rss" : "https://xskt.com.vn/rss-feed/mien-bac-xsmb.rss"
+    ],
+    parse: parseOfficialRssFeed
   }
 ];
-async function defaultFetchText(urlString) {
+async function fetchTextWithTimeout(urlString, timeoutMs) {
   const url = new URL(urlString);
   if (url.protocol !== "https:" || !ALLOWED_FEED_HOSTS.has(url.hostname)) {
     throw new Error("Blocked request to non-allowlisted results host.");
   }
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.toString(), {
       signal: controller.signal,
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; Generic-POS-Ledger/1.1)",
-        Accept: "application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; Generic-POS-Ledger/1.2)",
+        Accept: "application/json, application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.8",
         "Accept-Language": "vi,en;q=0.8"
       }
     });
@@ -692,10 +885,33 @@ function isResultComplete(result, date, session) {
   return filledSlots(result) >= perStation * expected;
 }
 var cache = /* @__PURE__ */ new Map();
+async function querySource(source, date, session, fetcher, sourcesTried) {
+  let bestLocal = null;
+  for (const url of source.urls(date, session)) {
+    try {
+      const body = await fetcher(url);
+      const parsed = source.parse(body, date, session, source.provider);
+      if (!parsed || filledSlots(parsed) === 0) {
+        sourcesTried.push({ provider: source.provider, outcome: `no ${date} data at ${new URL(url).pathname}` });
+        continue;
+      }
+      const filled = filledSlots(parsed);
+      sourcesTried.push({ provider: source.provider, outcome: `parsed ${filled} slots` });
+      if (!bestLocal || filled > bestLocal.filled) {
+        bestLocal = { result: parsed, provider: source.provider, label: source.label, filled };
+      }
+      if (isResultComplete(parsed, date, session)) return bestLocal;
+      return bestLocal;
+    } catch (error) {
+      const msg = error instanceof Error && error.name === "AbortError" ? "timed out" : error instanceof Error ? error.message : "failed";
+      sourcesTried.push({ provider: source.provider, outcome: `${msg} (${new URL(url).pathname})` });
+    }
+  }
+  return bestLocal;
+}
 async function getOfficialResults(opts) {
   const { date, session } = opts;
   const now = opts.now ?? /* @__PURE__ */ new Date();
-  const fetchText = opts.fetchText ?? defaultFetchText;
   const key = `${date}_${session}`;
   if (!opts.refresh) {
     const hit = cache.get(key);
@@ -703,32 +919,36 @@ async function getOfficialResults(opts) {
       return { ...hit.payload, cached: true };
     }
   }
+  const liveFetcher = opts.fetchText ?? ((url) => fetchTextWithTimeout(url, LIVE_JSON_TIMEOUT_MS));
+  const fallbackFetcher = opts.fetchText ?? ((url) => fetchTextWithTimeout(url, FALLBACK_TIMEOUT_MS));
   const fetchedAt = now.toISOString();
   const sourcesTried = [];
   let best = null;
-  outer: for (const source of RESULT_SOURCES) {
-    for (const url of source.urls(date, session)) {
-      try {
-        const body = await fetchText(url);
-        const parsed = source.parse(body, date, session, source.provider);
-        if (!parsed || filledSlots(parsed) === 0) {
-          sourcesTried.push({ provider: source.provider, outcome: `no ${date} data at ${new URL(url).pathname}` });
-          continue;
-        }
-        const filled = filledSlots(parsed);
-        sourcesTried.push({ provider: source.provider, outcome: `parsed ${filled} slots` });
-        if (!best || filled > filledSlots(best.result)) {
-          best = { result: parsed, provider: source.provider, label: source.label };
-        }
-        if (isResultComplete(parsed, date, session)) break outer;
-        break;
-      } catch (error) {
-        const msg = error instanceof Error && error.name === "AbortError" ? "timed out" : error instanceof Error ? error.message : "failed";
-        sourcesTried.push({ provider: source.provider, outcome: `${msg} (${new URL(url).pathname})` });
-      }
+  const pickBetter = (current, hit) => {
+    if (!hit) return current;
+    if (!current || hit.filled > current.filled) {
+      return hit;
     }
+    return current;
+  };
+  const liveSources = RESULT_SOURCES.filter((s) => s.tier === "live");
+  const liveHits = await Promise.all(
+    liveSources.map((src) => querySource(src, date, session, liveFetcher, sourcesTried))
+  );
+  for (const hit of liveHits) {
+    best = pickBetter(best, hit);
   }
   const live = isLiveDrawWindow(date, session, now);
+  const tier1Sufficient = best !== null && (isResultComplete(best.result, date, session) || live);
+  if (!tier1Sufficient) {
+    const fallbackSources = RESULT_SOURCES.filter((s) => s.tier === "fallback");
+    const fallbackHits = await Promise.all(
+      fallbackSources.map((src) => querySource(src, date, session, fallbackFetcher, sourcesTried))
+    );
+    for (const hit of fallbackHits) {
+      best = pickBetter(best, hit);
+    }
+  }
   if (!best) {
     const payload2 = {
       status: "UNAVAILABLE",
@@ -738,29 +958,31 @@ async function getOfficialResults(opts) {
       sourceLabel: session === "PM_1630" ? "XSMN \xB7 4:30 PM" : "XSMB \xB7 6:30 PM",
       provider: RESULT_SOURCES.map((s) => s.label).join(" / "),
       cached: false,
-      warning: live ? "The draw is on air but no source has published numbers yet. Retrying automatically." : `No official ${session === "PM_1630" ? "4:30 PM" : "6:30 PM"} results found for ${date} yet. Enter numbers manually or use Paste S1.`,
+      warning: live ? "The draw is on air \u2014 waiting for the first balls. Auto-refreshing every 4s." : `No official ${session === "PM_1630" ? "4:30 PM" : "6:30 PM"} results found for ${date} yet. Enter numbers manually or enable Live Watch.`,
       sourcesTried
     };
     cache.set(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: payload2 });
     return payload2;
   }
-  const complete = isResultComplete(best.result, date, session);
+  const chosen = best;
+  const complete = isResultComplete(chosen.result, date, session);
+  const totalSlots = getCycleTierSchema(session).reduce((sum, t) => sum + t.count, 0) * getExpectedStationCount(date, session);
   const payload = {
     status: "LIVE",
     drawDate: date,
     session,
     fetchedAt,
-    sourceLabel: `${best.provider} \xB7 ${best.result.regionLabel}`,
-    provider: best.provider,
+    sourceLabel: `${chosen.provider} \xB7 ${chosen.result.regionLabel}`,
+    provider: chosen.provider,
     cached: false,
-    regionLabel: best.result.regionLabel,
-    parsedCount: filledSlots(best.result),
-    totalSlots: getCycleTierSchema(session).reduce((sum, t) => sum + t.count, 0) * getExpectedStationCount(date, session),
-    stationCount: best.result.stationCount,
-    expectedStationCount: best.result.expectedStationCount,
+    regionLabel: chosen.result.regionLabel,
+    parsedCount: chosen.filled,
+    totalSlots,
+    stationCount: chosen.result.stationCount,
+    expectedStationCount: chosen.result.expectedStationCount,
     complete,
-    ...complete ? {} : { warning: `Draw in progress or partial: ${filledSlots(best.result)} numbers so far.` },
-    record: best.result.record,
+    ...complete ? {} : { warning: `Live draw in progress: ${chosen.filled}/${totalSlots} numbers revealed so far.` },
+    record: chosen.result.record,
     sourcesTried
   };
   const ttl = complete ? FINAL_CACHE_TTL_MS : live ? LIVE_CACHE_TTL_MS : IDLE_CACHE_TTL_MS;

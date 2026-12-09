@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Clock, ShieldAlert } from 'lucide-react';
+import { Clock, ShieldAlert } from 'lucide-react';
 import { LanguageMode, SessionId, SESSION_CONFIGS } from '../types/pos';
 import { bi, getCutoffStatus } from '../utils/formatters';
 
@@ -40,43 +40,36 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   const statusText = !cutoff.isLocked
     ? bi('OPEN', 'បើកទទួល', languageMode)
     : hostOverrideCutoff
-    ? bi('OVERRIDE', 'បើកពិសេស', languageMode)
-    : bi('LOCKED', 'បិទទទួល', languageMode);
+      ? bi('OVERRIDE', 'បើកពិសេស', languageMode)
+      : bi('LOCKED', 'បិទទទួល', languageMode);
 
   return (
     <section
-      aria-label="Session and Cutoff Controls"
-      className={embedded ? 'pt-2 mt-2 border-t border-[var(--glass-border)]' : ''}
+      aria-label={bi('Session and Cutoff Controls', 'ការគ្រប់គ្រងវគ្គ និងម៉ោងបិទ', languageMode)}
+      className={embedded ? 'pt-2.5 mt-2.5 border-t border-[var(--border-hairline)]' : ''}
     >
-      {/* Unified Single-Row Session Strip */}
       <div
         className={
           embedded
-            ? 'flex flex-wrap items-center justify-between gap-[8px]'
-            : 'ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5'
+            ? 'flex flex-wrap items-center justify-between gap-[10px]'
+            : 'ledger-card min-h-[48px] flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2'
         }
       >
-        {/* Left: Date Picker + Window Slot Tabs */}
+        {/* Left: Date Picker + Crisp Segmented Window Selector */}
         <div className="flex flex-wrap items-center gap-[8px]">
-          <div className="flex items-center gap-[6px]">
-            <Calendar
-              className="h-[14px] w-[14px] text-[var(--text-muted)] shrink-0"
-              aria-hidden="true"
-            />
-            <input
-              id="session-date-picker"
-              aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
-              type="date"
-              value={selectedDate}
-              onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="h-[34px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-[10px] text-[12px] font-medium text-[var(--text-primary)] tabular-nums focus:border-[var(--focus-ring)] focus:outline-none"
-            />
-          </div>
+          <input
+            id="session-date-picker"
+            aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
+            type="date"
+            value={selectedDate}
+            onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+            className="h-[34px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-[11px] text-[12px] font-medium text-[var(--text-primary)] tabular-nums transition-colors hover:border-[var(--border-strong)] focus:border-[var(--focus-ring)] focus:outline-none"
+          />
 
           <div
             role="group"
-            aria-label="Window Session Selector"
-            className="inline-flex items-center gap-[4px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+            aria-label={bi('Window Session Selector', 'ជ្រើសរើសវគ្គចេញលទ្ធផល', languageMode)}
+            className="inline-flex items-center gap-[3px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
           >
             {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
               const sCfg = SESSION_CONFIGS[sId];
@@ -87,21 +80,21 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                     ? 'រសៀល'
                     : 'ល្ងាច'
                   : languageMode === 'BILINGUAL'
-                  ? sId === 'PM_1630'
-                    ? 'Afternoon / រសៀល'
-                    : 'Evening / ល្ងាច'
-                  : sId === 'PM_1630'
-                  ? 'Afternoon'
-                  : 'Evening';
+                    ? sId === 'PM_1630'
+                      ? 'Afternoon / រសៀល'
+                      : 'Evening / ល្ងាច'
+                    : sId === 'PM_1630'
+                      ? 'Afternoon'
+                      : 'Evening';
               return (
                 <button
                   key={sId}
                   type="button"
                   onClick={() => onChangeSession(sId)}
                   aria-pressed={isSelected}
-                  className={`apple-btn-press km-label min-h-[30px] rounded-[6px] px-[10px] text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                  className={`apple-btn-press km-label min-h-[30px] rounded-[7px] px-[11px] text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
                     isSelected
-                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.16)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -112,16 +105,16 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           </div>
         </div>
 
-        {/* Right: Cycle Meta + Countdown + Semantic Status Dot + Override Toggle */}
-        <div className="flex flex-wrap items-center gap-[8px]">
+        {/* Right: Clean Metadata + Monospace Countdown + Semantic Status + Override */}
+        <div className="flex flex-wrap items-center gap-[10px]">
           <span className="km-label hidden xl:inline-flex items-center gap-[6px] text-[11px] text-[var(--text-muted)] tabular-nums">
-            <span>{cfg.sourceName}</span>
+            <span className="font-medium text-[var(--text-secondary)]">{cfg.sourceName}</span>
             <span aria-hidden="true">·</span>
             <span>
               {bi('Cutoff', 'បិទ', languageMode)} {cfg.cutoffTimeLabel}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-medium text-[var(--text-primary)]">
+            <span className="font-semibold text-[var(--text-primary)]">
               {activeOrderCount}{' '}
               {effectiveOpen
                 ? bi('Active', 'សកម្ម', languageMode)
@@ -142,18 +135,18 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               !cutoff.isLocked
                 ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
                 : hostOverrideCutoff
-                ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
-                : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]'
+                  ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]'
             }`}
           >
             <span
               aria-hidden="true"
               className={`h-[7px] w-[7px] rounded-full ${
                 !cutoff.isLocked
-                  ? 'bg-[#1F8F7A]'
+                  ? 'bg-[#10b981]'
                   : hostOverrideCutoff
-                  ? 'bg-[#D97706]'
-                  : 'bg-[#DC2626]'
+                    ? 'bg-[#d97706]'
+                    : 'bg-[#dc2626]'
               }`}
             />
             <span className="km-label">{statusText}</span>
@@ -163,10 +156,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             type="button"
             onClick={onToggleHostOverride}
             aria-pressed={hostOverrideCutoff}
-            className={`apple-btn-press km-label min-h-[30px] inline-flex items-center gap-[5px] rounded-[8px] border px-[9px] text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+            className={`apple-btn-press km-label min-h-[30px] inline-flex items-center gap-[5px] rounded-[8px] border px-[10px] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
               hostOverrideCutoff
                 ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
             }`}
           >
             <ShieldAlert className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
@@ -181,12 +174,19 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
         <div className="km-label mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-[11px] text-[var(--text-muted)]">
           <span>{cfg.sourceName}</span>
           <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{bi('Cutoff', 'ម៉ោងបិទ', languageMode)} {cfg.cutoffTimeLabel}</span>
+          <span className="tabular-nums">
+            {bi('Cutoff', 'ម៉ោងបិទ', languageMode)} {cfg.cutoffTimeLabel}
+          </span>
           <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{bi('Settlement', 'ម៉ោងចេញលទ្ធផល', languageMode)} {cfg.windowTimeLabel}</span>
+          <span className="tabular-nums">
+            {bi('Settlement', 'ម៉ោងចេញលទ្ធផល', languageMode)} {cfg.windowTimeLabel}
+          </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums font-medium text-[var(--text-primary)]">
-            {activeOrderCount} {effectiveOpen ? bi('Active Batches', 'សំបុត្រកំពុងដំណើរការ', languageMode) : bi('Locked Batches', 'សំបុត្របានបិទ', languageMode)}
+            {activeOrderCount}{' '}
+            {effectiveOpen
+              ? bi('Active Batches', 'សំបុត្រកំពុងដំណើរការ', languageMode)
+              : bi('Locked Batches', 'សំបុត្របានបិទ', languageMode)}
           </span>
         </div>
       )}

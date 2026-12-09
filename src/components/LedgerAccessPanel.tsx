@@ -154,7 +154,9 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               {bi('Optional cloud ledger access. Local POS data remains unchanged.', 'ការចូលប្រើ Ledger លើ Cloud ជាជម្រើស។ ទិន្នន័យ POS ក្នុងម៉ាស៊ីនមិនផ្លាស់ប្តូរទេ។', languageMode)}
             </p>
           </div>
-          <span className="status-badge">Not configured</span>
+          <span className="km-label status-badge">
+            {bi('Not configured', 'មិនទាន់កំណត់', languageMode)}
+          </span>
         </div>
         <p role="status" className="mt-3 rounded-[5px] border border-[#ead2a2] bg-[#fff4df] px-3 py-2 text-xs text-[#875a13] dark:border-[rgba(245,158,11,0.42)] dark:bg-[rgba(245,158,11,0.12)] dark:text-[#fbbf24]">
           {REASON_LABELS[runtime.reason] ?? 'Supabase is not configured.'}
@@ -219,19 +221,27 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
             {bi('Optional cloud ledger access. This does not move or post local POS transactions.', 'ការចូលប្រើ Ledger លើ Cloud ជាជម្រើស។ វាមិនផ្ទេរ ឬបញ្ចូលប្រតិបត្តិការ POS ក្នុងម៉ាស៊ីនទេ។', languageMode)}
           </p>
         </div>
-        <span className={`status-badge ${authState.status === 'signed_in' ? 'status-badge--success' : ''}`}>
-          {authState.status === 'initializing' ? 'Connecting…' : authState.status === 'signed_in' ? 'Signed in' : authState.status === 'error' ? 'Connection error' : 'Signed out'}
+        <span className={`km-label status-badge ${authState.status === 'signed_in' ? 'status-badge--success' : ''}`}>
+          {authState.status === 'initializing'
+            ? bi('Connecting…', 'កំពុងភ្ជាប់…', languageMode)
+            : authState.status === 'signed_in'
+            ? bi('Signed in', 'បានចូលគណនី', languageMode)
+            : authState.status === 'error'
+            ? bi('Connection error', 'បញ្ហាតភ្ជាប់', languageMode)
+            : bi('Signed out', 'បានចាកចេញ', languageMode)}
         </span>
       </div>
 
       {authState.status === 'initializing' && (
-        <p role="status" className="mt-3 text-xs text-[#6b7280] dark:text-[#7D8590]">Restoring secure session…</p>
+        <p role="status" className="km-label mt-3 text-xs text-[#6b7280] dark:text-[#7D8590]">
+          {bi('Restoring secure session…', 'កំពុងស្ដារសម័យសុវត្ថិភាព…', languageMode)}
+        </p>
       )}
 
       {authState.status !== 'signed_in' && (
         <form onSubmit={handleSignIn} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <label className="grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-            Email
+          <label className="km-label grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+            {bi('Email', 'អ៊ីមែល', languageMode)}
             <input
               type="email"
               autoComplete="username"
@@ -241,8 +251,8 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
             />
           </label>
-          <label className="grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-            Password
+          <label className="km-label grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+            {bi('Password', 'ពាក្យសម្ងាត់', languageMode)}
             <input
               type="password"
               autoComplete="current-password"
@@ -252,8 +262,8 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] focus:border-[#0066cc] focus:outline-none dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6] dark:focus:border-[#C9A86A]"
             />
           </label>
-          <button type="submit" disabled={busy || authState.status === 'initializing'} className="apple-btn-primary min-h-[40px] rounded-[6px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50">
-            {busy ? 'Please wait…' : 'Sign in'}
+          <button type="submit" disabled={busy || authState.status === 'initializing'} className="apple-btn-primary km-label min-h-[40px] rounded-[6px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50">
+            {busy ? bi('Please wait…', 'សូមរង់ចាំ…', languageMode) : bi('Sign in', 'ចូលគណនី', languageMode)}
           </button>
         </form>
       )}
@@ -263,10 +273,12 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] px-3 py-2 dark:border-[#262B36] dark:bg-[#1E232D]">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">{authState.user.email ?? authState.user.id}</div>
-              <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">Authenticated with Supabase Auth</div>
+              <div className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                {bi('Authenticated with Supabase Auth', 'បានផ្ទៀងផ្ទាត់តាម Supabase Auth', languageMode)}
+              </div>
             </div>
-            <button type="button" onClick={() => void handleSignOut()} disabled={busy} className="apple-btn-secondary-pill min-h-[34px] px-3 text-xs font-semibold disabled:opacity-50">
-              Sign out
+            <button type="button" onClick={() => void handleSignOut()} disabled={busy} className="apple-btn-secondary-pill km-label min-h-[34px] px-3 text-xs font-semibold disabled:opacity-50">
+              {bi('Sign out', 'ចាកចេញ', languageMode)}
             </button>
           </div>
 
@@ -279,12 +291,18 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                 disabled={loadingEntities || entities.length === 0}
                 className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
               >
-                {entities.length === 0 ? <option value="">No ledger entities yet</option> : entities.map((entity) => (
-                  <option key={entity.id} value={entity.id}>{entity.name} · {entity.memberRole}</option>
-                ))}
+                {entities.length === 0 ? (
+                  <option value="">{bi('No ledger entities yet', 'មិនទាន់មានអង្គភាព Ledger នៅឡើយទេ', languageMode)}</option>
+                ) : (
+                  entities.map((entity) => (
+                    <option key={entity.id} value={entity.id}>{entity.name} · {entity.memberRole}</option>
+                  ))
+                )}
               </select>
-              <span className="text-[11px] font-normal text-[#6b7280] dark:text-[#7D8590]">
-                {selectedEntityId ? 'Selection is checked against your current RLS-visible membership list.' : 'Create an entity or ask its owner to invite you.'}
+              <span className="km-label text-[11px] font-normal text-[#6b7280] dark:text-[#7D8590]">
+                {selectedEntityId
+                  ? bi('Selection is checked against your current RLS-visible membership list.', 'ការជ្រើសត្រូវបានផ្ទៀងផ្ទាត់ជាមួយបញ្ជីសមាជិកភាព RLS របស់អ្នក។', languageMode)
+                  : bi('Create an entity or ask its owner to invite you.', 'បង្កើតអង្គភាពថ្មី ឬសុំម្ចាស់អញ្ជើញអ្នក។', languageMode)}
               </span>
             </label>
 
@@ -299,14 +317,16 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                   maxLength={160}
                   value={entityName}
                   onChange={(event) => setEntityName(event.target.value)}
-                  placeholder="Business or organization name"
+                  placeholder={bi('Business or organization name', 'ឈ្មោះអាជីវកម្ម ឬអង្គភាព', languageMode)}
                   className="min-h-[40px] min-w-0 flex-1 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
                 />
-                <button type="submit" disabled={busy || entityName.trim().length === 0} className="apple-btn-primary min-h-[40px] rounded-[6px] px-3 text-xs font-semibold disabled:opacity-50">
-                  Create
+                <button type="submit" disabled={busy || entityName.trim().length === 0} className="apple-btn-primary km-label min-h-[40px] rounded-[6px] px-3 text-xs font-semibold disabled:opacity-50">
+                  {bi('Create', 'បង្កើត', languageMode)}
                 </button>
               </div>
-              <span className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">New entities use KHR as their functional currency.</span>
+              <span className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+                {bi('New entities use KHR as their functional currency.', 'អង្គភាពថ្មីប្រើប្រាស់ប្រាក់រៀល (KHR) ជារូបិយប័ណ្ណគោល។', languageMode)}
+              </span>
             </form>
           </div>
           {selectedEntityId && coverage.status !== 'idle' && (
@@ -315,10 +335,14 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
                 <h3 id="ledger-coverage-title" className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
                   {bi('POS ↔ ledger source coverage', 'ការផ្គូផ្គងប្រភព POS ↔ Ledger', languageMode)}
                 </h3>
-                <span className="text-[10px] font-medium text-[#6b7280] dark:text-[#7D8590]">Read only</span>
+                <span className="km-label text-[10px] font-medium text-[#6b7280] dark:text-[#7D8590]">
+                  {bi('Read only', 'អានតែប៉ុណ្ណោះ', languageMode)}
+                </span>
               </div>
               {coverage.status === 'loading' && (
-                <p role="status" className="mt-2 text-xs text-[#6b7280] dark:text-[#7D8590]">Checking source identities…</p>
+                <p role="status" className="km-label mt-2 text-xs text-[#6b7280] dark:text-[#7D8590]">
+                  {bi('Checking source identities…', 'កំពុងពិនិត្យអត្តសញ្ញាណប្រភព…', languageMode)}
+                </p>
               )}
               {coverage.status === 'error' && (
                 <p role="alert" className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{coverage.error}</p>
@@ -326,25 +350,35 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               {coverage.status === 'ready' && coverage.result && (
                 <>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Local records</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{localInventory.orderCount + localInventory.paymentCount}</div></div>
-                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Missing in ledger</div><div className="text-lg font-semibold tabular-nums text-[#875a13] dark:text-[#fbbf24]">{coverage.result.missingInLedger.length}</div></div>
-                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Orphaned in ledger</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.orphanedInLedger.length}</div></div>
-                    <div><div className="text-[10px] text-[#6b7280] dark:text-[#7D8590]">Duplicate local IDs</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length}</div></div>
+                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Local records', 'កំណត់ត្រាក្នុងម៉ាស៊ីន', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{localInventory.orderCount + localInventory.paymentCount}</div></div>
+                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Missing in ledger', 'មិនទាន់មានក្នុង Ledger', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#875a13] dark:text-[#fbbf24]">{coverage.result.missingInLedger.length}</div></div>
+                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Orphaned in ledger', 'លើសក្នុង Ledger', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.orphanedInLedger.length}</div></div>
+                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Duplicate local IDs', 'លេខកូដស្ទួនក្នុងម៉ាស៊ីន', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length}</div></div>
                   </div>
                   {localInventory.invalidRecords.length > 0 && (
-                    <p className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{localInventory.invalidRecords.length} local records have missing or invalid IDs.</p>
+                    <p className="km-label mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">
+                      {localInventory.invalidRecords.length} {bi('local records have missing or invalid IDs.', 'កំណត់ត្រាក្នុងម៉ាស៊ីនមានលេខកូដខ្វះ ឬមិនត្រឹមត្រូវ។', languageMode)}
+                    </p>
                   )}
-                  <p className="mt-2 text-[10px] leading-relaxed text-[#6b7280] dark:text-[#7D8590]">
-                    Identity coverage only—not balance reconciliation or proof of correct accounting. Missing identities are not auto-posted. No amounts or account mappings are read.
+                  <p className="km-label mt-2 text-[10px] leading-relaxed text-[#6b7280] dark:text-[#7D8590]">
+                    {bi(
+                      'Identity coverage only—not balance reconciliation or proof of correct accounting. Missing identities are not auto-posted. No amounts or account mappings are read.',
+                      'សម្រាប់ផ្ទៀងផ្ទាត់អត្តសញ្ញាណប្រភពប៉ុណ្ណោះ—មិនមែនជាការផ្សះផ្សាសមតុល្យទេ។ កំណត់ត្រាដែលខ្វះមិនត្រូវបានបញ្ជូនដោយស្វ័យប្រវត្តិឡើយ។',
+                      languageMode
+                    )}
                   </p>
                 </>
               )}
             </section>
           )}
-          {loadingEntities && <p role="status" className="text-xs text-[#6b7280] dark:text-[#7D8590]">Loading your memberships…</p>}
+          {loadingEntities && (
+            <p role="status" className="km-label text-xs text-[#6b7280] dark:text-[#7D8590]">
+              {bi('Loading your memberships…', 'កំពុងផ្ទុកសមាជិកភាពរបស់អ្នក…', languageMode)}
+            </p>
+          )}
           {entities.length > 0 && selectedEntityId && (
-            <p className="text-[11px] text-[#176b4a] dark:text-[#6ee7b7]">
-              Selected: {entities.find((entity) => entity.id === selectedEntityId)?.name ?? '—'} · selection only; POS records are not linked to this entity.
+            <p className="km-label text-[11px] text-[#176b4a] dark:text-[#6ee7b7]">
+              {bi('Selected', 'បានជ្រើស', languageMode)}: {entities.find((entity) => entity.id === selectedEntityId)?.name ?? '—'} · {bi('selection only; POS records are not linked to this entity.', 'ការជ្រើសសម្រាប់មើលប៉ុណ្ណោះ; ទិន្នន័យ POS មិនត្រូវបានភ្ជាប់ទេ។', languageMode)}
             </p>
           )}
         </div>
@@ -352,8 +386,12 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
 
       {error && <p role="alert" className="mt-3 rounded-[5px] border border-[#e8b9bc] bg-[#fcebec] px-3 py-2 text-xs text-[#9c3434] dark:border-[rgba(248,113,113,0.42)] dark:bg-[rgba(248,113,113,0.12)] dark:text-[#fca5a5]">{error}</p>}
       {message && <p role="status" className="mt-3 rounded-[5px] border border-[#b8d8c7] bg-[#e8f3ee] px-3 py-2 text-xs text-[#176b4a] dark:border-[rgba(52,211,153,0.42)] dark:bg-[rgba(52,211,153,0.12)] dark:text-[#6ee7b7]">{message}</p>}
-      <p className="mt-3 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-        Cloud entity access is separate from the local POS workspace. Account mapping, posting, and transaction migration remain disabled pending approval.
+      <p className="km-label mt-3 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
+        {bi(
+          'Cloud entity access is separate from the local POS workspace. Account mapping, posting, and transaction migration remain disabled pending approval.',
+          'ការចូលប្រើអង្គភាពលើ Cloud ដាច់ដោយឡែកពីទិន្នន័យ POS ក្នុងម៉ាស៊ីន។',
+          languageMode
+        )}
       </p>
     </section>
   );

@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  HelpCircle,
   MoveHorizontal,
   Receipt,
   X,
@@ -83,6 +84,28 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+
+  // Progressive disclosure popover for touch/drag gesture hints
+  const [gestureHelpOpen, setGestureHelpOpen] = useState(false);
+  const gestureHelpRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!gestureHelpOpen) return;
+    const onDocClick = (ev: MouseEvent) => {
+      if (gestureHelpRef.current && !gestureHelpRef.current.contains(ev.target as Node)) {
+        setGestureHelpOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setGestureHelpOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [gestureHelpOpen]);
 
   // Drag-hold state for fast sweeping activation/deactivation across row post chips
   const dragPostRef = useRef<{
@@ -288,49 +311,87 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
   };
 
   const buyerDiscountPct = selectedBuyer?.discountPercent ?? 0;
-  const showDiscountRow = buyerDiscountPct > 0 || totals.discountAmountKHR > 0;
+  const showGrossAndDiscount =
+    totals.grossTotalKHR !== totals.netTotalKHR && (buyerDiscountPct > 0 || totals.discountAmountKHR > 0);
 
   return (
-    <div className="ledger-card flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
-        <div>
-          <h2 className="apple-display km-label text-[15px] font-semibold text-[var(--text-primary)]">
-            {bi('Live Ticket Breakdown', 'សង្ខេបលម្អិតសំបុត្រ', lang)}
+    <div className="ledger-card flex-1 rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] shadow-xs flex flex-col">
+      {/* Header & Progressive Disclosure */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 dark:border-[var(--border-hairline)] px-4 sm:px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="apple-display km-label text-lg font-bold text-slate-900 dark:text-[var(--text-primary)]">
+            {bi('Ticket Summary', 'សង្ខេបលម្អិតសំបុត្រ', lang)}
           </h2>
-          <p className="km-label text-[11px] text-[var(--text-muted)] tabular-nums">
-            {activeLines.length} {bi('lines', 'ជួរ', lang)} · {totals.totalExpandedEntries}{' '}
-            {bi('bets', 'ក្បាល', lang)} ·{' '}
-            <span className="hidden sm:inline">
-              {bi('Drag posts · Drag bet ⇄ · Swipe ← Del', 'អូសលើប៉ុស្តិ៍ · អូសប្រាក់ ⇄ · អូសឆ្វេងលុប', lang)}
+
+          <div className="inline-flex items-center gap-1.5 font-mono-digits text-xs tabular-nums">
+            <span className="km-label rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
+              {activeLines.length} {bi('lines', 'ជួរ', lang)}
             </span>
-          </p>
+            <span className="km-label rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
+              {totals.totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
+            </span>
+          </div>
+
+          <div ref={gestureHelpRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setGestureHelpOpen((o) => !o)}
+              aria-expanded={gestureHelpOpen}
+              aria-label={bi('Row touch and drag gesture tips', 'គន្លឹះអូសប៉ុស្តិ៍ និងទឹកប្រាក់', lang)}
+              title={bi('Drag posts · Drag bet ⇄ · Swipe ← delete', 'អូសលើប៉ុស្តិ៍ · អូសប្រាក់ ⇄ · អូសឆ្វេងលុប', lang)}
+              className="apple-btn-press pos-compact-btn h-7 w-7 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] text-slate-500 dark:text-slate-300 hover:border-[#0265DC] hover:text-[#0265DC]"
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            {gestureHelpOpen && (
+              <div className="absolute left-0 z-40 mt-1.5 w-64 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-3 text-xs text-slate-700 dark:text-slate-200 shadow-lg">
+                <div className="km-label font-semibold text-slate-900 dark:text-white">
+                  {bi('Quick Touch & Drag Gestures', 'គន្លឹះប្រើប្រាស់រហ័ស', lang)}
+                </div>
+                <p className="km-label mt-1.5 leading-relaxed text-slate-600 dark:text-slate-300">
+                  {bi(
+                    'Drag across posts to toggle · Drag bet ⇄ to adjust · Tap row to edit · Swipe ← to delete.',
+                    'អូសលើប៉ុស្តិ៍ដើម្បីបិទ/បើក · អូសប្រាក់ ⇄ ដើម្បីកែ · ចុចជួរដើម្បីកែ · អូសឆ្វេងដើម្បីលុប។',
+                    lang
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="font-mono-digits text-xs text-[var(--text-muted)]">
+
+        <div className="font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
           1 USD = {rate.toLocaleString()} KHR
         </div>
       </div>
 
+      {/* Left-to-Right Calculation Table: Number -> Posts -> Bet -> Subtotal */}
       {activeLines.length === 0 ? (
-        <div className="km-label flex-1 px-5 py-12 text-center text-sm text-[var(--text-muted)]">
+        <div className="km-label flex-1 px-5 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
           {bi('Enter numbers on the left (e.g.', 'សូមវាយលេខនៅខាងឆ្វេង (ឧ.', lang)}{' '}
-          <span className="font-mono-digits font-medium text-[var(--text-primary)]">213x100B</span>,{' '}
-          <span className="font-mono-digits font-medium text-[var(--text-primary)]">888-500BCD</span>
+          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">213x100B</span>,{' '}
+          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">888-500BCD</span>
           {lang === 'KM' ? ' ឬ ' : ', or '}
-          <span className="font-mono-digits font-medium text-[var(--text-primary)]">542</span>
-          {bi(') to preview rows and totals.', ') ដើម្បីមើលតារាងសង្ខេប។', lang)}
+          <span className="font-mono-digits font-semibold text-slate-800 dark:text-slate-100">542</span>
+          {bi(') and tap + Add Batch.', ') រួចចុច + បន្ថែម ដើម្បីមើលតារាងសង្ខេប។', lang)}
         </div>
       ) : (
-        <div className="flex-1 overflow-x-auto px-2.5 sm:px-3.5">
-          <table className="w-full min-w-[480px] border-collapse text-left">
+        <div
+          className="flex-1 overflow-x-auto px-2.5 sm:px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+          role="region"
+          aria-label={bi('Live ticket breakdown table', 'តារាងសង្ខេបលម្អិតសំបុត្រ', lang)}
+          tabIndex={0}
+        >
+          <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="py-2 pr-1.5">{bi('Number', 'លេខ', lang)}</th>
-                <th className="py-2 px-1.5 w-full">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
-                <th className="py-2 px-1.5 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
-                <th className="py-2 pl-1.5 text-right">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
+              <tr className="km-label border-b border-slate-200 dark:border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className="py-2.5 pr-1.5">{bi('Number', 'លេខ', lang)}</th>
+                <th className="py-2.5 px-1">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
+                <th className="py-2.5 px-1 text-right">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
+                <th className="py-2.5 pl-1.5 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)]">
+            <tbody className="divide-y divide-slate-100 dark:divide-[var(--border-hairline)]">
               {activeLines.map((line) => {
                 const isExpandedOpen = Boolean(expandedLineIds[line.id]);
                 const isLo = line.allocationMode === 'LO';
@@ -359,32 +420,34 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                           : undefined
                       }
                       title={bi('Click row to edit shorthand · Swipe ← to delete', 'ចុចលើជួរដើម្បីកែ · អូសឆ្វេងដើម្បីលុប', lang)}
-                      className={`min-h-[58px] cursor-pointer transition-colors ${
+                      className={`min-h-[56px] cursor-pointer transition-colors ${
                         swipeDelta <= -48
                           ? 'bg-[var(--status-danger-bg)]'
                           : swipeDelta >= 48 || isInlineEditing
-                          ? 'bg-[#0066cc]/10 dark:bg-[rgba(201,168,106,0.14)]'
-                          : 'hover:bg-[var(--bg-subtle)]'
+                            ? 'bg-[#0265DC]/8 dark:bg-[rgba(212,177,112,0.14)]'
+                            : 'hover:bg-slate-50/90 dark:hover:bg-[var(--bg-subtle)]'
                       }`}
                     >
-                      <td className="py-2 pr-1.5 whitespace-nowrap align-middle">
-                        <div className="flex items-center gap-1.5">
+                      {/* Col 1: Number + Combo / Pin badge */}
+                      <td className="py-2.5 pr-1.5 whitespace-nowrap align-middle">
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => (isInlineEditing ? setEditingLineId(null) : openInlineEdit(line))}
-                            aria-label={`Edit line ${line.normalizedCode}`}
+                            aria-label={bi(`Edit line ${line.normalizedCode}`, `កែជួរ ${line.normalizedCode}`, lang)}
                             title={bi('Tap to edit row (or swipe right)', 'ចុចដើម្បីកែជួរ (ឬអូសទៅស្តាំ)', lang)}
-                            className="apple-btn-press pos-compact-btn font-mono-digits text-lg sm:text-xl font-bold tracking-wide text-[var(--text-primary)] hover:text-[#0066cc] dark:hover:text-[#C9A86A] rounded-[4px] px-1 -mx-1"
+                            className="apple-btn-press pos-compact-btn font-mono-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] rounded-md px-1 -mx-1 tabular-nums"
                           >
                             {line.normalizedCode}
                           </button>
+
                           {line.expandedNumbers.length > 1 && (
                             <button
                               type="button"
                               onClick={() => onToggleExpandedLine(line.id)}
                               aria-expanded={isExpandedOpen}
                               title={bi('Expand or collapse permutations', 'ពង្រីក ឬបង្រួមលេខត្រឡប់', lang)}
-                              className="apple-btn-press pos-compact-btn inline-flex items-center gap-0.5 rounded-[5px] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-digits text-xs font-semibold text-[#005bb5] dark:text-[#C9A86A]"
+                              className="apple-btn-press pos-compact-btn inline-flex items-center gap-0.5 rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-digits text-xs font-semibold text-[#0265DC] dark:text-[#d4b170]"
                             >
                               {isExpandedOpen ? (
                                 <ChevronUp className="h-3 w-3" aria-hidden="true" />
@@ -394,29 +457,30 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               <span>{line.expandedNumbers.length}</span>
                             </button>
                           )}
+
                           {(line.channelOrigin === 'PINNED' || line.rateOrigin === 'INHERITED') && (
                             <span
                               title={
                                 [
-                                  line.channelOrigin === 'PINNED' ? 'Pinned posts' : '',
-                                  line.rateOrigin === 'INHERITED' ? 'Inherited previous bet' : '',
+                                  line.channelOrigin === 'PINNED' ? bi('Pinned posts', 'ប៉ុស្តិ៍ជាប់លំនាំដើម', lang) : '',
+                                  line.rateOrigin === 'INHERITED' ? bi('Inherited previous bet', 'ប្រើទឹកប្រាក់មុន', lang) : '',
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')
                               }
-                              className="rounded-[4px] bg-[#0066cc]/10 dark:bg-[rgba(201,168,106,0.12)] px-1.5 py-0.5 text-[10px] font-medium text-[#005bb5] dark:text-[#C9A86A]"
+                              className="km-label rounded bg-[#0265DC]/10 dark:bg-[rgba(212,177,112,0.14)] px-1 py-0.5 text-[10px] font-semibold text-[#0265DC] dark:text-[#d4b170]"
                             >
-                              Pin
+                              {bi('Pin', 'ជាប់', lang)}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td className="py-2 px-1.5 whitespace-nowrap align-middle">
-                        <div className="inline-flex items-center gap-1 touch-none select-none">
+                      {/* Col 2: Inline Post Toggle Pills (36x36 touch targets + vertical divider before Lo) */}
+                      <td className="py-2.5 px-1 whitespace-nowrap align-middle">
+                        <div className="inline-flex items-center gap-0.5 touch-none select-none">
                           {sessionPosts.map((p) => {
                             const isActive = !isLo && line.posts.includes(p);
-                            const isFirstFin = p === 'F';
                             return (
                               <button
                                 key={p}
@@ -469,19 +533,23 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                   onToggleLinePost(line.id, p);
                                 }}
                                 aria-pressed={isActive}
-                                title={`${POST_LABELS[p].en} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
-                                className={`apple-btn-press pos-compact-btn km-label min-h-[42px] min-w-[34px] sm:min-w-[38px] px-2 inline-flex items-center justify-center rounded-[7px] text-base font-bold transition-colors ${
-                                  isFirstFin ? 'ml-1.5' : ''
-                                } ${
+                                title={`${bi(POST_LABELS[p].en, POST_LABELS[p].km, lang)} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
+                                className={`apple-btn-press pos-compact-btn km-label min-h-[36px] min-w-[36px] px-1 inline-flex items-center justify-center rounded-lg text-sm transition-colors ${
                                   isActive
-                                    ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                                    : 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                    ? 'bg-[#0265DC] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
+                                    : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
                                 }`}
                               >
                                 {POST_LABELS[p].short}
                               </button>
                             );
                           })}
+
+                          {/* Subtle vertical divider with ~10px separation before Lo */}
+                          <span
+                            aria-hidden="true"
+                            className="mx-1.5 h-5 w-px bg-slate-200 dark:bg-[var(--border-hairline)]"
+                          />
 
                           <button
                             type="button"
@@ -492,33 +560,28 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
                               lang
                             )}
-                            className={`apple-btn-press pos-compact-btn ml-1 min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-[7px] text-sm font-bold transition-colors ${
+                            className={`apple-btn-press pos-compact-btn min-h-[36px] px-2 inline-flex items-center justify-center gap-1 rounded-lg text-xs transition-colors ${
                               isLo
-                                ? 'bg-[#0F766E] text-white dark:bg-[rgba(201,168,106,0.18)] dark:text-[#C9A86A] dark:border dark:border-[#C9A86A]/45'
-                                : 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                ? 'bg-[#0F766E] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
+                                : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
                             }`}
                           >
                             <span>Lo</span>
-                            <span className="font-mono-digits text-[10px] opacity-90">
-                              {isLo ? `${loTierTag}×${loSlots}` : `${loTierTag}`}
+                            <span className="font-mono-digits text-[10px]">
+                              {isLo ? `${loTierTag}×${loSlots}` : loTierTag}
                             </span>
                           </button>
 
                           {!isLo && line.posts.length === 0 && (
-                            <span className="km-label ml-1 text-[11px] font-medium text-[var(--status-danger-fg)]">
+                            <span className="km-label ml-1 text-[11px] font-semibold text-[var(--status-danger-fg)]">
                               {bi('Pick post', 'រើសប៉ុស្តិ៍', lang)}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td className="py-2 px-1.5 whitespace-nowrap text-right align-middle">
-                        <span className="font-mono-digits text-base font-semibold text-[var(--text-primary)]">
-                          {formatKHR(line.lineGrossKHR)}
-                        </span>
-                      </td>
-
-                      <td className="py-2 pl-1.5 whitespace-nowrap text-right align-middle">
+                      {/* Col 3: Unit Bet Amount (focused pill with left drag handle + right-aligned value + currency toggle) */}
+                      <td className="py-2.5 px-1 whitespace-nowrap text-right align-middle">
                         <div
                           data-bet-scrub="true"
                           onPointerDown={(e) => handleBetScrubPointerDown(e, line.id)}
@@ -530,21 +593,21 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             'ចុចអូសឆ្វេង/ស្តាំ ដើម្បីបន្ថយ ឬបន្ថែមទឹកប្រាក់ · ចុចដើម្បីវាយលេខ',
                             lang
                           )}
-                          className={`inline-flex h-[42px] items-center gap-1 rounded-[8px] px-1.5 border touch-pan-y select-none cursor-ew-resize transition-colors ${
+                          className={`inline-flex h-9 items-center gap-0.5 rounded-lg border bg-white dark:bg-[var(--bg-subtle)] px-1 touch-pan-y select-none cursor-ew-resize transition-colors focus-within:border-[#0265DC] focus-within:ring-2 focus-within:ring-blue-500/15 ${
                             isScrubbing
-                              ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)] ring-2 ring-[var(--accent-primary)]/30'
-                              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
+                              ? 'border-[#0265DC] bg-[#0265DC]/5 ring-2 ring-[#0265DC]/20'
+                              : 'border-slate-200 dark:border-[var(--border-hairline)] hover:border-slate-300'
                           }`}
                         >
                           <MoveHorizontal
-                            className={`h-3.5 w-3.5 shrink-0 ${
-                              isScrubbing ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+                            className={`h-3 w-3 shrink-0 ${
+                              isScrubbing ? 'text-[#0265DC]' : 'text-slate-400'
                             }`}
                             aria-hidden="true"
                           />
                           <input
                             type="text"
-                            aria-label={`Unit bet for ${line.normalizedCode}`}
+                            aria-label={bi(`Unit bet for ${line.normalizedCode}`, `ទឹកប្រាក់សម្រាប់ ${line.normalizedCode}`, lang)}
                             value={displayAmountValue}
                             onChange={(e) => onInlineAmountChange(line, e.target.value)}
                             onBlur={() => onInlineAmountBlur(line.id)}
@@ -557,29 +620,36 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 onStepLineRate(line.id, -1);
                               }
                             }}
-                            className="font-mono-digits h-8 w-14 bg-transparent px-0.5 text-center text-sm font-bold text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            className="font-mono-digits h-7 w-11 bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
                             type="button"
                             onClick={() => onToggleLineCurrency(line.id)}
-                            aria-label={`Switch currency for ${line.normalizedCode}`}
+                            aria-label={bi(`Switch currency for ${line.normalizedCode}`, `ប្តូររូបិយប័ណ្ណសម្រាប់ ${line.normalizedCode}`, lang)}
                             title={bi('Switch currency KHR / USD', 'ប្តូររូបិយប័ណ្ណ រៀល / ដុល្លារ', lang)}
-                            className={`apple-btn-press pos-compact-btn h-8 min-w-[28px] rounded-[6px] border px-1.5 font-mono text-sm font-bold transition-colors ${
+                            className={`apple-btn-press pos-compact-btn h-6 min-w-[26px] rounded-md border px-1 font-mono text-xs font-bold transition-colors ${
                               line.currency === 'USD'
-                                ? 'border-[#15803d] bg-[#15803d] text-white'
-                                : 'border-[#0066cc]/45 bg-[#0066cc]/12 text-[#0052a3] dark:border-[#C9A86A]/55 dark:bg-[rgba(201,168,106,0.2)] dark:text-[#F6D58E]'
+                                ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'border-[#0265DC]/30 bg-[#0265DC]/10 text-[#0265DC] dark:border-[#d4b170]/45 dark:bg-[rgba(212,177,112,0.18)] dark:text-[#f6d58e]'
                             }`}
                           >
                             {line.currency === 'USD' ? '$' : '៛'}
                           </button>
                         </div>
                       </td>
+
+                      {/* Col 4: Far Right-Aligned Row Subtotal (Combos × Unit Amount) */}
+                      <td className="py-2.5 pl-1.5 whitespace-nowrap text-right align-middle">
+                        <span className="font-mono-digits text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)]">
+                          {formatKHR(line.lineGrossKHR)}
+                        </span>
+                      </td>
                     </tr>
 
                     {isInlineEditing && (
-                      <tr className="bg-[var(--surface-inset)]">
-                        <td colSpan={4} className="px-3 py-2">
+                      <tr className="bg-slate-50 dark:bg-[var(--surface-inset)]">
+                        <td colSpan={4} className="px-3 py-2.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <input
                               type="text"
@@ -599,13 +669,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                   setEditLineError(null);
                                 }
                               }}
-                              aria-label={`Edit shorthand for ${line.normalizedCode}`}
-                              className="font-mono-digits h-9 flex-1 min-w-[180px] rounded-[5px] border border-[var(--focus-ring)] bg-[var(--bg-surface)] px-2.5 text-sm font-medium text-[var(--text-primary)] focus:outline-none"
+                              aria-label={bi(`Edit shorthand for ${line.normalizedCode}`, `កែកូដខ្លីសម្រាប់ ${line.normalizedCode}`, lang)}
+                              className="font-mono-digits h-9 flex-1 min-w-[180px] rounded-lg border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-3 text-sm font-semibold text-slate-900 dark:text-[var(--text-primary)] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => commitInlineEdit(line.id)}
-                              className="apple-btn-primary pos-compact-btn km-label h-9 inline-flex items-center gap-1 px-3 text-xs font-semibold"
+                              className="pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg bg-[#0265DC] hover:bg-[#0052B4] px-3 text-xs font-semibold text-white"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>{bi('Apply', 'អនុវត្ត', lang)}</span>
@@ -616,14 +686,14 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 setEditingLineId(null);
                                 setEditLineError(null);
                               }}
-                              className="apple-btn-press pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)]"
+                              className="apple-btn-press pos-compact-btn km-label h-9 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>{bi('Cancel', 'បោះបង់', lang)}</span>
                             </button>
                           </div>
                           {editLineError && (
-                            <p role="alert" className="km-label mt-1 text-xs font-medium text-[var(--status-danger-fg)]">
+                            <p role="alert" className="km-label mt-1.5 text-xs font-medium text-[var(--status-danger-fg)]">
                               {editLineError}
                             </p>
                           )}
@@ -632,13 +702,13 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                     )}
 
                     {isExpandedOpen && line.expandedNumbers.length > 1 && (
-                      <tr className="bg-[var(--surface-inset)]">
-                        <td colSpan={4} className="px-2 py-1.5">
-                          <div className="flex flex-wrap gap-1">
+                      <tr className="bg-slate-50/80 dark:bg-[var(--surface-inset)]">
+                        <td colSpan={4} className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1.5">
                             {line.expandedNumbers.map((num) => (
                               <span
                                 key={num}
-                                className="font-mono-digits rounded-[5px] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)] border border-[var(--border-hairline)]"
+                                className="font-mono-digits rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-slate-800 dark:text-[var(--text-primary)]"
                               >
                                 {num}
                               </span>
@@ -655,50 +725,57 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
         </div>
       )}
 
-      {/* Financial Totals & Primary CTA Footer */}
-      <div className="sticky bottom-0 z-10 mt-auto border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] rounded-b-[6px] p-4 space-y-2.5">
-        <div className="space-y-1">
-          <div className="flex justify-between text-[13px] text-[var(--text-secondary)]">
-            <span className="km-label">{bi('Gross Total', 'សរុបដើម', lang)}</span>
-            <span className="font-mono-digits font-medium text-[var(--text-primary)]">
-              {formatKHR(totals.grossTotalKHR)} · {formatUSD(totals.grossTotalKHR, rate)}
-            </span>
-          </div>
-          {showDiscountRow && (
-            <div className="flex justify-between text-[13px] text-[var(--text-secondary)]">
-              <span className="km-label">
-                {bi('Discount', 'កាត់ទឹក', lang)} ({buyerDiscountPct}%)
-              </span>
-              <span className="font-mono-digits font-medium text-[var(--status-success-fg)]">
-                -{formatKHR(totals.discountAmountKHR)}
-              </span>
-            </div>
+      {/* Streamlined Summary Footer & Final CTA */}
+      <div className="sticky bottom-0 z-10 mt-auto rounded-b-2xl border-t border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-4 sm:p-5 space-y-3">
+        <div className="space-y-1.5">
+          {showGrossAndDiscount && (
+            <>
+              <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span className="km-label">{bi('Gross Total', 'សរុបដើម', lang)}</span>
+                <span className="font-mono-digits font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                  {formatKHR(totals.grossTotalKHR)} · {formatUSD(totals.grossTotalKHR, rate)}
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span className="km-label">
+                  {bi('Discount', 'កាត់ទឹក', lang)} ({buyerDiscountPct}%)
+                </span>
+                <span className="font-mono-digits font-semibold tabular-nums text-[#0D9488] dark:text-emerald-400">
+                  -{formatKHR(totals.discountAmountKHR)}
+                </span>
+              </div>
+            </>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2">
-            <span className="km-label text-sm font-semibold text-[var(--text-primary)]">
+
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 ${
+              showGrossAndDiscount ? 'border-t border-slate-200 dark:border-[var(--border-hairline)] pt-2.5' : ''
+            }`}
+          >
+            <span className="km-label text-sm font-bold text-slate-800 dark:text-slate-100">
               {bi('Net Payable', 'សរុបត្រូវបង់', lang)}
             </span>
-            <div className="text-right">
-              <div className="apple-display font-mono-digits text-2xl font-semibold text-[var(--text-primary)] leading-tight">
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <span className="apple-display font-mono-digits text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-none">
                 {settings.currencyDisplay === 'USD'
                   ? formatUSD(totals.netTotalKHR, rate)
                   : formatKHR(totals.netTotalKHR)}
-              </div>
+              </span>
               {settings.currencyDisplay !== 'KHR' && (
-                <div className="mt-0.5 font-mono-digits text-xs text-[var(--text-muted)]">
-                  (
+                <span className="font-mono-digits rounded-md bg-slate-200/75 dark:bg-slate-700/80 px-2 py-0.5 text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                  ≈{' '}
                   {settings.currencyDisplay === 'USD'
                     ? formatKHR(totals.netTotalKHR)
                     : formatUSD(totals.netTotalKHR, rate)}
-                  )
-                </div>
+                </span>
               )}
             </div>
           </div>
         </div>
 
         {isLocked && (
-          <div className="km-label flex items-center gap-2 rounded-[6px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--status-danger-fg)]">
+          <div className="km-label flex items-center gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--status-danger-fg)]">
             <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {bi(
@@ -722,15 +799,15 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
           }
           onClick={onSaveAndIssue}
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          className="apple-btn-primary km-label pos-primary-action w-full inline-flex items-center justify-center gap-2 px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[#cbd5e1] dark:disabled:bg-[#262B36] disabled:text-[var(--text-muted)]"
+          className="km-label h-12 w-full rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
         >
           <Receipt className="h-4 w-4" aria-hidden="true" />
           <span>
             {isSubmitting
               ? bi('Ticket saved', 'បានរក្សាទុកសំបុត្រ', lang)
               : editingOrderId
-              ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
-              : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
+                ? bi('Save Revision & Issue Invoice', 'រក្សាទុកការកែ និងចេញវិក្កយបត្រ', lang)
+                : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
           </span>
         </button>
       </div>

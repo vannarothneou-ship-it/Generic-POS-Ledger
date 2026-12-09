@@ -1,6 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, Printer, RotateCcw } from 'lucide-react';
+import {
+  AlertCircle,
+  BarChart2,
+  Clock,
+  Plus,
+  Printer,
+  Table as TableIcon,
+  TrendingUp,
+} from 'lucide-react';
 import { DailyClosingPrintModal } from './DailyClosingPrintModal';
+import { CashflowCustomerLedger } from './cashflow/CashflowCustomerLedger';
+import { SettlementPaymentModal } from './cashflow/SettlementPaymentModal';
 import { MoneyFlowSankey } from './charts/MoneyFlowSankey';
 import {
   ALL_POSTS,
@@ -10,7 +20,6 @@ import {
   EV_POSTS,
   LedgerPayment,
   POST_LABELS,
-  PostId,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
@@ -22,6 +31,7 @@ import {
   offsetDateISO,
 } from '../utils/formatters';
 import { getCashflowBreakdown } from '../utils/cashflowSelectors';
+import { selectCashflowSummary, type CashflowScope } from '../utils/ledgerSelectors';
 import {
   computeCustomerLedgerSummaries,
   computeSessionMetrics,
@@ -42,9 +52,17 @@ interface CashflowModuleProps {
     note: string
   ) => void;
   onReversePayment: (paymentId: string, reason: string) => void;
+  onNewEntry?: () => void;
 }
 
-type CashflowScope = 'PM_1630' | 'EV_1830' | 'COMBINED';
+type DateRangePreset = '7D' | '30D' | 'MTD' | 'DEC' | 'JAN' | 'YTD' | 'ALL';
+
+function daysBetweenISO(olderISO: string, newerISO: string): number {
+  const a = new Date(`${olderISO}T00:00:00Z`).getTime();
+  const b = new Date(`${newerISO}T00:00:00Z`).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.max(0, Math.floor((b - a) / 86_400_000));
+}
 
 export const CashflowModule: React.FC<CashflowModuleProps> = ({
   selectedDate,
@@ -55,12 +73,15 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   settings,
   onRecordPayment,
   onReversePayment,
+  onNewEntry,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
 
   const [scope, setScope] = useState<CashflowScope>('COMBINED');
-  const [chartWindowDays, setChartWindowDays] = useState<7 | 30>(7);
+  const [dateRange, setDateRange] = useState<DateRangePreset>('30D');
+  const [chartViewMode, setChartViewMode] = useState<'CHART' | 'TABLE'>('CHART');
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [buyerFilter, setBuyerFilter] = useState<'ALL' | 'OPEN_BALANCE'>('ALL');
   const [settleModalBuyerId, setSettleModalBuyerId] = useState<string | null>(null);
   const [settleAmountInput, setSettleAmountInput] = useState<string>('');
@@ -74,62 +95,60 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
-  const pmMetrics = useMemo(
+  const { pmMetrics, evMetrics, activeMetrics } = useMemo(
     () =>
-      computeSessionMetrics(
-        selectedDate,
-        'PM_1630',
+      selectCashflowSummary(
         orders,
-        windowResults[getWindowKey(selectedDate, 'PM_1630')],
+        windowResults,
+        selectedDate,
+        scope,
         loRuleInput
       ),
-    [selectedDate, orders, windowResults, loRuleInput]
+    [orders, windowResults, selectedDate, scope, loRuleInput]
   );
 
-  const evMetrics = useMemo(
-    () =>
-      computeSessionMetrics(
-        selectedDate,
-        'EV_1830',
-        orders,
-        windowResults[getWindowKey(selectedDate, 'EV_1830')],
-        loRuleInput
-      ),
-    [selectedDate, orders, windowResults, loRuleInput]
-  );
-
-  const activeMetrics = useMemo(() => {
-    if (scope === 'PM_1630') return pmMetrics;
-    if (scope === 'EV_1830') return evMetrics;
-    return {
-      date: selectedDate,
-      session: 'PM_1630' as const,
-      activeOrderCount: pmMetrics.activeOrderCount + evMetrics.activeOrderCount,
-      voidedOrderCount: pmMetrics.voidedOrderCount + evMetrics.voidedOrderCount,
-      grossSalesKHR: pmMetrics.grossSalesKHR + evMetrics.grossSalesKHR,
-      discountTotalKHR: pmMetrics.discountTotalKHR + evMetrics.discountTotalKHR,
-      netCollectedKHR: pmMetrics.netCollectedKHR + evMetrics.netCollectedKHR,
-      cashCollectedKHR: pmMetrics.cashCollectedKHR + evMetrics.cashCollectedKHR,
-      creditIssuedKHR: pmMetrics.creditIssuedKHR + evMetrics.creditIssuedKHR,
-      totalSettlementKHR: pmMetrics.totalSettlementKHR + evMetrics.totalSettlementKHR,
-      netProfitKHR: pmMetrics.netProfitKHR + evMetrics.netProfitKHR,
-      isSettled: pmMetrics.isSettled && evMetrics.isSettled,
-    };
-  }, [scope, pmMetrics, evMetrics, selectedDate]);
-
+  // Build period dates dynamically for 7D | 30D | MTD | YTD | ALL
   const historySeries = useMemo(() => {
-    const days: Array<{
-      date: string;
-      shortDate: string;
-      pmNet: number;
-      evNet: number;
-      totalNet: number;
-      totalSettlement: number;
-      netProfit: number;
-    }> = [];
+    let dateList: string[] = [];
 
-    for (let i = chartWindowDays - 1; i >= 0; i--) {
-      const dISO = offsetDateISO(selectedDate, -i);
+    if (dateRange === '7D' || dateRange === '30D') {
+      const count = dateRange === '7D' ? 7 : 30;
+      for (let i = count - 1; i >= 0; i--) {
+        dateList.push(offsetDateISO(selectedDate, -i));
+      }
+    } else if (dateRange === 'MTD') {
+      const monthPrefix = selectedDate.slice(0, 8); // YYYY-MM-
+      const dayNum = Math.max(1, Number(selectedDate.slice(8, 10)) || 1);
+      for (let d = 1; d <= dayNum; d++) {
+        dateList.push(`${monthPrefix}${String(d).padStart(2, '0')}`);
+      }
+    } else if (dateRange === 'DEC') {
+      for (let d = 1; d <= 31; d++) {
+        dateList.push(`2026-12-${String(d).padStart(2, '0')}`);
+      }
+    } else if (dateRange === 'JAN') {
+      for (let d = 1; d <= 31; d++) {
+        dateList.push(`2027-01-${String(d).padStart(2, '0')}`);
+      }
+    } else if (dateRange === 'YTD') {
+      const yearPrefix = selectedDate.slice(0, 4);
+      const uniqueDates = Array.from(
+        new Set(
+          orders
+            .filter((o) => o.date.startsWith(yearPrefix))
+            .map((o) => o.date)
+        )
+      ).sort();
+      if (!uniqueDates.includes(selectedDate)) uniqueDates.push(selectedDate);
+      dateList = uniqueDates;
+    } else {
+      // ALL: all unique dates present in orders (includes trailing Nov + full Dec 2026 + full Jan 2027)
+      const uniqueDates = Array.from(new Set(orders.map((o) => o.date))).sort();
+      if (!uniqueDates.includes(selectedDate)) uniqueDates.push(selectedDate);
+      dateList = uniqueDates;
+    }
+
+    return dateList.map((dISO) => {
       const pm = computeSessionMetrics(
         dISO,
         'PM_1630',
@@ -144,7 +163,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         windowResults[getWindowKey(dISO, 'EV_1830')],
         loRuleInput
       );
-      days.push({
+      return {
         date: dISO,
         shortDate: dISO.slice(5),
         pmNet: pm.netCollectedKHR,
@@ -152,10 +171,23 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         totalNet: pm.netCollectedKHR + ev.netCollectedKHR,
         totalSettlement: pm.totalSettlementKHR + ev.totalSettlementKHR,
         netProfit: pm.netProfitKHR + ev.netProfitKHR,
-      });
-    }
-    return days;
-  }, [chartWindowDays, selectedDate, orders, windowResults, loRuleInput]);
+      };
+    });
+  }, [dateRange, selectedDate, orders, windowResults, loRuleInput]);
+
+  const periodRollup = useMemo(() => {
+    const totalSales = historySeries.reduce((s, d) => s + d.totalNet, 0);
+    const totalPayout = historySeries.reduce((s, d) => s + d.totalSettlement, 0);
+    const totalProfit = historySeries.reduce((s, d) => s + d.netProfit, 0);
+    const activeDays = Math.max(1, historySeries.filter((d) => d.totalNet > 0).length);
+    return {
+      totalSales,
+      totalPayout,
+      totalProfit,
+      avgDailySales: Math.round(totalSales / activeDays),
+      daysCount: historySeries.length,
+    };
+  }, [historySeries]);
 
   const maxChartVal = Math.max(
     10_000,
@@ -186,12 +218,41 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     return buyerSummaries;
   }, [buyerSummaries, buyerFilter]);
 
+  // Aging Receivables (0-7d, 8-30d, 30d+) & Needs Attention Queue
+  const agingAnalysis = useMemo(() => {
+    let bucket0to7 = 0;
+    let bucket8to30 = 0;
+    let bucket30Plus = 0;
+
+    for (const o of orders) {
+      if (o.status !== 'ACTIVE' || o.paymentMode !== 'CREDIT') continue;
+      const unpaid = Math.max(0, o.netTotalKHR - o.paidAmountKHR);
+      if (unpaid <= 0) continue;
+      const ageDays = daysBetweenISO(o.date, selectedDate);
+      if (ageDays <= 7) bucket0to7 += unpaid;
+      else if (ageDays <= 30) bucket8to30 += unpaid;
+      else bucket30Plus += unpaid;
+    }
+
+    const totalReceivable = Math.max(0, bucket0to7 + bucket8to30 + bucket30Plus);
+    const needsAttention = buyerSummaries
+      .filter((row) => row.netBalanceDueFromBuyerKHR > 0)
+      .sort((a, b) => b.netBalanceDueFromBuyerKHR - a.netBalanceDueFromBuyerKHR)
+      .slice(0, 4);
+
+    return {
+      bucket0to7,
+      bucket8to30,
+      bucket30Plus,
+      totalReceivable,
+      needsAttention,
+    };
+  }, [orders, selectedDate, buyerSummaries]);
+
   const activeModalBuyerSummary = buyerSummaries.find(
     (b) => b.buyer.id === settleModalBuyerId
   );
 
-  // Read-only preview mirrors FIFO and legacy unallocated offsets.
-  // allocateCreditPayment remains authoritative when the operator submits.
   const activeModalAllocationPreview = useMemo(() => {
     if (!activeModalBuyerSummary) return [];
     const buyerId = activeModalBuyerSummary.buyer.id;
@@ -252,37 +313,72 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     activeModalAmount > 0 &&
     activeModalAmount <= activeModalBalance;
 
+  const openSettleForBuyer = (row: (typeof buyerSummaries)[number]) => {
+    const owesOperator = row.netBalanceDueFromBuyerKHR > 0;
+    setSettleModalBuyerId(row.buyer.id);
+    setSettleError(null);
+    setSettleAmountInput(String(Math.abs(row.netBalanceDueFromBuyerKHR)));
+    setSettleNoteInput(
+      owesOperator
+        ? bi('Collected credit balance', 'បានប្រមូលប្រាក់ជំពាក់', lang)
+        : bi('Paid out settlement', 'បានសងប្រាក់ត្រូវ', lang)
+    );
+  };
+
+  // Interactive SVG Chart Coordinates
+  const chartW = 720;
+  const chartH = 220;
+  const padL = 48;
+  const padR = 16;
+  const padT = 18;
+  const padB = 28;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+
+  const activeHoverDay =
+    hoveredIdx !== null && historySeries[hoveredIdx]
+      ? historySeries[hoveredIdx]
+      : historySeries[historySeries.length - 1] ?? null;
+
   return (
     <div className="space-y-4">
-      {/* Scope Switcher */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+      {/* Scope Switcher + Core Daily KPIs (Exact E2E Reconciliation Preserved) */}
+      <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
+            <h2 className="apple-display km-label text-base font-bold text-slate-900 dark:text-[var(--text-primary)]">
               {bi('Cashflow & Daily Ledger', 'របាយការណ៍ហិរញ្ញវត្ថុ និងជំពាក់', lang)}
             </h2>
-            <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
-              {selectedDate} · View isolated sessions or Full Day Combined totals.
+            <p className="km-label text-xs text-slate-500 dark:text-[var(--text-muted)]">
+              {selectedDate} ·{' '}
+              {bi(
+                'View isolated sessions or Full Day Combined totals.',
+                'មើលវគ្គនីមួយៗដាច់ដោយឡែក ឬសរុបប្រចាំថ្ងៃទាំងមូល។',
+                lang
+              )}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+            <div className="flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1">
               {(
                 [
                   { id: 'PM_1630', label: bi('4:30 PM Afternoon', 'ម៉ោង 4:30 រសៀល', lang) },
                   { id: 'EV_1830', label: bi('6:30 PM Evening', 'ម៉ោង 6:30 ល្ងាច', lang) },
-                  { id: 'COMBINED', label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang) },
+                  {
+                    id: 'COMBINED',
+                    label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang),
+                  },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setScope(opt.id)}
-                  className={`apple-btn-press km-label h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
+                  className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
                     scope === opt.id
-                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                      : 'text-[#374151] dark:text-[#7D8590]'
+                      ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                      : 'text-slate-700 dark:text-[var(--text-secondary)]'
                   }`}
                 >
                   {opt.label}
@@ -290,10 +386,21 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               ))}
             </div>
 
+            {onNewEntry && (
+              <button
+                type="button"
+                onClick={onNewEntry}
+                className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#0265DC] px-3.5 text-xs font-semibold text-white hover:bg-[#0052B4] dark:bg-[#d4b170] dark:text-[#0b0e14]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('+ New Entry', '+ បញ្ចូលថ្មី', lang)}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setShowClosingModal(true)}
-              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] hover:border-[#0066cc]"
+              className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-900 dark:text-[var(--text-primary)] hover:border-[#0265DC]"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{bi('Daily Closing / Print PDF', 'បិទបញ្ជីប្រចាំថ្ងៃ / Print PDF', lang)}</span>
@@ -302,65 +409,70 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         </div>
 
         {/* 4 Core Financial KPIs */}
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-              Gross Sales · លក់សរុប
+        <div className="bento-stagger mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
+              {bi('Gross Sales', 'លក់សរុប', lang)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#111827] dark:text-[#F3F4F6]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-slate-900 dark:text-[var(--text-primary)]">
               {formatKHR(activeMetrics.grossSalesKHR)}
             </div>
-            <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
-              {formatUSD(activeMetrics.grossSalesKHR, rate)} · {activeMetrics.activeOrderCount} orders
+            <div className="km-label mt-0.5 font-mono-digits text-xs text-slate-600 dark:text-[var(--text-muted)]">
+              {formatUSD(activeMetrics.grossSalesKHR, rate)} · {activeMetrics.activeOrderCount}{' '}
+              {bi('orders', 'សំបុត្រ', lang)}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
-            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-              Net Collected · ប្រាក់សុទ្ធ
+          <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
+              {bi('Net Collected', 'ប្រាក់សុទ្ធ', lang)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#111827] dark:text-[#F3F4F6]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-slate-900 dark:text-[var(--text-primary)]">
               {formatKHR(activeMetrics.netCollectedKHR)}
             </div>
-            <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
-              Cash: {formatKHR(activeMetrics.cashCollectedKHR)} · Credit:{' '}
-              {formatKHR(activeMetrics.creditIssuedKHR)}
+            <div className="km-label mt-0.5 font-mono-digits text-xs text-slate-600 dark:text-[var(--text-muted)]">
+              {bi('Cash:', 'សាច់ប្រាក់៖', lang)} {formatKHR(activeMetrics.cashCollectedKHR)} ·{' '}
+              {bi('Credit:', 'ជំពាក់៖', lang)} {formatKHR(activeMetrics.creditIssuedKHR)}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-              Total Settlement Rebates
+          <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/80 dark:bg-[var(--bg-subtle)] p-3.5">
+            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
+              {bi('Total Settlement Rebates', 'ប្រាក់ត្រូវសងសរុប', lang)}
             </div>
-            <div className="mt-1.5 font-mono-digits text-2xl font-semibold text-[#D97706] dark:text-[#F59E0B]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-bold text-[var(--status-warning-fg)]">
               {formatKHR(activeMetrics.totalSettlementKHR)}
             </div>
-            <div className="mt-0.5 font-mono-digits text-xs text-[#6b7280] dark:text-[#7D8590]">
+            <div className="mt-0.5 font-mono-digits text-xs text-slate-600 dark:text-[var(--text-muted)]">
               {formatUSD(activeMetrics.totalSettlementKHR, rate)}
             </div>
           </div>
 
           <div
-            className={`rounded-[6px] border p-3.5 ${
+            className={`rounded-xl border p-3.5 ${
               activeMetrics.netProfitKHR >= 0
-                ? 'border-[#1F8F7A]/45 bg-[#1F8F7A]/10'
-                : 'border-[#DC2626]/45 bg-[#DC2626]/10'
+                ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-950/25'
+                : 'border-rose-200 bg-rose-50/60 dark:border-rose-800/60 dark:bg-rose-950/25'
             }`}
           >
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#374151] dark:text-[#D1D5DB]">
-              Operator Net {activeMetrics.netProfitKHR >= 0 ? 'MARGIN' : 'DEFICIT'}
+            <div className="km-label text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              {activeMetrics.netProfitKHR >= 0
+                ? bi('Operator Net Margin', 'ចំណេញសុទ្ធហាង', lang)
+                : bi('Operator Net Deficit', 'ខាតសុទ្ធហាង', lang)}
             </div>
             <div
-              className={`mt-1.5 font-mono-digits text-2xl font-semibold ${
+              className={`mt-1.5 font-mono-digits text-2xl font-bold ${
                 activeMetrics.netProfitKHR >= 0
-                  ? 'text-[#1F8F7A] dark:text-[#34D399]'
-                  : 'text-[#DC2626] dark:text-[#FCA5A5]'
+                  ? 'text-[var(--status-success-fg)]'
+                  : 'text-[var(--status-danger-fg)]'
               }`}
             >
               {formatMoney(activeMetrics.netProfitKHR, rate, settings.currencyDisplay)}
             </div>
-            <div className="km-label mt-0.5 text-xs font-medium text-[#6b7280] dark:text-[#7D8590]">
-              {activeMetrics.netProfitKHR >= 0 ? 'SURPLUS · ចំណេញ' : 'DEFICIT · ខាត'}
+            <div className="km-label mt-0.5 text-xs font-semibold text-slate-600 dark:text-[var(--text-muted)]">
+              {activeMetrics.netProfitKHR >= 0
+                ? bi('SURPLUS', 'ចំណេញ', lang)
+                : bi('DEFICIT', 'ខាត', lang)}
             </div>
           </div>
         </div>
@@ -369,39 +481,56 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         {scope === 'COMBINED' && (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             {[
-              { title: '4:30 PM Afternoon (Session 1)', m: pmMetrics },
-              { title: '6:30 PM Evening (Session 2)', m: evMetrics },
+              {
+                title: bi('4:30 PM Afternoon (Session 1)', 'ម៉ោង 4:30 រសៀល (វគ្គ ១)', lang),
+                m: pmMetrics,
+              },
+              {
+                title: bi('6:30 PM Evening (Session 2)', 'ម៉ោង 6:30 ល្ងាច (វគ្គ ២)', lang),
+                m: evMetrics,
+              },
             ].map(({ title, m }) => (
               <div
                 key={title}
-                className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-3.5"
+                className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/60 dark:bg-[var(--bg-subtle)] p-3.5"
               >
-                <div className="flex items-center justify-between border-b border-[#dce1e8] dark:border-[#262B36] pb-2">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">{title}</span>
-                  <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590] tabular-nums">
-                    {m.isSettled ? 'Settled' : 'Pre-Settle'} · {m.activeOrderCount} orders
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-[var(--border-hairline)] pb-2">
+                  <span className="km-label text-xs font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                    {title}
+                  </span>
+                  <span className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
+                    {m.isSettled
+                      ? bi('Settled', 'ទូទាត់រួច', lang)
+                      : bi('Pre-Settle', 'មិនទាន់ទូទាត់', lang)}{' '}
+                    · {m.activeOrderCount} {bi('orders', 'សំបុត្រ', lang)}
                   </span>
                 </div>
                 <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">Net Sales</div>
-                    <div className="font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                    <div className="km-label text-[11px] text-slate-500 dark:text-[var(--text-muted)]">
+                      {bi('Net Sales', 'លក់សុទ្ធ', lang)}
+                    </div>
+                    <div className="font-mono-digits text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
                       {formatKHR(m.netCollectedKHR)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">Settlement</div>
-                    <div className="font-mono-digits text-sm font-semibold text-[#D97706] dark:text-[#F59E0B]">
+                    <div className="km-label text-[11px] text-slate-500 dark:text-[var(--text-muted)]">
+                      {bi('Settlement', 'សងត្រូវ', lang)}
+                    </div>
+                    <div className="font-mono-digits text-sm font-bold text-[var(--status-warning-fg)]">
                       {formatKHR(m.totalSettlementKHR)}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">Net P&amp;L</div>
+                    <div className="km-label text-[11px] text-slate-500 dark:text-[var(--text-muted)]">
+                      {bi('Net P&L', 'ចំណេញ/ខាត', lang)}
+                    </div>
                     <div
-                      className={`font-mono-digits text-sm font-semibold ${
+                      className={`font-mono-digits text-sm font-bold ${
                         m.netProfitKHR >= 0
-                          ? 'text-[#1F8F7A] dark:text-[#34D399]'
-                          : 'text-[#DC2626] dark:text-[#FCA5A5]'
+                          ? 'text-[var(--status-success-fg)]'
+                          : 'text-[var(--status-danger-fg)]'
                       }`}
                     >
                       {formatKHR(m.netProfitKHR)}
@@ -428,628 +557,638 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
         languageMode={lang}
       />
 
-      {/* Revenue vs Settlement Chart & Channel/Tier Breakdown */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <section className="md:col-span-8 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
+      {/* Primary Financial Trend Chart (7D/30D/MTD/YTD/ALL + Chart|Table Toggle) & Aging Receivables */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <section className="lg:col-span-8 ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
             <div>
-              <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                Daily Revenue vs. Settlement vs. Net Margin (4:30 PM + 6:30 PM)
-              </h3>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                Stacked 4:30 PM &amp; 6:30 PM Net Sales compared against Settlement Rebates ({chartWindowDays}-day history)
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-[#0265DC] dark:text-[#d4b170]" aria-hidden="true" />
+                <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                  {bi(
+                    'Financial Trend · Sales vs. Payouts & Net Margin',
+                    'និន្នាការហិរញ្ញវត្ថុ · ចំណូលធៀបនឹងប្រាក់សង និងចំណេញសុទ្ធ',
+                    lang
+                  )}
+                </h3>
+              </div>
+              <p className="km-label mt-0.5 text-xs text-slate-500 dark:text-[var(--text-muted)]">
+                {bi(
+                  `${periodRollup.daysCount} days · Avg ${formatKHR(periodRollup.avgDailySales)}/day`,
+                  `${periodRollup.daysCount} ថ្ងៃ · មធ្យម ${formatKHR(periodRollup.avgDailySales)}/ថ្ងៃ`,
+                  lang
+                )}
               </p>
             </div>
-            <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
-              {([7, 30] as const).map((days) => (
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Date Range Selector: 7D | 30D | MTD | YTD | ALL */}
+              <div
+                role="group"
+                aria-label={bi('Analytics date range', 'ជ្រើសរើសរយៈពេលវិភាគ', lang)}
+                className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1"
+              >
+                {(
+                  [
+                    { id: '7D', label: '7D' },
+                    { id: '30D', label: '30D' },
+                    { id: 'MTD', label: 'MTD' },
+                    { id: 'DEC', label: "DEC '26" },
+                    { id: 'JAN', label: "JAN '27" },
+                    { id: 'YTD', label: 'YTD' },
+                    { id: 'ALL', label: 'ALL' },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={dateRange === preset.id}
+                    onClick={() => {
+                      setDateRange(preset.id);
+                      setHoveredIdx(null);
+                    }}
+                    className={`apple-btn-press min-h-[28px] rounded-lg px-2.5 font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
+                      dateRange === preset.id
+                        ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                        : 'text-slate-600 dark:text-[var(--text-secondary)] hover:text-slate-900'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Chart | Table View Toggle */}
+              <div
+                role="group"
+                aria-label={bi('Chart or table view', 'ប្តូរទម្រង់ក្រាហ្វ ឬតារាង', lang)}
+                className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1"
+              >
                 <button
-                  key={days}
                   type="button"
-                  onClick={() => setChartWindowDays(days)}
-                  className={`apple-btn-press h-7 rounded-[5px] px-2.5 text-xs font-semibold tabular-nums ${
-                    chartWindowDays === days
-                      ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                      : 'text-[#374151] dark:text-[#7D8590]'
+                  aria-pressed={chartViewMode === 'CHART'}
+                  onClick={() => setChartViewMode('CHART')}
+                  className={`apple-btn-press inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold ${
+                    chartViewMode === 'CHART'
+                      ? 'bg-white text-[#0265DC] shadow-xs dark:bg-[var(--bg-surface)] dark:text-[#d4b170]'
+                      : 'text-slate-600 dark:text-[var(--text-secondary)]'
                   }`}
                 >
-                  {days} Days
+                  <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="km-label">{bi('Chart', 'ក្រាហ្វ', lang)}</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  aria-pressed={chartViewMode === 'TABLE'}
+                  onClick={() => setChartViewMode('TABLE')}
+                  className={`apple-btn-press inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold ${
+                    chartViewMode === 'TABLE'
+                      ? 'bg-white text-[#0265DC] shadow-xs dark:bg-[var(--bg-surface)] dark:text-[#d4b170]'
+                      : 'text-slate-600 dark:text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="km-label">{bi('Table', 'តារាង', lang)}</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="mt-3.5 space-y-2 overflow-x-auto">
-            <div className="flex flex-wrap gap-4 text-[11px] font-semibold text-[#6b7280] dark:text-[#7D8590]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#0066cc] dark:bg-[#C9A86A]" />
-                4:30 PM Net
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#6b7280] dark:bg-[#7D8590]" />
-                6:30 PM Net
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#D97706]" />
-                Total Settlement
-              </span>
+          {/* Period Summary Strip */}
+          <div className="mt-3 grid grid-cols-3 gap-2.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] p-3 text-xs">
+            <div>
+              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                {bi(`${dateRange} Net Sales`, `លក់សុទ្ធ (${dateRange})`, lang)}
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#0265DC] dark:text-[#d4b170] tabular-nums">
+                {formatKHR(periodRollup.totalSales)}
+              </div>
             </div>
+            <div>
+              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                {bi(`${dateRange} Payouts`, `ប្រាក់សង (${dateRange})`, lang)}
+              </div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                {formatKHR(periodRollup.totalPayout)}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                {bi(`${dateRange} Net Surplus`, `ចំណេញសុទ្ធ (${dateRange})`, lang)}
+              </div>
+              <div
+                className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
+                  periodRollup.totalProfit >= 0
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {periodRollup.totalProfit >= 0 ? '+' : ''}
+                {formatKHR(periodRollup.totalProfit)}
+              </div>
+            </div>
+          </div>
 
-            <div className="mt-2 space-y-1.5">
-              {historySeries.map((day) => {
-                const pmPct = (day.pmNet / maxChartVal) * 100;
-                const evPct = (day.evNet / maxChartVal) * 100;
-                const settlePct = (day.totalSettlement / maxChartVal) * 100;
-                return (
-                  <div
-                    key={day.date}
-                    className="grid grid-cols-12 items-center gap-2 text-xs"
-                  >
-                    <div className="col-span-2 font-mono-digits font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                      {day.shortDate}
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
-                        <div
-                          className="bg-[#0066cc] dark:bg-[#C9A86A]"
-                          style={{ width: `${pmPct}%` }}
-                          title={`4:30 PM: ${formatKHR(day.pmNet)}`}
-                        />
-                        <div
-                          className="bg-[#6b7280] dark:bg-[#7D8590]"
-                          style={{ width: `${evPct}%` }}
-                          title={`6:30 PM: ${formatKHR(day.evNet)}`}
-                        />
-                      </div>
-                      <div className="flex h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
-                        <div
-                          className="bg-[#D97706]"
-                          style={{ width: `${settlePct}%` }}
-                          title={`Settlement: ${formatKHR(day.totalSettlement)}`}
-                        />
-                      </div>
-                    </div>
-                    <div
-                      className={`col-span-3 text-right font-mono-digits font-semibold ${
-                        day.netProfit >= 0
-                          ? 'text-[#1F8F7A] dark:text-[#34D399]'
-                          : 'text-[#DC2626] dark:text-[#FCA5A5]'
+          {chartViewMode === 'CHART' ? (
+            <div className="mt-3 space-y-2.5">
+              {/* Interactive Cursor Inspection Bar */}
+              {activeHoverDay && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-3 py-2 text-xs">
+                  <span className="font-mono font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                    {activeHoverDay.date}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                    <span className="text-[#0265DC] dark:text-blue-300 font-semibold">
+                      4:30: {formatCompactKHR(activeHoverDay.pmNet)}
+                    </span>
+                    <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                      6:30: {formatCompactKHR(activeHoverDay.evNet)}
+                    </span>
+                    <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                      {bi('Pay:', 'សង៖', lang)} {formatCompactKHR(activeHoverDay.totalSettlement)}
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        activeHoverDay.netProfit >= 0
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
                       }`}
                     >
-                      {day.netProfit >= 0 ? '+' : ''}
-                      {formatCompactKHR(day.netProfit)}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Sales Breakdown by Post & 2D / 3D Mix */}
-        <section className="md:col-span-4 ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5 space-y-4">
-          <div>
-            <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              {scope === 'EV_1830'
-                ? 'Volume by Post (A, B, C, D, Lo)'
-                : 'Volume by Post (A–D, F, I, N, Lo)'}
-            </h3>
-            <div className="mt-3 space-y-2">
-              {(() => {
-                const visiblePosts = scope === 'EV_1830' ? EV_POSTS : ALL_POSTS;
-                const totalChannelSum =
-                  Object.values(breakdown.byPost).reduce((a, b) => a + b, 0) +
-                  breakdown.loVolumeKHR;
-                return (
-                  <>
-                    {visiblePosts.map((p) => {
-                      const val = breakdown.byPost[p];
-                      const pct =
-                        totalChannelSum > 0 ? Math.round((val / totalChannelSum) * 100) : 0;
-                      return (
-                        <div key={p}>
-                          <div className="flex justify-between text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                            <span className="km-label">{POST_LABELS[p].en}</span>
-                            <span className="font-mono-digits">
-                              {formatKHR(val)} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
-                            <div
-                              className="h-full bg-[#0066cc] dark:bg-[#C9A86A]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <div>
-                      <div className="flex justify-between text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                        <span className="km-label">Lo (ឡូ)</span>
-                        <span className="font-mono-digits">
-                          {formatKHR(breakdown.loVolumeKHR)} (
-                          {totalChannelSum > 0
-                            ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
-                            : 0}
-                          %)
-                        </span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#f4f6f9] dark:bg-[#1E232D]">
-                        <div
-                          className="h-full bg-[#1F8F7A]"
-                          style={{
-                            width: `${
-                              totalChannelSum > 0
-                                ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
-                                : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-
-          <div className="border-t border-[#edf0f5] dark:border-[#262B36] pt-3.5">
-            <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              2D vs. 3D Mix
-            </h3>
-            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-2.5">
-                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
-                  2D (២ លេខ)
-                </div>
-                <div className="mt-1 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  {formatKHR(breakdown.grossT2)}
-                </div>
-                <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
-                  {breakdown.total > 0
-                    ? `${Math.round((breakdown.grossT2 / breakdown.total) * 100)}%`
-                    : '0%'}
-                </div>
-              </div>
-              <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-2.5">
-                <div className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
-                  3D (៣ លេខ)
-                </div>
-                <div className="mt-1 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  {formatKHR(breakdown.grossT3)}
-                </div>
-                <div className="text-[11px] text-[#6b7280] dark:text-[#8B93A1] tabular-nums">
-                  {breakdown.total > 0
-                    ? `${Math.round((breakdown.grossT3 / breakdown.total) * 100)}%`
-                    : '0%'}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* Customer & Partner Credit Ledger */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
-          <div>
-            <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              {bi('Customer Credit & Settlement Ledger', 'បញ្ជីជំពាក់ និងទូទាត់អតិថិជន', lang)}
-            </h3>
-            <p className="km-label text-xs text-[#6b7280] dark:text-[#7D8590]">
-              Running unpaid credit (ជំពាក់), unsettled rebates, and one-click payment collection.
-            </p>
-          </div>
-          <div className="flex items-center gap-0.5 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
-            <button
-              type="button"
-              onClick={() => setBuyerFilter('ALL')}
-              className={`apple-btn-press h-8 rounded-[5px] px-3 text-xs font-semibold tabular-nums ${
-                buyerFilter === 'ALL'
-                  ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                  : 'text-[#374151] dark:text-[#7D8590]'
-              }`}
-            >
-              All Customers ({buyerSummaries.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setBuyerFilter('OPEN_BALANCE')}
-              className={`apple-btn-press h-8 rounded-[5px] px-3 text-xs font-semibold ${
-                buyerFilter === 'OPEN_BALANCE'
-                  ? 'bg-[#0066cc] text-white dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
-                  : 'text-[#374151] dark:text-[#7D8590]'
-              }`}
-            >
-              Open Balance Only
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066cc] dark:focus-visible:outline-[#C9A86A]" role="region" aria-label="Customer and partner balances table" tabIndex={0}>
-          <table className="w-full min-w-[760px] text-left text-[13px]">
-            <caption className="pb-2 text-left text-[10px] font-medium normal-case tracking-normal text-[#6b7280] dark:text-[#7D8590] md:hidden">Swipe horizontally to view all columns</caption>
-            <thead>
-              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#7D8590]">
-                <th className="py-2 pr-3">{bi('Customer / Partner', 'អតិថិជន / ដៃគូ', lang)}</th>
-                <th className="py-2 pr-3 text-right">{bi('Total Volume', 'ទំហំលក់សរុប', lang)}</th>
-                <th className="km-label py-2 pr-3 text-right">{bi('Unpaid Credit', 'ប្រាក់ជំពាក់មិនទាន់បង់', lang)}</th>
-                <th className="py-2 pr-3 text-right">{bi('Unsettled Rebates', 'ប្រាក់ត្រូវសងអតិថិជន', lang)}</th>
-                <th className="py-2 pr-3 text-right">{bi('Net Balance', 'សមតុល្យសុទ្ធ', lang)}</th>
-                <th className="py-2 text-right">{bi('Action', 'សកម្មភាព', lang)}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
-              {visibleBuyerSummaries.map((row) => {
-                const owesOperator = row.netBalanceDueFromBuyerKHR > 0;
-                const operatorOwes = row.netBalanceDueFromBuyerKHR < 0;
-                return (
-                  <tr key={row.buyer.id} className="hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70">
-                    <td className="py-2.5 pr-3">
-                      <div className="font-medium text-[#111827] dark:text-[#F3F4F6]">
-                        {row.buyer.name}
-                      </div>
-                      <div className="text-[11px] text-[#6b7280] dark:text-[#7D8590] tabular-nums">
-                        {row.buyer.role} · {row.totalOrders} orders · Disc {row.buyer.discountPercent}%
-                      </div>
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits text-sm text-[#374151] dark:text-[#D1D5DB]">
-                      {formatKHR(row.totalNetVolumeKHR)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits text-sm font-semibold text-[#D97706] dark:text-[#F59E0B]">
-                      {formatKHR(row.unpaidCreditKHR)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits text-sm font-semibold text-[#1F8F7A] dark:text-[#34D399]">
-                      {formatKHR(row.unsettledCreditKHR)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono-digits text-sm font-semibold">
-                      {owesOperator ? (
-                        <span className="text-[#D97706] dark:text-[#F59E0B]">
-                          Customer Owes {formatKHR(row.netBalanceDueFromBuyerKHR)}
-                        </span>
-                      ) : operatorOwes ? (
-                        <span className="text-[#1F8F7A] dark:text-[#34D399]">
-                          Operator Owes {formatKHR(Math.abs(row.netBalanceDueFromBuyerKHR))}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[#6b7280] dark:text-[#7D8590]">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Cleared
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      {row.netBalanceDueFromBuyerKHR !== 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSettleModalBuyerId(row.buyer.id);
-                            setSettleError(null);
-                            setSettleAmountInput(
-                              String(Math.abs(row.netBalanceDueFromBuyerKHR))
-                            );
-                            setSettleNoteInput(
-                              owesOperator ? 'Collected credit balance' : 'Paid out settlement'
-                            );
-                          }}
-                          className="apple-btn-press h-8 min-h-[44px] inline-flex items-center gap-1.5 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#0066cc] dark:text-[#C9A86A] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
-                        >
-                          <Banknote className="h-3.5 w-3.5" />
-                          <span>{owesOperator ? 'Collect Credit' : 'Pay Balance'}</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Immutable payment and reversal history */}
-      <section className="ledger-card rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
-        <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
-          <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-            Payment History
-          </h3>
-          <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#7D8590]">
-            Original entries remain visible. Corrections are recorded as separate reversal events.
-          </p>
-        </div>
-        {payments.length === 0 ? (
-          <p className="py-4 text-xs text-[#6b7280] dark:text-[#7D8590]">No payments recorded yet.</p>
-        ) : (
-          <div className="mt-3 space-y-2">
-            {payments.slice(0, 12).map((payment) => {
-              const reversed = payment.direction === 'REVERSAL';
-              const reversedBy = payments.find((entry) => entry.reversalOfPaymentId === payment.id);
-              const canReverse =
-                payment.direction === 'COLLECT_CREDIT' &&
-                Boolean(payment.allocations?.length) &&
-                !reversedBy;
-              return (
-                <div
-                  key={payment.id}
-                  className="rounded-[6px] border border-[#edf0f5] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                        <span>{payment.buyerName}</span>
-                        <span className={`status-badge ${reversed ? 'status-badge--reversal' : 'status-badge--neutral'}`}>
-                          {reversed
-                            ? 'Reversal'
-                            : payment.direction === 'COLLECT_CREDIT'
-                            ? 'Credit collection'
-                            : payment.direction === 'PAY_SETTLEMENT'
-                            ? 'Settlement payment'
-                            : 'Rollover'}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 font-mono-digits text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                        {payment.id} · {payment.date} · {payment.note}
-                      </div>
-                      {payment.reversalReason && (
-                        <div className="mt-1 text-xs text-[#D97706] dark:text-[#F59E0B]">
-                          Reason: {payment.reversalReason}
-                        </div>
-                      )}
-                      {reversedBy && (
-                        <div className="mt-1 text-xs text-[#DC2626] dark:text-[#FCA5A5]">
-                          Reversed by {reversedBy.id}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                        {reversed ? '—' : formatKHR(payment.amountKHR)}
-                      </span>
-                      {canReverse && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReversePromptId(payment.id);
-                            setReverseReasonInput('');
-                            setReverseError(null);
-                          }}
-                          className="apple-btn-press inline-flex h-8 min-h-[44px] items-center gap-1 rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] sm:min-h-0"
-                          aria-label={`Reverse payment ${payment.id}`}
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          Reverse
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {reversePromptId === payment.id && (
-                    <div className="mt-2.5 rounded-[6px] border border-[#DC2626]/45 bg-[#DC2626]/10 p-2.5">
-                      <div className="text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5]">
-                        Reason for reversing collection {payment.id}
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-2">
-                        <input
-                          type="text"
-                          value={reverseReasonInput}
-                          onChange={(e) => {
-                            setReverseReasonInput(e.target.value);
-                            setReverseError(null);
-                          }}
-                          required
-                          maxLength={240}
-                          aria-label="Reason for reversing payment"
-                          placeholder="Enter reversal reason..."
-                          className="h-8 min-h-[44px] flex-1 min-w-[200px] rounded-[5px] border border-[#DC2626]/40 bg-white dark:bg-[#161920] px-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:outline-none sm:min-h-0"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setReversePromptId(null)}
-                          className="h-8 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] sm:min-h-0"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            try {
-                              onReversePayment(
-                                payment.id,
-                                reverseReasonInput.trim()
-                              );
-                              setReversePromptId(null);
-                              setReverseError(null);
-                            } catch (error) {
-                              setReverseError(
-                                error instanceof Error
-                                  ? error.message
-                                  : 'Unable to reverse this payment.'
-                              );
-                            }
-                          }}
-                          disabled={!reverseReasonInput.trim()}
-                          className="h-8 min-h-[44px] rounded-[5px] bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
-                        >
-                          Confirm Reversal
-                        </button>
-                      </div>
-                      {reverseError && (
-                        <p role="alert" aria-live="assertive" className="mt-1.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
-                          {reverseError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Settlement Collection Modal */}
-      {activeModalBuyerSummary && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
-        >
-          <div className="w-full max-w-md rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-5">
-            <h3 className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
-              {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
-                ? 'Collect Customer Credit'
-                : 'Pay Customer Settlement'} · {activeModalBuyerSummary.buyer.name}
-            </h3>
-            <p className="mt-1 text-xs text-[#6b7280] dark:text-[#7D8590] tabular-nums">
-              {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
-                ? `Customer currently owes ${formatKHR(activeModalBuyerSummary.netBalanceDueFromBuyerKHR)}`
-                : `Operator currently owes ${formatKHR(Math.abs(activeModalBuyerSummary.netBalanceDueFromBuyerKHR))}`}
-            </p>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label htmlFor="ledger-settlement-amount" className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    Amount (KHR)
-                  </label>
-                  <span className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                    Available: {formatKHR(activeModalBalance)}
-                  </span>
-                </div>
-                <input
-                  id="ledger-settlement-amount"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={activeModalBalance}
-                  step={1}
-                  autoFocus
-                  value={settleAmountInput}
-                  onChange={(e) => {
-                    setSettleAmountInput(e.target.value);
-                    setSettleError(null);
-                  }}
-                  aria-invalid={settleAmountInput !== '' && !activeModalAmountValid}
-                  aria-describedby="ledger-settlement-amount-help"
-                  className="h-10 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-base font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                />
-                <p id="ledger-settlement-amount-help" className="mt-1 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                  Enter a whole-riel amount. Partial payments are allowed.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {[0.25, 0.5, 1].map((fraction) => (
-                    <button
-                      key={fraction}
-                      type="button"
-                      onClick={() => {
-                        const amount = Math.floor(activeModalBalance * fraction);
-                        setSettleAmountInput(String(amount));
-                        setSettleError(null);
-                      }}
-                      className="apple-btn-press h-7 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
-                    >
-                      {fraction === 1 ? 'Full balance' : String(fraction * 100) + '%'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label htmlFor="ledger-settlement-note" className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                  Note
-                </label>
-                <input
-                  id="ledger-settlement-note"
-                  type="text"
-                  maxLength={160}
-                  value={settleNoteInput}
-                  onChange={(e) => setSettleNoteInput(e.target.value)}
-                  className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-sm text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-                />
-              </div>
-              {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0 && (
-                <div className="rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                      FIFO allocation preview
+                      {activeHoverDay.netProfit >= 0 ? '+' : ''}
+                      {formatCompactKHR(activeHoverDay.netProfit)}
                     </span>
-                    <span className="text-[11px] font-mono-digits text-[#6b7280] dark:text-[#7D8590]">
-                      {activeModalAllocationPreview.filter((entry) => entry.allocated > 0).length} orders
-                    </span>
-                  </div>
-                  <div className="mt-2 max-h-36 space-y-1.5 overflow-y-auto">
-                    {activeModalAllocationPreview.filter((entry) => entry.allocated > 0).map((entry) => (
-                      <div key={entry.order.id} className="flex items-center justify-between gap-3 text-xs">
-                        <span className="font-mono-digits text-[#374151] dark:text-[#D1D5DB]">{entry.order.id}</span>
-                        <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                          {formatKHR(entry.allocated)}
-                        </span>
-                      </div>
-                    ))}
-                    {activeModalAllocationPreview.every((entry) => entry.allocated === 0) && (
-                      <p className="text-xs text-[#6b7280] dark:text-[#7D8590]">
-                        Enter an amount to preview which outstanding orders will receive it.
-                      </p>
-                    )}
                   </div>
                 </div>
               )}
+
+              {/* Dual-Series SVG Chart */}
+              <div
+                role="region"
+                aria-label={bi('Daily revenue vs settlement chart', 'ក្រាហ្វប្រាក់ចំណូលប្រចាំថ្ងៃ', lang)}
+                tabIndex={0}
+                className="overflow-x-auto"
+              >
+                <svg
+                  viewBox={`0 0 ${chartW} ${chartH}`}
+                  className="h-56 w-full min-w-[520px]"
+                  onMouseLeave={() => setHoveredIdx(null)}
+                >
+                  {/* Horizontal Gridlines */}
+                  {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+                    const y = padT + plotH * (1 - frac);
+                    return (
+                      <g key={frac}>
+                        <line
+                          x1={padL}
+                          y1={y}
+                          x2={chartW - padR}
+                          y2={y}
+                          stroke="currentColor"
+                          className="text-slate-200 dark:text-slate-800"
+                          strokeDasharray={frac === 0 ? undefined : '3 3'}
+                        />
+                        <text
+                          x={padL - 6}
+                          y={y + 3}
+                          textAnchor="end"
+                          className="fill-slate-500 dark:fill-slate-400 font-mono text-[9.5px]"
+                        >
+                          {formatCompactKHR(Math.round(maxChartVal * frac))}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Bars for Net Sales & Payouts per day */}
+                  {historySeries.map((day, idx) => {
+                    const step = plotW / Math.max(1, historySeries.length);
+                    const barGroupW = Math.max(4, Math.min(18, step * 0.68));
+                    const cx = padL + step * idx + step / 2;
+                    const salesH = (day.totalNet / maxChartVal) * plotH;
+                    const payoutH = (day.totalSettlement / maxChartVal) * plotH;
+                    const isActive = hoveredIdx === idx;
+                    const showLabel =
+                      historySeries.length <= 12 ||
+                      idx === 0 ||
+                      idx === historySeries.length - 1 ||
+                      idx % Math.ceil(historySeries.length / 8) === 0;
+
+                    return (
+                      <g
+                        key={day.date}
+                        onMouseEnter={() => setHoveredIdx(idx)}
+                        className="cursor-pointer"
+                      >
+                        {isActive && (
+                          <rect
+                            x={cx - step / 2}
+                            y={padT}
+                            width={step}
+                            height={plotH}
+                            className="fill-blue-500/8 dark:fill-amber-400/10"
+                          />
+                        )}
+                        {/* Total Net Sales Bar */}
+                        <rect
+                          x={cx - barGroupW / 2}
+                          y={padT + plotH - salesH}
+                          width={barGroupW * 0.58}
+                          height={Math.max(1, salesH)}
+                          rx={2}
+                          className={
+                            isActive
+                              ? 'fill-[#0052B4] dark:fill-[#e2c285]'
+                              : 'fill-[#0265DC] dark:fill-[#d4b170]'
+                          }
+                        />
+                        {/* Settlement Payout Bar */}
+                        <rect
+                          x={cx - barGroupW / 2 + barGroupW * 0.62}
+                          y={padT + plotH - payoutH}
+                          width={barGroupW * 0.38}
+                          height={Math.max(0, payoutH)}
+                          rx={2}
+                          className="fill-amber-500"
+                        />
+                        {showLabel && (
+                          <text
+                            x={cx}
+                            y={chartH - 8}
+                            textAnchor="middle"
+                            className="fill-slate-500 dark:fill-slate-400 font-mono text-[9.5px]"
+                          >
+                            {day.shortDate}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {/* Net Profit Trend Line Overlay */}
+                  {historySeries.length > 1 && (
+                    <polyline
+                      fill="none"
+                      stroke="#0F766E"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      points={historySeries
+                        .map((day, idx) => {
+                          const step = plotW / Math.max(1, historySeries.length);
+                          const x = padL + step * idx + step / 2;
+                          const clamped = Math.max(0, day.netProfit);
+                          const y = padT + plotH - (clamped / maxChartVal) * plotH;
+                          return `${x},${y}`;
+                        })
+                        .join(' ')}
+                    />
+                  )}
+                </svg>
+
+                {/* Legend */}
+                <div className="km-label mt-1 flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#0265DC] dark:bg-[#d4b170]" />
+                    {bi('Net Sales (4:30 + 6:30)', 'លក់សុទ្ធ (4:30 + 6:30)', lang)}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-xs bg-amber-500" />
+                    {bi('Settlement Payouts', 'ប្រាក់សងសរុប', lang)}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0.5 w-4 rounded-full bg-[#0F766E]" />
+                    {bi('Net Margin Line', 'ខ្សែចំណេញសុទ្ធ', lang)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Raw Period Data Table View */
+            <div className="mt-3 max-h-72 overflow-y-auto overflow-x-auto rounded-xl border border-slate-200 dark:border-[var(--border-hairline)]">
+              <table className="w-full min-w-[520px] text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-[var(--bg-subtle)]">
+                  <tr className="km-label border-b border-slate-200 dark:border-[var(--border-hairline)] text-[11px] font-semibold text-slate-600 dark:text-[var(--text-muted)]">
+                    <th className="px-3 py-2">{bi('Date', 'កាលបរិច្ឆេទ', lang)}</th>
+                    <th className="px-3 py-2 text-right">{bi('4:30 PM Net', 'សុទ្ធ 4:30', lang)}</th>
+                    <th className="px-3 py-2 text-right">{bi('6:30 PM Net', 'សុទ្ធ 6:30', lang)}</th>
+                    <th className="px-3 py-2 text-right">{bi('Payouts', 'ប្រាក់សង', lang)}</th>
+                    <th className="px-3 py-2 text-right">{bi('Net Margin', 'ចំណេញសុទ្ធ', lang)}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-[var(--border-hairline)] font-mono tabular-nums">
+                  {[...historySeries].reverse().map((day) => (
+                    <tr key={day.date} className="hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)]">
+                      <td className="px-3 py-2 font-semibold text-slate-900 dark:text-[var(--text-primary)]">
+                        {day.date}
+                      </td>
+                      <td className="px-3 py-2 text-right text-slate-700 dark:text-[var(--text-secondary)]">
+                        {formatKHR(day.pmNet)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-slate-700 dark:text-[var(--text-secondary)]">
+                        {formatKHR(day.evNet)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-amber-700 dark:text-amber-300">
+                        {formatKHR(day.totalSettlement)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-bold ${
+                          day.netProfit >= 0
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {day.netProfit >= 0 ? '+' : ''}
+                        {formatKHR(day.netProfit)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Right Col (4 Cols): Aging Receivables + Needs Attention + Channel Breakdown */}
+        <div className="lg:col-span-4 space-y-4">
+          {/* Aging Receivables (0-7d, 8-30d, 30d+) & Needs Attention Queue */}
+          <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[var(--border-hairline)] pb-2.5">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                  {bi('Aging Receivables', 'អាយុកាលបំណុលជំពាក់', lang)}
+                </h3>
+              </div>
+              <span className="font-mono text-xs font-bold text-amber-800 dark:text-amber-300 tabular-nums">
+                {formatKHR(agingAnalysis.totalReceivable)}
+              </span>
             </div>
 
-            {settleError && (
-              <p role="alert" className="mt-3 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
-                {settleError}
-              </p>
-            )}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSettleModalBuyerId(null)}
-                className="apple-btn-press h-9 min-h-[44px] rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const amt = Number(settleAmountInput);
-                  const balance = activeModalBuyerSummary.netBalanceDueFromBuyerKHR;
-                  if (!Number.isSafeInteger(amt) || amt <= 0) {
-                    setSettleError('Enter a positive whole-riel amount.');
-                    return;
-                  }
-                  if (amt > Math.abs(balance)) {
-                    setSettleError(
-                      `Amount cannot exceed the current balance of ${formatKHR(Math.abs(balance))}.`
-                    );
-                    return;
-                  }
-                  const dir = balance > 0 ? 'COLLECT_CREDIT' : 'PAY_SETTLEMENT';
-                  try {
-                    onRecordPayment(
-                      activeModalBuyerSummary.buyer,
-                      amt,
-                      dir,
-                      settleNoteInput || 'Cash settlement'
-                    );
-                    setSettleError(null);
-                    setSettleModalBuyerId(null);
-                  } catch (error) {
-                    setSettleError(
-                      error instanceof Error ? error.message : 'Unable to record this payment.'
-                    );
-                  }
-                }}
-                disabled={!activeModalAmountValid}
-                className="apple-btn-primary h-9 min-h-[44px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {activeModalBuyerSummary.netBalanceDueFromBuyerKHR > 0
-                  ? 'Record Collection'
-                  : 'Record Settlement Payment'}
-              </button>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  label: bi('0–7 Days', '០–៧ ថ្ងៃ', lang),
+                  val: agingAnalysis.bucket0to7,
+                  tone: 'border-emerald-200 bg-emerald-50/50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-300',
+                },
+                {
+                  label: bi('8–30 Days', '៨–៣០ ថ្ងៃ', lang),
+                  val: agingAnalysis.bucket8to30,
+                  tone: 'border-amber-200 bg-amber-50/50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/25 dark:text-amber-300',
+                },
+                {
+                  label: bi('30+ Days', 'លើស ៣០ ថ្ងៃ', lang),
+                  val: agingAnalysis.bucket30Plus,
+                  tone: 'border-rose-200 bg-rose-50/50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/25 dark:text-rose-300',
+                },
+              ].map((b) => (
+                <div key={b.label} className={`rounded-xl border p-2.5 ${b.tone}`}>
+                  <div className="km-label text-[10.5px] font-semibold">{b.label}</div>
+                  <div className="mt-1 font-mono text-xs font-bold tabular-nums">
+                    {formatCompactKHR(b.val)}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+
+            {/* Needs Attention Queue */}
+            <div className="space-y-1.5 pt-1">
+              <div className="km-label flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)]">
+                <AlertCircle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                {bi('Needs Attention · Top Open Balances', 'ត្រូវតាមដាន · ជំពាក់ច្រើនជាងគេ', lang)}
+              </div>
+
+              {agingAnalysis.needsAttention.length === 0 ? (
+                <div className="km-label rounded-xl bg-slate-50 dark:bg-[var(--bg-subtle)] p-3 text-center text-xs text-slate-500">
+                  {bi('All credit accounts settled.', 'គណនីជំពាក់ទាំងអស់បានទូទាត់រួច។', lang)}
+                </div>
+              ) : (
+                agingAnalysis.needsAttention.map((row) => (
+                  <div
+                    key={row.buyer.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/70 dark:bg-[var(--bg-subtle)] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="km-label truncate text-xs font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                        {row.buyer.name.replace(/\s*\(\d+%\)\s*$/g, '')}
+                      </div>
+                      <div className="font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                        {formatKHR(row.netBalanceDueFromBuyerKHR)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openSettleForBuyer(row)}
+                      className="apple-btn-press km-label min-h-[30px] shrink-0 rounded-lg bg-[#0F766E] px-2.5 text-[11px] font-semibold text-white hover:bg-[#115E59]"
+                    >
+                      {bi('Collect', 'ប្រមូលប្រាក់', lang)}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+
+          {/* Sales Breakdown by Post & 2D / 3D Mix */}
+          <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
+            <div>
+              <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                {scope === 'EV_1830'
+                  ? bi('Volume by Post (A, B, C, D, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A, B, C, D, ឡូ)', lang)
+                  : bi('Volume by Post (A–D, F, I, N, Lo)', 'ទំហំលក់តាមប៉ុស្តិ៍ (A–D, F, I, N, ឡូ)', lang)}
+              </h3>
+              <div className="mt-3 space-y-2">
+                {(() => {
+                  const visiblePosts = scope === 'EV_1830' ? EV_POSTS : ALL_POSTS;
+                  const totalChannelSum =
+                    Object.values(breakdown.byPost).reduce((a, b) => a + b, 0) +
+                    breakdown.loVolumeKHR;
+                  return (
+                    <>
+                      {visiblePosts.map((p) => {
+                        const val = breakdown.byPost[p];
+                        const pct =
+                          totalChannelSum > 0 ? Math.round((val / totalChannelSum) * 100) : 0;
+                        return (
+                          <div key={p}>
+                            <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+                              <span className="km-label">
+                                {lang === 'KM' ? POST_LABELS[p].km : POST_LABELS[p].en}
+                              </span>
+                              <span className="font-mono-digits">
+                                {formatCompactKHR(val)} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--bg-subtle)]">
+                              <div
+                                className="progress-spring h-full rounded-full bg-[#0265DC] dark:bg-[#d4b170]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div>
+                        <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+                          <span className="km-label">{bi('Lo', 'ឡូ', lang)}</span>
+                          <span className="font-mono-digits">
+                            {formatCompactKHR(breakdown.loVolumeKHR)} (
+                            {totalChannelSum > 0
+                              ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
+                              : 0}
+                            %)
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--bg-subtle)]">
+                          <div
+                            className="progress-spring h-full rounded-full bg-[#0F766E]"
+                            style={{
+                              width: `${
+                                totalChannelSum > 0
+                                  ? Math.round((breakdown.loVolumeKHR / totalChannelSum) * 100)
+                                  : 0
+                              }%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 dark:border-[var(--border-hairline)] pt-3.5">
+              <h3 className="apple-display km-label text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                {bi('2D vs. 3D Mix', 'សមាមាត្រ ២ លេខ និង ៣ លេខ', lang)}
+              </h3>
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] p-2.5">
+                  <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                    {bi('2D (2 Digits)', '២ លេខ (2D)', lang)}
+                  </div>
+                  <div className="mt-1 font-mono-digits text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                    {formatKHR(breakdown.grossT2)}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
+                    {breakdown.total > 0
+                      ? `${Math.round((breakdown.grossT2 / breakdown.total) * 100)}%`
+                      : '0%'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] p-2.5">
+                  <div className="km-label text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)]">
+                    {bi('3D (3 Digits)', '៣ លេខ (3D)', lang)}
+                  </div>
+                  <div className="mt-1 font-mono-digits text-sm font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                    {formatKHR(breakdown.grossT3)}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
+                    {breakdown.total > 0
+                      ? `${Math.round((breakdown.grossT3 / breakdown.total) * 100)}%`
+                      : '0%'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-      )}
+      </div>
+
+      <CashflowCustomerLedger
+        lang={lang}
+        buyerSummaries={buyerSummaries}
+        visibleBuyerSummaries={visibleBuyerSummaries}
+        buyerFilter={buyerFilter}
+        onChangeBuyerFilter={setBuyerFilter}
+        onOpenSettleModal={openSettleForBuyer}
+        payments={payments}
+        reversePromptId={reversePromptId}
+        reverseReasonInput={reverseReasonInput}
+        reverseError={reverseError}
+        onOpenReversePrompt={(paymentId) => {
+          setReversePromptId(paymentId);
+          setReverseReasonInput('');
+          setReverseError(null);
+        }}
+        onChangeReverseReason={(value) => {
+          setReverseReasonInput(value);
+          setReverseError(null);
+        }}
+        onCancelReversePrompt={() => setReversePromptId(null)}
+        onConfirmReversePayment={(paymentId, reason) => {
+          try {
+            onReversePayment(paymentId, reason);
+            setReversePromptId(null);
+            setReverseError(null);
+          } catch (error) {
+            setReverseError(
+              error instanceof Error
+                ? error.message
+                : bi('Unable to reverse this payment.', 'មិនអាចត្រឡប់ការទូទាត់នេះបានទេ។', lang)
+            );
+          }
+        }}
+      />
+
+      <SettlementPaymentModal
+        lang={lang}
+        summary={activeModalBuyerSummary}
+        amountInput={settleAmountInput}
+        noteInput={settleNoteInput}
+        errorMessage={settleError}
+        amountValid={activeModalAmountValid}
+        availableBalanceKHR={activeModalBalance}
+        allocationPreview={activeModalAllocationPreview}
+        onChangeAmount={(value) => {
+          setSettleAmountInput(value);
+          setSettleError(null);
+        }}
+        onChangeNote={setSettleNoteInput}
+        onClose={() => setSettleModalBuyerId(null)}
+        onSubmit={() => {
+          if (!activeModalBuyerSummary) return;
+          const amt = Number(settleAmountInput);
+          const balance = activeModalBuyerSummary.netBalanceDueFromBuyerKHR;
+          if (!Number.isSafeInteger(amt) || amt <= 0) {
+            setSettleError(
+              bi(
+                'Enter a positive whole-riel amount.',
+                'សូមបញ្ចូលចំនួនទឹកប្រាក់ជាចំនួនគត់វិជ្ជមាន។',
+                lang
+              )
+            );
+            return;
+          }
+          if (amt > Math.abs(balance)) {
+            setSettleError(
+              bi(
+                `Amount cannot exceed the current balance of ${formatKHR(Math.abs(balance))}.`,
+                `ទឹកប្រាក់មិនអាចលើសពីសមតុល្យបច្ចុប្បន្ន ${formatKHR(Math.abs(balance))} ឡើយ។`,
+                lang
+              )
+            );
+            return;
+          }
+          const dir = balance > 0 ? 'COLLECT_CREDIT' : 'PAY_SETTLEMENT';
+          try {
+            onRecordPayment(
+              activeModalBuyerSummary.buyer,
+              amt,
+              dir,
+              settleNoteInput || bi('Cash settlement', 'ទូទាត់សាច់ប្រាក់', lang)
+            );
+            setSettleError(null);
+            setSettleModalBuyerId(null);
+          } catch (error) {
+            setSettleError(
+              error instanceof Error
+                ? error.message
+                : bi('Unable to record this payment.', 'មិនអាចកត់ត្រាការទូទាត់នេះបានទេ។', lang)
+            );
+          }
+        }}
+      />
 
       <DailyClosingPrintModal
         isOpen={showClosingModal}

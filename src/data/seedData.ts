@@ -34,8 +34,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exchangeRateKHRPerUSD: 4000,
   defaultRateFactorT2: 80,
   defaultRateFactorT3: 700,
-  riskAlertThresholdKHR: 250_000,
-  maxAcceptableSessionLossKHR: 400_000,
+  riskAlertThresholdKHR: 4_500_000,
+  maxAcceptableSessionLossKHR: 3_000_000,
   displayScale: '100',
   highContrast: false,
   themeMode: 'light',
@@ -46,7 +46,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   loRuleBySession: DEFAULT_LO_RULE_BY_SESSION,
 };
 
-function buildLine(raw: string, posts: PostId[], session: SessionId): OrderLine {
+function buildLine(
+  raw: string,
+  posts: PostId[],
+  session: SessionId,
+  allocationMode: 'CHANNEL' | 'LO' = 'CHANNEL'
+): OrderLine {
   const res = parseSingleOrderLine(
     raw,
     posts,
@@ -54,7 +59,7 @@ function buildLine(raw: string, posts: PostId[], session: SessionId): OrderLine 
     4000,
     'seed',
     undefined,
-    'CHANNEL',
+    allocationMode,
     session,
     DEFAULT_LO_RULE_BY_SESSION
   );
@@ -70,7 +75,7 @@ function buildOrder(params: {
   session: SessionId;
   buyer: BuyerProfile;
   paymentMode?: PaymentMode;
-  entries: Array<{ raw: string; posts: PostId[] }>;
+  entries: Array<{ raw: string; posts: PostId[]; allocationMode?: 'CHANNEL' | 'LO' }>;
   status?: 'ACTIVE' | 'VOIDED';
   version?: number;
   revisions?: OrderRevision[];
@@ -78,7 +83,9 @@ function buildOrder(params: {
   voidedAt?: string;
   createdAtOffsetMin?: number;
 }): BatchOrder {
-  const lines = params.entries.map((e) => buildLine(e.raw, e.posts, params.session));
+  const lines = params.entries.map((e) =>
+    buildLine(e.raw, e.posts, params.session, e.allocationMode ?? 'CHANNEL')
+  );
   const totalExpandedEntries = lines.reduce(
     (s, l) =>
       s +
@@ -628,107 +635,335 @@ export function createSeedDataset(): {
         { raw: '108x200', posts: ABCD_POSTS },
       ],
     }),
+    // Additional high-volume wholesale & VIP tickets for today (brings today to ~2.4M KHR combined)
+    buildOrder({
+      id: 'PM-0015',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_sokha,
+      paymentMode: 'CREDIT',
+      createdAtOffsetMin: 22,
+      entries: [
+        { raw: '68x 8000', posts: ALL_POSTS },
+        { raw: '88x 6000', posts: ABCD_POSTS },
+        { raw: '123x 1500', posts: ABCD_POSTS },
+        { raw: '30~39 2000', posts: ['A', 'B', 'C', 'D'] },
+      ],
+    }),
+    buildOrder({
+      id: 'PM-0016',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_dara,
+      paymentMode: 'CASH',
+      createdAtOffsetMin: 18,
+      entries: [
+        { raw: '34 9000', posts: ['A', 'B', 'C', 'D', 'F'] },
+        { raw: '58x 5000', posts: ALL_POSTS },
+        { raw: '868 2000', posts: ['A', 'B', 'F'] },
+      ],
+    }),
+    buildOrder({
+      id: 'PM-0017',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_bopha,
+      paymentMode: 'CREDIT',
+      createdAtOffsetMin: 14,
+      entries: [
+        { raw: '68 7500', posts: ['A', 'B', 'F', 'I'] },
+        { raw: '00~09 2500', posts: ABCD_POSTS },
+        { raw: '79x 4000', posts: ALL_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'PM-0018',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_kosal,
+      paymentMode: 'CASH',
+      createdAtOffsetMin: 10,
+      entries: [
+        { raw: '86 15$', posts: ['A', 'B', 'C', 'D'] },
+        { raw: '24x 10$', posts: ['A', 'B', 'N'] },
+        { raw: '50~59 3000', posts: ABCD_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'PM-0019',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_vanna,
+      paymentMode: 'CREDIT',
+      createdAtOffsetMin: 7,
+      entries: [
+        { raw: '34 3000 lo', posts: ABCD_POSTS, allocationMode: 'LO' },
+        { raw: '77 2500 lo', posts: ABCD_POSTS, allocationMode: 'LO' },
+        { raw: '91x 4500', posts: ALL_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'PM-0020',
+      date: today,
+      session: 'PM_1630',
+      buyer: byId.b_mony,
+      paymentMode: 'CASH',
+      createdAtOffsetMin: 3,
+      entries: [
+        { raw: '16x 5500', posts: ALL_POSTS },
+        { raw: '616x 1200', posts: ABCD_POSTS },
+        { raw: '42 6000', posts: ['A', 'B', 'I', 'N'] },
+      ],
+    }),
+    buildOrder({
+      id: 'EV-0011',
+      date: today,
+      session: 'EV_1830',
+      buyer: byId.b_sokha,
+      paymentMode: 'CREDIT',
+      createdAtOffsetMin: 18,
+      entries: [
+        { raw: '86x 12000', posts: ABCD_POSTS },
+        { raw: '18x 9000', posts: ABCD_POSTS },
+        { raw: '389x 2000', posts: ABCD_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'EV-0012',
+      date: today,
+      session: 'EV_1830',
+      buyer: byId.b_vanna,
+      paymentMode: 'CASH',
+      createdAtOffsetMin: 14,
+      entries: [
+        { raw: '40~49 4500', posts: ABCD_POSTS },
+        { raw: '68x 8500', posts: ABCD_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'EV-0013',
+      date: today,
+      session: 'EV_1830',
+      buyer: byId.b_kosal,
+      paymentMode: 'CASH',
+      createdAtOffsetMin: 9,
+      entries: [
+        { raw: '52x 18$', posts: ['A', 'B', 'C'] },
+        { raw: '888 5$', posts: ABCD_POSTS },
+      ],
+    }),
+    buildOrder({
+      id: 'EV-0014',
+      date: today,
+      session: 'EV_1830',
+      buyer: byId.b_bopha,
+      paymentMode: 'CREDIT',
+      createdAtOffsetMin: 4,
+      entries: [
+        { raw: '16 3000 lo', posts: ABCD_POSTS, allocationMode: 'LO' },
+        { raw: '81x 7500', posts: ABCD_POSTS },
+        { raw: '20~29 3500', posts: ['A', 'B'] },
+      ],
+    }),
   ];
 
-  // ================= HISTORICAL 30 DAYS SETTLED DATA FOR ANALYTICS CHARTS =================
+  // ================= RICH MULTI-MONTH DATA (NOV/DEC 2026 + FULL JAN 2027, 1M–3M KHR/DAY) =================
   const windowResults: Record<string, WindowReferenceRecord> = {};
-  const histPatterns = [
-    { pmVol: 1800, evVol: 1500, pmMatch: false, evMatch: false },
-    { pmVol: 2200, evVol: 1900, pmMatch: true, evMatch: false },
-    { pmVol: 1600, evVol: 2100, pmMatch: false, evMatch: true },
-    { pmVol: 2500, evVol: 2300, pmMatch: false, evMatch: false },
-    { pmVol: 2000, evVol: 1750, pmMatch: true, evMatch: false },
-    { pmVol: 2700, evVol: 2400, pmMatch: false, evMatch: false },
-    { pmVol: 2400, evVol: 2000, pmMatch: false, evMatch: true },
-    { pmVol: 1950, evVol: 1800, pmMatch: false, evMatch: false },
-    { pmVol: 2300, evVol: 2150, pmMatch: true, evMatch: false },
-    { pmVol: 2100, evVol: 1900, pmMatch: false, evMatch: false },
-    { pmVol: 2600, evVol: 2250, pmMatch: false, evMatch: false },
-    { pmVol: 2800, evVol: 2500, pmMatch: false, evMatch: true },
-    { pmVol: 2350, evVol: 2100, pmMatch: false, evMatch: false },
-    { pmVol: 2900, evVol: 2650, pmMatch: true, evMatch: false },
-    { pmVol: 2050, evVol: 1850, pmMatch: false, evMatch: false },
-    { pmVol: 2450, evVol: 2200, pmMatch: false, evMatch: false },
-    { pmVol: 1900, evVol: 1700, pmMatch: true, evMatch: false },
-    { pmVol: 3100, evVol: 2700, pmMatch: false, evMatch: false },
-    { pmVol: 2250, evVol: 2050, pmMatch: false, evMatch: true },
-    { pmVol: 2550, evVol: 2350, pmMatch: false, evMatch: false },
-    { pmVol: 2150, evVol: 1950, pmMatch: false, evMatch: false },
-    { pmVol: 2750, evVol: 2450, pmMatch: true, evMatch: false },
-    { pmVol: 1850, evVol: 1650, pmMatch: false, evMatch: false },
-    { pmVol: 2650, evVol: 2300, pmMatch: false, evMatch: true },
-    { pmVol: 2950, evVol: 2550, pmMatch: false, evMatch: false },
-    { pmVol: 2000, evVol: 1900, pmMatch: false, evMatch: false },
-    { pmVol: 2400, evVol: 2150, pmMatch: true, evMatch: false },
-    { pmVol: 2850, evVol: 2500, pmMatch: false, evMatch: false },
-    { pmVol: 2200, evVol: 2000, pmMatch: false, evMatch: false },
-    { pmVol: 3000, evVol: 2600, pmMatch: false, evMatch: true },
+
+  // Build unique date list covering:
+  // - 35 days trailing before today (supports 7D, 30D, MTD, and 30d+ aging receivables)
+  // - Full December 2026 (2026-12-01 .. 2026-12-31)
+  // - Full January 2027 (2027-01-01 .. 2027-01-31)
+  const dateSet = new Set<string>();
+  for (let d = 1; d <= 35; d++) {
+    dateSet.add(offsetDateISO(today, -d));
+  }
+  for (let day = 1; day <= 31; day++) {
+    dateSet.add(`2026-12-${String(day).padStart(2, '0')}`);
+  }
+  for (let day = 1; day <= 31; day++) {
+    dateSet.add(`2027-01-${String(day).padStart(2, '0')}`);
+  }
+  dateSet.delete(today);
+
+  const sortedDates = Array.from(dateSet).sort();
+
+  const dailyProfiles = [
+    { pmBase: 14_500, evBase: 12_500, pmMatch: false, evMatch: false, creditMix: 0 },
+    { pmBase: 20_500, evBase: 16_000, pmMatch: true, evMatch: false, creditMix: 1 },
+    { pmBase: 17_000, evBase: 19_000, pmMatch: false, evMatch: true, creditMix: 0 },
+    { pmBase: 26_000, evBase: 21_000, pmMatch: false, evMatch: false, creditMix: 2 },
+    { pmBase: 18_500, evBase: 15_500, pmMatch: true, evMatch: false, creditMix: 0 },
+    { pmBase: 28_500, evBase: 23_500, pmMatch: false, evMatch: false, creditMix: 1 },
+    { pmBase: 22_500, evBase: 18_000, pmMatch: false, evMatch: true, creditMix: 0 },
+    { pmBase: 16_000, evBase: 14_000, pmMatch: false, evMatch: false, creditMix: 0 },
+    { pmBase: 24_500, evBase: 21_500, pmMatch: true, evMatch: false, creditMix: 2 },
+    { pmBase: 19_500, evBase: 17_000, pmMatch: false, evMatch: false, creditMix: 1 },
+    { pmBase: 29_500, evBase: 23_000, pmMatch: false, evMatch: false, creditMix: 0 },
+    { pmBase: 31_000, evBase: 25_500, pmMatch: false, evMatch: true, creditMix: 1 },
   ];
 
-  for (let d = 1; d <= 30; d++) {
-    const dateISO = offsetDateISO(today, -d);
-    const pat = histPatterns[(d - 1) % histPatterns.length];
+  const pmBuyers = [
+    byId.b_sokha,
+    byId.b_dara,
+    byId.b_bopha,
+    byId.b_kosal,
+    byId.b_mony,
+    byId.b_walkin,
+  ];
+  const evBuyers = [
+    byId.b_vanna,
+    byId.b_bopha,
+    byId.b_pich,
+    byId.b_rithy,
+    byId.b_visal,
+    byId.b_chanthy,
+  ];
 
-    // PM historical orders
+  sortedDates.forEach((dateISO, idx) => {
+    const pat = dailyProfiles[idx % dailyProfiles.length];
+    const tag = dateISO.replace(/-/g, '').slice(2); // e.g. 261205 or 270112
+    const isPastDate = dateISO < today;
+    const isAgingCreditDate =
+      dateISO === offsetDateISO(today, -3) ||
+      dateISO === offsetDateISO(today, -12) ||
+      dateISO === offsetDateISO(today, -33) ||
+      dateISO === '2026-12-18' ||
+      dateISO === '2027-01-14';
+
+    const b1 = pmBuyers[idx % pmBuyers.length];
+    const b2 = pmBuyers[(idx + 1) % pmBuyers.length];
+    const b3 = pmBuyers[(idx + 2) % pmBuyers.length];
+    const b4 = pmBuyers[(idx + 3) % pmBuyers.length];
+
+    const e1 = evBuyers[idx % evBuyers.length];
+    const e2 = evBuyers[(idx + 1) % evBuyers.length];
+    const e3 = evBuyers[(idx + 2) % evBuyers.length];
+    const e4 = evBuyers[(idx + 3) % evBuyers.length];
+
+    const pmScale = Math.round(pat.pmBase / 100) * 100;
+    const evScale = Math.round(pat.evBase / 100) * 100;
+    const pmRange = Math.max(1000, Math.round(pmScale / 6 / 100) * 100);
+    const evRange = Math.max(1000, Math.round(evScale / 5 / 100) * 100);
+    const t3Pm = Math.max(500, Math.round(pmScale / 10 / 100) * 100);
+    const t3Ev = Math.max(500, Math.round(evScale / 10 / 100) * 100);
+
+    // 4:30 PM Afternoon batch (~750k - 1.85M KHR)
     orders.push(
       buildOrder({
-        id: `PM-H${d}A`,
+        id: `PM-${tag}-1`,
         date: dateISO,
         session: 'PM_1630',
-        buyer: byId.b_sokha,
-        paymentMode: 'CASH',
+        buyer: b1,
+        paymentMode: isAgingCreditDate ? 'CREDIT' : 'CASH',
+        createdAtOffsetMin: 110,
         entries: [
-          { raw: `68x ${pat.pmVol}`, posts: ALL_POSTS },
-          { raw: `123x ${Math.round(pat.pmVol / 4)}`, posts: ABCD_POSTS },
-          { raw: `34 ${pat.pmVol}`, posts: ABCD_POSTS },
+          { raw: `68x ${pmScale}`, posts: ALL_POSTS },
+          { raw: `123x ${t3Pm}`, posts: ABCD_POSTS },
+          { raw: `34 ${pmScale}`, posts: ['A', 'B', 'C', 'D', 'F'] },
         ],
       }),
       buildOrder({
-        id: `PM-H${d}B`,
+        id: `PM-${tag}-2`,
         date: dateISO,
         session: 'PM_1630',
-        buyer: byId.b_dara,
-        paymentMode: 'CASH',
+        buyer: b2,
+        paymentMode: pat.creditMix === 2 && !isPastDate ? 'CREDIT' : 'CASH',
+        createdAtOffsetMin: 82,
         entries: [
-          { raw: `20~29 ${Math.round(pat.pmVol / 3)}`, posts: ABCD_POSTS },
-          { raw: `58x ${pat.pmVol}`, posts: ['A', 'B', 'F'] },
+          { raw: `20~29 ${pmRange}`, posts: ABCD_POSTS },
+          { raw: `58x ${pmScale}`, posts: ['A', 'B', 'F', 'I'] },
+          { raw: `79 ${Math.round((pmScale * 0.7) / 100) * 100}`, posts: ALL_POSTS },
+        ],
+      }),
+      buildOrder({
+        id: `PM-${tag}-3`,
+        date: dateISO,
+        session: 'PM_1630',
+        buyer: b3,
+        paymentMode: 'CASH',
+        createdAtOffsetMin: 48,
+        entries: [
+          { raw: `88x ${Math.round((pmScale * 0.65) / 100) * 100}`, posts: ALL_POSTS },
+          { raw: `42 ${Math.max(1000, Math.round((pmScale / 7) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
+        ],
+      }),
+      buildOrder({
+        id: `PM-${tag}-4`,
+        date: dateISO,
+        session: 'PM_1630',
+        buyer: b4,
+        paymentMode: pat.creditMix >= 1 && isAgingCreditDate ? 'CREDIT' : 'CASH',
+        createdAtOffsetMin: 24,
+        entries: [
+          { raw: `50~59 ${pmRange}`, posts: ['A', 'B', 'C', 'D'] },
+          { raw: `24x ${Math.max(5, Math.round(pmScale / 2500))}$`, posts: ['A', 'B', 'N'] },
         ],
       })
     );
 
-    // EV historical orders (no Ho at 6:30 PM)
+    // 6:30 PM Evening batch (~550k - 1.45M KHR — strictly ABCD / Lo, never F/I/N)
     orders.push(
       buildOrder({
-        id: `EV-H${d}A`,
+        id: `EV-${tag}-1`,
         date: dateISO,
         session: 'EV_1830',
-        buyer: byId.b_vanna,
-        paymentMode: 'CASH',
+        buyer: e1,
+        paymentMode: isAgingCreditDate ? 'CREDIT' : 'CASH',
+        createdAtOffsetMin: 95,
         entries: [
-          { raw: `86x ${pat.evVol}`, posts: ABCD_POSTS },
-          { raw: `389x ${Math.round(pat.evVol / 4)}`, posts: ABCD_POSTS },
+          { raw: `86x ${evScale}`, posts: ABCD_POSTS },
+          { raw: `389x ${t3Ev}`, posts: ABCD_POSTS },
+          { raw: `18x ${Math.round((evScale * 0.8) / 100) * 100}`, posts: ABCD_POSTS },
         ],
       }),
       buildOrder({
-        id: `EV-H${d}B`,
+        id: `EV-${tag}-2`,
         date: dateISO,
         session: 'EV_1830',
-        buyer: byId.b_bopha,
+        buyer: e2,
         paymentMode: 'CASH',
+        createdAtOffsetMin: 56,
         entries: [
-          { raw: `40~49 ${Math.round(pat.evVol / 3)}`, posts: ABCD_POSTS },
-          { raw: `16x ${pat.evVol}`, posts: ['A', 'B', 'C'] },
+          { raw: `40~49 ${evRange}`, posts: ABCD_POSTS },
+          { raw: `16x ${evScale}`, posts: ['A', 'B', 'C'] },
+        ],
+      }),
+      buildOrder({
+        id: `EV-${tag}-3`,
+        date: dateISO,
+        session: 'EV_1830',
+        buyer: e3,
+        paymentMode: pat.creditMix === 1 && !isPastDate ? 'CREDIT' : 'CASH',
+        createdAtOffsetMin: 28,
+        entries: [
+          { raw: `52x ${Math.round((evScale * 0.75) / 100) * 100}`, posts: ABCD_POSTS },
+          { raw: `35 ${Math.max(800, Math.round((evScale / 8) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
+        ],
+      }),
+      buildOrder({
+        id: `EV-${tag}-4`,
+        date: dateISO,
+        session: 'EV_1830',
+        buyer: e4,
+        paymentMode: 'CASH',
+        createdAtOffsetMin: 12,
+        entries: [
+          { raw: `91x ${Math.round((evScale * 0.55) / 100) * 100}`, posts: ['A', 'B'] },
+          { raw: `64x ${Math.round((evScale * 0.45) / 100) * 100}`, posts: ['C', 'D'] },
         ],
       })
     );
 
-    // Confirmed historical window results (some matched, most margin-positive)
+    // Confirmed window results for every seeded day (today remains open for live POS & Settlement)
     windowResults[getWindowKey(dateISO, 'PM_1630')] = {
       key: getWindowKey(dateISO, 'PM_1630'),
       date: dateISO,
       session: 'PM_1630',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · XSMN (4:30 PM)',
+      sourceLabel: isPastDate
+        ? 'Settled Archive · XSMN (4:30 PM)'
+        : 'Sample Schedule · XSMN (4:30 PM)',
       confirmedAt: `${dateISO}T16:35:00.000Z`,
       posts: {
         A: { twoDigit: '51', threeDigit: '951' },
@@ -746,7 +981,9 @@ export function createSeedDataset(): {
       date: dateISO,
       session: 'EV_1830',
       status: 'CONFIRMED',
-      sourceLabel: 'Settled Archive · XSMB (6:30 PM)',
+      sourceLabel: isPastDate
+        ? 'Settled Archive · XSMB (6:30 PM)'
+        : 'Sample Schedule · XSMB (6:30 PM)',
       confirmedAt: `${dateISO}T18:35:00.000Z`,
       posts: {
         A: { twoDigit: pat.evMatch ? '86' : '61', threeDigit: '761' },
@@ -758,7 +995,7 @@ export function createSeedDataset(): {
         N: { twoDigit: '', threeDigit: '' },
       },
     };
-  }
+  });
 
   const payments: LedgerPayment[] = [
     {
@@ -780,6 +1017,116 @@ export function createSeedDataset(): {
       direction: 'COLLECT_CREDIT',
       note: 'Partial cash collection',
       createdAt: new Date(Date.now() - 82000000).toISOString(),
+    },
+    {
+      id: 'pay_3',
+      date: offsetDateISO(today, -2),
+      buyerId: 'b_vanna',
+      buyerName: byId.b_vanna.name,
+      amountKHR: 180_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'ABA transfer settlement for evening draw',
+      createdAt: new Date(Date.now() - 172800000).toISOString(),
+    },
+    {
+      id: 'pay_4',
+      date: offsetDateISO(today, -4),
+      buyerId: 'b_bopha',
+      buyerName: byId.b_bopha.name,
+      amountKHR: 220_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Weekly partner credit sweep',
+      createdAt: new Date(Date.now() - 345600000).toISOString(),
+    },
+    {
+      id: 'pay_5',
+      date: offsetDateISO(today, -6),
+      buyerId: 'b_kosal',
+      buyerName: byId.b_kosal.name,
+      amountKHR: 150_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Counter cash deposit (USD equivalent)',
+      createdAt: new Date(Date.now() - 518400000).toISOString(),
+    },
+    {
+      id: 'pay_dec_1',
+      date: '2026-12-04',
+      buyerId: 'b_sokha',
+      buyerName: byId.b_sokha.name,
+      amountKHR: 320_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Early December wholesale settlement (ABA)',
+      createdAt: '2026-12-04T19:15:00.000Z',
+    },
+    {
+      id: 'pay_dec_2',
+      date: '2026-12-14',
+      buyerId: 'b_dara',
+      buyerName: byId.b_dara.name,
+      amountKHR: 280_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Mid-December partner credit collection',
+      createdAt: '2026-12-14T19:10:00.000Z',
+    },
+    {
+      id: 'pay_dec_3',
+      date: '2026-12-22',
+      buyerId: 'b_visal',
+      buyerName: byId.b_visal.name,
+      amountKHR: 410_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Pre-holiday ABA bank transfer',
+      createdAt: '2026-12-22T18:55:00.000Z',
+    },
+    {
+      id: 'pay_dec_4',
+      date: '2026-12-30',
+      buyerId: 'b_bopha',
+      buyerName: byId.b_bopha.name,
+      amountKHR: 360_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Year-end account sweep',
+      createdAt: '2026-12-30T19:30:00.000Z',
+    },
+    {
+      id: 'pay_jan_1',
+      date: '2027-01-05',
+      buyerId: 'b_sokha',
+      buyerName: byId.b_sokha.name,
+      amountKHR: 390_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'New Year Week 1 partner settlement',
+      createdAt: '2027-01-05T19:05:00.000Z',
+    },
+    {
+      id: 'pay_jan_2',
+      date: '2027-01-12',
+      buyerId: 'b_chanthy',
+      buyerName: byId.b_chanthy.name,
+      amountKHR: 240_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'VIP counter cash collection',
+      createdAt: '2027-01-12T19:20:00.000Z',
+    },
+    {
+      id: 'pay_jan_3',
+      date: '2027-01-20',
+      buyerId: 'b_dara',
+      buyerName: byId.b_dara.name,
+      amountKHR: 450_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Mid-January ABA credit sweep',
+      createdAt: '2027-01-20T19:15:00.000Z',
+    },
+    {
+      id: 'pay_jan_4',
+      date: '2027-01-28',
+      buyerId: 'b_vanna',
+      buyerName: byId.b_vanna.name,
+      amountKHR: 310_000,
+      direction: 'COLLECT_CREDIT',
+      note: 'Month-end January credit collection',
+      createdAt: '2027-01-28T19:40:00.000Z',
     },
   ];
 

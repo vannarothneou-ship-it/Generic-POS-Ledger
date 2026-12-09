@@ -59,8 +59,12 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             {bi('Display Accessibility & Operator Settings', 'ការកំណត់អេក្រង់ និងប្រព័ន្ធប្រតិបត្តិករ', lang)}
           </h2>
-          <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#8B93A1]">
-            Display scaling, light/dark theme, high-contrast ledger styling, FX rate, and default 2D / 3D payout multipliers.
+          <p className="km-label mt-0.5 text-xs text-[#505056] dark:text-[#9CA3AF]">
+            {bi(
+              'Display scaling, light/dark theme, high-contrast ledger styling, FX rate, and default 2D / 3D payout multipliers.',
+              'ការកំណត់ទំហំអក្សរ ពន្លឺអេក្រង់ កម្រិតច្បាស់ អត្រាប្តូរប្រាក់ និងមេគុណសង ២ លេខ / ៣ លេខលំនាំដើម។',
+              lang
+            )}
           </p>
         </div>
 
@@ -68,29 +72,29 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           {/* Display Size */}
           <div>
             <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-              Display Size · ទំហំអក្សរ
+              {bi('Display Size', 'ទំហំអក្សរ', lang)}
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
-                  { id: '75', label: 'Compact 75%' },
-                  { id: '100', label: 'Standard 100%' },
-                  { id: '125', label: 'Large 125%' },
-                  { id: '150', label: 'Extra Large 150%' },
-                  { id: '175', label: 'Senior 175%' },
-                ] as Array<{ id: DisplayScale; label: string }>
+                  { id: '75', en: 'Compact 75%', km: 'តូចបង្រួម 75%' },
+                  { id: '100', en: 'Standard 100%', km: 'ធម្មតា 100%' },
+                  { id: '125', en: 'Large 125%', km: 'ធំ 125%' },
+                  { id: '150', en: 'Extra Large 150%', km: 'ធំខ្លាំង 150%' },
+                  { id: '175', en: 'Senior 175%', km: 'ធំបំផុត 175%' },
+                ] as Array<{ id: DisplayScale; en: string; km: string }>
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => onUpdateSettings({ displayScale: opt.id })}
-                  className={`apple-btn-press h-9 rounded-[6px] border px-2.5 text-xs font-semibold tabular-nums ${
+                  className={`apple-btn-press km-label h-9 rounded-[6px] border px-2.5 text-xs font-semibold tabular-nums ${
                     settings.displayScale === opt.id
                       ? 'border-[#0066cc] bg-[#0066cc] text-white dark:border-[#C9A86A] dark:bg-[rgba(201,168,106,0.14)] dark:text-[#C9A86A]'
                       : 'border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] text-[#374151] dark:text-[#D1D5DB]'
                   }`}
                 >
-                  {opt.label}
+                  {bi(opt.en, opt.km, lang)}
                 </button>
               ))}
             </div>
@@ -223,10 +227,14 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         {/* Operator Name & Rate Factors */}
         <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#edf0f5] dark:border-[#262B36] pt-4 sm:grid-cols-3">
           <div>
-            <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+            <label
+              htmlFor="settings-host-name"
+              className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+            >
               {bi('Operator / Receipt Header Name', 'ឈ្មោះហាង / ក្បាលវិក្កយបត្រ', lang)}
             </label>
             <input
+              id="settings-host-name"
               type="text"
               value={settings.hostName}
               onChange={(e) => onUpdateSettings({ hostName: e.target.value })}
@@ -234,10 +242,14 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             />
           </div>
           <div>
-            <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+            <label
+              htmlFor="settings-rate-t2"
+              className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+            >
               {bi('Default 2D Payout Rate (x)', 'មេគុណសង ២ លេខលំនាំដើម (x)', lang)}
             </label>
             <input
+              id="settings-rate-t2"
               type="number"
               value={settings.defaultRateFactorT2}
               onChange={(e) =>
@@ -247,10 +259,14 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             />
           </div>
           <div>
-            <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+            <label
+              htmlFor="settings-rate-t3"
+              className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]"
+            >
               {bi('Default 3D Payout Rate (x)', 'មេគុណសង ៣ លេខលំនាំដើម (x)', lang)}
             </label>
             <input
+              id="settings-rate-t3"
               type="number"
               value={settings.defaultRateFactorT3}
               onChange={(e) =>
@@ -269,8 +285,12 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {bi('Customer & Partner Profiles', 'បញ្ជីអតិថិជន និងដៃគូ', lang)} ({buyers.length})
             </h3>
-            <p className="mt-0.5 text-xs text-[#6b7280] dark:text-[#8B93A1]">
-              Each profile defines commission discount % (កាត់ទឹក), 2D / 3D payout multipliers, default Cash vs. Credit ledger, and session budget cap.
+            <p className="km-label mt-0.5 text-xs text-[#505056] dark:text-[#9CA3AF]">
+              {bi(
+                'Each profile defines commission discount %, 2D / 3D payout multipliers, default Cash vs. Credit ledger, and session budget cap.',
+                'គណនីនីមួយៗកំណត់ % កាត់ទឹក មេគុណសង ២ លេខ / ៣ លេខ វិធីទូទាត់លំនាំដើម និងកម្រិតថវិកាក្នុងមួយវគ្គ។',
+                lang
+              )}
             </p>
           </div>
           <button
@@ -278,15 +298,15 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             onClick={openNewBuyer}
             className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{bi('Add Customer / Partner', 'បន្ថែមអតិថិជន / ដៃគូ', lang)}</span>
           </button>
         </div>
 
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label={bi('Customer and partner profiles table', 'តារាងអតិថិជន និងដៃគូ', lang)}>
           <table className="w-full min-w-[700px] text-left text-[13px]">
             <thead>
-              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#8B93A1]">
+              <tr className="km-label border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#505056] dark:text-[#9CA3AF]">
                 <th className="py-2 pr-3">{bi('Name', 'ឈ្មោះ', lang)}</th>
                 <th className="py-2 pr-3">{bi('Role', 'តួនាទី', lang)}</th>
                 <th className="py-2 pr-3 text-right">{bi('Discount', 'កាត់ទឹក', lang)}</th>
@@ -302,11 +322,15 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                   <td className="py-2.5 pr-3">
                     <div className="font-medium text-[#111827] dark:text-[#F3F4F6]">{b.name}</div>
                     {b.phone && (
-                      <div className="font-mono-digits text-[11px] text-[#6b7280] dark:text-[#8B93A1]">{b.phone}</div>
+                      <div className="font-mono-digits text-[11px] text-[#505056] dark:text-[#9CA3AF]">{b.phone}</div>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                    {b.role}
+                  <td className="py-2.5 pr-3 km-label text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                    {b.role === 'AGENT'
+                      ? bi('Partner', 'ភ្នាក់ងារ', lang)
+                      : b.role === 'VIP'
+                      ? 'VIP'
+                      : bi('Walk-in', 'ទូទៅ', lang)}
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono-digits text-sm font-semibold">
                     {b.discountPercent}%
@@ -342,11 +366,29 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
             <div>
-              <h3 className="apple-display text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                Data Architecture &amp; 30-Day Demo Reset
+              <h3 className="apple-display km-label text-sm font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                {bi('Data Architecture & 30-Day Demo Reset', 'រចនាសម្ព័ន្ធទិន្នន័យ និងបម្រុងទុក', lang)}
               </h3>
-              <p className="text-xs text-[#6b7280] dark:text-[#8B93A1]">
-                Local browser storage with versioned JSON backup export. Keep backup files securely; they contain customer and financial records.
+              <p className="km-label text-xs text-[#505056] dark:text-[#9CA3AF]">
+                {bi(
+                  'Local browser storage with versioned JSON backup export. Estimated usage:',
+                  'រក្សាទុកក្នុងកម្មវិធីអ៊ីនធឺណិតផ្ទាល់ខ្លួនជាមួយឯកសារបម្រុង JSON។ ទំហំប្រើប្រាស់ប៉ាន់ស្មាន៖',
+                  lang
+                )}{' '}
+                <span className="font-mono-digits font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                  {(() => {
+                    try {
+                      let bytes = 0;
+                      for (let i = 0; i < window.localStorage.length; i++) {
+                        const k = window.localStorage.key(i);
+                        if (k) bytes += (k.length + (window.localStorage.getItem(k)?.length ?? 0)) * 2;
+                      }
+                      return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB / ~5,000 KB`;
+                    } catch {
+                      return bi('local browser storage', 'ឧបករណ៍ផ្ទុកក្នុងកម្មវិធី', lang);
+                    }
+                  })()}
+                </span>
               </p>
             </div>
           </div>
@@ -354,10 +396,10 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           <div className="flex flex-wrap gap-2">
             <label
               htmlFor="backup-restore-file"
-              className={`apple-btn-secondary-pill h-9 inline-flex cursor-pointer items-center gap-1.5 px-3.5 text-xs font-semibold ${restoreBusy ? 'pointer-events-none opacity-50' : ''}`}
+              className={`apple-btn-secondary-pill km-label h-9 inline-flex cursor-pointer items-center gap-1.5 px-3.5 text-xs font-semibold ${restoreBusy ? 'pointer-events-none opacity-50' : ''}`}
             >
-              <Upload className="h-3.5 w-3.5" />
-              <span>{restoreBusy ? 'Restoring…' : 'Restore Backup'}</span>
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{restoreBusy ? bi('Restoring…', 'កំពុងស្ដារឡើងវិញ…', lang) : bi('Restore Backup', 'ស្ដារទិន្នន័យបម្រុង', lang)}</span>
             </label>
             <input
               id="backup-restore-file"
@@ -371,20 +413,46 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                 if (!file) return;
                 setRestoreMessage(null);
                 if (file.size > 25 * 1024 * 1024) {
-                  setRestoreMessage('Backup file is larger than the 25 MB safety limit.');
+                  setRestoreMessage(
+                    bi(
+                      'Backup file is larger than the 25 MB safety limit.',
+                      'ឯកសារបម្រុងទុកធំជាងកម្រិតសុវត្ថិភាព 25 MB ។',
+                      lang
+                    )
+                  );
                   return;
                 }
-                if (!window.confirm('Restore this backup? This replaces the current customers, orders, payments, settings, and reference data. Export your current data first if you may need it.')) {
+                if (
+                  !window.confirm(
+                    bi(
+                      'Restore this backup? This replaces the current customers, orders, payments, settings, and reference data. Export your current data first if you may need it.',
+                      'ស្ដារទិន្នន័យបម្រុងនេះមែនទេ? វានឹងជំនួសអតិថិជន សំបុត្រ ការទូទាត់ ការកំណត់ និងលទ្ធផលបច្ចុប្បន្នទាំងអស់។',
+                      lang
+                    )
+                  )
+                ) {
                   return;
                 }
                 setRestoreBusy(true);
                 try {
                   const raw = await file.text();
                   await onImportBackup(raw);
-                  setRestoreMessage(`Backup restored successfully from ${file.name}.`);
+                  setRestoreMessage(
+                    bi(
+                      `Backup restored successfully from ${file.name}.`,
+                      `បានស្ដារទិន្នន័យបម្រុងដោយជោគជ័យពី ${file.name}។`,
+                      lang
+                    )
+                  );
                 } catch (error) {
                   setRestoreMessage(
-                    error instanceof Error ? error.message : 'Backup could not be restored. Existing data was not intentionally replaced.'
+                    error instanceof Error
+                      ? error.message
+                      : bi(
+                          'Backup could not be restored. Existing data was not intentionally replaced.',
+                          'មិនអាចស្ដារទិន្នន័យបម្រុងបានទេ។ ទិន្នន័យបច្ចុប្បន្នត្រូវបានរក្សាទុកដដែល។',
+                          lang
+                        )
                   );
                 } finally {
                   setRestoreBusy(false);
@@ -394,16 +462,16 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <button
               type="button"
               onClick={onExportBackup}
-              className="apple-btn-secondary-pill h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold"
+              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export Data Backup</span>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Export Data Backup', 'ទាញយកទិន្នន័យបម្រុង', lang)}</span>
             </button>
             {restoreMessage && (
               <p
                 role="status"
                 aria-live="polite"
-                className="w-full text-xs text-[#374151] dark:text-[#D1D5DB]"
+                className="km-label w-full text-xs text-[#374151] dark:text-[#D1D5DB]"
               >
                 {restoreMessage}
               </p>
@@ -411,19 +479,21 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <button
               type="button"
               onClick={() => setShowSchema((s) => !s)}
-              className="apple-btn-secondary-pill h-9 px-3.5 text-xs font-semibold"
+              className="apple-btn-secondary-pill km-label h-9 px-3.5 text-xs font-semibold"
             >
-              {showSchema ? 'Hide Supabase SQL Schema' : 'View Supabase SQL Schema'}
+              {showSchema
+                ? bi('Hide Supabase SQL Schema', 'លាក់គ្រោង SQL', lang)
+                : bi('View Supabase SQL Schema', 'មើលគ្រោង SQL', lang)}
             </button>
 
             {!confirmReset ? (
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="apple-btn-press h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#DC2626]/45 bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] hover:bg-[#DC2626]/10"
+                className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-[6px] border border-[#DC2626]/45 bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[var(--status-danger-fg)] hover:bg-[#DC2626]/10"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Demo Dataset</span>
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Reset Demo Dataset', 'កំណត់ទិន្នន័យគំរូឡើងវិញ', lang)}</span>
               </button>
             ) : (
               <div className="flex items-center gap-2">
@@ -433,16 +503,16 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                     onResetDemoData();
                     setConfirmReset(false);
                   }}
-                  className="apple-btn-press h-9 rounded-[6px] bg-[#DC2626] px-3.5 text-xs font-semibold text-white"
+                  className="apple-btn-press km-label h-9 rounded-[6px] bg-[#DC2626] px-3.5 text-xs font-semibold text-white"
                 >
-                  Confirm Reset
+                  {bi('Confirm Reset', 'បញ្ជាក់ការកំណត់ឡើងវិញ', lang)}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                  className="apple-btn-press km-label h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
                 >
-                  Cancel
+                  {bi('Cancel', 'បោះបង់', lang)}
                 </button>
               </div>
             )}
@@ -461,6 +531,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         initialBuyer={editingBuyer}
         defaultRateFactorT2={settings.defaultRateFactorT2}
         defaultRateFactorT3={settings.defaultRateFactorT3}
+        languageMode={lang}
         onSave={onSaveBuyer}
         onClose={() => setBuyerModalOpen(false)}
       />

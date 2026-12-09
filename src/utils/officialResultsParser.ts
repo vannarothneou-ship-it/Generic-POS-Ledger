@@ -416,28 +416,232 @@ export function parseOfficialRssFeed(
   });
 }
 
-function htmlToLines(html: string): string[] {
-  return html
+function mapPrizeLabelToTier(rawLabel: string, session: SessionId): BatchTierKey | null {
+  const cleaned = rawLabel
+    .normalize('NFC')
+    .replace(/giải/gi, '')
+    .replace(/\./g, '')
+    .trim()
+    .toUpperCase();
+  if (
+    cleaned === 'ĐB' ||
+    cleaned === 'DB' ||
+    cleaned === 'DB6' ||
+    cleaned === 'ĐB6' ||
+    cleaned === 'GĐB' ||
+    cleaned === 'GDB' ||
+    cleaned.startsWith('ĐẶC') ||
+    cleaned.startsWith('DAC')
+  ) {
+    return 'primary';
+  }
+  const numMatch = cleaned.match(/^G?([1-8])$/);
+  if (!numMatch) return null;
+  const n = Number(numMatch[1]);
+  if (n === 8 && session !== 'PM_1630') return null;
+  return `tier${n}` as BatchTierKey;
+}
+
+interface LotteryLivePrizeItem {
+  Prize?: string;
+  Range?: string;
+}
+
+interface LotteryLiveStationItem {
+  CrDateTime?: string;
+  LotteryName?: string;
+  LotteryCode?: string;
+  Status?: string | number;
+  LotPrizes?: LotteryLivePrizeItem[];
+}
+
+/**
+ * Parses the lightweight real-time JSON payload served by Vietnamese live draw endpoints
+ * (live.xoso.com.vn/lotteryLive/{1|2} and live.xosodaiphat.com/lotteryLive/{1|2}).
+ * Updates prize-by-prize during active broadcasts so numbers appear one by one.
+ */
+export function parseOfficialLiveJson(
+  body: string,
+  drawDate: string,
+  session: SessionId,
+  provider: string
+): OfficialFeedParseResult | null {
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsedJson) || parsedJson.length === 0) return null;
+
+  const dateVariants = formatVnDateVariants(drawDate);
+  const matching = (parsedJson as LotteryLiveStationItem[]).filter((item) => {
+    const dt = String(item?.CrDateTime ?? '');
+    return dt.length > 0 && dateVariants.some((variant) => dt.includes(variant));
+  });
+  if (matching.length === 0) return null;
+
+  const schema = getCycleTierSchema(session);
+  const specByKey = new Map(schema.map((spec) => [spec.key, spec]));
+  const totalSlotsPerStation = schema.reduce((sum, t) => sum + t.count, 0);
+  const regions = createEmptyRegions(session);
+  const warnings: string[] = [];
+  let stationCount = 0;
+  let regionLabel = session === 'PM_1630' ? 'XSMN · S1' : 'XSMB · S1';
+
+  const extractRangeTokens = (range: string, expectedDigits: number): string[] => {
+    // Live feeds separate prize slots with "-" and use "...", "x", "?" or empty for undrawn slots.
+    const parts = range.split(/[-–|]+/);
+    if (parts.length > 1) {
+      return parts.map((p) => {
+        const digits = p.replace(/\D/g, '');
+        return digits.length >= Math.min(2, expectedDigits) ? digits : '';
+      });
+    }
+    return range.match(/\d{2,6}/g) ?? [];
+  };
+
+  if (session === 'PM_1630') {
+    const sorted = [...matching].sort((a, b) => {
+      const ra = getXsmnScheduleRank(String(a.LotteryName ?? ''), drawDate);
+      const rb = getXsmnScheduleRank(String(b.LotteryName ?? ''), drawDate);
+      return ra - rb;
+    });
+
+    const used = new Set<RegionId>();
+    sorted.slice(0, PM_STATION_REGIONS.length).forEach((item, idx) => {
+      const rid = PM_STATION_REGIONS[idx];
+      const col = regions[rid];
+      if (!col) return;
+      used.add(rid);
+      const name = String(item.LotteryName ?? '').trim();
+      if (name) col.name = name;
+      let count = 0;
+      for (const prize of item.LotPrizes ?? []) {
+        const tier = mapPrizeLabelToTier(String(prize?.Prize ?? ''), session);
+        if (!tier) continue;
+        const spec = specByKey.get(tier);
+        if (!spec) continue;
+        const tokens = extractRangeTokens(String(prize?.Range ?? ''), spec.digits);
+        if (tokens.some(Boolean)) {
+          count += assignTierDigits(col, tier, tokens, spec.digits, spec.count);
+        }
+      }
+      if (count > 0) stationCount += 1;
+      if (rid === 'S1' && col.name) {
+        regionLabel = `XSMN · ${col.name}`;
+      }
+    });
+
+    for (const rid of PM_STATION_REGIONS) {
+      if (!used.has(rid)) delete regions[rid];
+    }
+  } else {
+    const item = matching[0];
+    const s1 = regions.S1!;
+    const name = String(item.LotteryName ?? '').trim();
+    regionLabel = name ? `XSMB · ${name}` : 'XSMB · S1';
+    s1.name = regionLabel;
+    let count = 0;
+    for (const prize of item.LotPrizes ?? []) {
+      const tier = mapPrizeLabelToTier(String(prize?.Prize ?? ''), session);
+      if (!tier) continue;
+      const spec = specByKey.get(tier);
+      if (!spec) continue;
+      const tokens = extractRangeTokens(String(prize?.Range ?? ''), spec.digits);
+      if (tokens.some(Boolean)) {
+        count += assignTierDigits(s1, tier, tokens, spec.digits, spec.count);
+      }
+    }
+    if (count > 0) stationCount = 1;
+  }
+
+  const parsedCount = Object.values(regions).reduce(
+    (sum, col) =>
+      sum +
+      Object.values(col?.tiers ?? {}).reduce(
+        (n, arr) => n + (arr ?? []).filter((v) => v && v.trim() !== '').length,
+        0
+      ),
+    0
+  );
+  if (parsedCount === 0) return null;
+
+  const expected = getExpectedStationCount(drawDate, session);
+  const expectedSlots = totalSlotsPerStation * (session === 'PM_1630' ? expected : 1);
+  if (parsedCount < expectedSlots) {
+    warnings.push(`Live draw in progress: ${parsedCount}/${expectedSlots} numbers revealed.`);
+  }
+
+  const activeMainRegionId: RegionId = 'S1';
+  const record: WindowReferenceRecord = {
+    key: getWindowKey(drawDate, session),
+    date: drawDate,
+    session,
+    posts: derivePostsFromRegions(regions, session, {}, activeMainRegionId),
+    regions,
+    postOverrides: {},
+    activeMainRegionId,
+    status: 'DRAFT',
+    sourceLabel: `${provider} · ${regionLabel}`,
+    fetchedAt: new Date().toISOString(),
+    officialSourceMeta: {
+      provider,
+      feedStatus: 'LIVE',
+      cached: false,
+      regionLabel,
+      ...(warnings.length > 0 ? { warning: warnings[0] } : {}),
+    },
+  };
+
+  return {
+    record,
+    parsedCount,
+    totalSlots: expectedSlots,
+    warnings,
+    regionLabel,
+    stationCount,
+    expectedStationCount: expected,
+  };
+}
+
+function stripTagsInline(fragment: string): string {
+  return fragment
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<\/(tr|h[1-6]|p|div|li|section|table|caption)>/gi, '\n')
     .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/t[dh]>/gi, ' | ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
-    .split('\n')
-    .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
-    .filter(Boolean);
+    .replace(/&raquo;/gi, '»')
+    .replace(/[ \t\u00a0]+/g, ' ')
+    .trim();
 }
 
-const PRIZE_ROW = /^(?:G\.?\s*)?(ĐB|DB|Đặc\s*biệt|[1-8])\s*\|/i;
+/**
+ * Extracts table rows as arrays of cell text strings, handling both standard XHTML
+ * and minified HTML5 pages (xosodaiphat.com, xoso.com.vn) that omit optional
+ * closing `</tr>`, `</td>`, and `</th>` tags and nest `<h3>` inside `<th>`.
+ */
+function extractHtmlTableRows(tableHtml: string): string[][] {
+  const rowChunks = tableHtml.split(/<tr\b[^>]*>/i).slice(1);
+  const rows: string[][] = [];
+  for (const chunk of rowChunks) {
+    const cleanRow = chunk.replace(/<\/tr>[\s\S]*$/i, '');
+    const cellChunks = cleanRow.split(/<t[dh]\b[^>]*>/i).slice(1);
+    if (cellChunks.length === 0) continue;
+    const cells = cellChunks.map((cell) => stripTagsInline(cell.replace(/<\/t[dh]>[\s\S]*$/i, '')));
+    if (cells.some(Boolean)) {
+      rows.push(cells);
+    }
+  }
+  return rows;
+}
 
 /**
  * Generic fallback parser for public result pages that render one prize table per
  * draw date (rows G.8..G.ĐB for XSMN, ĐB..G.7 for XSMB, one column per station).
- * It is deliberately structure-agnostic: it flattens the HTML to table rows and
- * reads rows by their prize label, so small markup changes do not break it.
+ * Handles minified HTML5 without closing `</tr>`/`</td>`/`</th>` tags.
  */
 export function parseOfficialHtmlTables(
   html: string,
@@ -445,58 +649,65 @@ export function parseOfficialHtmlTables(
   session: SessionId,
   provider: string
 ): OfficialFeedParseResult | null {
-  const lines = htmlToLines(html);
   const m = drawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return null;
   const dateText = `${m[3]}/${m[2]}/${m[1]}`;
-  const start = lines.findIndex((line) => line.includes(dateText) && !line.includes('|'));
-  if (start < 0) return null;
 
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^loto\b/i.test(line) || (/\b\d{2}\/\d{2}\/\d{4}\b/.test(line) && !line.includes('|') && !line.includes(dateText))) {
-      end = i;
-      break;
-    }
-  }
-  const section = lines.slice(start + 1, end);
+  // Clean scripts/styles once so date lookups never hit JS variables.
+  const sanitized = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
 
   const schema = getCycleTierSchema(session);
   const specByKey = new Map(schema.map((spec) => [spec.key, spec]));
   const totalSlots = schema.reduce((sum, t) => sum + t.count, 0);
 
-  const header = section.find((line) => /^giải\b/i.test(line) && line.includes('|'));
-  const provinceNames = header
-    ? header
-        .split('|')
-        .map((cell) => cell.trim())
-        .filter(Boolean)
-        .slice(1)
-    : [];
+  // Locate each occurrence of the target date in headings/text and inspect the next <table>.
+  let searchPos = 0;
+  let matchedRows: Array<{ tier: BatchTierKey; cells: string[] }> = [];
+  let provinceNames: string[] = [];
 
-  const rows: Array<{ tier: BatchTierKey; cells: string[] }> = [];
-  const seen = new Set<BatchTierKey>();
-  for (const line of section) {
-    const rm = line.match(PRIZE_ROW);
-    if (!rm) continue;
-    const label = rm[1].toUpperCase();
-    let tier: BatchTierKey | null = null;
-    if (label === 'ĐB' || label === 'DB' || label.startsWith('ĐẶC')) tier = 'primary';
-    else {
-      const n = Number(label);
-      if (n >= 1 && n <= 8 && !(n === 8 && session !== 'PM_1630')) tier = `tier${n}` as BatchTierKey;
+  while (searchPos < sanitized.length) {
+    const dateIdx = sanitized.indexOf(dateText, searchPos);
+    if (dateIdx < 0) break;
+    searchPos = dateIdx + dateText.length;
+
+    const afterDate = sanitized.slice(dateIdx);
+    const tableMatch = afterDate.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+    if (!tableMatch) continue;
+
+    // Make sure another draw date didn't appear between our date heading and this table.
+    const between = stripTagsInline(afterDate.slice(0, tableMatch.index ?? 0));
+    const otherDates = (between.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).filter((d) => d !== dateText);
+    if (otherDates.length > 0) continue;
+
+    const rawRows = extractHtmlTableRows(tableMatch[1]);
+    if (rawRows.length === 0) continue;
+
+    const candidateRows: Array<{ tier: BatchTierKey; cells: string[] }> = [];
+    const seen = new Set<BatchTierKey>();
+    let candidateProvinces: string[] = [];
+
+    for (const cells of rawRows) {
+      const first = cells[0] ?? '';
+      if (candidateProvinces.length === 0 && /^(?:giải|g)$/i.test(first) && cells.length >= 2) {
+        candidateProvinces = cells.slice(1).filter(Boolean);
+        continue;
+      }
+      const tier = mapPrizeLabelToTier(first, session);
+      if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
+      seen.add(tier);
+      candidateRows.push({ tier, cells: cells.slice(1) });
     }
-    if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
-    seen.add(tier);
-    const cells = line
-      .split('|')
-      .map((cell) => cell.trim())
-      .slice(1)
-      .filter((cell, idx, arr) => cell !== '' || idx < arr.length - 1);
-    rows.push({ tier, cells });
+
+    if (candidateRows.length > matchedRows.length) {
+      matchedRows = candidateRows;
+      provinceNames = candidateProvinces;
+      if (matchedRows.length >= schema.length) break;
+    }
   }
-  if (rows.length === 0) return null;
+
+  if (matchedRows.length === 0) return null;
 
   const regions = createEmptyRegions(session);
   const warnings: string[] = [];
@@ -505,7 +716,7 @@ export function parseOfficialHtmlTables(
   let regionLabel = session === 'PM_1630' ? 'XSMN · S1' : 'XSMB · S1';
 
   if (session === 'PM_1630') {
-    const columnCount = Math.max(...rows.map((r) => r.cells.length), provinceNames.length, 1);
+    const columnCount = Math.max(...matchedRows.map((r) => r.cells.length), provinceNames.length, 1);
     const order = Array.from({ length: Math.min(columnCount, PM_STATION_REGIONS.length) }, (_, i) => i);
     if (provinceNames.length >= order.length) {
       order.sort((a, b) => {
@@ -522,21 +733,19 @@ export function parseOfficialHtmlTables(
       used.add(rid);
       if (provinceNames[colIdx]) col.name = provinceNames[colIdx];
       let count = 0;
-      for (const row of rows) {
+      for (const row of matchedRows) {
         const spec = specByKey.get(row.tier)!;
         const tokens = (row.cells[colIdx] ?? '').match(/\d{2,6}/g) ?? [];
         if (tokens.length > 0) count += assignTierDigits(col, row.tier, tokens, spec.digits, spec.count);
       }
       if (count > 0) stationCount += 1;
-      if (rid === 'S1') {
-        parsedCount = count;
-        if (col.name) regionLabel = `XSMN · ${col.name}`;
+      if (rid === 'S1' && col.name) {
+        regionLabel = `XSMN · ${col.name}`;
       }
     });
     for (const rid of PM_STATION_REGIONS) {
       if (!used.has(rid)) delete regions[rid];
     }
-    // parsedCount reports all stations' filled slots so partial live draws are visible.
     parsedCount = order.reduce((sum, _c, slot) => {
       const col = regions[PM_STATION_REGIONS[slot]];
       if (!col) return sum;
@@ -550,7 +759,7 @@ export function parseOfficialHtmlTables(
     }, 0);
   } else {
     const s1 = regions.S1!;
-    for (const row of rows) {
+    for (const row of matchedRows) {
       const spec = specByKey.get(row.tier)!;
       const tokens = row.cells.join(' ').match(/\d{2,6}/g) ?? [];
       if (tokens.length > 0) parsedCount += assignTierDigits(s1, row.tier, tokens, spec.digits, spec.count);

@@ -78,6 +78,22 @@ export function DailyClosingPrintModal({
       ]
     : [];
 
+  const handlePrint = () => {
+    const prevTarget = document.body.dataset.printTarget;
+    document.body.dataset.printTarget = 'closing';
+    const cleanup = () => {
+      if (prevTarget) {
+        document.body.dataset.printTarget = prevTarget;
+      } else {
+        delete document.body.dataset.printTarget;
+      }
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  };
+
   return (
     <AccessibleModal
       isOpen={isOpen}
@@ -85,7 +101,7 @@ export function DailyClosingPrintModal({
       labelledBy="daily-closing-title"
       maxWidthClass="max-w-lg"
     >
-      <div id="printable-closing" className="p-5">
+      <div id="printable-closing-report" className="p-5">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
           <div>
             <h2 id="daily-closing-title" className="apple-display km-label text-base font-semibold">
@@ -108,8 +124,8 @@ export function DailyClosingPrintModal({
             type="button"
             data-autofocus="true"
             onClick={onClose}
-            aria-label={bi('Close closing report', 'បិទរបាយការណ៍', lang)}
-            className="apple-btn-press no-print inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+            aria-label={bi('Close daily closing report', 'បិទរបាយការណ៍បិទបញ្ជីប្រចាំថ្ងៃ', lang)}
+            className="apple-btn-press no-print inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -138,8 +154,8 @@ export function DailyClosingPrintModal({
         <div className="no-print mt-4 flex justify-end">
           <button
             type="button"
-            onClick={() => window.print()}
-            className="apple-btn-primary km-label inline-flex min-h-[40px] items-center gap-1.5 px-4 py-2 text-sm font-semibold"
+            onClick={handlePrint}
+            className="apple-btn-primary km-label inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-sm font-semibold"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             {bi('Print / Save PDF', 'បោះពុម្ព / រក្សាទុក PDF', lang)}

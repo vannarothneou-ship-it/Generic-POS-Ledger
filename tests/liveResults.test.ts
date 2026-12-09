@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   parseOfficialHtmlTables,
+  parseOfficialLiveJson,
   parseOfficialRssFeed,
 } from '../src/utils/officialResultsParser.ts';
 import { derivePostsFromRegions } from '../src/utils/settlementEngine.ts';
@@ -34,6 +35,22 @@ const MONDAY_HTML = `
 <table><tr><th>Giải</th><th>Hồ Chí Minh</th></tr><tr><td>G.8</td><td>11</td></tr></table>
 `;
 
+// Minified HTML5 (omitted closing </tr>, </td>, </th>) as served by xosodaiphat.com / xoso.com.vn on Saturday (4 stations S1..S4)
+const SATURDAY_MINIFIED_HTML5 = `
+<h2><a href="/xsmn-05-12-2026.html">XSMN 05/12/2026</a></h2>
+<table class="table-xsmn"><thead><tr><th>Giải<th><a>TPHCM</a><th><a>Long An</a><th><a>Bình Phước</a><th><a>Hậu Giang</a><tbody>
+<tr><td>G.8<td><span>14</span><td><span>25</span><td><span>33</span><td><span>73</span>
+<tr><td>G.7<td><span>792</span><td><span>413</span><td><span>839</span><td><span>901</span>
+<tr><td>G.6<td><span>2342</span><span>0835</span><span>7903</span><td><span>7026</span><span>6397</span><span>4078</span><td><span>6519</span><span>6971</span><span>5617</span><td><span>7303</span><span>7179</span><span>2487</span>
+<tr><td>G.5<td><span>4102</span><td><span>1122</span><td><span>3344</span><td><span>5566</span>
+<tr><td>G.4<td><span>10001 10002 10003 10004 10005 10006 10007</span><td><span>20001 20002 20003 20004 20005 20006 20007</span><td><span>30001 30002 30003 30004 30005 30006 30007</span><td><span>40001 40002 40003 40004 40005 40006 40007</span>
+<tr><td>G.3<td><span>51111 52222</span><td><span>53333 54444</span><td><span>55555 56666</span><td><span>57777 58888</span>
+<tr><td>G.2<td><span>61111</span><td><span>62222</span><td><span>63333</span><td><span>64444</span>
+<tr><td>G.1<td><span>71111</span><td><span>72222</span><td><span>73333</span><td><span>74444</span>
+<tr><td>G.ĐB<td><span>067871</span><td><span>112233</span><td><span>223344</span><td><span>334455</span>
+</table>
+`;
+
 test('HTML table fallback parses all three Monday stations so F, I and N have results', () => {
   const parsed = parseOfficialHtmlTables(MONDAY_HTML, '2026-12-07', 'PM_1630', 'test');
   assert.ok(parsed);
@@ -53,6 +70,63 @@ test('HTML table fallback parses all three Monday stations so F, I and N have re
   assert.deepEqual(posts.I, { twoDigit: '74', threeDigit: '714' });
   assert.deepEqual(posts.N, { twoDigit: '', threeDigit: '' }); // no 4th station on Mondays
   assert.equal(isResultComplete(parsed, '2026-12-07', 'PM_1630'), true);
+});
+
+test('Minified HTML5 Saturday 4-station table parses S1..S4 so Post N gets Hậu Giang results', () => {
+  const parsed = parseOfficialHtmlTables(SATURDAY_MINIFIED_HTML5, '2026-12-05', 'PM_1630', 'test');
+  assert.ok(parsed);
+  assert.equal(parsed.stationCount, 4);
+  assert.equal(parsed.expectedStationCount, 4);
+  assert.equal(parsed.record.regions?.S4?.name, 'Hậu Giang');
+  const posts = derivePostsFromRegions(parsed.record.regions, 'PM_1630', {}, 'S1');
+  assert.deepEqual(posts.A, { twoDigit: '14', threeDigit: '792' });
+  assert.deepEqual(posts.F, { twoDigit: '25', threeDigit: '413' });
+  assert.deepEqual(posts.I, { twoDigit: '33', threeDigit: '839' });
+  assert.deepEqual(posts.N, { twoDigit: '73', threeDigit: '901' });
+  assert.equal(isResultComplete(parsed, '2026-12-05', 'PM_1630'), true);
+});
+
+test('Live JSON feed parses partial one-by-one draws and Saturday 4-station S4 draws', () => {
+  const partialLiveJson = JSON.stringify([
+    {
+      CrDateTime: 'Thứ 7, 05/12/2026',
+      LotteryName: 'Hậu Giang',
+      LotPrizes: [
+        { Prize: 'G.8', Range: '73' },
+        { Prize: 'G.7', Range: '...' },
+      ],
+    },
+    {
+      CrDateTime: 'Thứ 7, 05/12/2026',
+      LotteryName: 'TP. HCM',
+      LotPrizes: [
+        { Prize: 'G.8', Range: '14' },
+        { Prize: 'G.7', Range: '792' },
+        { Prize: 'G.6', Range: '2342 - ... - ...' },
+      ],
+    },
+    {
+      CrDateTime: 'Thứ 7, 05/12/2026',
+      LotteryName: 'Long An',
+      LotPrizes: [{ Prize: 'G.8', Range: '25' }],
+    },
+    {
+      CrDateTime: 'Thứ 7, 05/12/2026',
+      LotteryName: 'Bình Phước',
+      LotPrizes: [{ Prize: 'G.8', Range: '33' }],
+    },
+  ]);
+
+  const parsed = parseOfficialLiveJson(partialLiveJson, '2026-12-05', 'PM_1630', 'Xoso Live Feed');
+  assert.ok(parsed);
+  assert.equal(parsed.parsedCount, 6);
+  assert.equal(parsed.totalSlots, 72);
+  assert.equal(parsed.stationCount, 4);
+  assert.equal(parsed.record.regions?.S1?.name, 'TP. HCM');
+  assert.equal(parsed.record.regions?.S4?.name, 'Hậu Giang');
+  assert.deepEqual(parsed.record.posts.A, { twoDigit: '14', threeDigit: '792' });
+  assert.deepEqual(parsed.record.posts.N, { twoDigit: '73', threeDigit: '' });
+  assert.equal(isResultComplete(parsed, '2026-12-05', 'PM_1630'), false);
 });
 
 test('HTML table parser ignores other dates and returns null when the date is absent', () => {
@@ -95,12 +169,12 @@ test('6:30 PM XSMB table parses into the single S1 column and keeps F/I/N empty'
   assert.deepEqual(posts.A.threeDigits, ['286', '256', '022']);
 });
 
-test('service falls through to the second source and caches; partial live draws are flagged incomplete', async () => {
+test('service falls through to fallback HTML source and caches; partial live draws are flagged incomplete', async () => {
   clearResultsCache();
   const calls: string[] = [];
   const fetchText = async (url: string) => {
     calls.push(url);
-    if (url.includes('xskt.com.vn')) throw new Error('HTTP 403');
+    if (url.includes('live.') || url.includes('xskt.com.vn')) throw new Error('HTTP 403');
     return MONDAY_HTML;
   };
   const now = new Date('2026-12-07T09:30:00Z'); // 16:30 in Phnom Penh: inside the live window
@@ -108,7 +182,7 @@ test('service falls through to the second source and caches; partial live draws 
   assert.equal(res.status, 'LIVE');
   assert.equal(res.complete, true);
   assert.equal(res.stationCount, 3);
-  assert.equal(res.sourcesTried?.[0].outcome.includes('403'), true);
+  assert.equal(res.sourcesTried?.some((s) => s.outcome.includes('403')), true);
 
   const again = await getOfficialResults({ date: '2026-12-07', session: 'PM_1630', fetchText, now });
   assert.equal(again.cached, true);
@@ -119,7 +193,10 @@ test('service falls through to the second source and caches; partial live draws 
   const partial = await getOfficialResults({
     date: '2026-12-07',
     session: 'PM_1630',
-    fetchText: async () => partialHtml,
+    fetchText: async (url) => {
+      if (url.includes('live.')) return '[]';
+      return partialHtml;
+    },
     now,
   });
   assert.equal(partial.status, 'LIVE');

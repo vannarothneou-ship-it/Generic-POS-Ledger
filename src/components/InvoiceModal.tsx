@@ -21,6 +21,7 @@ interface InvoiceModalProps {
   exchangeRate: number;
   currencyDisplay: CurrencyDisplay;
   languageMode?: LanguageMode;
+  restoreFocusSelector?: string;
   onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   exchangeRate,
   currencyDisplay,
   languageMode = 'BILINGUAL',
+  restoreFocusSelector,
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -76,6 +78,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       onClose={onClose}
       labelledBy="invoice-modal-title"
       maxWidthClass="max-w-md"
+      restoreFocusSelector={restoreFocusSelector}
     >
       {/* Clean Thermal Receipt Body */}
       <div id="printable-invoice" className="p-5 text-[var(--text-primary)]">

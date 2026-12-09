@@ -328,40 +328,82 @@ export class LocalStorageRepository implements StorageRepository {
       }
 
       const existingOrderIds = new Set(existingOrders.map((o) => o.id));
+      const hasLegacyTodayDemo =
+        existingOrderIds.has('PM-0001') && !existingOrderIds.has('PM-0015');
+      const HIGH_VOLUME_TODAY_IDS = new Set([
+        'PM-0015',
+        'PM-0016',
+        'PM-0017',
+        'PM-0018',
+        'PM-0019',
+        'PM-0020',
+        'EV-0011',
+        'EV-0012',
+        'EV-0013',
+        'EV-0014',
+      ]);
+
       for (const [windowKey, windowVal] of Object.entries(seed.windowResults)) {
         if (!existingWindows[windowKey]) {
           existingWindows[windowKey] = windowVal;
         }
       }
       for (const seedOrder of seed.orders) {
-        if (seedOrder.id.includes('-H') && !existingOrderIds.has(seedOrder.id)) {
+        const isMonthlySeedOrder =
+          seedOrder.id.includes('-H') || /^(PM|EV)-\d{6}-\d+$/.test(seedOrder.id);
+        const isTodayVolumeUpgrade =
+          hasLegacyTodayDemo && HIGH_VOLUME_TODAY_IDS.has(seedOrder.id);
+        if ((isMonthlySeedOrder || isTodayVolumeUpgrade) && !existingOrderIds.has(seedOrder.id)) {
           existingOrders.push(seedOrder);
+          existingOrderIds.add(seedOrder.id);
         }
       }
+
+      const existingPayments = Array.isArray(parsed.payments) ? [...parsed.payments] : [];
+      if (existingPayments.some((p) => p.id === 'pay_1')) {
+        const existingPayIds = new Set(existingPayments.map((p) => p.id));
+        for (const seedPayment of seed.payments) {
+          if (!existingPayIds.has(seedPayment.id)) {
+            existingPayments.push(seedPayment);
+            existingPayIds.add(seedPayment.id);
+          }
+        }
+      }
+
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...parsed.settings,
+        riskAlertThresholdKHR:
+          parsed.settings?.riskAlertThresholdKHR === 250_000
+            ? DEFAULT_SETTINGS.riskAlertThresholdKHR
+            : (parsed.settings?.riskAlertThresholdKHR ?? DEFAULT_SETTINGS.riskAlertThresholdKHR),
+        maxAcceptableSessionLossKHR:
+          parsed.settings?.maxAcceptableSessionLossKHR === 500_000
+            ? DEFAULT_SETTINGS.maxAcceptableSessionLossKHR
+            : (parsed.settings?.maxAcceptableSessionLossKHR ??
+              DEFAULT_SETTINGS.maxAcceptableSessionLossKHR),
+        loRuleConfig: {
+          ...DEFAULT_SETTINGS.loRuleConfig!,
+          ...(parsed.settings?.loRuleConfig ?? {}),
+        },
+        loRuleBySession: {
+          PM_1630: {
+            ...DEFAULT_LO_RULE_BY_SESSION.PM_1630,
+            ...(parsed.settings?.loRuleBySession?.PM_1630 ?? {}),
+          },
+          EV_1830: {
+            ...DEFAULT_LO_RULE_BY_SESSION.EV_1830,
+            ...(parsed.settings?.loRuleBySession?.EV_1830 ?? {}),
+          },
+        },
+      };
 
       return {
         buyers: migratedBuyers,
         orders: existingOrders,
         windowResults: existingWindows,
-        payments: Array.isArray(parsed.payments) ? parsed.payments : [],
-        settings: {
-          ...DEFAULT_SETTINGS,
-          ...parsed.settings,
-          loRuleConfig: {
-            ...DEFAULT_SETTINGS.loRuleConfig!,
-            ...(parsed.settings?.loRuleConfig ?? {}),
-          },
-          loRuleBySession: {
-            PM_1630: {
-              ...DEFAULT_LO_RULE_BY_SESSION.PM_1630,
-              ...(parsed.settings?.loRuleBySession?.PM_1630 ?? {}),
-            },
-            EV_1830: {
-              ...DEFAULT_LO_RULE_BY_SESSION.EV_1830,
-              ...(parsed.settings?.loRuleBySession?.EV_1830 ?? {}),
-            },
-          },
-        },
+        payments: existingPayments,
+        settings: mergedSettings,
       };
     } catch (error) {
       if (error instanceof RepositoryStorageError) throw error;

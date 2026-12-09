@@ -20,6 +20,7 @@ export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadge
       <div className="inline-flex items-center gap-1.5">
         <span
           role="status"
+          data-testid="save-status-badge"
           className={`${base} border-[var(--status-warning-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]`}
           title={sync.lastError ?? undefined}
         >
@@ -47,6 +48,7 @@ export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadge
     return (
       <span
         role="status"
+        data-testid="save-status-badge"
         className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
       >
         {offline ? (
@@ -62,6 +64,7 @@ export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadge
   return (
     <span
       role="status"
+      data-testid="save-status-badge"
       className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
     >
       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

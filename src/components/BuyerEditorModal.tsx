@@ -127,52 +127,56 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
           <div>
             <h3
               id="buyer-modal-title"
-              className="apple-display text-base font-semibold text-[#111827] dark:text-[#F3F4F6]"
+              className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]"
             >
               {initialBuyer
-                ? 'Edit Customer / Partner'
-                : 'New Customer / Partner'}
+                ? bi('Edit Customer / Partner', 'កែប្រែអតិថិជន / ដៃគូ', lang)
+                : bi('New Customer / Partner', 'បង្កើតអតិថិជន / ដៃគូថ្មី', lang)}
             </h3>
             <p className="mt-0.5 km-label text-[11px] text-[#6b7280] dark:text-[#8B93A1]">
-              Controls ticket discount % (កាត់ទឹក), 2D / 3D payout multipliers, credit ledger, and session caps.
+              {bi(
+                'Controls ticket discount %, 2D / 3D payout multipliers, credit ledger, and session caps.',
+                'គ្រប់គ្រង % កាត់ទឹក មេគុណសង ២ លេខ / ៣ លេខ បញ្ជីជំពាក់ និងកម្រិតថវិកាវគ្គ។',
+                lang
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close customer modal"
+            aria-label={bi('Close customer modal', 'បិទផ្ទាំងអតិថិជន', lang)}
             className="apple-btn-press h-8 w-8 inline-flex items-center justify-center rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] text-[#111827] dark:text-[#F3F4F6]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Quick Preset Chips */}
         {!initialBuyer && (
           <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
-              Presets:
+            <span className="km-label text-[11px] font-semibold text-[#6b7280] dark:text-[#8B93A1]">
+              {bi('Presets:', 'គំរូរហ័ស៖', lang)}
             </span>
             <button
               type="button"
               onClick={() => applyPreset('WALKIN')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press km-label h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              Walk-in Cash (0%)
+              {bi('Walk-in Cash (0%)', 'ភ្ញៀវទូទៅ (0%)', lang)}
             </button>
             <button
               type="button"
               onClick={() => applyPreset('PARTNER20')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press km-label h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              Partner (20% · Credit)
+              {bi('Partner (20% · Credit)', 'ដៃគូ (20% · ជំពាក់)', lang)}
             </button>
             <button
               type="button"
               onClick={() => applyPreset('VIP10')}
-              className="apple-btn-press h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
+              className="apple-btn-press km-label h-7 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-2.5 text-xs font-medium text-[#111827] dark:text-[#D1D5DB] hover:border-[#0066cc] dark:hover:border-[#C9A86A]"
             >
-              VIP (10% · 720x 3D)
+              {bi('VIP (10% · 720x 3D)', 'VIP (10% · 720x ៣លេខ)', lang)}
             </button>
           </div>
         )}
@@ -180,8 +184,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Customer / Partner Name *
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Customer / Partner Name *', 'ឈ្មោះអតិថិជន / ដៃគូ *', lang)}
               </label>
               <input
                 required
@@ -189,14 +193,14 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Sreymom · ស្រីមុំ (Partner 20%)"
+                placeholder={bi('e.g. Sreymom (Partner 20%)', 'ឧ. ស្រីមុំ (ដៃគូ 20%)', lang)}
                 className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Phone · លេខទូរស័ព្ទ
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Phone', 'លេខទូរស័ព្ទ', lang)}
               </label>
               <input
                 type="text"
@@ -208,23 +212,23 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Account Type · ប្រភេទ
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Account Type', 'ប្រភេទគណនី', lang)}
               </label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as 'AGENT' | 'WALK_IN' | 'VIP')}
                 className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
-                <option value="WALK_IN">Walk-in Customer</option>
-                <option value="AGENT">Wholesale Partner (ភ្នាក់ងារ)</option>
-                <option value="VIP">VIP Account</option>
+                <option value="WALK_IN">{bi('Walk-in Customer', 'អតិថិជនទូទៅ', lang)}</option>
+                <option value="AGENT">{bi('Wholesale Partner', 'ភ្នាក់ងារ / ដៃគូ', lang)}</option>
+                <option value="VIP">{bi('VIP Account', 'គណនី VIP', lang)}</option>
               </select>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Commission / Discount % (កាត់ទឹក)
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Commission / Discount %', 'ភាគរយកាត់ទឹក (%)', lang)}
               </label>
               <input
                 type="number"
@@ -237,22 +241,22 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Session Budget Cap (KHR, blank = unlimited)
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Session Budget Cap (KHR, blank = unlimited)', 'កម្រិតថវិកាវគ្គ (រៀល, ទទេ = គ្មានកំណត់)', lang)}
               </label>
               <input
                 type="number"
                 step={5000}
                 value={budgetLimitStr}
                 onChange={(e) => setBudgetLimitStr(e.target.value)}
-                placeholder="Unlimited"
+                placeholder={bi('Unlimited', 'គ្មានកំណត់', lang)}
                 className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-[13px] text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                2D Payout Rate (x)
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('2D Payout Rate (x)', 'មេគុណសង ២ លេខ (x)', lang)}
               </label>
               <input
                 type="number"
@@ -264,8 +268,8 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                3D Payout Rate (x)
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('3D Payout Rate (x)', 'មេគុណសង ៣ លេខ (x)', lang)}
               </label>
               <input
                 type="number"
@@ -277,28 +281,28 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                Default Payment Mode
+              <label className="km-label mb-1 block text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Default Payment Mode', 'វិធីទូទាត់លំនាំដើម', lang)}
               </label>
               <select
                 value={defaultPaymentMode}
                 onChange={(e) => setDefaultPaymentMode(e.target.value as PaymentMode)}
                 className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-[13px] font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
               >
-                <option value="CASH">Cash Paid (បង់លុយភ្លាម)</option>
-                <option value="CREDIT">Credit Ledger (ជំពាក់)</option>
+                <option value="CASH">{bi('Cash Paid', 'បង់លុយភ្លាម', lang)}</option>
+                <option value="CREDIT">{bi('Credit Ledger', 'បញ្ជីជំពាក់', lang)}</option>
               </select>
             </div>
 
             <div className="flex items-end pb-1">
-              <label className="inline-flex h-9 items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] cursor-pointer">
+              <label className="km-label inline-flex h-9 items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allowCreditOverflow}
                   onChange={(e) => setAllowCreditOverflow(e.target.checked)}
                   className="h-4 w-4 accent-[#0066cc] dark:accent-[#C9A86A]"
                 />
-                <span>Allow Credit Overflow</span>
+                <span>{bi('Allow Credit Overflow', 'អនុញ្ញាតឱ្យលើសកម្រិតជំពាក់', lang)}</span>
               </label>
             </div>
           </div>
@@ -307,16 +311,20 @@ export const BuyerEditorModal: React.FC<BuyerEditorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="apple-btn-press h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+              className="apple-btn-press km-label h-9 rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-4 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
             >
-              Cancel
+              {bi('Cancel', 'បោះបង់', lang)}
             </button>
             <button
               type="submit"
-              className="apple-btn-primary h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
+              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold"
             >
-              <Check className="h-3.5 w-3.5" />
-              <span>{initialBuyer ? 'Update Profile' : 'Confirm & Save'}</span>
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {initialBuyer
+                  ? bi('Update Profile', 'រក្សាទុកការកែប្រែ', lang)
+                  : bi('Confirm & Save', 'បញ្ជាក់ និងរក្សាទុក', lang)}
+              </span>
             </button>
           </div>
         </form>
