@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -47,11 +48,14 @@ interface PosOrdersLedgerProps {
   onChangeVoidReason: (reason: string) => void;
   onConfirmVoidOrder: (orderId: string, reason: string) => void;
   onQuickMarkPaid?: (order: BatchOrder) => void;
+  onTogglePaymentMode?: (order: BatchOrder) => void;
   editingOrderId?: string | null;
 }
 
 function cleanCustomerName(rawName: string): string {
-  return rawName.replace(/\s*\(\d+%\)\s*$/g, '').trim();
+  const withoutParens = rawName.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  if (/^walk-in\s+cash/i.test(withoutParens)) return 'Walk-in Cash';
+  return withoutParens || rawName;
 }
 
 function formatPostsCompact(posts: string[], session: SessionId): string {
@@ -83,6 +87,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
   onChangeVoidReason,
   onConfirmVoidOrder,
   onQuickMarkPaid,
+  onTogglePaymentMode,
   editingOrderId,
 }) => {
   const lang = settings.languageMode;
@@ -149,38 +154,76 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
 
   return (
     <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 shadow-xs">
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-4">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="apple-display km-label text-base font-bold text-slate-900 dark:text-[var(--text-primary)]">
-              {bi('Ticket List & Revision History', 'បញ្ជីសំបុត្រ និងប្រវត្តិកែប្រែ', lang)}
-            </h2>
-            <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-xs font-medium text-slate-600 dark:text-[var(--text-secondary)]">
-              {selectedDate} · {sessionClockLabel}
+      {/* Compact Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="apple-display km-label text-sm sm:text-base font-bold text-slate-900 dark:text-[var(--text-primary)]">
+            {bi('Ticket List', 'បញ្ជីសំបុត្រ', lang)}
+          </h2>
+          <span className="lottery-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-[var(--text-secondary)] whitespace-nowrap">
+            {selectedDate} · {sessionClockLabel}
+          </span>
+          <span className="lottery-digits inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+            {formatKHR(rollups.activeTotalKHR)}
+          </span>
+          {rollups.creditDueKHR > 0 && (
+            <span className="lottery-digits inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {formatKHR(rollups.creditDueKHR)}
             </span>
-            <span className="km-label text-xs font-medium text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
-              {sessionOrders.length} {bi('records', 'កំណត់ត្រា', lang)}
-            </span>
-          </div>
-
-          {/* Live Rollup Pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300 tabular-nums">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="km-label">{bi('Active:', 'សកម្ម៖', lang)}</span>
-              <span className="font-mono">{formatKHR(rollups.activeTotalKHR)}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 tabular-nums">
-              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="km-label">{bi('Credit:', 'ជំពាក់៖', lang)}</span>
-              <span className="font-mono">{formatKHR(rollups.creditDueKHR)}</span>
-            </span>
-          </div>
+          )}
         </div>
 
-        {/* Search, Segmented Filter & CSV Export Controls */}
+        {/* Search, Filter & CSV Icon Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={orderSearch}
+              onChange={(e) => onChangeOrderSearch(e.target.value)}
+              aria-label={bi('Search tickets by ID, buyer, or number', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ', lang)}
+              placeholder={bi('Search...', 'ស្វែងរក...', lang)}
+              className="h-8 w-40 sm:w-48 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs text-slate-900 dark:text-[var(--text-primary)] placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white dark:focus:bg-[var(--bg-surface)] focus:outline-none"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label={bi('Filter tickets by status', 'ច្រោះសំបុត្រតាមស្ថានភាព', lang)}
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100/80 dark:bg-[var(--bg-subtle)] p-0.5"
+          >
+            {(
+              [
+                { id: 'ALL', label: bi('All', 'ទាំងអស់', lang), count: sessionOrders.length },
+                { id: 'ACTIVE', label: bi('Active', 'សកម្ម', lang), count: rollups.activeCount },
+                { id: 'CREDIT', label: bi('Credit', 'ជំពាក់', lang), count: rollups.creditCount },
+                { id: 'VOIDED', label: bi('Void', 'លុប', lang), count: rollups.voidedCount },
+              ] as const
+            ).map((f) => {
+              const active = orderFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeOrderFilter(f.id)}
+                  className={`apple-btn-press km-label h-7 rounded-md px-2 text-[11px] font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-white dark:bg-[#161920] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-[var(--text-secondary)] hover:text-slate-800 dark:hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {f.label} <span className="lottery-digits opacity-70">{f.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             disabled={filteredOrders.length === 0}
@@ -191,78 +234,30 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
               )
             }
             aria-label={bi('Export tickets to CSV', 'នាំចេញសំបុត្រជា CSV', lang)}
-            title={bi('Export filtered tickets as UTF-8 CSV', 'នាំចេញសំបុត្រជាឯកសារ CSV', lang)}
-            className="apple-btn-press km-label inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC] disabled:cursor-not-allowed disabled:opacity-45"
+            title={bi('Export CSV', 'នាំចេញ CSV', lang)}
+            className="apple-btn-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-[var(--text-secondary)] hover:border-slate-300 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>CSV</span>
           </button>
-
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={orderSearch}
-              onChange={(e) => onChangeOrderSearch(e.target.value)}
-              aria-label={bi('Search tickets by ID, buyer, or number', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ', lang)}
-              placeholder={bi('Search ticket / customer / #...', 'ស្វែងរកសំបុត្រ / អតិថិជន / លេខ...', lang)}
-              className="min-h-[36px] w-52 sm:w-56 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] pl-8 pr-3 text-xs text-slate-900 dark:text-[var(--text-primary)] placeholder:text-slate-500 focus:border-[#0265DC] focus:bg-white dark:focus:bg-[var(--bg-surface)] focus:outline-none"
-            />
-          </div>
-
-          <div
-            role="group"
-            aria-label={bi('Filter tickets by status', 'ច្រោះសំបុត្រតាមស្ថានភាព', lang)}
-            className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1"
-          >
-            {(
-              [
-                { id: 'ALL', label: bi('All', 'ទាំងអស់', lang), count: sessionOrders.length },
-                { id: 'ACTIVE', label: bi('Active', 'សកម្ម', lang), count: rollups.activeCount },
-                { id: 'CREDIT', label: bi('Credit', 'ជំពាក់', lang), count: rollups.creditCount },
-                { id: 'VOIDED', label: bi('Voided', 'បានលុប', lang), count: rollups.voidedCount },
-              ] as const
-            ).map((f) => {
-              const active = orderFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChangeOrderFilter(f.id)}
-                  className={`apple-btn-press km-label min-h-[30px] rounded-lg px-2.5 text-xs font-semibold tabular-nums transition-colors ${
-                    active
-                      ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
-                      : 'text-slate-600 dark:text-[var(--text-secondary)] hover:text-slate-900 dark:hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {f.label} <span>({f.count})</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
 
-      {/* 6 Clean De-duplicated Columns Table */}
+      {/* Simplified Calm Table */}
       <div
-        className="mt-3 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+        className="mt-2 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
         role="region"
         aria-label={bi('Session ticket ledger', 'តារាងសំបុត្រវគ្គនេះ', lang)}
         tabIndex={0}
       >
-        <table className="w-full min-w-[820px] text-left text-[13px]">
+        <table className="w-full min-w-[720px] text-left text-[13px]">
           <thead>
-            <tr className="km-label border-b border-slate-200 dark:border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[var(--text-muted)]">
-              <th className="py-2.5 pr-3">{bi('Ticket ID', 'លេខសំបុត្រ', lang)}</th>
-              <th className="py-2.5 pr-3">{bi('Customer', 'អតិថិជន', lang)}</th>
-              <th className="py-2.5 pr-3">{bi('Bet Summary', 'សង្ខេបលេខ', lang)}</th>
-              <th className="py-2.5 pr-3">{bi('Payment', 'ការទូទាត់', lang)}</th>
-              <th className="py-2.5 pr-3 text-right">{bi('Total Due', 'សរុបត្រូវបង់', lang)}</th>
-              <th className="py-2.5 text-right">{bi('Actions', 'សកម្មភាព', lang)}</th>
+            <tr className="km-label border-b border-slate-200 dark:border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)]">
+              <th className="py-2 pr-3 whitespace-nowrap">{bi('Ticket', 'សំបុត្រ', lang)}</th>
+              <th className="py-2 pr-3 whitespace-nowrap">{bi('Customer', 'អតិថិជន', lang)}</th>
+              <th className="py-2 pr-3">{bi('Numbers', 'លេខ', lang)}</th>
+              <th className="py-2 pr-3 whitespace-nowrap">{bi('Payment', 'ទូទាត់', lang)}</th>
+              <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Total', 'សរុប', lang)}</th>
+              <th className="py-2 text-right whitespace-nowrap">{bi('Actions', 'សកម្មភាព', lang)}</th>
             </tr>
           </thead>
 
@@ -290,17 +285,16 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                   !isVoided && order.paymentMode === 'CREDIT' && unpaidKHR > 0;
                 const isPaidCredit =
                   !isVoided && order.paymentMode === 'CREDIT' && unpaidKHR === 0;
+                const canTogglePayment =
+                  Boolean(onTogglePaymentMode) &&
+                  !isVoided &&
+                  !isLocked &&
+                  !order.settlementCleared &&
+                  !isPaidCredit;
                 const isExpanded = Boolean(expandedOrderIds[order.id]);
                 const visibleLines = isExpanded ? order.lines : order.lines.slice(0, 2);
                 const hiddenCount = Math.max(0, order.lines.length - 2);
                 const displayCustomer = cleanCustomerName(order.buyerName);
-
-                const tierBadge =
-                  order.discountPercent >= 18
-                    ? bi(`Partner ${order.discountPercent}%`, `ដៃគូ ${order.discountPercent}%`, lang)
-                    : order.discountPercent > 0
-                    ? bi(`VIP ${order.discountPercent}%`, `VIP ${order.discountPercent}%`, lang)
-                    : bi('Walk-in', 'អតិថិជនទូទៅ', lang);
 
                 return (
                   <React.Fragment key={order.id}>
@@ -319,21 +313,21 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                       }
                       className={`ledger-row-virtual transition-colors ${
                         isEditingThis
-                          ? 'bg-amber-50/75 dark:bg-amber-950/30 ring-1 ring-inset ring-amber-300 dark:ring-amber-700'
+                          ? 'bg-amber-50/70 dark:bg-amber-950/30 ring-1 ring-inset ring-amber-300 dark:ring-amber-700'
                           : isVoided
-                            ? 'bg-rose-50/40 dark:bg-rose-950/15'
+                            ? 'bg-rose-50/35 dark:bg-rose-950/15'
                             : canClickToEdit
-                              ? 'cursor-pointer hover:bg-blue-50/50 dark:hover:bg-[var(--bg-subtle)]/70'
+                              ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)]/70'
                               : 'hover:bg-slate-50/80 dark:hover:bg-[var(--bg-subtle)]/60'
                       }`}
                     >
-                      {/* Col 1: Ticket ID + Revision Pill + Time */}
-                      <td className="py-3 pr-3 align-top">
+                      {/* Col 1: Ticket ID + Time */}
+                      <td className="py-2.5 pr-3 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`font-mono text-sm font-bold ${
+                            className={`lottery-digits text-[13px] font-bold ${
                               isVoided
-                                ? 'text-slate-500 line-through dark:text-slate-400'
+                                ? 'text-slate-400 line-through'
                                 : 'text-slate-900 dark:text-[var(--text-primary)]'
                             }`}
                           >
@@ -342,58 +336,56 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                           {order.version > 1 && (
                             <button
                               type="button"
-                              onClick={() => onViewHistory(order)}
-                              title={bi('View revision history', 'មើលប្រវត្តិកែប្រែ', lang)}
-                              className="apple-btn-press inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onViewHistory(order);
+                              }}
+                              title={bi('Revision history', 'ប្រវត្តិកែប្រែ', lang)}
+                              className="lottery-digits inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                             >
-                              <History className="h-2.5 w-2.5" aria-hidden="true" />
                               v{order.version}
                             </button>
                           )}
                         </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-[var(--text-muted)]">
+                        <div className="lottery-digits text-[11px] text-slate-400">
                           {formatTimeShort(order.updatedAt)}
                         </div>
                       </td>
 
-                      {/* Col 2: Customer + Single Tier Badge */}
-                      <td className="py-3 pr-3 align-top">
-                        <div className="km-label font-semibold text-slate-900 dark:text-[var(--text-primary)]">
-                          {displayCustomer}
-                        </div>
-                        <div className="mt-1">
-                          <span
-                            className={`km-label inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold ${
-                              order.discountPercent > 0
-                                ? 'border-blue-200 bg-blue-50 text-[#0265DC] dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-[#d4b170]'
-                                : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-[var(--text-secondary)]'
-                            }`}
-                          >
-                            {tierBadge}
+                      {/* Col 2: Clean Customer Name + Optional Discount Tag */}
+                      <td className="py-2.5 pr-3 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="km-label text-[13px] font-semibold text-slate-800 dark:text-[var(--text-primary)]">
+                            {displayCustomer}
                           </span>
+                          {order.discountPercent > 0 && (
+                            <span className="lottery-digits rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                              -{order.discountPercent}%
+                            </span>
+                          )}
                         </div>
                       </td>
 
-                      {/* Col 3: Structured Bet Micro-Pills + Expand + Head-count + Void Banner */}
-                      <td className="py-3 pr-3 align-top max-w-[330px]">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Col 3: Calm Monochrome Number Chips */}
+                      <td className="py-2.5 pr-3 align-middle max-w-[300px]">
+                        <div className="flex flex-wrap items-center gap-1">
                           {visibleLines.map((line) => {
                             const postLabel =
                               line.allocationMode === 'LO'
-                                ? `Lo×${line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}`
+                                ? `Lo${line.loSlotCount ?? (line.skuTier === 'TIER_3' ? loSlot3D : loSlot2D)}`
                                 : formatPostsCompact(line.posts, order.session);
                             return (
                               <span
                                 key={line.id}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px]"
+                                className="lottery-digits inline-flex items-center gap-1 rounded-md border border-slate-200/90 dark:border-[var(--border-hairline)] bg-slate-50/90 dark:bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11.5px] whitespace-nowrap"
                               >
-                                <span className="font-bold text-slate-900 dark:text-[var(--text-primary)]">
+                                <span className="font-bold text-slate-800 dark:text-[var(--text-primary)]">
                                   {line.normalizedCode}
                                 </span>
-                                <span className="rounded bg-blue-100/80 dark:bg-blue-950/60 px-1 py-px text-[10px] font-semibold text-[#0265DC] dark:text-blue-300">
+                                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                                   {postLabel}
                                 </span>
-                                <span className="text-slate-600 dark:text-[var(--text-muted)]">
+                                <span className="text-slate-500 dark:text-[var(--text-muted)]">
                                   {line.currency === 'USD'
                                     ? `$${line.originalAmount}`
                                     : formatCompactKHR(line.unitRateKHR)}
@@ -405,69 +397,109 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                           {hiddenCount > 0 && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setExpandedOrderIds((prev) => ({
                                   ...prev,
                                   [order.id]: !prev[order.id],
-                                }))
-                              }
-                              className="apple-btn-press km-label inline-flex items-center rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#0265DC] hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                                }));
+                              }}
+                              className="lottery-digits inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                             >
-                              {isExpanded
-                                ? bi('Collapse', 'បង្រួម', lang)
-                                : bi(`+${hiddenCount} more`, `+${hiddenCount} ទៀត`, lang)}
+                              {isExpanded ? bi('Less', 'តិច', lang) : `+${hiddenCount}`}
                             </button>
                           )}
 
-                          <span className="km-label text-[11px] font-medium text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
-                            {order.totalExpandedEntries} {bi('heads', 'ក្បាល', lang)}
+                          <span className="km-label lottery-digits text-[11px] text-slate-400 whitespace-nowrap">
+                            · {order.totalExpandedEntries}
                           </span>
                         </div>
 
                         {isVoided && order.voidReason && (
-                          <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="km-label">
-                              {bi('Void reason:', 'មូលហេតុលុប៖', lang)} {order.voidReason}
-                            </span>
+                          <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400">
+                            <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="km-label">{order.voidReason}</span>
                           </div>
                         )}
                       </td>
 
-                      {/* Col 4: Semantic Rounded-Full Payment Pill */}
-                      <td className="py-3 pr-3 align-top">
+                      {/* Col 4: Interactive 1-Click Payment Toggle Pill (Paid <-> Credit) */}
+                      <td
+                        className="py-2.5 pr-3 align-middle whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {isVoided ? (
-                          <span className="km-label inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                          <span className="km-label inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
                             <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             {bi('Voided', 'បានលុប', lang)}
                           </span>
                         ) : isUnpaidCredit ? (
                           <div>
-                            <span className="km-label inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                            <button
+                              type="button"
+                              disabled={!canTogglePayment}
+                              onClick={() => canTogglePayment && onTogglePaymentMode?.(order)}
+                              title={
+                                canTogglePayment
+                                  ? bi('Click to switch to Paid', 'ចុចដើម្បីប្តូរទៅ បង់រួច', lang)
+                                  : undefined
+                              }
+                              className={`km-label group inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300 transition-colors ${
+                                canTogglePayment
+                                  ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700'
+                                  : 'cursor-default'
+                              }`}
+                            >
                               <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              {bi('Credit', 'ជំពាក់', lang)}
-                            </span>
-                            <div className="mt-1 font-mono text-[10.5px] text-slate-600 dark:text-[var(--text-muted)] tabular-nums">
-                              {formatCompactKHR(order.paidAmountKHR)} /{' '}
-                              {formatCompactKHR(order.netTotalKHR)}
-                            </div>
+                              <span>{bi('Credit', 'ជំពាក់', lang)}</span>
+                              {canTogglePayment && (
+                                <ArrowLeftRight
+                                  className="h-3 w-3 opacity-45 group-hover:opacity-100"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                            {order.paidAmountKHR > 0 && (
+                              <div className="mt-0.5 lottery-digits text-[10px] text-slate-400">
+                                {formatCompactKHR(order.paidAmountKHR)} /{' '}
+                                {formatCompactKHR(order.netTotalKHR)}
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          <span className="km-label inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                          <button
+                            type="button"
+                            disabled={!canTogglePayment}
+                            onClick={() => canTogglePayment && onTogglePaymentMode?.(order)}
+                            title={
+                              canTogglePayment
+                                ? bi('Click to switch to Credit', 'ចុចដើម្បីប្តូរទៅ ជំពាក់', lang)
+                                : undefined
+                            }
+                            className={`km-label group inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300 transition-colors ${
+                              canTogglePayment
+                                ? 'cursor-pointer hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'
+                                : 'cursor-default'
+                            }`}
+                          >
                             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            {isPaidCredit
-                              ? bi('Paid · Settled', 'បានបង់ · ទូទាត់រួច', lang)
-                              : bi('Paid · Cash', 'បានបង់ · សាច់ប្រាក់', lang)}
-                          </span>
+                            <span>{bi('Paid', 'បង់រួច', lang)}</span>
+                            {canTogglePayment && (
+                              <ArrowLeftRight
+                                className="h-3 w-3 opacity-45 group-hover:opacity-100"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
                         )}
                       </td>
 
-                      {/* Col 5: Right-Aligned Total Due (KHR + USD) */}
-                      <td className="py-3 pr-3 align-top text-right font-mono tabular-nums">
+                      {/* Col 5: Right-Aligned Total Due (Arial KHR + USD) */}
+                      <td className="py-2.5 pr-3 align-middle text-right lottery-digits whitespace-nowrap">
                         <div
-                          className={`text-sm font-bold ${
+                          className={`text-[13.5px] font-bold ${
                             isVoided
-                              ? 'line-through text-slate-600 dark:text-slate-400'
+                              ? 'line-through text-slate-400'
                               : 'text-slate-900 dark:text-[var(--text-primary)]'
                           }`}
                         >
@@ -475,38 +507,38 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                         </div>
                         <div
                           className={`text-[11px] ${
-                            isVoided
-                              ? 'line-through text-slate-600 dark:text-slate-400'
-                              : 'text-slate-500 dark:text-[var(--text-muted)]'
+                            isVoided ? 'line-through text-slate-400' : 'text-slate-400'
                           }`}
                         >
                           {formatUSD(order.netTotalKHR, rate)}
                         </div>
                       </td>
 
-                      {/* Col 6: Safe Touch Actions (Invoice, Edit, ••• Overflow) */}
+                      {/* Col 6: Compact Icon-Only Actions */}
                       <td
-                        className="py-3 align-top text-right"
+                        className="py-2.5 align-middle text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="relative inline-flex items-center justify-end gap-1.5">
+                        <div className="relative inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
                             onClick={() => onViewInvoice(order)}
-                            className="apple-btn-press km-label inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC]"
+                            title={bi('View Invoice', 'មើលវិក្កយបត្រ', lang)}
+                            aria-label={bi(`Invoice ${order.id}`, `វិក្កយបត្រ ${order.id}`, lang)}
+                            className="apple-btn-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-slate-300 hover:border-[#2563EB] hover:text-[#2563EB]"
                           >
                             <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{bi('Invoice', 'វិក្កយបត្រ', lang)}</span>
                           </button>
 
                           {!isVoided && !isLocked && (
                             <button
                               type="button"
                               onClick={() => onStartEditOrder(order)}
-                              className="apple-btn-press km-label inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC]"
+                              title={bi('Edit Ticket', 'កែប្រែសំបុត្រ', lang)}
+                              aria-label={bi(`Edit ${order.id}`, `កែប្រែ ${order.id}`, lang)}
+                              className="apple-btn-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-slate-300 hover:border-[#2563EB] hover:text-[#2563EB]"
                             >
                               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{bi('Edit', 'កែប្រែ', lang)}</span>
                             </button>
                           )}
 
@@ -527,7 +559,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                                 onClick={() =>
                                   setOpenMenuOrderId((cur) => (cur === order.id ? null : order.id))
                                 }
-                                className="apple-btn-press inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-600 dark:text-[var(--text-secondary)] hover:border-slate-300 hover:text-slate-900"
+                                className="apple-btn-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] text-slate-500 dark:text-[var(--text-secondary)] hover:border-slate-300 hover:text-slate-900"
                               >
                                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                               </button>
@@ -535,7 +567,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                               {openMenuOrderId === order.id && (
                                 <div
                                   role="menu"
-                                  className="popover-in absolute right-0 z-30 mt-1.5 w-48 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-1.5 shadow-xl text-left"
+                                  className="popover-in absolute right-0 z-30 mt-1.5 w-44 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-1.5 shadow-xl text-left"
                                 >
                                   {isUnpaidCredit && onQuickMarkPaid && (
                                     <button
@@ -653,40 +685,24 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
 
       {/* Show latest 6 / Show all toggle footer */}
       {!isSearchActive && filteredOrders.length > DEFAULT_VISIBLE_ROWS && (
-        <div className="mt-3 flex items-center justify-between border-t border-slate-100 dark:border-[var(--border-hairline)] pt-3">
-          <span className="km-label text-xs text-slate-500 dark:text-[var(--text-muted)] tabular-nums">
-            {showAllOrders
-              ? bi(
-                  `Showing all ${filteredOrders.length} tickets`,
-                  `កំពុងបង្ហាញសំបុត្រទាំងអស់ ${filteredOrders.length}`,
-                  lang
-                )
-              : bi(
-                  `Showing latest ${displayedOrders.length} of ${filteredOrders.length} tickets`,
-                  `កំពុងបង្ហាញ ${displayedOrders.length} ចុងក្រោយ ក្នុងចំណោម ${filteredOrders.length}`,
-                  lang
-                )}
+        <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 dark:border-[var(--border-hairline)] pt-2.5">
+          <span className="km-label lottery-digits text-xs text-slate-400">
+            {displayedOrders.length} / {filteredOrders.length}
           </span>
           <button
             type="button"
             onClick={() => setShowAllOrders((prev) => !prev)}
-            className="apple-btn-press km-label inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC]"
+            className="apple-btn-press km-label inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-600 dark:text-[var(--text-primary)] hover:border-slate-300 hover:text-slate-900"
           >
             {showAllOrders ? (
               <>
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{bi(`Show latest ${DEFAULT_VISIBLE_ROWS}`, `បង្ហាញ ${DEFAULT_VISIBLE_ROWS} ចុងក្រោយ`, lang)}</span>
+                <span>{bi('Show less', 'បង្ហាញតិច', lang)}</span>
               </>
             ) : (
               <>
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {bi(
-                    `Show all (${hiddenOrdersCount} more)`,
-                    `បង្ហាញទាំងអស់ (+${hiddenOrdersCount})`,
-                    lang
-                  )}
-                </span>
+                <span>{bi(`Show all (+${hiddenCountLabel(hiddenOrdersCount)})`, `បង្ហាញទាំងអស់ (+${hiddenOrdersCount})`, lang)}</span>
               </>
             )}
           </button>
@@ -695,3 +711,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
     </section>
   );
 };
+
+function hiddenCountLabel(count: number): string {
+  return String(count);
+}

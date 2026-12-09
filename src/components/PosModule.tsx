@@ -1164,6 +1164,41 @@ export const PosModule: React.FC<PosModuleProps> = ({
               }
             : undefined
         }
+        onTogglePaymentMode={(order) => {
+          if (isLocked || order.status !== 'ACTIVE') return;
+          setDraftNotice('');
+          const unpaid = Math.max(0, order.netTotalKHR - order.paidAmountKHR);
+          // If CREDIT order already has partial payment, collect remaining balance via FIFO payment
+          if (order.paymentMode === 'CREDIT' && order.paidAmountKHR > 0 && unpaid > 0) {
+            if (onQuickMarkPaid) {
+              const err = onQuickMarkPaid(order);
+              if (typeof err === 'string' && err) setDraftNotice(err);
+            }
+            return;
+          }
+          const buyer = buyers.find((b) => b.id === order.buyerId);
+          if (!buyer) return;
+          const nextMode: PaymentMode = order.paymentMode === 'CASH' ? 'CREDIT' : 'CASH';
+          try {
+            onSaveOrder({
+              editingOrderId: order.id,
+              buyer,
+              paymentMode: nextMode,
+              lines: order.lines,
+              editReason:
+                nextMode === 'CASH'
+                  ? bi('Marked as Paid (Cash)', 'ប្តូរទៅ បង់រួច (សាច់ប្រាក់)', lang)
+                  : bi('Switched to Credit', 'ប្តូរទៅ ជំពាក់', lang),
+              rolloverFromOrderId: order.rolloverFromOrderId,
+            });
+          } catch (error) {
+            setDraftNotice(
+              error instanceof Error
+                ? error.message
+                : bi('Cannot toggle payment status on this ticket.', 'មិនអាចប្តូរស្ថានភាពទូទាត់សំបុត្រនេះបានទេ។', lang)
+            );
+          }
+        }}
       />
 
       <RevisionHistoryModal
