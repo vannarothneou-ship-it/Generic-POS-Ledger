@@ -439,9 +439,9 @@ html.dark.high-contrast textarea {
 
   body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-col,
   body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-col {
-    display: flex !important;
-    flex-direction: column !important;
+    display: grid !important;
     height: 100% !important;
+    min-height: 0 !important;
     box-sizing: border-box !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
