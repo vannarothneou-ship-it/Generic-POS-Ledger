@@ -353,7 +353,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                         e.target.value
                                       )
                                     }
-                                    className={`font-mono-digits w-full max-w-[140px] rounded-[6px] border border-[var(--border-strong)] bg-white dark:bg-[#0f172a] px-2 py-1 text-center font-bold focus:border-[var(--focus-ring)] focus:outline-none ${
+                                    className={`lottery-digits w-full max-w-[140px] rounded-[6px] border border-[var(--border-strong)] bg-white dark:bg-[#0f172a] px-2 py-1 text-center font-bold focus:border-[var(--focus-ring)] focus:outline-none ${
                                       tier.key === 'tier8'
                                         ? 'text-xl text-[#991b1b] dark:text-rose-400'
                                         : tier.key === 'primary'
@@ -374,7 +374,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                               return (
                                 <div
                                   key={slotIdx}
-                                  className={`font-mono-digits w-full rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
+                                  className={`lottery-digits w-full rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
                                     !val ? 'opacity-45' : ''
                                   } ${revealed ? 'live-slot-reveal' : ''}`}
                                 >
@@ -463,7 +463,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                     e.target.value
                                   )
                                 }
-                                className="font-mono-digits w-full rounded-[6px] border border-[var(--border-strong)] bg-white dark:bg-[#0f172a] px-2 py-1 text-center text-base font-bold text-slate-950 dark:text-slate-50 focus:border-[var(--focus-ring)] focus:outline-none"
+                                className="lottery-digits w-full rounded-[6px] border border-[var(--border-strong)] bg-white dark:bg-[#0f172a] px-2 py-1 text-center text-base font-bold text-slate-950 dark:text-slate-50 focus:border-[var(--focus-ring)] focus:outline-none"
                               />
                             );
                           }
@@ -478,7 +478,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                           return (
                             <div
                               key={slotIdx}
-                              className={`font-mono-digits rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
+                              className={`lottery-digits rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
                                 !val ? 'opacity-45' : ''
                               } ${revealed ? 'live-slot-reveal' : ''}`}
                             >

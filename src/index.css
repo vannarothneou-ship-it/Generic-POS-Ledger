@@ -225,6 +225,13 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Official Vietnamese lottery result numerals: crisp Arial Bold with tabular alignment & open (unslashed) zero */
+.lottery-digits {
+  font-family: Arial, 'Helvetica Neue', 'Liberation Sans', sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
 input[type="number"],
 input[inputmode="numeric"] {
   font-variant-numeric: tabular-nums lining-nums;
@@ -399,14 +406,14 @@ html.dark.high-contrast textarea {
     color: #000000 !important;
   }
 
-  /* 4-up A4 Portrait single-page full-fill official extracted result slip */
+  /* 4-up A4 Landscape single-page full-fill official extracted result slip */
   body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
   body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
     display: block !important;
     position: static !important;
     width: 100% !important;
-    height: 288mm !important;
-    max-height: 288mm !important;
+    height: 201mm !important;
+    max-height: 201mm !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -422,7 +429,7 @@ html.dark.high-contrast textarea {
   body[data-print-target="slip-3up"] #printable-slip-4up {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 2mm !important;
+    gap: 2.5mm !important;
     width: 100% !important;
     height: 100% !important;
     box-sizing: border-box !important;
