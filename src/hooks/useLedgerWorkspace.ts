@@ -254,7 +254,13 @@ export function useLedgerWorkspace() {
 
   const handleMarkSettlementCleared = useCallback(
     (orderId: string) => {
-      commit(ledgerDataApi.markSettlementCleared(appStateRef.current, orderId, selectedDate));
+      const prev = appStateRef.current;
+      const next = ledgerDataApi.markSettlementCleared(prev, orderId, selectedDate);
+      commit(next);
+      const updated = next.orders.find((o) => o.id === orderId);
+      if (updated?.settlementCleared) {
+        emitAppToast(`#${orderId} marked as Settled`, 'success');
+      }
     },
     [commit, selectedDate]
   );
