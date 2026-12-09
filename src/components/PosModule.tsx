@@ -982,9 +982,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
         </button>
       </div>
 
-      {/* Main POS Entry & Live Breakdown Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <div className={`md:col-span-5 space-y-4 ${mobilePane === 'ENTRY' ? 'block' : 'hidden md:block'}`}>
+      {/* Main POS Entry & Live Breakdown Grid (stacks cleanly on Portrait Tablet < lg, 2-col on Landscape Tablet / Desktop >= lg) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`lg:col-span-5 space-y-4 ${mobilePane === 'ENTRY' ? 'block' : 'hidden md:block'}`}>
           <PosEntryPanel
             lang={lang}
             selectedDate={selectedDate}
@@ -1102,7 +1102,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           )}
         </div>
 
-        <div className={`md:col-span-7 flex flex-col ${mobilePane === 'BREAKDOWN' ? 'block' : 'hidden md:flex'}`}>
+        <div className={`lg:col-span-7 flex flex-col ${mobilePane === 'BREAKDOWN' ? 'block' : 'hidden md:flex'}`}>
           <PosBreakdownPanel
             settings={settings}
             selectedBuyer={selectedBuyer}
