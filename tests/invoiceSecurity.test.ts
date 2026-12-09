@@ -62,4 +62,22 @@ test('Invoice QR security: verifies authentic ticket and detects tampered amount
   const idRes = verifyInvoiceQrPayload(`#${activeOrder.id}`, seed.orders);
   assert.equal(idRes.status, 'AUTHENTIC');
   assert.equal(idRes.parsed?.sealCode, signed.sealCode);
+
+  // 9. Already claimed / paid ticket -> ALREADY_CLAIMED (blocks duplicate payout)
+  const claimedLedger = seed.orders.map((o) =>
+    o.id === activeOrder.id
+      ? { ...o, settlementCleared: true, settlementClearedAt: '2026-12-09T07:00:00.000Z' }
+      : o
+  );
+  const claimedRes = verifyInvoiceQrPayload(signed.payload, claimedLedger);
+  assert.equal(claimedRes.status, 'ALREADY_CLAIMED');
+
+  // 10. Unclaimed invoice older than 72 hours -> EXPIRED (invalid to claim)
+  const fourDaysLaterMs = Date.parse(`${activeOrder.date}T16:30:00`) + 96 * 60 * 60 * 1000;
+  const expiredRes = verifyInvoiceQrPayload(signed.payload, seed.orders, {
+    nowMs: fourDaysLaterMs,
+    claimWindowHours: 72,
+  });
+  assert.equal(expiredRes.status, 'EXPIRED');
+  assert.ok((expiredRes.ageHours ?? 0) > 72);
 });

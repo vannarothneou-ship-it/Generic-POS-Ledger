@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeftRight,
+  BadgeCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -467,30 +468,41 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                             )}
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={!canTogglePayment}
-                            onClick={() => canTogglePayment && onTogglePaymentMode?.(order)}
-                            title={
-                              canTogglePayment
-                                ? bi('Click to switch to Credit', 'ចុចដើម្បីប្តូរទៅ ជំពាក់', lang)
-                                : undefined
-                            }
-                            className={`km-label group inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300 transition-colors ${
-                              canTogglePayment
-                                ? 'cursor-pointer hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'
-                                : 'cursor-default'
-                            }`}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{bi('Paid', 'បង់រួច', lang)}</span>
-                            {canTogglePayment && (
-                              <ArrowLeftRight
-                                className="h-3 w-3 opacity-45 group-hover:opacity-100"
-                                aria-hidden="true"
-                              />
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={!canTogglePayment}
+                              onClick={() => canTogglePayment && onTogglePaymentMode?.(order)}
+                              title={
+                                canTogglePayment
+                                  ? bi('Click to switch to Credit', 'ចុចដើម្បីប្តូរទៅ ជំពាក់', lang)
+                                  : undefined
+                              }
+                              className={`km-label group inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300 transition-colors ${
+                                canTogglePayment
+                                  ? 'cursor-pointer hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'
+                                  : 'cursor-default'
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{bi('Paid', 'បង់រួច', lang)}</span>
+                              {canTogglePayment && (
+                                <ArrowLeftRight
+                                  className="h-3 w-3 opacity-45 group-hover:opacity-100"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                            {order.settlementCleared && (
+                              <span
+                                title={bi('Payout claimed / settled', 'បានបើករង្វាន់ / ទូទាត់រួច', lang)}
+                                className="km-label inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:text-blue-300"
+                              >
+                                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                {bi('Claimed', 'បើករង្វាន់រួច', lang)}
+                              </span>
                             )}
-                          </button>
+                          </div>
                         )}
                       </td>
 

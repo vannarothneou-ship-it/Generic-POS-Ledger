@@ -294,6 +294,41 @@ export const ledgerDataApi = {
     };
   },
 
+  /**
+   * Marks an active invoice as Claimed / Paid across the entire system.
+   * Records a linked PAY_SETTLEMENT ledger entry if an outstanding payout exists,
+   * and stamps settlementCleared + settlementClearedAt so repeat QR scans reject it.
+   */
+  markInvoiceClaimed(
+    state: AppStateSnapshot,
+    orderId: string,
+    selectedDate: string,
+    nowISO = new Date().toISOString()
+  ): AppStateSnapshot {
+    const order = state.orders.find((candidate) => candidate.id === orderId);
+    if (!order || order.status !== 'ACTIVE' || order.settlementCleared) return state;
+
+    const afterSettlement = this.markSettlementCleared(state, orderId, selectedDate, nowISO);
+    const updated = afterSettlement.orders.find((candidate) => candidate.id === orderId);
+    if (updated?.settlementCleared) {
+      return afterSettlement;
+    }
+
+    return {
+      ...afterSettlement,
+      orders: afterSettlement.orders.map((candidate) =>
+        candidate.id === orderId
+          ? {
+              ...candidate,
+              settlementCleared: true,
+              settlementClearedAt: nowISO,
+              updatedAt: nowISO,
+            }
+          : candidate
+      ),
+    };
+  },
+
   recordPayment(
     state: AppStateSnapshot,
     selectedDate: string,

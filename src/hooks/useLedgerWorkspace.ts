@@ -240,6 +240,13 @@ export function useLedgerWorkspace() {
     [commit, selectedDate]
   );
 
+  const handleMarkInvoiceClaimed = useCallback(
+    (orderId: string) => {
+      commit(ledgerDataApi.markInvoiceClaimed(appStateRef.current, orderId, selectedDate));
+    },
+    [commit, selectedDate]
+  );
+
   const handleRolloverToEvening = useCallback((os: OrderSettlement) => {
     setSelectedSession('EV_1830');
     setPrefillDraft(ledgerDataApi.buildRolloverDraft(os));
@@ -313,6 +320,7 @@ export function useLedgerWorkspace() {
     handleVoidOrder,
     handleSaveWindowResult,
     handleMarkSettlementCleared,
+    handleMarkInvoiceClaimed,
     handleRolloverToEvening,
     handleRecordPayment,
     handleReversePayment,

@@ -101,6 +101,7 @@ export default function App() {
     handleVoidOrder,
     handleSaveWindowResult,
     handleMarkSettlementCleared,
+    handleMarkInvoiceClaimed,
     handleRolloverToEvening,
     handleRecordPayment,
     handleReversePayment,
@@ -937,6 +938,7 @@ export default function App() {
             exchangeRate={settings.exchangeRateKHRPerUSD}
             languageMode={lang}
             onOpenOrderInvoice={(order) => setInvoiceOrder(order)}
+            onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
           />
         </Suspense>
       )}
@@ -945,12 +947,13 @@ export default function App() {
       {invoiceOrder && (
         <Suspense fallback={null}>
           <InvoiceModal
-            order={invoiceOrder}
+            order={orders.find((o) => o.id === invoiceOrder.id) ?? invoiceOrder}
             hostName={settings.hostName}
             exchangeRate={settings.exchangeRateKHRPerUSD}
             currencyDisplay={settings.currencyDisplay}
             languageMode={lang}
             restoreFocusSelector={activeModule === 'pos' ? '#shorthand-batch-input' : undefined}
+            onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
             onClose={() => {
               setInvoiceOrder(null);
             }}

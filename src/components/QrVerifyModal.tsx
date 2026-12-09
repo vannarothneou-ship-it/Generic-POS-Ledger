@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import {
   AlertTriangle,
+  BadgeCheck,
   Camera,
   CameraOff,
   CheckCircle2,
+  Clock,
   ImageUp,
   QrCode,
   Receipt,
@@ -38,6 +40,7 @@ interface QrVerifyModalProps {
   exchangeRate: number;
   languageMode: LanguageMode;
   onOpenOrderInvoice?: (order: BatchOrder) => void;
+  onMarkInvoiceClaimed?: (orderId: string) => void;
 }
 
 /**
@@ -107,6 +110,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
   exchangeRate,
   languageMode,
   onOpenOrderInvoice,
+  onMarkInvoiceClaimed,
 }) => {
   const lang = languageMode;
   const [inputCode, setInputCode] = useState('');
@@ -192,6 +196,13 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
     }
     return () => stopCamera();
   }, [isOpen, stopCamera]);
+
+  // Keep displayed verification result live when orders change (e.g. right after marking Claimed)
+  useEffect(() => {
+    if (!isOpen || !inputCode.trim() || !result) return;
+    setResult(verifyInvoiceQrPayload(inputCode, orders));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
 
   // Allow Ctrl+V pasting of an invoice screenshot directly while modal is open
   useEffect(() => {
@@ -451,14 +462,20 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
             className={`rounded-2xl border p-4 space-y-2.5 ${
               result.status === 'AUTHENTIC'
                 ? 'border-emerald-300 bg-emerald-50/80 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                : result.status === 'VOIDED' || result.status === 'UNVERIFIED_EXTERNAL'
-                  ? 'border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                : result.status === 'ALREADY_CLAIMED' ||
+                    result.status === 'VOIDED' ||
+                    result.status === 'UNVERIFIED_EXTERNAL'
+                  ? 'border-amber-300 bg-amber-50/85 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
                   : 'border-rose-300 bg-rose-50/90 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
             }`}
           >
             <div className="flex items-start gap-2.5">
               {result.status === 'AUTHENTIC' ? (
                 <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : result.status === 'ALREADY_CLAIMED' ? (
+                <BadgeCheck className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              ) : result.status === 'EXPIRED' ? (
+                <Clock className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
               ) : result.status === 'VOIDED' || result.status === 'UNVERIFIED_EXTERNAL' ? (
                 <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
               ) : (
@@ -467,18 +484,33 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="km-label text-sm font-bold">
                   {result.status === 'AUTHENTIC'
-                    ? bi('VERIFIED AUTHENTIC', 'វិក្កយបត្រត្រឹមត្រូវ ១០០%', lang)
-                    : result.status === 'VOIDED'
-                      ? bi('VOIDED TICKET — DO NOT PAY', 'សំបុត្រត្រូវបានលុប (VOIDED)', lang)
-                      : result.status === 'TAMPERED'
-                        ? bi('TAMPERED / FORGED DETECTED', 'សង្ស័យក្លែងបន្លំ / កែប្រែលេខ!', lang)
-                        : result.status === 'UNVERIFIED_EXTERNAL'
-                          ? bi('VALID SEAL · NOT IN LOCAL LEDGER', 'កូដត្រឹមត្រូវ · មិនទាន់មានក្នុងបញ្ជីនេះ', lang)
-                          : bi('INVALID QR CODE', 'កូដ QR មិនត្រឹមត្រូវ', lang)}
+                    ? bi('VERIFIED AUTHENTIC · VALID TO CLAIM', 'វិក្កយបត្រត្រឹមត្រូវ ១០០% · មានសុពលភាព', lang)
+                    : result.status === 'ALREADY_CLAIMED'
+                      ? bi('ALREADY CLAIMED / PAID — DO NOT PAY AGAIN', 'បានបើករង្វាន់ / ទូទាត់រួចហើយ — ហាមសងម្តងទៀត!', lang)
+                      : result.status === 'EXPIRED'
+                        ? bi(
+                            `EXPIRED (> ${result.claimWindowHours ?? 72}h) — INVALID TO CLAIM`,
+                            `ផុតកំណត់ (> ${result.claimWindowHours ?? 72} ម៉ោង) — មិនអាចបើករង្វាន់បានទេ!`,
+                            lang
+                          )
+                        : result.status === 'VOIDED'
+                          ? bi('VOIDED TICKET — DO NOT PAY', 'សំបុត្រត្រូវបានលុប (VOIDED)', lang)
+                          : result.status === 'TAMPERED'
+                            ? bi('TAMPERED / FORGED DETECTED', 'សង្ស័យក្លែងបន្លំ / កែប្រែលេខ!', lang)
+                            : result.status === 'UNVERIFIED_EXTERNAL'
+                              ? bi('VALID SEAL · NOT IN LOCAL LEDGER', 'កូដត្រឹមត្រូវ · មិនទាន់មានក្នុងបញ្ជីនេះ', lang)
+                              : bi('INVALID QR CODE', 'កូដ QR មិនត្រឹមត្រូវ', lang)}
                 </div>
                 <p className="km-label mt-0.5 text-xs opacity-90">
                   {bi(result.reasonEn, result.reasonKm, lang)}
                 </p>
+                {result.status === 'ALREADY_CLAIMED' && result.matchedOrder?.settlementClearedAt && (
+                  <p className="km-label lottery-digits mt-1 text-[11px] font-semibold">
+                    {bi('Claimed at:', 'បានបើករង្វាន់នៅម៉ោង៖', lang)}{' '}
+                    {formatDateFriendly(result.matchedOrder.settlementClearedAt.slice(0, 10), lang)},{' '}
+                    {formatTimeShort(result.matchedOrder.settlementClearedAt, lang)}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -504,6 +536,18 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
                         {ord.status === 'VOIDED' && (
                           <span className="status-badge status-badge--danger lottery-digits">
                             {bi('VOIDED', 'បានលុប', lang)}
+                          </span>
+                        )}
+                        {ord.settlementCleared && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                            <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                            {bi('CLAIMED', 'បានបើករង្វាន់រួច', lang)}
+                          </span>
+                        )}
+                        {!ord.settlementCleared && result.status === 'EXPIRED' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            {bi('EXPIRED', 'ផុតកំណត់', lang)}
                           </span>
                         )}
                       </div>
@@ -594,29 +638,41 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
                       </div>
                     </div>
 
-                    {onOpenOrderInvoice && (
-                      <div className="pt-2 border-t border-dashed border-[var(--border-hairline)] flex items-center justify-between gap-2">
-                        {result.parsed?.sealCode ? (
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span className="lottery-digits">Seal: {result.parsed.sealCode}</span>
-                          </span>
-                        ) : (
-                          <span />
+                    <div className="pt-2 border-t border-dashed border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                      {result.parsed?.sealCode ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="lottery-digits">Seal: {result.parsed.sealCode}</span>
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {result.status === 'AUTHENTIC' && onMarkInvoiceClaimed && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkInvoiceClaimed(ord.id)}
+                            className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#0F766E]"
+                          >
+                            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{bi('Mark Claimed / Paid', 'បញ្ជាក់បានបើករង្វាន់រួច', lang)}</span>
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenOrderInvoice(ord);
-                          }}
-                          className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
-                        >
-                          <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{bi('Open Official Invoice', 'បើកវិក្កយបត្រផ្លូវការ', lang)}</span>
-                        </button>
+                        {onOpenOrderInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenOrderInvoice(ord);
+                            }}
+                            className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
+                          >
+                            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{bi('Open Official Invoice', 'បើកវិក្កយបត្រផ្លូវការ', lang)}</span>
+                          </button>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
               );
