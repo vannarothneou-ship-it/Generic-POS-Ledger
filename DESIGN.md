@@ -11,7 +11,7 @@
   - **Alert Callout Accent:** `#A31C18`
 
 ## 2. Scoped Typography & Bilingual Khmer Rules
-- **Lottery & Counter Numerals (`.lottery-digits` — Arial, configurable `400 / 500 / 600` via Settings):**
+- **Lottery & Counter Numerals (`.lottery-digits` — Arial, configurable `500 / 600 / 700` via Settings):**
   - Applied **exclusively** to:
     1. Official Draw Results Table (`OfficialDrawBoard`, `ExtractedResultSlip`)
     2. 4-Up A4 Landscape Print Slip

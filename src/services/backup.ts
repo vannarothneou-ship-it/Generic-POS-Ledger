@@ -218,7 +218,7 @@ function isSettings(value: unknown): value is AppSettings {
     value.defaultRateFactorT3 >= 0 &&
     isSafeAmount(value.riskAlertThresholdKHR) &&
     isSafeAmount(value.maxAcceptableSessionLossKHR) &&
-    ['75', '100', '125', '150', '175'].includes(String(value.displayScale)) &&
+    ['75', '100', '125', '150', '175', '200'].includes(String(value.displayScale)) &&
     typeof value.highContrast === 'boolean' &&
     ['light', 'dark'].includes(String(value.themeMode)) &&
     ['KHR', 'USD', 'BOTH'].includes(String(value.currencyDisplay)) &&

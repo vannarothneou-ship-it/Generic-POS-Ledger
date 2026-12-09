@@ -75,12 +75,10 @@ export function getDisplayScalePx(scale: DisplayScale): string {
   switch (scale) {
     case '75':
       return '12.5px';
-    case '125':
-      return '18.5px';
     case '150':
       return '21px';
-    case '175':
-      return '24px';
+    case '200':
+      return '26px';
     case '100':
     default:
       return '16px';

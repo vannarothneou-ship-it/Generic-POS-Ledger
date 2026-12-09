@@ -86,9 +86,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                 [
                   { id: '75', en: 'Compact 75%', km: 'តូចបង្រួម 75%' },
                   { id: '100', en: 'Standard 100%', km: 'ធម្មតា 100%' },
-                  { id: '125', en: 'Large 125%', km: 'ធំ 125%' },
-                  { id: '150', en: 'Extra Large 150%', km: 'ធំខ្លាំង 150%' },
-                  { id: '175', en: 'Senior 175%', km: 'ធំបំផុត 175%' },
+                  { id: '150', en: 'Large 150%', km: 'ធំ 150%' },
+                  { id: '200', en: 'Extra Large 200%', km: 'ធំបំផុត 200%' },
                 ] as Array<{ id: DisplayScale; en: string; km: string }>
               ).map((opt) => (
                 <button
@@ -301,7 +300,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               {bi('Lottery / Invoice Arial Weight', 'កម្រាស់លេខ Arial (តារាង/វិក្កយបត្រ)', lang)}
             </span>
             <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
-              {([400, 500, 600] as const).map((w) => {
+              {([500, 600, 700] as const).map((w) => {
                 const active = (settings.lotteryDigitWeight ?? 500) === w;
                 return (
                   <button
@@ -330,12 +329,11 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
               {bi('Invoice Claim Expiry', 'សុពលភាពបើករង្វាន់វិក្កយបត្រ', lang)}
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
               {(
                 [
                   { hrs: 48 as const, label: '48h' },
                   { hrs: 72 as const, label: '72h' },
-                  { hrs: 168 as const, label: '7d' },
                 ] as const
               ).map((opt) => {
                 const active = (settings.claimWindowHours ?? 72) === opt.hrs;

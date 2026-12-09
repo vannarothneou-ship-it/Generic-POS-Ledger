@@ -98,8 +98,8 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{bi('Display Size', 'ទំហំអេក្រង់', lang)}</span>
             </div>
-            <div className="grid grid-cols-5 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-1">
-              {(['75', '100', '125', '150', '175'] as DisplayScale[]).map((sc) => (
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-1">
+              {(['75', '100', '150', '200'] as DisplayScale[]).map((sc) => (
                 <button
                   key={sc}
                   type="button"

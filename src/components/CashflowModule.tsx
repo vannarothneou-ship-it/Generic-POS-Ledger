@@ -2,7 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   BarChart2,
+  Check,
   Clock,
+  Copy,
+  Download,
   Plus,
   Printer,
   Table as TableIcon,
@@ -97,6 +100,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   const [reverseReasonInput, setReverseReasonInput] = useState<string>('');
   const [reverseError, setReverseError] = useState<string | null>(null);
   const [showClosingModal, setShowClosingModal] = useState<boolean>(false);
+  const [copiedDebtorId, setCopiedDebtorId] = useState<string | null>(null);
 
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
@@ -222,15 +226,75 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     const totalSales = historySeries.reduce((s, d) => s + d.totalNet, 0);
     const totalPayout = historySeries.reduce((s, d) => s + d.totalSettlement, 0);
     const totalProfit = historySeries.reduce((s, d) => s + d.netProfit, 0);
-    const activeDays = Math.max(1, historySeries.filter((d) => d.totalNet > 0).length);
+    const activeList = historySeries.filter((d) => d.totalNet > 0);
+    const activeDays = Math.max(1, activeList.length);
+    const winDays = activeList.filter((d) => d.netProfit >= 0).length;
+    const bestDay = activeList.reduce<(typeof historySeries)[number] | null>(
+      (best, d) => (!best || d.netProfit > best.netProfit ? d : best),
+      null
+    );
+    const worstDay = activeList.reduce<(typeof historySeries)[number] | null>(
+      (worst, d) => (!worst || d.netProfit < worst.netProfit ? d : worst),
+      null
+    );
     return {
       totalSales,
       totalPayout,
       totalProfit,
       avgDailySales: Math.round(totalSales / activeDays),
       daysCount: historySeries.length,
+      activeDayCount: activeList.length,
+      winDays,
+      winRatePct: activeList.length > 0 ? Math.round((winDays / activeList.length) * 100) : 0,
+      bestDay,
+      worstDay,
     };
   }, [historySeries]);
+
+  const handleExportPeriodCsv = () => {
+    const headers = ['Date', 'Session_430_Net_KHR', 'Session_630_Net_KHR', 'Total_Net_KHR', 'Total_Payout_KHR', 'Net_Profit_KHR'];
+    const rows = historySeries.map((d) => [
+      d.date,
+      d.pmNet,
+      d.evNet,
+      d.totalNet,
+      d.totalSettlement,
+      d.netProfit,
+    ]);
+    const csv = [headers, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cashflow-${dateRange.toLowerCase()}-${selectedDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyDebtReminder = async (
+    buyerId: string,
+    name: string,
+    amountKHR: number,
+    maxAgeDays: number
+  ) => {
+    const cleanName = name.replace(/\s*\(\d+%\)\s*$/g, '');
+    const msg =
+      lang === 'EN'
+        ? `Balance Reminder — ${cleanName}: Open balance ${formatKHR(amountKHR)} (${formatUSD(amountKHR, rate)}), oldest invoice ${maxAgeDays}d ago. Thank you!`
+        : `ជម្រាបសួរ ${cleanName} — សូមជូនដំណឹងសមតុល្យជំពាក់សរុប ${formatKHR(amountKHR)} (${formatUSD(amountKHR, rate)}) · វិក្កយបត្រចាស់បំផុត ${maxAgeDays} ថ្ងៃ។ សូមអរគុណ!`;
+    try {
+      await navigator.clipboard.writeText(msg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = msg;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedDebtorId(buyerId);
+    window.setTimeout(() => setCopiedDebtorId((cur) => (cur === buyerId ? null : cur)), 1600);
+  };
 
   const rawMaxChartVal = Math.max(
     10_000,
@@ -485,6 +549,16 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                 <span>{bi('+ New Entry', '+ បញ្ចូលថ្មី', lang)}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleExportPeriodCsv}
+              className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-900 dark:text-[var(--text-primary)] hover:border-[#0265DC]"
+              title={bi(`Export ${dateRange} CSV`, `នាំចេញ CSV (${dateRange})`, lang)}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>CSV</span>
+            </button>
 
             <button
               type="button"
@@ -837,6 +911,32 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                     {formatUSD(periodRollup.totalProfit, rate)}
                   </div>
                 </div>
+                {periodRollup.activeDayCount > 0 && (
+                  <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 dark:border-[var(--border-hairline)] pt-2 text-[11px]">
+                    <span className="km-label font-mono-digits font-semibold text-slate-600 dark:text-[var(--text-secondary)]">
+                      {bi('Profitable Days', 'ថ្ងៃចំណេញ', lang)}:{' '}
+                      <strong className="text-emerald-600 dark:text-emerald-400">
+                        {periodRollup.winDays}/{periodRollup.activeDayCount} ({periodRollup.winRatePct}%)
+                      </strong>
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 font-mono-digits tabular-nums">
+                      {periodRollup.bestDay && (
+                        <span className="km-label text-emerald-600 dark:text-emerald-400 font-semibold">
+                          {bi('Best', 'ល្អបំផុត', lang)}: {periodRollup.bestDay.shortDate} (
+                          {periodRollup.bestDay.netProfit >= 0 ? '+' : ''}
+                          {formatCompactKHR(periodRollup.bestDay.netProfit)})
+                        </span>
+                      )}
+                      {periodRollup.worstDay && periodRollup.worstDay.date !== periodRollup.bestDay?.date && (
+                        <span className="km-label text-rose-600 dark:text-rose-400 font-semibold">
+                          {bi('Worst', 'ធ្ងន់បំផុត', lang)}: {periodRollup.worstDay.shortDate} (
+                          {periodRollup.worstDay.netProfit >= 0 ? '+' : ''}
+                          {formatCompactKHR(periodRollup.worstDay.netProfit)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1387,15 +1487,37 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                           </span>
                         </div>
                       </div>
-                      {row.summary && (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => openSettleForBuyer(row.summary!)}
-                          className="apple-btn-press km-label min-h-[30px] shrink-0 rounded-lg bg-[#0D9488] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F766E]"
+                          onClick={() =>
+                            void handleCopyDebtReminder(
+                              row.buyerId,
+                              row.name,
+                              row.displayAmount,
+                              row.maxAgeDays
+                            )
+                          }
+                          title={bi('Copy balance reminder for Telegram', 'ចម្លងសារទារបំណុលសម្រាប់ Telegram', lang)}
+                          aria-label={bi('Copy balance reminder', 'ចម្លងសារទារបំណុល', lang)}
+                          className="apple-btn-press inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] text-slate-600 dark:text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB]"
                         >
-                          {bi('Collect', 'ទូទាត់', lang)}
+                          {copiedDebtorId === row.buyerId ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
                         </button>
-                      )}
+                        {row.summary && (
+                          <button
+                            type="button"
+                            onClick={() => openSettleForBuyer(row.summary!)}
+                            className="apple-btn-press km-label min-h-[30px] rounded-lg bg-[#0D9488] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F766E]"
+                          >
+                            {bi('Collect', 'ទូទាត់', lang)}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })

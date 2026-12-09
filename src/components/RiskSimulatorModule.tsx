@@ -1,8 +1,9 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { Check, Copy, Minus, Play, Plus, ShieldCheck, Sliders, TrendingUp } from 'lucide-react';
+import { Check, Copy, Minus, Play, Plus, ShieldCheck, Sliders, Sparkles, TrendingUp } from 'lucide-react';
 import { AppSettings, BatchOrder, getSessionPosts, SessionId } from '../types/pos';
 import {
   bi,
+  formatCompactKHR,
   formatKHR,
   formatMoney,
   formatPostBadge,
@@ -42,6 +43,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
   const deferredHedgePct = useDeferredValue(hedgePct);
   const [selectedHotKeys, setSelectedHotKeys] = useState<string[]>([]);
   const [copiedHedge, setCopiedHedge] = useState<boolean>(false);
+  const [copiedSliderSlip, setCopiedSliderSlip] = useState<boolean>(false);
 
   const exposures = useMemo(
     () =>
@@ -53,9 +55,8 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
     [sessionOrders, settings.riskAlertThresholdKHR, selectedSession]
   );
 
-  // Build simulated orders when the operator moves the Lay-off Hedge Slider (0..100%)
-  const simulatedOrders = useMemo(() => {
-    if (deferredHedgePct <= 0) return sessionOrders;
+  const buildHedgedOrders = (pct: number) => {
+    if (pct <= 0) return sessionOrders;
     const overCapNumbers = new Set(
       exposures
         .filter((e) => e.exceedsThreshold)
@@ -63,7 +64,7 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
     );
     if (overCapNumbers.size === 0) return sessionOrders;
 
-    const retainRatio = Math.max(0, 1 - deferredHedgePct / 100);
+    const retainRatio = Math.max(0, 1 - pct / 100);
     return sessionOrders.map((order) => {
       if (order.status !== 'ACTIVE') return order;
       let changed = false;
@@ -92,12 +93,66 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
         netTotalKHR: grossTotalKHR - discountAmountKHR,
       };
     });
-  }, [sessionOrders, exposures, deferredHedgePct]);
+  };
+
+  // Build simulated orders when the operator moves the Lay-off Hedge Slider (0..100%)
+  const simulatedOrders = useMemo(
+    () => buildHedgedOrders(deferredHedgePct),
+    [sessionOrders, exposures, deferredHedgePct]
+  );
+
+  const baselineMonteCarlo = useMemo(
+    () => runMonteCarloSimulation(sessionOrders, 10000, simSeed, selectedSession),
+    [sessionOrders, simSeed, selectedSession]
+  );
 
   const monteCarlo = useMemo(
-    () => runMonteCarloSimulation(simulatedOrders, 10000, simSeed, selectedSession),
-    [simulatedOrders, simSeed, selectedSession]
+    () =>
+      deferredHedgePct <= 0
+        ? baselineMonteCarlo
+        : runMonteCarloSimulation(simulatedOrders, 10000, simSeed, selectedSession),
+    [deferredHedgePct, baselineMonteCarlo, simulatedOrders, simSeed, selectedSession]
   );
+
+  const handleFindOptimalHedge = () => {
+    const targetFloor = -Math.abs(settings.maxAcceptableSessionLossKHR);
+    const candidates = [0, 20, 40, 60, 80, 100];
+    for (const pct of candidates) {
+      const sim =
+        pct === 0
+          ? baselineMonteCarlo
+          : runMonteCarloSimulation(buildHedgedOrders(pct), 3000, simSeed, selectedSession);
+      if (sim.p10ProfitKHR >= targetFloor) {
+        setHedgePct(pct);
+        return;
+      }
+    }
+    setHedgePct(100);
+  };
+
+  const handleCopySliderLayoffSlip = async () => {
+    if (hedgePct <= 0) return;
+    const overCaps = exposures.filter((e) => e.exceedsThreshold);
+    const lines = overCaps
+      .map((e) => {
+        const transferAmt = Math.max(100, Math.round((e.totalUnitVolumeKHR * hedgePct) / 100 / 100) * 100);
+        return `${e.number}-${transferAmt}${e.allocationMode === 'LO' ? 'lo' : e.post}`;
+      });
+    if (lines.length === 0) return;
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedSliderSlip(true);
+    window.setTimeout(() => setCopiedSliderSlip(false), 1800);
+  };
 
   const stressOutput = useMemo(
     () => computeWhatIfStressTest(sessionOrders, exposures, matchesT2, matchesT3, stressMode),
@@ -168,8 +223,8 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5">
               <label htmlFor="layoff-hedge-slider" className="km-label text-xs font-medium text-[var(--text-secondary)]">
                 {bi('Lay-off Over-Cap', 'បញ្ជូនបន្តលេខលើស', lang)}:
               </label>
@@ -186,7 +241,33 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
               <span className="tabular-nums w-10 text-right text-xs font-bold text-[#2563EB]">
                 {hedgePct}%
               </span>
+              <div className="hidden sm:inline-flex items-center gap-0.5 border-l border-[var(--border-hairline)] pl-2">
+                {[0, 25, 50, 75, 100].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setHedgePct(p)}
+                    className={`tabular-nums h-6 rounded-md px-1.5 text-[10.5px] font-bold transition-colors ${
+                      hedgePct === p
+                        ? 'bg-[#2563EB] text-white'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {p}%
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleFindOptimalHedge}
+              title={bi('Auto-find lowest lay-off % to stay within max loss limit', 'រកភាគរយផ្ទេរចេញតិចបំផុតដើម្បីរក្សាសុវត្ថិភាព', lang)}
+              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 px-3 text-xs font-semibold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100/70 whitespace-nowrap"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{bi('Auto Optimal %', 'រក % សុវត្ថិភាព', lang)}</span>
+            </button>
 
             <button
               type="button"
@@ -198,6 +279,66 @@ export const RiskSimulatorModule: React.FC<RiskSimulatorModuleProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Before vs. After Lay-off Impact Strip (shown when Lay-off % > 0) */}
+        {deferredHedgePct > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/60 dark:bg-blue-950/25 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+              <span className="km-label font-bold text-[#2563EB] dark:text-blue-300">
+                {bi(`Lay-off ${deferredHedgePct}% Impact vs 0%:`, `ផលប៉ះពាល់បញ្ជូនបន្ត ${deferredHedgePct}% ធៀបនឹង 0%៖`, lang)}
+              </span>
+              <span className="km-label font-semibold text-[var(--text-primary)]">
+                {bi('Profit Odds', 'ឱកាសចំណេញ', lang)}:{' '}
+                <strong
+                  className={
+                    monteCarlo.probabilityOfProfitPct >= baselineMonteCarlo.probabilityOfProfitPct
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }
+                >
+                  {monteCarlo.probabilityOfProfitPct >= baselineMonteCarlo.probabilityOfProfitPct ? '+' : ''}
+                  {(monteCarlo.probabilityOfProfitPct - baselineMonteCarlo.probabilityOfProfitPct).toFixed(1)}%
+                </strong>
+              </span>
+              <span className="km-label font-semibold text-[var(--text-primary)]">
+                {bi('Risk Saved (P10)', 'កាត់បន្ថយហានិភ័យ (P10)', lang)}:{' '}
+                <strong
+                  className={
+                    monteCarlo.p10ProfitKHR >= baselineMonteCarlo.p10ProfitKHR
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }
+                >
+                  {monteCarlo.p10ProfitKHR >= baselineMonteCarlo.p10ProfitKHR ? '+' : ''}
+                  {formatCompactKHR(monteCarlo.p10ProfitKHR - baselineMonteCarlo.p10ProfitKHR)}
+                </strong>
+              </span>
+              <span className="km-label text-[var(--text-secondary)]">
+                {bi('Transferred', 'ផ្ទេរចេញ', lang)}:{' '}
+                {formatCompactKHR(
+                  Math.max(0, baselineMonteCarlo.totalNetCollectedKHR - monteCarlo.totalNetCollectedKHR)
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopySliderLayoffSlip()}
+              className="apple-btn-press km-label inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
+            >
+              {copiedSliderSlip ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{bi('Copied!', 'បានចម្លង!', lang)}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>{bi(`Copy ${deferredHedgePct}% Lay-off Slip`, `ចម្លងបញ្ជីផ្ទេរ ${deferredHedgePct}%`, lang)}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* 4 Clear Operator Outcome Metrics */}
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">

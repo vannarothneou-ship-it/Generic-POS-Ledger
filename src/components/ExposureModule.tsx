@@ -2,11 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
   Download,
+  RotateCcw,
   Search,
   Shield,
   SlidersHorizontal,
+  Sparkles,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -50,6 +53,8 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
   const [searchNum, setSearchNum] = useState('');
   const [capDraft, setCapDraft] = useState(String(settings.riskAlertThresholdKHR));
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [dispatchedKeys, setDispatchedKeys] = useState<Set<string>>(() => new Set());
+  const [copyFormat, setCopyFormat] = useState<'POS' | 'TELEGRAM'>('POS');
 
   const capKHR = Math.max(10_000, settings.riskAlertThresholdKHR);
 
@@ -112,22 +117,28 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     const denom = Math.max(1, grossKHR);
     const peakLiabilityKHR = allExposures[0]?.projectedSettlementKHR ?? 0;
     const peakUtilPct = Math.min(200, Math.round((peakLiabilityKHR / capKHR) * 100));
+    const overEntries = allExposures.filter((e) => e.projectedSettlementKHR > capKHR);
+    const pendingOverEntries = overEntries.filter((e) => !dispatchedKeys.has(e.key));
+    const pendingLayoffKHR = pendingOverEntries.reduce((s, e) => s + computeTransferKHR(e), 0);
     return {
       grossKHR,
       commissionKHR,
       layoffKHR: clampedLayoff,
+      pendingLayoffKHR: Math.min(clampedLayoff, pendingLayoffKHR),
       houseKeepKHR,
       housePct: Math.round((houseKeepKHR / denom) * 100),
       commPct: Math.round((commissionKHR / denom) * 100),
       layoffPct: Math.round((clampedLayoff / denom) * 100),
       peakLiabilityKHR,
       peakUtilPct,
-      overCount: allExposures.filter((e) => e.projectedSettlementKHR > capKHR).length,
+      overCount: overEntries.length,
+      pendingOverCount: pendingOverEntries.length,
+      dispatchedCount: overEntries.length - pendingOverEntries.length,
       warningCount: allExposures.filter(
         (e) => e.projectedSettlementKHR <= capKHR && e.projectedSettlementKHR >= capKHR * 0.7
       ).length,
     };
-  }, [activeOrders, allExposures, capKHR]);
+  }, [activeOrders, allExposures, capKHR, dispatchedKeys]);
 
   const filteredRows = useMemo(() => {
     const q = searchNum.trim().toLowerCase();
@@ -167,16 +178,47 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
     window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1600);
   };
 
+  const toggleDispatched = (key: string) => {
+    setDispatchedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleAutoSafeCap = () => {
+    const netSales = activeOrders.reduce((s, o) => s + o.netTotalKHR, 0);
+    const suggested = Math.max(250_000, Math.round((netSales * 0.25) / 100_000) * 100_000);
+    onUpdateThreshold(suggested);
+    setCapDraft(String(suggested));
+  };
+
   const handleCopyAllOverCap = () => {
-    const lines = allExposures
+    const targets = allExposures
       .map((e) => {
         const amt = computeTransferKHR(e);
-        if (amt <= 0) return null;
-        return `${e.number}-${amt}${e.allocationMode === 'LO' ? 'lo' : e.post}`;
+        if (amt <= 0 || dispatchedKeys.has(e.key)) return null;
+        return {
+          entry: e,
+          amt,
+          shorthand: `${e.number}-${amt}${e.allocationMode === 'LO' ? 'lo' : e.post}`,
+        };
       })
-      .filter((x): x is string => Boolean(x));
-    if (lines.length === 0) return;
-    void copyText('ALL_OVER', lines.join('\n'));
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    if (targets.length === 0) return;
+    const text =
+      copyFormat === 'TELEGRAM'
+        ? [
+            `📤 ${bi('Lay-off Transfer List', 'បញ្ជីផ្ទេរលេខលើសដែនកំណត់', lang)} (${selectedSession === 'PM_1630' ? '4:30 PM' : '6:30 PM'})`,
+            ...targets.map(
+              (t, idx) =>
+                `${idx + 1}. ${t.shorthand} (${formatKHR(t.amt)})`
+            ),
+            `${bi('Total Transfer', 'សរុបផ្ទេរចេញ', lang)}: ${formatKHR(targets.reduce((s, t) => s + t.amt, 0))}`,
+          ].join('\n')
+        : targets.map((t) => t.shorthand).join('\n');
+    void copyText('ALL_OVER', text);
   };
 
   const handleExportCsv = () => {
@@ -253,16 +295,21 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
                   {bi('Limits & Risk Split', 'ដែនកំណត់ & បែងចែកហានិភ័យ', lang)}
                 </h2>
-                {splitSummary.overCount > 0 && (
+                {splitSummary.pendingOverCount > 0 ? (
                   <span className="km-label tabular-nums inline-flex items-center gap-1 rounded-full bg-[#A31C18] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                     {bi(
-                      `Needs Attention · ${splitSummary.overCount} over`,
-                      `ត្រូវយកចិត្តទុកដាក់ · ${splitSummary.overCount} លើស`,
+                      `Needs Attention · ${splitSummary.pendingOverCount} pending`,
+                      `ត្រូវផ្ទេរចេញ · នៅសល់ ${splitSummary.pendingOverCount} លេខ`,
                       lang
                     )}
                   </span>
-                )}
+                ) : splitSummary.overCount > 0 ? (
+                  <span className="km-label tabular-nums inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                    {bi('All Over-Cap Dispatched', 'បានផ្ទេរលេខលើសទាំងអស់រួចរាល់', lang)}
+                  </span>
+                ) : null}
               </div>
               <p className="km-label text-xs text-[var(--text-muted)]">
                 {bi(
@@ -308,6 +355,16 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 className="tabular-nums h-7 w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-right text-xs font-bold text-[var(--text-primary)] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={handleAutoSafeCap}
+              title={bi('Auto-set safe cap (25% of net sales)', 'កំណត់ដែនសុវត្ថិភាពស្វ័យប្រវត្តិ (២៥% នៃលក់សុទ្ធ)', lang)}
+              className="apple-btn-press km-label inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 px-2.5 text-[11px] font-semibold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100/70"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Auto Cap', 'ដែនសុវត្ថិភាព', lang)}</span>
+            </button>
 
             <button
               type="button"
@@ -500,29 +557,61 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
           </div>
 
           {splitSummary.overCount > 0 && (
-            <button
-              type="button"
-              onClick={handleCopyAllOverCap}
-              className="apple-btn-primary km-label h-10 w-full inline-flex items-center justify-center gap-2 rounded-xl text-xs font-semibold"
-            >
-              {copiedKey === 'ALL_OVER' ? (
-                <>
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  <span>{bi('Copied All Over-Cap Lay-offs!', 'បានចម្លងលេខលើសទាំងអស់!', lang)}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {bi(
-                      `Copy All Over-Cap (${splitSummary.overCount})`,
-                      `ចម្លងលេខលើសទាំងអស់ (${splitSummary.overCount})`,
-                      lang
-                    )}
-                  </span>
-                </>
-              )}
-            </button>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 font-semibold">
+                  {(['POS', 'TELEGRAM'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setCopyFormat(fmt)}
+                      className={`h-6 rounded-md px-2 text-[10.5px] transition-colors ${
+                        copyFormat === fmt
+                          ? 'bg-[var(--bg-surface)] text-[#2563EB] shadow-xs'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {fmt === 'POS' ? 'POS (88-20000A)' : 'Telegram'}
+                    </button>
+                  ))}
+                </div>
+                {splitSummary.dispatchedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDispatchedKeys(new Set())}
+                    className="km-label inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[#2563EB]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>{bi(`Reset (${splitSummary.dispatchedCount})`, `កំណត់ឡើងវិញ (${splitSummary.dispatchedCount})`, lang)}</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={splitSummary.pendingOverCount === 0}
+                onClick={handleCopyAllOverCap}
+                className="apple-btn-primary km-label h-10 w-full inline-flex items-center justify-center gap-2 rounded-xl text-xs font-semibold disabled:opacity-50"
+              >
+                {copiedKey === 'ALL_OVER' ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>{bi('Copied Remaining Lay-offs!', 'បានចម្លងលេខត្រូវផ្ទេររួច!', lang)}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {bi(
+                        `Copy Remaining (${splitSummary.pendingOverCount}) · ${formatCompactKHR(splitSummary.pendingLayoffKHR)}`,
+                        `ចម្លងនៅសល់ (${splitSummary.pendingOverCount}) · ${formatCompactKHR(splitSummary.pendingLayoffKHR)}`,
+                        lang
+                      )}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
           )}
         </section>
       </div>
@@ -596,7 +685,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Bet Volume', 'ទំហំលក់', lang)}</th>
                   <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Max Payout', 'ហានិភ័យសង', lang)}</th>
                   <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Lay-off', 'ផ្ទេរចេញ', lang)}</th>
-                  <th className="py-2 text-right whitespace-nowrap">{bi('Copy', 'ចម្លង', lang)}</th>
+                  <th className="py-2 text-right whitespace-nowrap">{bi('Dispatch / Copy', 'ផ្ទេរ / ចម្លង', lang)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -605,14 +694,21 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   const pct = Math.round((entry.projectedSettlementKHR / capKHR) * 100);
                   const channelTag = entry.allocationMode === 'LO' ? 'Lo' : formatPostBadge(entry.post);
                   const shorthand = `${entry.number}-${transferKHR > 0 ? transferKHR : entry.totalUnitVolumeKHR}${entry.allocationMode === 'LO' ? 'lo' : entry.post}`;
+                  const isDispatched = dispatchedKeys.has(entry.key);
                   return (
-                    <tr key={entry.key} className="hover:bg-[var(--bg-subtle)]/60">
+                    <tr
+                      key={entry.key}
+                      className={`hover:bg-[var(--bg-subtle)]/60 ${isDispatched ? 'opacity-60' : ''}`}
+                    >
                       <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums">
-                        <span className="text-sm font-extrabold text-[var(--text-primary)]">
+                        <span className={`text-sm font-extrabold text-[var(--text-primary)] ${isDispatched ? 'line-through' : ''}`}>
                           {entry.number}
                         </span>
                         <span className="ml-2 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
                           {channelTag}
+                        </span>
+                        <span className="ml-1.5 text-[10.5px] text-[var(--text-muted)]">
+                          ({entry.orderCount})
                         </span>
                       </td>
                       <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
@@ -636,19 +732,36 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                         {transferKHR > 0 ? formatKHR(transferKHR) : '—'}
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => void copyText(entry.key, shorthand)}
-                          title={bi(`Copy ${shorthand}`, `ចម្លង ${shorthand}`, lang)}
-                          className="apple-btn-press inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB]"
-                        >
-                          {copiedKey === entry.key ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
+                        <div className="inline-flex items-center gap-1.5">
+                          {transferKHR > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleDispatched(entry.key)}
+                              aria-pressed={isDispatched}
+                              className={`apple-btn-press km-label inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
+                                isDispatched
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-emerald-400'
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{isDispatched ? bi('Sent', 'ផ្ទេររួច', lang) : bi('Mark', 'គូសធីក', lang)}</span>
+                            </button>
                           )}
-                          <span className="tabular-nums">{shorthand}</span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => void copyText(entry.key, shorthand)}
+                            title={bi(`Copy ${shorthand}`, `ចម្លង ${shorthand}`, lang)}
+                            className="apple-btn-press inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB]"
+                          >
+                            {copiedKey === entry.key ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span className="tabular-nums">{shorthand}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

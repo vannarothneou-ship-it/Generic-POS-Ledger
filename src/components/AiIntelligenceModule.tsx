@@ -7,10 +7,13 @@ import {
   Flame,
   Info,
   RefreshCw,
+  Search,
   ShieldAlert,
   Snowflake,
   Sparkles,
   TrendingUp,
+  Users,
+  Zap,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -69,6 +72,7 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
   const [briefSource, setBriefSource] = useState<'local' | 'gemini' | null>(null);
   const [briefLoading, setBriefLoading] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [lookupQuery, setLookupQuery] = useState<string>('');
 
   const historical = useMemo(
     () => computeHistoricalDrawAnalytics(windowResults, selectedSession, drawWindow),
@@ -217,6 +221,73 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
   const activeRepeatPct = histTier === '2D' ? historical.repeatRatePct : historical.repeatRate3DPct;
   const maxHotHits = Math.max(1, ...activeHot.map((n) => n.count));
 
+  const liveBriefText = useMemo(
+    () => briefText || buildDeterministicDailyBrief(insights, lang),
+    [briefText, insights, lang]
+  );
+
+  // Cross-reference active high-exposure numbers against Hot & Overdue historical lists
+  const riskOverlaps = useMemo(() => {
+    const hot2Set = new Map(historical.hot2D.map((h) => [h.number, h.count]));
+    const hot3Set = new Map(historical.hot3D.map((h) => [h.number, h.count]));
+    const over2Set = new Map(historical.overdue2D.map((o) => [o.number, o.drawsSinceLastSeen]));
+    const over3Set = new Map(historical.overdue3D.map((o) => [o.number, o.drawsSinceLastSeen]));
+    return exposures
+      .slice(0, 20)
+      .map((e) => {
+        const hotCount = e.skuTier === 'TIER_2' ? hot2Set.get(e.number) : hot3Set.get(e.number);
+        const overdueGap = e.skuTier === 'TIER_2' ? over2Set.get(e.number) : over3Set.get(e.number);
+        if (!hotCount && !overdueGap) return null;
+        return {
+          ...e,
+          hotCount: hotCount ?? null,
+          overdueGap: overdueGap ?? null,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .slice(0, 4);
+  }, [exposures, historical]);
+
+  // Top 3 buyers over the selected insight window (7D / 30D)
+  const topBuyers = useMemo(() => {
+    const map = new Map<string, { name: string; netKHR: number; ticketCount: number }>();
+    for (const o of orders) {
+      if (o.status !== 'ACTIVE') continue;
+      if (o.date < insights.fromDate || o.date > insights.toDate) continue;
+      const prev = map.get(o.buyerId) ?? { name: o.buyerName, netKHR: 0, ticketCount: 0 };
+      prev.netKHR += o.netTotalKHR;
+      prev.ticketCount += 1;
+      map.set(o.buyerId, prev);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.netKHR - a.netKHR)
+      .slice(0, 3);
+  }, [orders, insights.fromDate, insights.toDate]);
+
+  // Interactive 2D/3D number lookup across history + current session exposure
+  const lookupResult = useMemo(() => {
+    const clean = lookupQuery.replace(/\D/g, '');
+    if (clean.length !== 2 && clean.length !== 3) return null;
+    const is2D = clean.length === 2;
+    const hotHit = (is2D ? historical.hot2D : historical.hot3D).find((x) => x.number === clean);
+    const coldHit = (is2D ? historical.cold2D : historical.cold3D).find((x) => x.number === clean);
+    const overdueHit = (is2D ? historical.overdue2D : historical.overdue3D).find((x) => x.number === clean);
+    const matchedExposures = exposures.filter((e) => e.number === clean);
+    const totalBetKHR = matchedExposures.reduce((s, e) => s + e.totalUnitVolumeKHR, 0);
+    const maxPayoutKHR = matchedExposures.reduce((s, e) => Math.max(s, e.projectedSettlementKHR), 0);
+    return {
+      number: clean,
+      tier: is2D ? '2D' : '3D',
+      histCount: hotHit?.count ?? coldHit?.count ?? overdueHit?.count ?? null,
+      overdueDays: overdueHit?.drawsSinceLastSeen ?? hotHit?.drawsSinceLastSeen ?? null,
+      isHot: Boolean(hotHit),
+      isOverdue: Boolean(overdueHit),
+      totalBetKHR,
+      maxPayoutKHR,
+      posts: matchedExposures.map((e) => (e.allocationMode === 'LO' ? 'Lo' : e.post)),
+    };
+  }, [lookupQuery, historical, exposures]);
+
   const maxTransferKHR = Math.max(
     1,
     ...rebalanceRecs.slice(0, 4).map((r) => r.excessVolumeToTransferKHR)
@@ -279,9 +350,9 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
           </div>
         </div>
 
-        {(briefText || briefSource) && (
-          <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/60 border-l-4 border-l-[#2563EB] bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-2.5">
-            <div className="flex items-center gap-1.5 mb-1">
+        <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/60 border-l-4 border-l-[#2563EB] bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
               <span className="km-label text-[11px] font-bold text-[#2563EB] dark:text-blue-300">
                 {briefSource === 'gemini'
@@ -289,11 +360,28 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                   : bi('Live Statistical Brief', 'សង្ខេបស្ថិតិផ្ទាល់', lang)}
               </span>
             </div>
-            <p className="km-label tabular-nums text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)]">
-              {briefText}
-            </p>
+            <button
+              type="button"
+              onClick={() => void copyLayoffText('DAILY_BRIEF', liveBriefText)}
+              className="km-label inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-[#2563EB] hover:bg-blue-100/70 dark:hover:bg-blue-950/50"
+            >
+              {copiedKey === 'DAILY_BRIEF' ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-600" />
+                  <span>{bi('Copied', 'បានចម្លង', lang)}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>{bi('Copy Brief', 'ចម្លងសង្ខេប', lang)}</span>
+                </>
+              )}
+            </button>
           </div>
-        )}
+          <p className="km-label tabular-nums text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)]">
+            {liveBriefText}
+          </p>
+        </div>
       </section>
 
       {/* 2. Top Row: Semi-Circle Risk Gauge + Rolling Financial Health Infographics */}
@@ -457,6 +545,52 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
               )}
             </div>
           )}
+
+          {/* Hot / Overdue × Active Risk Overlap Watch */}
+          {riskOverlaps.length > 0 && (
+            <div className="rounded-xl border border-rose-200/80 dark:border-rose-800/50 bg-rose-50/50 dark:bg-rose-950/20 p-2.5 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">
+                  {bi('Hot/Overdue Overlap with Live Bets', 'លេខក្តៅ/ខានចេញ ដែលកំពុងមានអ្នកចាក់ច្រើន', lang)}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {riskOverlaps.map((ov) => {
+                  const key = `OV_${ov.key}`;
+                  const tag = ov.hotCount
+                    ? `${bi('Hot', 'ក្តៅ', lang)} ×${ov.hotCount}`
+                    : `${ov.overdueGap}d`;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        void copyLayoffText(
+                          key,
+                          `${ov.number}-${ov.totalUnitVolumeKHR}${ov.allocationMode === 'LO' ? 'lo' : ov.post}`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold tabular-nums hover:border-rose-400"
+                    >
+                      <span className="font-bold text-[var(--text-primary)]">
+                        {ov.allocationMode === 'LO' ? 'Lo' : ov.post}:{ov.number}
+                      </span>
+                      <span className="text-rose-600 dark:text-rose-400">{tag}</span>
+                      <span className="text-[var(--text-muted)]">
+                        · {formatCompactKHR(ov.projectedSettlementKHR)}
+                      </span>
+                      {copiedKey === key ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-2.5 w-2.5 opacity-50" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Right: Rolling Financial Health with Payout Meter & Stacked Channel Bar */}
@@ -602,6 +736,33 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
                 );
               })}
             </div>
+
+            {/* Top Active Agents / Buyers over Window */}
+            {topBuyers.length > 0 && (
+              <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                  <Users className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+                  <span className="km-label">
+                    {bi(`Top Volume Buyers (${insightDays}D)`, `ភ្នាក់ងារលក់ច្រើនបំផុត (${insightDays}D)`, lang)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {topBuyers.map((tb, i) => (
+                    <div
+                      key={tb.name}
+                      className="flex items-center justify-between sm:flex-col sm:items-start gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 px-2.5 py-1.5"
+                    >
+                      <span className="km-label truncate max-w-[130px] text-[11px] font-bold text-[var(--text-primary)]">
+                        #{i + 1} {tb.name.replace(/\s*\(\d+%\)\s*$/g, '')}
+                      </span>
+                      <span className="tabular-nums text-[11px] font-semibold text-[#2563EB] dark:text-blue-300">
+                        {formatCompactKHR(tb.netKHR)} · {tb.ticketCount}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>
@@ -661,13 +822,64 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
           </div>
         </div>
 
-        {/* Compact Statistical Disclaimer */}
-        <div className="flex items-center gap-2 rounded-lg bg-[var(--bg-subtle)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
-          <Info className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" aria-hidden="true" />
-          <span className="km-label">
-            {bi(historical.disclaimerEn, historical.disclaimerKm, lang)}
-          </span>
+        {/* Compact Statistical Disclaimer + Interactive Number Lookup */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-1 min-w-[220px] items-center gap-2 rounded-lg bg-[var(--bg-subtle)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+            <Info className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" aria-hidden="true" />
+            <span className="km-label">
+              {bi(historical.disclaimerEn, historical.disclaimerKm, lang)}
+            </span>
+          </div>
+
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={3}
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value.replace(/\D/g, '').slice(0, 3))}
+              placeholder={bi('Check # (e.g. 88 or 273)', 'ស្វែងរកលេខ (ឧ. 88 ឬ 273)', lang)}
+              className="tabular-nums h-8 w-48 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
         </div>
+
+        {lookupResult && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 tabular-nums">
+              <span className="rounded-md bg-[#2563EB] px-2 py-0.5 font-extrabold text-white">
+                {lookupResult.number}
+              </span>
+              <span className="km-label font-semibold text-[var(--text-primary)]">
+                {lookupResult.isHot
+                  ? bi(`Hot (${lookupResult.histCount}× hits)`, `លេខក្តៅ (ចេញ ${lookupResult.histCount}×)`, lang)
+                  : lookupResult.isOverdue
+                    ? bi(`Overdue (${lookupResult.overdueDays}d gap)`, `ខានចេញយូរ (${lookupResult.overdueDays} វគ្គ)`, lang)
+                    : lookupResult.histCount !== null
+                      ? bi(`${lookupResult.histCount}× hits in window`, `ចេញ ${lookupResult.histCount}× ក្នុងចន្លោះនេះ`, lang)
+                      : bi('Normal frequency in this window', 'កម្រិតចេញធម្មតាក្នុងចន្លោះនេះ', lang)}
+              </span>
+            </div>
+            <div className="km-label tabular-nums font-semibold text-[var(--text-secondary)]">
+              {lookupResult.totalBetKHR > 0 ? (
+                <>
+                  {bi('Live Session Bet', 'ចាក់វគ្គនេះ', lang)}:{' '}
+                  <strong className="text-[var(--text-primary)]">{formatKHR(lookupResult.totalBetKHR)}</strong>{' '}
+                  ({lookupResult.posts.join(', ')}) ·{' '}
+                  <span className="text-rose-600 dark:text-rose-400">
+                    {bi('Peak Payout', 'សងខ្ពស់បំផុត', lang)}: {formatCompactKHR(lookupResult.maxPayoutKHR)}
+                  </span>
+                </>
+              ) : (
+                bi('No active bets on this number this session.', 'គ្មានអ្នកចាក់លេខនេះក្នុងវគ្គបច្ចុប្បន្នទេ។', lang)
+              )}
+            </div>
+          </div>
+        )}
 
         {historical.drawCount === 0 ? (
           <p className="km-label py-6 text-center text-xs text-[var(--text-muted)]">
