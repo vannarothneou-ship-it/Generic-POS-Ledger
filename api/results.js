@@ -462,8 +462,23 @@ function mapPrizeLabelToTier(rawLabel, session) {
     return "primary";
   }
   const numMatch = cleaned.match(/^G?([1-8])$/);
-  if (!numMatch) return null;
-  const n = Number(numMatch[1]);
+  let n = numMatch ? Number(numMatch[1]) : null;
+  if (n === null) {
+    const wordAscii = cleaned.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/Đ/g, "D");
+    const vnWordMap = {
+      NHAT: 1,
+      NHI: 2,
+      BA: 3,
+      TU: 4,
+      BON: 4,
+      NAM: 5,
+      SAU: 6,
+      BAY: 7,
+      TAM: 8
+    };
+    n = vnWordMap[wordAscii] ?? null;
+  }
+  if (n === null) return null;
   if (n === 8 && session !== "PM_1630") return null;
   return `tier${n}`;
 }
@@ -620,37 +635,65 @@ function parseOfficialHtmlTables(html, drawDate, session, provider) {
   const totalSlots = schema.reduce((sum, t) => sum + t.count, 0);
   let searchPos = 0;
   let matchedRows = [];
+  let matchedScore = 0;
   let provinceNames = [];
+  const inspectedTables = /* @__PURE__ */ new Set();
   while (searchPos < sanitized.length) {
     const dateIdx = sanitized.indexOf(dateText, searchPos);
     if (dateIdx < 0) break;
     searchPos = dateIdx + dateText.length;
-    const afterDate = sanitized.slice(dateIdx);
-    const tableMatch = afterDate.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
-    if (!tableMatch) continue;
-    const between = stripTagsInline(afterDate.slice(0, tableMatch.index ?? 0));
-    const otherDates = (between.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).filter((d) => d !== dateText);
-    if (otherDates.length > 0) continue;
-    const rawRows = extractHtmlTableRows(tableMatch[1]);
+    let tableStartIdx = -1;
+    let tableInnerHtml = "";
+    const beforeDate = sanitized.slice(0, dateIdx);
+    const lastOpenTable = beforeDate.toLowerCase().lastIndexOf("<table");
+    const lastCloseTable = beforeDate.toLowerCase().lastIndexOf("</table");
+    if (lastOpenTable > lastCloseTable) {
+      const enclosingMatch = sanitized.slice(lastOpenTable).match(/^<table\b[^>]*>([\s\S]*?)<\/table>/i);
+      if (enclosingMatch) {
+        tableStartIdx = lastOpenTable;
+        tableInnerHtml = enclosingMatch[1];
+      }
+    }
+    if (tableStartIdx < 0) {
+      const afterDate = sanitized.slice(dateIdx);
+      const tableMatch = afterDate.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+      if (!tableMatch) continue;
+      const between = stripTagsInline(afterDate.slice(0, tableMatch.index ?? 0));
+      const otherDates = (between.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).filter((d) => d !== dateText);
+      if (otherDates.length > 0) continue;
+      tableStartIdx = dateIdx + (tableMatch.index ?? 0);
+      tableInnerHtml = tableMatch[1];
+    }
+    if (inspectedTables.has(tableStartIdx)) continue;
+    inspectedTables.add(tableStartIdx);
+    const rawRows = extractHtmlTableRows(tableInnerHtml);
     if (rawRows.length === 0) continue;
     const candidateRows = [];
     const seen = /* @__PURE__ */ new Set();
     let candidateProvinces = [];
     for (const cells of rawRows) {
       const first = cells[0] ?? "";
-      if (candidateProvinces.length === 0 && /^(?:giải|g)$/i.test(first) && cells.length >= 2) {
-        candidateProvinces = cells.slice(1).filter(Boolean);
-        continue;
+      if (candidateProvinces.length === 0 && cells.length >= 2 && (/^(?:giải|g|ngày|thứ\s*\S*|chủ\s*nhật)?$/i.test(first) || first === dateText)) {
+        const maybeProvinces = cells.slice(1).filter(Boolean);
+        if (maybeProvinces.length >= 2 && maybeProvinces.every((p) => /[a-zA-ZÀ-ỹ]/.test(p) && !/^XS[A-Z]{2,}/i.test(p))) {
+          candidateProvinces = maybeProvinces;
+          continue;
+        }
       }
       const tier = mapPrizeLabelToTier(first, session);
       if (!tier || seen.has(tier) || !specByKey.has(tier)) continue;
       seen.add(tier);
       candidateRows.push({ tier, cells: cells.slice(1) });
     }
-    if (candidateRows.length > matchedRows.length) {
+    const candidateColCount = Math.max(
+      ...candidateRows.map((r) => r.cells.filter((c) => /\d{2,6}/.test(c)).length),
+      0
+    );
+    const candidateScore = candidateRows.length * 10 + candidateColCount;
+    if (candidateScore > matchedScore) {
       matchedRows = candidateRows;
+      matchedScore = candidateScore;
       provinceNames = candidateProvinces;
-      if (matchedRows.length >= schema.length) break;
     }
   }
   if (matchedRows.length === 0) return null;
@@ -901,7 +944,6 @@ async function querySource(source, date, session, fetcher, sourcesTried) {
         bestLocal = { result: parsed, provider: source.provider, label: source.label, filled };
       }
       if (isResultComplete(parsed, date, session)) return bestLocal;
-      return bestLocal;
     } catch (error) {
       const msg = error instanceof Error && error.name === "AbortError" ? "timed out" : error instanceof Error ? error.message : "failed";
       sourcesTried.push({ provider: source.provider, outcome: `${msg} (${new URL(url).pathname})` });

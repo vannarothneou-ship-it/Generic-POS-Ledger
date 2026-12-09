@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Eye, Plus, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Edit3, Eye } from 'lucide-react';
 import {
   BatchTierKey,
   LanguageMode,
@@ -98,24 +98,14 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   recentlyRevealedKeys,
 }) => {
   const [editMode, setEditMode] = useState(false);
-  const [forceShowS4, setForceShowS4] = useState(false);
-
-  // Reset manual S4 override whenever date or session changes so 3-province
-  // weekdays (Sun-Fri) never stay stuck showing an empty 4th column.
-  useEffect(() => {
-    setForceShowS4(false);
-  }, [selectedDate, selectedSession]);
 
   const schema = useMemo(() => getCycleTierSchema(selectedSession), [selectedSession]);
   const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
-  const showS4Column =
-    selectedSession === 'PM_1630' &&
-    (weekdayStationCount >= 4 || s4HasData || forceShowS4 || resolvedMainRegionId === 'S4');
 
   const visiblePmStations: RegionId[] = useMemo(() => {
     if (selectedSession !== 'PM_1630') return ['S1'];
-    return showS4Column ? [...PM_STATION_REGIONS] : ['S1', 'S2', 'S3'];
-  }, [selectedSession, showS4Column]);
+    return [...PM_STATION_REGIONS];
+  }, [selectedSession]);
 
   const ddMmYyyy = formatDdMmYyyy(selectedDate);
   const viWeekday = getViWeekday(selectedDate);
@@ -156,27 +146,6 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {selectedSession === 'PM_1630' && weekdayStationCount < 4 && !s4HasData && (
-            <button
-              type="button"
-              onClick={() => setForceShowS4((v) => !v)}
-              aria-pressed={forceShowS4}
-              className="apple-btn-press km-label h-8 inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-            >
-              {forceShowS4 ? (
-                <>
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{bi('Hide S4', 'លាក់ S4', lang)}</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{bi('Add S4 (Post N)', 'បើក S4 (ប៉ុស្តិ៍ N)', lang)}</span>
-                </>
-              )}
-            </button>
-          )}
-
           <button
             type="button"
             onClick={() => setEditMode((v) => !v)}
@@ -213,11 +182,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
           </div>
           <div className="km-label text-xs font-semibold text-white/95">
             {selectedSession === 'PM_1630'
-              ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}${
-                  showS4Column && weekdayStationCount < 4
-                    ? ` (+ ${bi('Manual S4', 'S4 បញ្ចូលដៃ', lang)})`
-                    : ''
-                }`
+              ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}`
               : `${viWeekday} · XSMB · 27 ${bi('Draws', 'លេខ', lang)}`}
           </div>
         </div>
