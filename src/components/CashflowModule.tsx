@@ -31,7 +31,11 @@ import {
   offsetDateISO,
 } from '../utils/formatters';
 import { getCashflowBreakdown } from '../utils/cashflowSelectors';
-import { selectCashflowSummary, type CashflowScope } from '../utils/ledgerSelectors';
+import {
+  selectCashflowSummary,
+  selectCreditAllocationPreview,
+  type CashflowScope,
+} from '../utils/ledgerSelectors';
 import {
   computeCustomerLedgerSummaries,
   computeSessionMetrics,
@@ -148,19 +152,29 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       dateList = uniqueDates;
     }
 
+    const ordersByWindow = new Map<string, BatchOrder[]>();
+    for (const order of orders) {
+      const key = getWindowKey(order.date, order.session);
+      const bucket = ordersByWindow.get(key);
+      if (bucket) bucket.push(order);
+      else ordersByWindow.set(key, [order]);
+    }
+
     return dateList.map((dISO) => {
+      const pmKey = getWindowKey(dISO, 'PM_1630');
+      const evKey = getWindowKey(dISO, 'EV_1830');
       const pm = computeSessionMetrics(
         dISO,
         'PM_1630',
-        orders,
-        windowResults[getWindowKey(dISO, 'PM_1630')],
+        ordersByWindow.get(pmKey) ?? [],
+        windowResults[pmKey],
         loRuleInput
       );
       const ev = computeSessionMetrics(
         dISO,
         'EV_1830',
-        orders,
-        windowResults[getWindowKey(dISO, 'EV_1830')],
+        ordersByWindow.get(evKey) ?? [],
+        windowResults[evKey],
         loRuleInput
       );
       return {
@@ -254,54 +268,34 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   );
 
   const activeModalAllocationPreview = useMemo(() => {
-    if (!activeModalBuyerSummary) return [];
-    const buyerId = activeModalBuyerSummary.buyer.id;
-    const eligible = orders
-      .filter(
-        (order) =>
-          order.status === 'ACTIVE' &&
-          order.buyerId === buyerId &&
-          order.paymentMode === 'CREDIT'
-      )
-      .map((order) => ({
-        order,
-        outstanding: Math.max(0, order.netTotalKHR - order.paidAmountKHR),
-      }))
-      .filter((entry) => entry.outstanding > 0)
-      .sort((a, b) => {
-        const dateOrder = a.order.date.localeCompare(b.order.date);
-        if (dateOrder !== 0) return dateOrder;
-        const createdOrder = a.order.createdAt.localeCompare(b.order.createdAt);
-        return createdOrder !== 0 ? createdOrder : a.order.id.localeCompare(b.order.id);
-      });
-
-    let legacyRemaining = payments
-      .filter(
-        (payment) =>
-          payment.buyerId === buyerId &&
-          payment.direction === 'COLLECT_CREDIT' &&
-          (!payment.allocations || payment.allocations.length === 0)
-      )
-      .reduce((sum, payment) => sum + payment.amountKHR, 0);
-
-    for (const entry of eligible) {
-      if (legacyRemaining <= 0) break;
-      const offset = Math.min(legacyRemaining, entry.outstanding);
-      entry.outstanding -= offset;
-      legacyRemaining -= offset;
+    if (!activeModalBuyerSummary || activeModalBuyerSummary.netBalanceDueFromBuyerKHR <= 0) {
+      return [];
     }
-
-    let paymentRemaining = Number(settleAmountInput);
-    if (!Number.isSafeInteger(paymentRemaining) || paymentRemaining <= 0) {
-      paymentRemaining = 0;
+    const paymentAmount = Number(settleAmountInput);
+    if (!Number.isSafeInteger(paymentAmount) || paymentAmount <= 0) {
+      return [];
     }
-    return eligible
-      .map(({ order, outstanding }) => {
-        const allocated = Math.min(paymentRemaining, outstanding);
-        paymentRemaining -= allocated;
-        return { order, outstanding, allocated };
-      })
-      .filter((entry) => entry.allocated > 0 || entry.outstanding > 0);
+    const orderById = new Map(orders.map((order) => [order.id, order]));
+    try {
+      return selectCreditAllocationPreview(
+        orders,
+        payments,
+        activeModalBuyerSummary.buyer.id,
+        paymentAmount
+      )
+        .map((row) => {
+          const order = orderById.get(row.orderId);
+          return order
+            ? { order, outstanding: row.outstanding, allocated: row.allocated }
+            : null;
+        })
+        .filter(
+          (entry): entry is { order: BatchOrder; outstanding: number; allocated: number } =>
+            entry !== null
+        );
+    } catch {
+      return [];
+    }
   }, [activeModalBuyerSummary, orders, payments, settleAmountInput]);
 
   const activeModalAmount = Number(settleAmountInput);

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Download,
   Edit3,
   History,
   MoreHorizontal,
@@ -12,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AppSettings, BatchOrder, SessionId } from '../../types/pos';
+import { buildOrdersCsv, downloadCsvFile } from '../../utils/csvExport';
 import {
   bi,
   formatCompactKHR,
@@ -164,8 +166,25 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
           </div>
         </div>
 
-        {/* Search & Segmented Filter Controls */}
+        {/* Search, Segmented Filter & CSV Export Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={filteredOrders.length === 0}
+            onClick={() =>
+              downloadCsvFile(
+                `pos-tickets-${selectedDate}-${selectedSession}.csv`,
+                buildOrdersCsv(filteredOrders)
+              )
+            }
+            aria-label={bi('Export tickets to CSV', 'នាំចេញសំបុត្រជា CSV', lang)}
+            title={bi('Export filtered tickets as UTF-8 CSV', 'នាំចេញសំបុត្រជាឯកសារ CSV', lang)}
+            className="apple-btn-press km-label inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-700 dark:text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>CSV</span>
+          </button>
+
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-[var(--text-muted)]"
@@ -271,7 +290,7 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                 return (
                   <React.Fragment key={order.id}>
                     <tr
-                      className={`transition-colors ${
+                      className={`ledger-row-virtual transition-colors ${
                         isVoided
                           ? 'bg-rose-50/40 dark:bg-rose-950/15'
                           : 'hover:bg-slate-50/80 dark:hover:bg-[var(--bg-subtle)]/60'

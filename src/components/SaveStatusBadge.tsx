@@ -61,13 +61,18 @@ export function SaveStatusBadge({ sync, languageMode, onRetry }: SaveStatusBadge
     );
   }
 
+  const syncedTitle = sync.lastSyncedAt
+    ? `${bi('Last saved', 'រក្សាទុកចុងក្រោយ', lang)}: ${new Date(sync.lastSyncedAt).toLocaleTimeString()}`
+    : undefined;
+
   return (
     <span
       role="status"
       data-testid="save-status-badge"
+      title={syncedTitle}
       className={`${base} border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]`}
     >
-      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#6ee7b7]" aria-hidden="true" />
       {bi('Synced', 'បានរក្សាទុក', lang)}
     </span>
   );

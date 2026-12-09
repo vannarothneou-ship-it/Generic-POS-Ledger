@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Printer, X } from 'lucide-react';
+import { Check, Copy, Printer, Share2, X } from 'lucide-react';
 import { BatchOrder, CurrencyDisplay, LanguageMode, SESSION_CONFIGS } from '../types/pos';
 import {
   bi,
@@ -64,6 +64,25 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     }
+  };
+
+  const canWebShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const handleShareReceipt = async () => {
+    const receiptText = buildGroupedPlainTextReceipt(order, hostName, exchangeRate);
+    if (canWebShare) {
+      try {
+        await navigator.share({
+          title: `Invoice #${order.id}`,
+          text: receiptText,
+        });
+        return;
+      } catch {
+        // User cancelled or share unavailable; fall back to clipboard copy
+      }
+    }
+    await handleCopyText();
   };
 
   const handlePrint = () => {
@@ -227,6 +246,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
       {/* Action Buttons */}
       <div className="no-print flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3 rounded-b-[6px]">
+        {canWebShare && (
+          <button
+            type="button"
+            onClick={handleShareReceipt}
+            className="apple-btn-secondary-pill km-label min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap"
+          >
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{bi('Share', 'ចែករំលែក', languageMode)}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={handleCopyText}

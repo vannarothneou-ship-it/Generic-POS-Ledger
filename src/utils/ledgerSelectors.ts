@@ -85,6 +85,14 @@ export interface CreditAllocationPreviewRow {
   allocated: number;
 }
 
+export function getReversedPaymentIds(payments: readonly LedgerPayment[]): Set<string> {
+  return new Set(
+    payments
+      .filter((payment) => payment.direction === 'REVERSAL' && payment.reversalOfPaymentId)
+      .map((payment) => payment.reversalOfPaymentId as string)
+  );
+}
+
 /** FIFO preview of where a customer credit collection would be applied. */
 export function selectCreditAllocationPreview(
   orders: BatchOrder[],
@@ -92,11 +100,13 @@ export function selectCreditAllocationPreview(
   buyerId: string,
   amountKHR: number
 ): CreditAllocationPreviewRow[] {
+  const reversedIds = getReversedPaymentIds(payments);
   const priorUnallocated = payments
     .filter(
       (p) =>
         p.buyerId === buyerId &&
         p.direction === 'COLLECT_CREDIT' &&
+        !reversedIds.has(p.id) &&
         (!p.allocations || p.allocations.length === 0)
     )
     .reduce((sum, p) => sum + p.amountKHR, 0);
@@ -150,7 +160,10 @@ export function selectDailyClosingReport(input: DailyClosingReportInput) {
     input.loRuleInput
   );
 
-  const onDate = input.payments.filter((p) => p.date === input.selectedDate);
+  const reversedIds = getReversedPaymentIds(input.payments);
+  const onDate = input.payments.filter(
+    (p) => p.date === input.selectedDate && !reversedIds.has(p.id)
+  );
   const creditCollectedOnDateKHR = onDate
     .filter((p) => p.direction === 'COLLECT_CREDIT')
     .reduce((sum, p) => sum + p.amountKHR, 0);

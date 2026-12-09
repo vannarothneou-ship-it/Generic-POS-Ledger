@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
+import { indexedDbStore } from '../services/indexedDbStore';
 import { ledgerDataApi, type PosDraftPrefill, type SaveOrderParams } from '../services/ledgerDataApi';
 import {
   RepositoryStorageError,
@@ -78,7 +79,10 @@ export function useLedgerWorkspace() {
       skipFirstSave.current = false;
       return;
     }
-    void queue.enqueue('save-state', 'Save ledger state', () => ledgerDataApi.saveState(appState));
+    void queue.enqueue('save-state', 'Save ledger state', async () => {
+      await ledgerDataApi.saveState(appState);
+      void indexedDbStore.saveSnapshot(appState).catch(() => {});
+    });
   }, [appState, loadError, queue]);
 
   // Another browser tab changed the snapshot: pause writes to avoid overwriting newer data.
@@ -132,9 +136,15 @@ export function useLedgerWorkspace() {
     [sessionOrders]
   );
 
+  const [cutoffNow, setCutoffNow] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setCutoffNow(new Date()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const cutoffInfo = useMemo(
-    () => getCutoffStatus(selectedDate, selectedSession),
-    [selectedDate, selectedSession]
+    () => getCutoffStatus(selectedDate, selectedSession, cutoffNow),
+    [selectedDate, selectedSession, cutoffNow]
   );
   const isPosLocked = cutoffInfo.isLocked && !settings.hostOverrideCutoff;
 
@@ -240,7 +250,8 @@ export function useLedgerWorkspace() {
       buyer: BuyerProfile,
       amountKHR: number,
       direction: 'COLLECT_CREDIT' | 'PAY_SETTLEMENT',
-      note: string
+      note: string,
+      targetOrderId?: string
     ) => {
       // Throws synchronously so CashflowModule can show allocator errors inline.
       commit(
@@ -250,7 +261,9 @@ export function useLedgerWorkspace() {
           buyer,
           amountKHR,
           direction,
-          note
+          note,
+          new Date().toISOString(),
+          targetOrderId
         )
       );
     },

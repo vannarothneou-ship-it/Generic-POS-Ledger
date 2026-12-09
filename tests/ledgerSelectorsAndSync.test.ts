@@ -281,3 +281,47 @@ test('ledgerDataApi.saveOrder generates globally unique order IDs across differe
   );
   assert.equal(cashflow.activeMetrics.activeOrderCount, 1);
 });
+
+test('selectDailyClosingReport excludes reversed credit collections from daily totals', () => {
+  const buyer = makeBuyer({ discountPercent: 0 });
+  let state = makeSnapshot();
+  state = { ...state, buyers: [buyer] };
+
+  const line = parseSingleOrderLine('21-1000A', ['A'], 'KHR', 4000, 'l_rev', undefined, 'CHANNEL', 'PM_1630').line!;
+  state = ledgerDataApi.saveOrder(state, '2026-12-06', 'PM_1630', {
+    editingOrderId: null,
+    buyer,
+    paymentMode: 'CREDIT',
+    lines: [line],
+  }).nextState;
+
+  state = ledgerDataApi.recordPayment(state, '2026-12-06', buyer, 500, 'COLLECT_CREDIT', 'Mistaken entry');
+  const recordedId = state.payments[0].id;
+  state = ledgerDataApi.reversePayment(state, recordedId, 'Entered wrong amount');
+
+  const closing = selectDailyClosingReport({
+    selectedDate: '2026-12-06',
+    scope: 'COMBINED',
+    orders: state.orders,
+    windowResults: state.windowResults,
+    buyers: state.buyers,
+    payments: state.payments,
+    loRuleInput: DEFAULT_LO_RULE_BY_SESSION,
+  });
+  assert.equal(closing.creditCollectedOnDateKHR, 0);
+});
+
+test('ledgerDataApi.saveOrder rejects empty line batches', () => {
+  const buyer = makeBuyer();
+  const state = makeSnapshot();
+  assert.throws(
+    () =>
+      ledgerDataApi.saveOrder(state, '2026-12-06', 'PM_1630', {
+        editingOrderId: null,
+        buyer,
+        paymentMode: 'CASH',
+        lines: [],
+      }),
+    /At least one valid bet line/
+  );
+});

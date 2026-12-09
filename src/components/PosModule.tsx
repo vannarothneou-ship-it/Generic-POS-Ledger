@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { BuyerEditorModal } from './BuyerEditorModal';
 import { PosBreakdownPanel } from './pos/PosBreakdownPanel';
 import { PosEntryPanel } from './pos/PosEntryPanel';
@@ -70,7 +70,7 @@ interface PosModuleProps {
     rolloverFromOrderId?: string;
   }) => BatchOrder;
   onVoidOrder: (orderId: string, reason: string) => void;
-  onQuickMarkPaid?: (order: BatchOrder) => void;
+  onQuickMarkPaid?: (order: BatchOrder) => string | null | void;
   onViewInvoice: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
 }
@@ -83,20 +83,41 @@ const DEFAULT_SAMPLE_INPUT = `213x100B
 
 const MAX_UNDO_STACK = 30;
 
+function linesShallowEqual(a: OrderLine[], b: OrderLine[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const la = a[i];
+    const lb = b[i];
+    if (
+      la.id !== lb.id ||
+      la.rawInput !== lb.rawInput ||
+      la.normalizedCode !== lb.normalizedCode ||
+      la.allocationMode !== lb.allocationMode ||
+      la.currency !== lb.currency ||
+      la.originalAmount !== lb.originalAmount ||
+      la.lineGrossKHR !== lb.lineGrossKHR ||
+      la.posts.length !== lb.posts.length ||
+      la.posts.some((p, idx) => p !== lb.posts[idx])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function snapshotsEqual(a: PosSnapshot, b: PosSnapshot): boolean {
   if (
     a.rawText !== b.rawText ||
     a.targetMode !== b.targetMode ||
     a.selectedPosts.join(',') !== b.selectedPosts.join(',') ||
-    a.stagedLines.length !== b.stagedLines.length
+    !linesShallowEqual(a.stagedLines, b.stagedLines)
   ) {
     return false;
   }
-  if (JSON.stringify(a.stagedLines) !== JSON.stringify(b.stagedLines)) return false;
   if (a.manualLinesOverride === b.manualLinesOverride) return true;
   if (!a.manualLinesOverride || !b.manualLinesOverride) return false;
-  if (a.manualLinesOverride.length !== b.manualLinesOverride.length) return false;
-  return JSON.stringify(a.manualLinesOverride) === JSON.stringify(b.manualLinesOverride);
+  return linesShallowEqual(a.manualLinesOverride, b.manualLinesOverride);
 }
 
 export const PosModule: React.FC<PosModuleProps> = ({
@@ -178,6 +199,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       targetMode: AllocationMode;
       inputCurrency: OrderCurrency;
       rawText: string;
+      stagedLines: OrderLine[];
       paymentMode: PaymentMode;
       rolloverSourceId: string | undefined;
     }) => {
@@ -186,6 +208,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       setTargetMode(state.targetMode);
       setInputCurrency(state.inputCurrency);
       setRawText(state.rawText);
+      setStagedLines(state.stagedLines);
       setPaymentMode(state.paymentMode);
       setRolloverSourceId(state.rolloverSourceId);
       setUndoStack([]);
@@ -206,6 +229,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     targetMode,
     inputCurrency,
     rawText,
+    stagedLines,
     paymentMode,
     rolloverSourceId,
     onRestoreState: handleRestoreDraftState,
@@ -280,9 +304,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
     [buyers, selectedBuyerId]
   );
 
+  const deferredBuyerQuery = useDeferredValue(buyerQuery);
   const filteredBuyers = useMemo(
-    () => filterBuyers(buyers, buyerQuery),
-    [buyers, buyerQuery]
+    () => filterBuyers(buyers, deferredBuyerQuery),
+    [buyers, deferredBuyerQuery]
   );
 
   useEffect(() => {
@@ -311,12 +336,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (prefillDraft.paymentMode) setPaymentMode(prefillDraft.paymentMode);
     setRolloverSourceId(prefillDraft.rolloverFromOrderId);
     setEditingOrderId(null);
+    setStagedLines([]);
     setManualLinesOverride(null);
     setAmountDrafts({});
     setUndoStack([]);
+    unlockSubmission();
     onClearPrefill();
     focusEntryTextarea();
-  }, [prefillDraft, onClearPrefill, selectedSession, focusEntryTextarea]);
+  }, [prefillDraft, onClearPrefill, selectedSession, focusEntryTextarea, unlockSubmission]);
 
   const parsedBatch = useMemo(() => {
     return parseShorthandBatch(
@@ -366,7 +393,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (stagedLines.length > 0) {
       setStagedLines(updatedLines);
       setManualLinesOverride(null);
-      setRawText('');
+      if (parsedBatch.errors.length === 0) {
+        setRawText('');
+      }
     } else {
       setManualLinesOverride(updatedLines);
       setRawText(formatLinesToShorthand(updatedLines, selectedPosts));
@@ -653,6 +682,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     const remaining = buyerSessionStats.remainingBeforeDraftKHR;
     if (remaining <= 0) {
       pushUndoSnapshot();
+      setStagedLines([]);
       setManualLinesOverride([]);
       setRawText('');
       focusEntryTextarea();
@@ -743,6 +773,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setAmountDrafts({});
     setRawText('');
     setUndoStack([]);
+    unlockSubmission();
     onViewInvoice(saved);
   };
 
@@ -1006,7 +1037,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
         onCancelVoidPrompt={() => setVoidPromptId(null)}
         onChangeVoidReason={setVoidReasonInput}
         onConfirmVoidOrder={handleConfirmVoidOrder}
-        onQuickMarkPaid={onQuickMarkPaid}
+        onQuickMarkPaid={
+          onQuickMarkPaid
+            ? (order) => {
+                const err = onQuickMarkPaid(order);
+                if (typeof err === 'string' && err) {
+                  setDraftNotice(err);
+                }
+              }
+            : undefined
+        }
       />
 
       <RevisionHistoryModal

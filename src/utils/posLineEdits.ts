@@ -160,21 +160,22 @@ export function toggleLineCurrency(
   session: SessionId = 'PM_1630',
   loRuleInput?: LoRuleInput
 ): OrderLine[] {
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 4000;
   return lines.map((line) => {
     if (line.id !== lineId) return line;
     if (line.currency === 'KHR') {
-      const usdAmt = Math.max(1, Math.round((line.originalAmount / rate) * 100) / 100);
+      const usdAmt = Math.max(0.25, Math.round((line.originalAmount / safeRate) * 100) / 100);
       return recalcLineSubtotal(
         { ...line, currency: 'USD', originalAmount: usdAmt, hasExplicitAmount: true },
-        rate,
+        safeRate,
         session,
         loRuleInput
       );
     }
-    const khrAmt = Math.max(100, Math.round((line.originalAmount * rate) / 100) * 100);
+    const khrAmt = Math.max(100, Math.round((line.originalAmount * safeRate) / 100) * 100);
     return recalcLineSubtotal(
       { ...line, currency: 'KHR', originalAmount: khrAmt, hasExplicitAmount: true },
-      rate,
+      safeRate,
       session,
       loRuleInput
     );

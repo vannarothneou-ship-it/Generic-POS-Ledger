@@ -18,7 +18,8 @@ export function allocateCreditPayment(
   buyerId: string,
   amountKHR: number,
   priorUnallocatedCollectionsKHR = 0,
-  now = new Date().toISOString()
+  now = new Date().toISOString(),
+  targetOrderId?: string
 ): CreditAllocationResult {
   if (typeof buyerId !== 'string' || !buyerId.trim()) {
     throw new PaymentAllocationError('A valid customer is required.');
@@ -90,8 +91,17 @@ export function allocateCreditPayment(
     );
   }
 
+  const remainingEligible = eligible.filter((entry) => entry.outstanding > 0);
+  if (targetOrderId) {
+    const targetIdx = remainingEligible.findIndex((entry) => entry.order.id === targetOrderId);
+    if (targetIdx > 0) {
+      const [targeted] = remainingEligible.splice(targetIdx, 1);
+      remainingEligible.unshift(targeted);
+    }
+  }
+
   let totalOutstanding = 0;
-  for (const entry of eligible) {
+  for (const entry of remainingEligible) {
     totalOutstanding += entry.outstanding;
     if (!Number.isSafeInteger(totalOutstanding)) {
       throw new PaymentAllocationError('Customer outstanding balance exceeds the supported amount.');
@@ -107,9 +117,11 @@ export function allocateCreditPayment(
   const allocations: PaymentAllocation[] = [];
   const allocatedByOrder = new Map<string, number>();
 
-  for (const entry of eligible) {
+  for (const entry of remainingEligible) {
     if (remaining === 0) break;
+    if (entry.outstanding <= 0) continue;
     const allocation = Math.min(remaining, entry.outstanding);
+    if (allocation <= 0) continue;
     allocations.push({ orderId: entry.order.id, amountKHR: allocation });
     allocatedByOrder.set(entry.order.id, allocation);
     remaining -= allocation;

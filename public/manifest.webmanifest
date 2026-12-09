@@ -1,0 +1,18 @@
+{
+  "name": "POS & Lottery Ledger",
+  "short_name": "POS Ledger",
+  "description": "Dual-session POS, invoicing, draw settlement, exposure monitor, risk simulator, and cashflow ledger in KHR and USD.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0265dc",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

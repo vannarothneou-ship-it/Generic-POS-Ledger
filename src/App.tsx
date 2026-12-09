@@ -20,6 +20,7 @@ import {
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DashboardSummary } from './components/DashboardSummary';
+import { HeaderDisplayPopover } from './components/HeaderDisplayPopover';
 import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
@@ -99,15 +100,32 @@ export default function App() {
     handleSaveBuyer,
   } = useLedgerWorkspace();
 
-  const [activeModule, setActiveModule] = useState<NavModule>('pos');
+  const [activeModule, setActiveModuleRaw] = useState<NavModule>('pos');
+  const setActiveModule = useCallback((next: NavModule) => {
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced && typeof doc.startViewTransition === 'function') {
+      doc.startViewTransition(() => setActiveModuleRaw(next));
+    } else {
+      setActiveModuleRaw(next);
+    }
+  }, []);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [commandOpen, setCommandOpen] = useState<boolean>(false);
   const mobileNavPanelRef = useRef<HTMLElement | null>(null);
   const mobileNavCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('pos_ledger_sidebar_collapsed') === '1' ||
-        window.localStorage.getItem('generic_pos_pro_sidebar_collapsed') === '1';
+      const saved =
+        window.localStorage.getItem('pos_ledger_sidebar_collapsed') ??
+        window.localStorage.getItem('generic_pos_pro_sidebar_collapsed');
+      if (saved !== null) return saved === '1';
+      // Default to compact 68px icon rail on iPad/tablet viewports (768px-1279px)
+      return window.innerWidth >= 768 && window.innerWidth < 1280;
     } catch {
       return false;
     }
@@ -148,18 +166,24 @@ export default function App() {
   }, []);
 
   const handleQuickMarkPaid = useCallback(
-    (order: BatchOrder) => {
-      if (order.status !== 'ACTIVE' || order.paymentMode !== 'CREDIT') return;
+    (order: BatchOrder): string | null => {
+      if (order.status !== 'ACTIVE' || order.paymentMode !== 'CREDIT') return null;
       const remaining = Math.max(0, order.netTotalKHR - order.paidAmountKHR);
-      if (remaining <= 0) return;
+      if (remaining <= 0) return null;
       const buyer = buyers.find((b) => b.id === order.buyerId);
-      if (!buyer) return;
-      handleRecordPayment(
-        buyer,
-        remaining,
-        'COLLECT_CREDIT',
-        `Quick paid #${order.id}`
-      );
+      if (!buyer) return null;
+      try {
+        handleRecordPayment(
+          buyer,
+          remaining,
+          'COLLECT_CREDIT',
+          `Quick paid #${order.id}`,
+          order.id
+        );
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : 'Unable to mark ticket as paid.';
+      }
     },
     [buyers, handleRecordPayment]
   );
@@ -596,10 +620,15 @@ export default function App() {
                   onRetry={handleRetrySync}
                 />
 
+                <HeaderDisplayPopover
+                  settings={settings}
+                  onUpdateSettings={updateSettings}
+                />
+
                 <div
                   role="group"
                   aria-label={bi('Language Display Toggle', 'ប្តូរភាសា', lang)}
-                  className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+                  className="hidden xl:inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
                 >
                   {(
                     [
@@ -630,7 +659,7 @@ export default function App() {
                 <div
                   role="group"
                   aria-label={bi('Display Size Switcher', 'ទំហំអេក្រង់', lang)}
-                  className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+                  className="hidden xl:inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
                 >
                   <Eye
                     className="ml-[6px] mr-[2px] h-[13px] w-[13px] text-[var(--text-muted)] hidden sm:block"
@@ -653,7 +682,7 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="inline-flex items-center gap-[4px]">
+                <div className="hidden xl:inline-flex items-center gap-[4px]">
                   <button
                     type="button"
                     onClick={() => updateSettings({ themeMode: isDark ? 'light' : 'dark' })}

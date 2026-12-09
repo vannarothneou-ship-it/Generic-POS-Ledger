@@ -112,8 +112,10 @@ export const SettlementPaymentModal: React.FC<SettlementPaymentModalProps> = ({
               <button
                 key={fraction}
                 type="button"
-                onClick={() => onChangeAmount(String(Math.floor(availableBalanceKHR * fraction)))}
-                className="apple-btn-press km-label h-7 min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
+                onClick={() =>
+                  onChangeAmount(String(Math.max(1, Math.floor(availableBalanceKHR * fraction))))
+                }
+                className="apple-btn-press km-label min-h-[44px] rounded-[5px] border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-2.5 text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB]"
               >
                 {fraction === 1
                   ? bi('Full balance', 'សរុបទាំងអស់', lang)

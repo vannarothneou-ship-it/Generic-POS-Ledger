@@ -5,12 +5,14 @@ import {
   ChevronDown,
   Edit3,
   HelpCircle,
+  Keyboard,
   Plus,
   RotateCcw,
   Search,
   Undo2,
   UserPlus,
 } from 'lucide-react';
+import { TouchNumpadBar } from './TouchNumpadBar';
 import {
   ABCD_POSTS,
   AllocationMode,
@@ -130,7 +132,39 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
   parsedErrors,
 }) => {
   const [helpOpen, setHelpOpen] = useState(false);
+  const [touchNumpadOpen, setTouchNumpadOpen] = useState(false);
+  const [activeBuyerIdx, setActiveBuyerIdx] = useState<number>(0);
   const helpRef = useRef<HTMLDivElement | null>(null);
+
+  const handleTouchBackspace = () => {
+    const el = textareaRef.current;
+    if (!el || rawText.length === 0) return;
+    const start = el.selectionStart ?? rawText.length;
+    const end = el.selectionEnd ?? rawText.length;
+    const nextVal =
+      start !== end
+        ? rawText.slice(0, start) + rawText.slice(end)
+        : start > 0
+          ? rawText.slice(0, start - 1) + rawText.slice(end)
+          : rawText;
+    const synthetic = {
+      target: { value: nextVal },
+    } as React.ChangeEvent<HTMLTextAreaElement>;
+    onShorthandInputChange(synthetic);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start !== end ? start : Math.max(0, start - 1);
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  useEffect(() => {
+    if (!buyerComboOpen) {
+      setActiveBuyerIdx(0);
+    } else if (activeBuyerIdx >= filteredBuyers.length) {
+      setActiveBuyerIdx(Math.max(0, filteredBuyers.length - 1));
+    }
+  }, [buyerComboOpen, filteredBuyers.length, activeBuyerIdx]);
 
   useEffect(() => {
     if (!helpOpen) return;
@@ -324,6 +358,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           id="shorthand-batch-input"
           aria-label={bi('Batch ticket shorthand entry', 'ប្រអប់បញ្ចូលលេខជាបណ្តុំ', lang)}
           rows={6}
+          enterKeyHint="enter"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -345,17 +380,32 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
               { label: '-', insert: '-', hint: bi('Number-Bet separator', 'សញ្ញាបំបែកលេខ និងទឹកប្រាក់', lang) },
               { label: '~', insert: '~', hint: bi('Sequence e.g. 20~29-500', 'អូសលេខជាជួរ ឧ. 20~29-500', lang) },
               { label: '$', insert: '$', hint: bi('USD unit bet', 'ទឹកប្រាក់ជាដុល្លារ ($)', lang) },
+              { label: '↵', insert: '\n', hint: bi('New line', 'ចុះបន្ទាត់ថ្មី', lang) },
             ].map((btn) => (
               <button
                 key={btn.label}
                 type="button"
                 title={btn.hint}
                 onClick={() => onInsertTokenAtCursor(btn.insert)}
-                className="apple-btn-press pos-compact-btn h-8 min-w-[34px] rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2.5 font-mono-digits text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[var(--bg-subtle)] hover:border-slate-300"
+                className="apple-btn-press pos-compact-btn h-9 min-w-[36px] rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2.5 font-mono-digits text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[var(--bg-subtle)] hover:border-slate-300"
               >
                 {btn.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setTouchNumpadOpen((prev) => !prev)}
+              aria-pressed={touchNumpadOpen}
+              aria-label={bi('Toggle touch numpad', 'បើក/បិទក្តារលេខប៉ះ', lang)}
+              title={bi('Toggle on-screen touch numpad', 'បើក/បិទក្តារលេខប៉ះលើអេក្រង់', lang)}
+              className={`apple-btn-press pos-compact-btn h-9 min-w-[36px] inline-flex items-center justify-center rounded-md border px-2 text-xs font-medium transition-colors ${
+                touchNumpadOpen
+                  ? 'border-[#0265DC] bg-[#0265DC]/10 text-[#0265DC] dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170]'
+                  : 'border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Keyboard className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
 
           <button
@@ -372,6 +422,16 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
             </span>
           </button>
         </div>
+
+        {/* Collapsible Touch Numpad for iPad / Mobile */}
+        {touchNumpadOpen && (
+          <TouchNumpadBar
+            lang={lang}
+            session={selectedSession}
+            onInsert={onInsertTokenAtCursor}
+            onBackspace={handleTouchBackspace}
+          />
+        )}
 
         {/* Shortcut Hint Line */}
         <p
@@ -462,14 +522,41 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                       <input
                         type="text"
                         autoFocus
+                        role="combobox"
+                        aria-expanded={buyerComboOpen}
+                        aria-controls="pos-buyer-listbox"
+                        aria-activedescendant={
+                          filteredBuyers[activeBuyerIdx]
+                            ? `pos-buyer-opt-${filteredBuyers[activeBuyerIdx].id}`
+                            : undefined
+                        }
                         value={buyerQuery}
-                        onChange={(e) => onChangeBuyerQuery(e.target.value)}
+                        onChange={(e) => {
+                          onChangeBuyerQuery(e.target.value);
+                          setActiveBuyerIdx(0);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Escape') {
+                            e.preventDefault();
                             onToggleBuyerCombo();
+                          } else if (e.key === 'ArrowDown' && filteredBuyers.length > 0) {
+                            e.preventDefault();
+                            setActiveBuyerIdx((idx) => (idx + 1) % filteredBuyers.length);
+                          } else if (e.key === 'ArrowUp' && filteredBuyers.length > 0) {
+                            e.preventDefault();
+                            setActiveBuyerIdx((idx) =>
+                              idx <= 0 ? filteredBuyers.length - 1 : idx - 1
+                            );
+                          } else if (e.key === 'Home' && filteredBuyers.length > 0) {
+                            e.preventDefault();
+                            setActiveBuyerIdx(0);
+                          } else if (e.key === 'End' && filteredBuyers.length > 0) {
+                            e.preventDefault();
+                            setActiveBuyerIdx(filteredBuyers.length - 1);
                           } else if (e.key === 'Enter' && filteredBuyers.length > 0) {
                             e.preventDefault();
-                            onSelectBuyer(filteredBuyers[0].id);
+                            const chosen = filteredBuyers[activeBuyerIdx] ?? filteredBuyers[0];
+                            onSelectBuyer(chosen.id);
                           }
                         }}
                         aria-label={bi('Search customer name, phone, or code', 'ស្វែងរកឈ្មោះ ឬលេខទូរស័ព្ទអតិថិជន', lang)}
@@ -480,27 +567,33 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                   </div>
 
                   <ul
+                    id="pos-buyer-listbox"
                     role="listbox"
                     className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-[var(--border-hairline)] p-1"
                   >
                     {filteredBuyers.length === 0 ? (
-                      <li className="km-label px-3 py-3 text-center text-xs text-slate-500">
+                      <li role="presentation" className="km-label px-3 py-3 text-center text-xs text-slate-500">
                         {bi('No matching buyer found', 'រកមិនឃើញអតិថិជនត្រូវនឹងការស្វែងរកទេ', lang)}
                       </li>
                     ) : (
-                      filteredBuyers.map((b) => {
+                      filteredBuyers.map((b, idx) => {
                         const isSelected = b.id === selectedBuyer?.id;
+                        const isHighlighted = idx === activeBuyerIdx;
                         return (
-                          <li key={b.id}>
+                          <li key={b.id} role="presentation">
                             <button
+                              id={`pos-buyer-opt-${b.id}`}
                               type="button"
                               role="option"
                               aria-selected={isSelected}
+                              onMouseEnter={() => setActiveBuyerIdx(idx)}
                               onClick={() => onSelectBuyer(b.id)}
                               className={`w-full min-h-[42px] rounded-lg px-2.5 py-2 text-left transition-colors flex items-start justify-between gap-2 ${
                                 isSelected
                                   ? 'bg-[#0265DC]/10 text-[#0265DC] dark:bg-[rgba(212,177,112,0.14)] dark:text-[#d4b170]'
-                                  : 'hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)] text-slate-900 dark:text-[var(--text-primary)]'
+                                  : isHighlighted
+                                    ? 'bg-slate-100 dark:bg-[var(--bg-subtle)] text-slate-900 dark:text-[var(--text-primary)]'
+                                    : 'hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)] text-slate-900 dark:text-[var(--text-primary)]'
                               }`}
                             >
                               <div className="min-w-0 flex-1">
