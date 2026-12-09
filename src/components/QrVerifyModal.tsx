@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 import {
   AlertTriangle,
   Camera,
   CameraOff,
   CheckCircle2,
+  ImageUp,
   QrCode,
   Receipt,
   ShieldAlert,
@@ -27,8 +29,64 @@ interface QrVerifyModalProps {
   onOpenOrderInvoice?: (order: BatchOrder) => void;
 }
 
-interface BarcodeDetectorLike {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+/**
+ * Decodes a QR code from an image Blob/File by scanning the full image first
+ * and falling back to high-res bottom-right / bottom-half crops (where receipt QRs sit).
+ */
+async function decodeQrFromImageBlob(blob: Blob): Promise<string | null> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load failed'));
+      el.src = url;
+    });
+
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return null;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+
+    const tryRegion = (sx: number, sy: number, sw: number, sh: number, maxDim: number): string | null => {
+      const scale = Math.min(1, maxDim / Math.max(sw, sh));
+      const dw = Math.max(1, Math.round(sw * scale));
+      const dh = Math.max(1, Math.round(sh * scale));
+      canvas.width = dw;
+      canvas.height = dh;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, dw, dh);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      const imgData = ctx.getImageData(0, 0, dw, dh);
+      const found = jsQR(imgData.data, dw, dh, { inversionAttempts: 'attemptBoth' });
+      return found?.data?.trim() || null;
+    };
+
+    // 1. Full image (downscaled to max 1200px)
+    const full = tryRegion(0, 0, natW, natH, 1200);
+    if (full) return full;
+
+    // 2. Bottom-right quadrant at full resolution (typical invoice screenshot QR location)
+    const br = tryRegion(
+      Math.floor(natW * 0.45),
+      Math.floor(natH * 0.55),
+      Math.ceil(natW * 0.55),
+      Math.ceil(natH * 0.45),
+      1000
+    );
+    if (br) return br;
+
+    // 3. Bottom half (centered QR on 80mm thermal / print receipts)
+    const bottom = tryRegion(0, Math.floor(natH * 0.5), natW, Math.ceil(natH * 0.5), 1200);
+    if (bottom) return bottom;
+
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
@@ -43,13 +101,16 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
   const [inputCode, setInputCode] = useState('');
   const [result, setResult] = useState<InvoiceVerificationResult | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [decodingImage, setDecodingImage] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
 
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (scanTimerRef.current !== null) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -59,51 +120,106 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
       streamRef.current = null;
     }
     setCameraActive(false);
-  };
+  }, []);
 
+  const runVerification = useCallback(
+    (raw: string) => {
+      const trimmed = raw.trim();
+      setInputCode(trimmed);
+      setScanNotice(null);
+      if (!trimmed) {
+        setResult(null);
+        return;
+      }
+      const verified = verifyInvoiceQrPayload(trimmed, orders);
+      setResult(verified);
+    },
+    [orders]
+  );
+
+  const handleImageBlob = useCallback(
+    async (blob: Blob) => {
+      setDecodingImage(true);
+      setScanNotice(null);
+      try {
+        const decoded = await decodeQrFromImageBlob(blob);
+        if (decoded) {
+          stopCamera();
+          runVerification(decoded);
+        } else {
+          setScanNotice(
+            bi(
+              'No QR code detected in that image. Try cropping closer to the QR or type the 12-char Seal code below.',
+              'រកមិនឃើញកូដ QR ក្នុងរូបភាពនេះទេ។ សូមសាកល្បងរូបច្បាស់ជាងនេះ ឬវាយកូដ Seal ១២ ខ្ទង់ខាងក្រោម។',
+              lang
+            )
+          );
+        }
+      } catch {
+        setScanNotice(
+          bi(
+            'Could not read that image file. Please try another screenshot or enter the Seal code.',
+            'មិនអាចអានរូបភាពនេះបានទេ។ សូមសាកល្បងរូបផ្សេង ឬវាយកូដ Seal។',
+            lang
+          )
+        );
+      } finally {
+        setDecodingImage(false);
+      }
+    },
+    [lang, runVerification, stopCamera]
+  );
+
+  // Reset state when modal closes
   useEffect(() => {
     if (!isOpen) {
       stopCamera();
       setInputCode('');
       setResult(null);
-      setCameraError(null);
+      setScanNotice(null);
+      setDecodingImage(false);
     }
     return () => stopCamera();
-  }, [isOpen]);
+  }, [isOpen, stopCamera]);
 
-  const runVerification = (raw: string) => {
-    const trimmed = raw.trim();
-    setInputCode(trimmed);
-    if (!trimmed) {
-      setResult(null);
-      return;
-    }
-    const verified = verifyInvoiceQrPayload(trimmed, orders);
-    setResult(verified);
-  };
+  // Allow Ctrl+V pasting of an invoice screenshot directly while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void handleImageBlob(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [isOpen, handleImageBlob]);
 
   const startCameraScanner = async () => {
-    setCameraError(null);
+    setScanNotice(null);
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||
       typeof navigator.mediaDevices.getUserMedia !== 'function'
     ) {
-      setCameraError(
+      setScanNotice(
         bi(
-          'Camera is unavailable on this browser. Use a USB/Bluetooth QR scanner or paste the code below.',
-          'មិនអាចបើកកាមេរ៉ានៅលើកម្មវិធីនេះទេ។ សូមប្រើម៉ាស៊ីនស្កេន QR ឬបញ្ចូលកូដខាងក្រោម។',
+          'Camera is unavailable on this browser. Upload/paste an invoice screenshot or type the 12-char Seal code below.',
+          'មិនអាចបើកកាមេរ៉ានៅលើកម្មវិធីនេះទេ។ សូមបង្ហោះរូបវិក្កយបត្រ ឬវាយកូដ Seal ខាងក្រោម។',
           lang
         )
       );
       return;
     }
-
-    const BarcodeDetectorCtor = (
-      window as unknown as {
-        BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike;
-      }
-    ).BarcodeDetector;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -119,38 +235,37 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
         }
       }, 60);
 
-      if (!BarcodeDetectorCtor) {
-        setCameraError(
-          bi(
-            'Camera preview started, but live auto-decode requires Chrome/Edge/Android or a USB QR scanner.',
-            'កាមេរ៉ាបានបើក ប៉ុន្តែការអាន QR ស្វ័យប្រវត្តិដំណើរការលើ Chrome/Edge ឬម៉ាស៊ីនស្កេន QR។',
-            lang
-          )
-        );
-        return;
-      }
-
-      const detector = new BarcodeDetectorCtor({ formats: ['qr_code'] });
-      scanTimerRef.current = window.setInterval(async () => {
+      // Universal jsQR frame loop — works on Windows Chrome/Edge, Firefox, Safari, iOS & Android
+      scanTimerRef.current = window.setInterval(() => {
         const video = videoRef.current;
-        if (!video || video.readyState < 2) return;
-        try {
-          const codes = await detector.detect(video);
-          const rawVal = codes[0]?.rawValue?.trim();
-          if (rawVal) {
-            stopCamera();
-            runVerification(rawVal);
-          }
-        } catch {
-          // ignore transient frame decode errors
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        let canvas = canvasRef.current;
+        if (!canvas) {
+          canvas = document.createElement('canvas');
+          canvasRef.current = canvas;
         }
-      }, 280);
+        const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+        const w = Math.max(1, Math.round(video.videoWidth * scale));
+        const h = Math.max(1, Math.round(video.videoHeight * scale));
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const code = jsQR(imageData.data, w, h, { inversionAttempts: 'dontInvert' });
+        const rawVal = code?.data?.trim();
+        if (rawVal) {
+          stopCamera();
+          runVerification(rawVal);
+        }
+      }, 220);
     } catch {
       stopCamera();
-      setCameraError(
+      setScanNotice(
         bi(
-          'Camera permission denied or no camera detected. You can still scan with a USB scanner or paste the QR text.',
-          'មិនមានសិទ្ធិប្រើកាមេរ៉ា ឬរកមិនឃើញកាមេរ៉ា។ អ្នកនៅតែអាចប្រើម៉ាស៊ីនស្កេន ឬបិទភ្ជាប់កូដ QR បាន។',
+          'Camera permission denied or no camera detected. You can upload/paste a receipt image or enter the Seal code.',
+          'មិនមានសិទ្ធិប្រើកាមេរ៉ា ឬរកមិនឃើញកាមេរ៉ា។ អ្នកអាចបង្ហោះរូបវិក្កយបត្រ ឬវាយកូដ Seal ខាងក្រោម។',
           lang
         )
       );
@@ -182,8 +297,8 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               </h2>
               <p className="km-label text-xs text-[var(--text-muted)]">
                 {bi(
-                  'Scan with camera or USB/Bluetooth QR reader to detect forged or altered tickets.',
-                  'ស្កេនតាមកាមេរ៉ា ឬម៉ាស៊ីនស្កេន QR ដើម្បីការពារការក្លែងបន្លំលេខ និងវិក្កយបត្រ។',
+                  'Scan with camera, upload/paste (Ctrl+V) a receipt image, or enter the 12-char Seal code.',
+                  'ស្កេនតាមកាមេរ៉ា បង្ហោះ/Ctrl+V រូបវិក្កយបត្រ ឬវាយកូដ Seal ១២ ខ្ទង់ ដើម្បីផ្ទៀងផ្ទាត់។',
                   lang
                 )}
               </p>
@@ -199,7 +314,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
           </button>
         </div>
 
-        {/* Camera Controls */}
+        {/* Camera & Image Upload Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {!cameraActive ? (
             <button
@@ -208,7 +323,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               className="apple-btn-press km-label inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-[#2563EB] px-3.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
             >
               <Camera className="h-4 w-4" aria-hidden="true" />
-              <span>{bi('Scan with Camera', 'បើកកាមេរ៉ាស្កេន QR', lang)}</span>
+              <span>{bi('Scan Camera', 'បើកកាមេរ៉ាស្កេន QR', lang)}</span>
             </button>
           ) : (
             <button
@@ -220,13 +335,31 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               <span>{bi('Stop Camera', 'បិទកាមេរ៉ា', lang)}</span>
             </button>
           )}
-          <span className="km-label text-[11px] text-[var(--text-muted)]">
-            {bi(
-              'Or scan directly with a handheld QR scanner into the box below.',
-              'ឬប្រើម៉ាស៊ីនស្កេន QR បាញ់ចូលប្រអប់ខាងក្រោមដោយផ្ទាល់។',
-              lang
-            )}
-          </span>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void handleImageBlob(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={decodingImage}
+            onClick={() => fileInputRef.current?.click()}
+            className="apple-btn-press km-label inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+          >
+            <ImageUp className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
+            <span>
+              {decodingImage
+                ? bi('Reading QR...', 'កំពុងអាន QR...', lang)
+                : bi('Upload / Paste Image', 'បង្ហោះរូប QR / Ctrl+V', lang)}
+            </span>
+          </button>
         </div>
 
         {cameraActive && (
@@ -243,13 +376,13 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
           </div>
         )}
 
-        {cameraError && (
+        {scanNotice && (
           <div className="km-label rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-            {cameraError}
+            {scanNotice}
           </div>
         )}
 
-        {/* USB Scanner / Manual Input */}
+        {/* USB Scanner / Seal Code / Ticket ID Input */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -261,7 +394,11 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
             htmlFor="qr-verify-input"
             className="km-label block text-xs font-semibold text-[var(--text-secondary)]"
           >
-            {bi('QR Verification Payload', 'កូដផ្ទៀងផ្ទាត់ QR', lang)}
+            {bi(
+              'QR Payload, 12-char Seal Code, or Ticket ID',
+              'កូដ QR / កូដ Seal (១២ ខ្ទង់) / លេខសំបុត្រ',
+              lang
+            )}
           </label>
           <div className="flex gap-2">
             <input
@@ -272,11 +409,19 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               onChange={(e) => {
                 const v = e.target.value;
                 setInputCode(v);
-                if (v.trim().startsWith('GPL1|') && v.trim().split('|').length === 8) {
-                  runVerification(v);
+                const t = v.trim();
+                if (
+                  (t.startsWith('GPL1|') && t.split('|').length === 8) ||
+                  /^[0-9a-f]{12}$/i.test(t)
+                ) {
+                  runVerification(t);
                 }
               }}
-              placeholder="GPL1|PM-261208-1|2026-12-08|PM_1630|1|..."
+              placeholder={bi(
+                'e.g. 6F22A7886055 or #PM-ZCQ5G9 or GPL1|...',
+                'ឧ. 6F22A7886055 ឬ #PM-ZCQ5G9 ឬ GPL1|...',
+                lang
+              )}
               className="lottery-digits min-h-[40px] flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-[var(--text-primary)] focus:border-[#2563EB] focus:outline-none"
             />
             <button
@@ -376,10 +521,10 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
               </div>
             )}
 
-            {result.status === 'AUTHENTIC' && (
+            {result.status === 'AUTHENTIC' && result.parsed?.sealCode && (
               <div className="flex items-center gap-1.5 text-[11px] font-semibold">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="lottery-digits">Seal: {result.parsed?.sealCode}</span>
+                <span className="lottery-digits">Seal: {result.parsed.sealCode}</span>
               </div>
             )}
           </div>

@@ -106,6 +106,94 @@ export function verifyInvoiceQrPayload(
     };
   }
 
+  // Support 1: 12-character Security Seal lookup (e.g. "6F22A7886055" or "Seal: 6F22A7886055")
+  const sealMatch = trimmed.match(/^(?:seal\s*[:#-]?\s*)?([0-9a-f]{12})$/i);
+  if (sealMatch) {
+    const targetSeal = sealMatch[1].toUpperCase();
+    for (const order of orders) {
+      const signed = buildInvoiceVerificationPayload(order);
+      if (signed.sealCode === targetSeal) {
+        const parsed = {
+          orderId: order.id,
+          date: order.date,
+          session: order.session,
+          version: order.version,
+          netTotalKHR: order.netTotalKHR,
+          linesFingerprint: signed.linesFingerprint,
+          sealCode: signed.sealCode,
+        };
+        if (order.status === 'VOIDED') {
+          return {
+            status: 'VOIDED',
+            reasonEn:
+              'Authentic Security Seal, but this ticket has been VOIDED / CANCELED in the system. Do not pay out.',
+            reasonKm:
+              'កូដសុវត្ថិភាពត្រឹមត្រូវ ប៉ុន្តែសំបុត្រនេះត្រូវបានលុបចោល (VOIDED) ក្នុងប្រព័ន្ធហើយ។ ហាមទូទាត់!',
+            parsed,
+            matchedOrder: order,
+          };
+        }
+        return {
+          status: 'AUTHENTIC',
+          reasonEn:
+            'Verified authentic via 12-char Security Seal — matched official ticket in the live ledger.',
+          reasonKm:
+            'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% តាមរយៈកូដ Seal — ត្រូវគ្នានឹងសំបុត្រផ្លូវការក្នុងបញ្ជីប្រព័ន្ធ។',
+          parsed,
+          matchedOrder: order,
+        };
+      }
+    }
+    return {
+      status: 'TAMPERED',
+      reasonEn:
+        'Security Seal not found in the live ledger — this invoice may be forged, modified after printing, or from another unsynced device.',
+      reasonKm:
+        'រកមិនឃើញកូដ Seal នេះក្នុងបញ្ជីប្រព័ន្ធទេ — វិក្កយបត្រនេះអាចត្រូវបានកែបន្លំ ឬក្លែងក្លាយ!',
+    };
+  }
+
+  // Support 2: Ticket ID lookup (e.g. "#PM-ZCQ5G9" or "PM-ZCQ5G9" or "EV-261208-1")
+  const idMatch = trimmed.match(/^#?((?:PM|EV)-[A-Z0-9-]+)$/i);
+  if (idMatch) {
+    const candidateId = idMatch[1].toUpperCase();
+    const matchedOrder = orders.find((o) => o.id.toUpperCase() === candidateId);
+    if (!matchedOrder) {
+      return {
+        status: 'INVALID',
+        reasonEn: `Ticket #${candidateId} was not found in this device ledger.`,
+        reasonKm: `រកមិនឃើញលេខសំបុត្រ #${candidateId} ក្នុងបញ្ជីប្រព័ន្ធនេះទេ។`,
+      };
+    }
+    const signed = buildInvoiceVerificationPayload(matchedOrder);
+    const parsed = {
+      orderId: matchedOrder.id,
+      date: matchedOrder.date,
+      session: matchedOrder.session,
+      version: matchedOrder.version,
+      netTotalKHR: matchedOrder.netTotalKHR,
+      linesFingerprint: signed.linesFingerprint,
+      sealCode: signed.sealCode,
+    };
+    if (matchedOrder.status === 'VOIDED') {
+      return {
+        status: 'VOIDED',
+        reasonEn: 'Ticket found, but it has been VOIDED / CANCELED in the system. Do not pay out.',
+        reasonKm: 'រកឃើញសំបុត្រ ប៉ុន្តែត្រូវបានលុបចោល (VOIDED) ក្នុងប្រព័ន្ធហើយ។ ហាមទូទាត់!',
+        parsed,
+        matchedOrder,
+      };
+    }
+    return {
+      status: 'AUTHENTIC',
+      reasonEn: `Ticket #${matchedOrder.id} found in ledger. Confirm printed Seal matches ${signed.sealCode}.`,
+      reasonKm: `រកឃើញសំបុត្រ #${matchedOrder.id} ក្នុងប្រព័ន្ធ។ សូមផ្ទៀងផ្ទាត់ថា Seal លើក្រដាសត្រូវគ្នានឹង ${signed.sealCode}។`,
+      parsed,
+      matchedOrder,
+    };
+  }
+
+  // Support 3: Full cryptographic QR payload (GPL1|...)
   const parts = trimmed.split('|');
   if (parts.length !== 8 || parts[0] !== PAYLOAD_PREFIX) {
     return {
