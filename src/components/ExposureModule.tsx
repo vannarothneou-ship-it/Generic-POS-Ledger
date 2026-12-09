@@ -237,7 +237,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                     onUpdateThreshold(preset);
                     setCapDraft(String(preset));
                   }}
-                  className={`lottery-digits h-7 rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                  className={`tabular-nums h-7 rounded-lg px-2 text-[11px] font-bold transition-colors ${
                     capKHR === preset
                       ? 'bg-[#2563EB] text-white shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -256,7 +256,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   if (e.key === 'Enter') applyCustomCap();
                 }}
                 aria-label={bi('Custom risk cap in KHR', 'ដែនកំណត់ផ្ទាល់ខ្លួន', lang)}
-                className="lottery-digits h-7 w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-right text-xs font-bold text-[var(--text-primary)] focus:border-[#2563EB] focus:outline-none"
+                className="tabular-nums h-7 w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-right text-xs font-bold text-[var(--text-primary)] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
 
@@ -281,7 +281,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
             <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
               {bi('Risk Fill by Post', 'កម្រិតហានិភ័យតាមប៉ុស្តិ៍', lang)}
             </h3>
-            <span className="lottery-digits km-label text-[11px] font-semibold text-[var(--text-muted)]">
+            <span className="tabular-nums km-label text-[11px] font-semibold text-[var(--text-muted)]">
               {bi('Cap', 'ដែនកំណត់', lang)}: {formatKHR(capKHR)}
             </span>
           </div>
@@ -308,11 +308,11 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="lottery-digits inline-flex h-6 min-w-[32px] items-center justify-center rounded-md bg-white dark:bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 font-extrabold text-[var(--text-primary)]">
+                      <span className="tabular-nums inline-flex h-6 min-w-[32px] items-center justify-center rounded-md bg-white dark:bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 font-extrabold text-[var(--text-primary)]">
                         {ch.label}
                       </span>
                       {ch.peakEntry ? (
-                        <span className="km-label lottery-digits text-[11px] text-[var(--text-secondary)]">
+                        <span className="km-label tabular-nums text-[11px] text-[var(--text-secondary)]">
                           {bi('Top', 'ខ្ពស់បំផុត', lang)}:{' '}
                           <strong className="text-[var(--text-primary)]">{ch.peakEntry.number}</strong>{' '}
                           ({formatCompactKHR(ch.peakLiabilityKHR)})
@@ -323,7 +323,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 lottery-digits">
+                    <div className="flex items-center gap-2 tabular-nums">
                       {ch.overCount > 0 && (
                         <span className="rounded-full bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
                           {ch.overCount} {bi('over', 'លើស', lang)}
@@ -361,7 +361,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
               <h3 className="km-label text-sm font-bold text-[var(--text-primary)]">
                 {bi('Session Volume Split', 'ការបែងចែកទំហំលក់វគ្គនេះ', lang)}
               </h3>
-              <span className="lottery-digits text-xs font-bold text-[var(--text-secondary)]">
+              <span className="tabular-nums text-xs font-bold text-[var(--text-secondary)]">
                 {formatKHR(splitSummary.grossKHR)}
               </span>
             </div>
@@ -394,7 +394,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                     {bi('House Net Keep', 'ចំណែករក្សាទុកផ្ទះ', lang)}
                   </span>
                 </div>
-                <div className="text-right lottery-digits">
+                <div className="text-right tabular-nums">
                   <div className="text-sm font-bold text-[var(--text-primary)]">
                     {formatKHR(splitSummary.houseKeepKHR)}
                   </div>
@@ -411,7 +411,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                     {bi('Agent Commission', 'កាត់ទឹកភ្នាក់ងារ', lang)}
                   </span>
                 </div>
-                <div className="text-right lottery-digits">
+                <div className="text-right tabular-nums">
                   <div className="text-sm font-bold text-[var(--text-primary)]">
                     {formatKHR(splitSummary.commissionKHR)}
                   </div>
@@ -428,7 +428,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                     {bi('Suggested Lay-off', 'គួរផ្ទេរចេញទៅមេធំ', lang)}
                   </span>
                 </div>
-                <div className="text-right lottery-digits">
+                <div className="text-right tabular-nums">
                   <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">
                     {formatKHR(splitSummary.layoffKHR)}
                   </div>
@@ -548,7 +548,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                   const shorthand = `${entry.number}-${transferKHR > 0 ? transferKHR : entry.totalUnitVolumeKHR}${entry.allocationMode === 'LO' ? 'lo' : entry.post}`;
                   return (
                     <tr key={entry.key} className="hover:bg-[var(--bg-subtle)]/60">
-                      <td className="py-2.5 pr-3 whitespace-nowrap lottery-digits">
+                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums">
                         <span className="text-sm font-extrabold text-[var(--text-primary)]">
                           {entry.number}
                         </span>
@@ -556,10 +556,10 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                           {channelTag}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits text-[var(--text-secondary)]">
+                      <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
                         {formatKHR(entry.totalUnitVolumeKHR)}
                       </td>
-                      <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits">
+                      <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
                         <span
                           className={`font-bold ${
                             pct > 100
@@ -573,7 +573,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                         </span>
                         <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">({pct}%)</span>
                       </td>
-                      <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits font-bold text-amber-700 dark:text-amber-300">
+                      <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums font-bold text-amber-700 dark:text-amber-300">
                         {transferKHR > 0 ? formatKHR(transferKHR) : '—'}
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
@@ -588,7 +588,7 @@ export const ExposureModule: React.FC<ExposureModuleProps> = ({
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )}
-                          <span className="lottery-digits">{shorthand}</span>
+                          <span className="tabular-nums">{shorthand}</span>
                         </button>
                       </td>
                     </tr>

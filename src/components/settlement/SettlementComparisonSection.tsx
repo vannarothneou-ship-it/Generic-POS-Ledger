@@ -163,7 +163,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
               {bi('Winning Tickets & Payouts', 'សំបុត្រត្រូវលេខ និងការទូទាត់', lang)}
             </h3>
             {matchedOrders.length > 0 && (
-              <span className="lottery-digits km-label rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+              <span className="tabular-nums km-label rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
                 {matchedOrders.length} {bi('won', 'សំបុត្រ', lang)} · {formatKHR(totalNetPayoutKHR)}
               </span>
             )}
@@ -253,7 +253,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                     >
                       <td className="py-2.5 pr-3 align-middle whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="lottery-digits text-[13px] font-bold text-[#111827] dark:text-[#F3F4F6]">
+                          <span className="tabular-nums text-[13px] font-bold text-[#111827] dark:text-[#F3F4F6]">
                             #{os.order.id}
                           </span>
                           {onViewInvoice && (
@@ -273,12 +273,12 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                               key={`${m.lineId}:${m.allocationMode}:${m.post}:${m.regionId ?? ''}:${m.matchedNumber}`}
                               className="inline-flex items-center gap-1 rounded-md border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/40 px-2 py-0.5 text-emerald-800 dark:text-emerald-300 whitespace-nowrap"
                             >
-                              <span className="lottery-digits text-[13px] font-bold">
+                              <span className="tabular-nums text-[13px] font-bold">
                                 {m.allocationMode === 'LO'
                                   ? `Lo${m.skuTier === 'TIER_3' ? '3' : '2'}:${m.matchedNumber}`
                                   : `${formatPostBadge(m.post)}:${m.matchedNumber}`}
                               </span>
-                              <span className="lottery-digits text-[11px] opacity-80">
+                              <span className="tabular-nums text-[11px] opacity-80">
                                 ({(m.matchMultiplierCount ?? 1) > 1 ? `${m.matchMultiplierCount}×` : ''}
                                 {m.unitRateKHR.toLocaleString()}×{m.rateFactor})
                               </span>
@@ -287,7 +287,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                         </div>
                       </td>
 
-                      <td className="py-2.5 pr-3 text-right align-middle whitespace-nowrap lottery-digits">
+                      <td className="py-2.5 pr-3 text-right align-middle whitespace-nowrap tabular-nums">
                         <div className="text-[14px] font-bold text-[#0D9488] dark:text-emerald-400">
                           {formatKHR(os.netSettlementDueKHR)}
                         </div>
@@ -426,12 +426,12 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                           <span className="font-semibold text-[#111827] dark:text-[#F3F4F6]">
                             {shortBuyerName(bp.buyerName)}
                           </span>
-                          <span className="km-label lottery-digits ml-1.5 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-[#505056] dark:text-[#8B93A1] whitespace-nowrap">
+                          <span className="km-label tabular-nums ml-1.5 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-[#505056] dark:text-[#8B93A1] whitespace-nowrap">
                             {bp.orderCount} {bi('tkt', 'សំបុត្រ', lang)}
                           </span>
                         </td>
 
-                        <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits">
+                        <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
                           <div className="text-[13px] font-semibold text-[#374151] dark:text-[#D1D5DB]">
                             {formatKHR(bp.netBilledKHR)}
                           </div>
@@ -442,7 +442,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                           )}
                         </td>
 
-                        <td className="py-2.5 pr-3 text-right whitespace-nowrap lottery-digits">
+                        <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
                           <div className="text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6]">
                             {totalPayout > 0 ? formatKHR(totalPayout) : '—'}
                           </div>
@@ -454,7 +454,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                           )}
                         </td>
 
-                        <td className="py-2.5 text-right whitespace-nowrap lottery-digits">
+                        <td className="py-2.5 text-right whitespace-nowrap tabular-nums">
                           {bp.netSettlementToBuyerKHR > 0 ? (
                             <span className="inline-flex items-center rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
                               {bi('Pay', 'សង', lang)} {formatKHR(bp.netSettlementToBuyerKHR)}
@@ -598,7 +598,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                       }`}
                     >
                       <td className="py-2 pr-3 whitespace-nowrap">
-                        <div className="lottery-digits font-bold text-[#111827] dark:text-[#F3F4F6]">
+                        <div className="tabular-nums font-bold text-[#111827] dark:text-[#F3F4F6]">
                           #{row.orderId}
                         </div>
                         <div className="km-label text-[11px] text-[#505056] dark:text-[#8B93A1]">
@@ -607,24 +607,24 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                       </td>
 
                       <td className="py-2 pr-3 whitespace-nowrap">
-                        <div className="lottery-digits text-[13px] font-bold text-[#111827] dark:text-[#F3F4F6]">
+                        <div className="tabular-nums text-[13px] font-bold text-[#111827] dark:text-[#F3F4F6]">
                           {row.rawCode}
                           <span className="ml-1.5 text-[11px] font-medium text-[#505056] dark:text-[#8B93A1]">
                             · {row.modeLabel}
                           </span>
                         </div>
-                        <div className="lottery-digits text-[11px] text-[#505056] dark:text-[#8B93A1]">
+                        <div className="tabular-nums text-[11px] text-[#505056] dark:text-[#8B93A1]">
                           {formatKHR(row.unitRateKHR)}
                         </div>
                       </td>
 
                       <td className="py-2 pr-3">
                         {row.status === 'MATCH' ? (
-                          <span className="inline-flex items-center rounded-md border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 lottery-digits text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span className="inline-flex items-center rounded-md border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 tabular-nums text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                             {row.matchedNumbers.join(' · ')}
                           </span>
                         ) : row.status === 'NEAR' ? (
-                          <span className="km-label inline-flex items-center rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 lottery-digits text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          <span className="km-label inline-flex items-center rounded-md border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 tabular-nums text-[11px] font-medium text-amber-700 dark:text-amber-300">
                             {bi('Near', 'ជិតត្រូវ', lang)}: {row.nearHits.join(' · ')}
                           </span>
                         ) : row.status === 'PENDING' ? (
@@ -638,7 +638,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                         )}
                       </td>
 
-                      <td className="py-2 text-right whitespace-nowrap lottery-digits text-[13px] font-bold text-[#0D9488] dark:text-emerald-400">
+                      <td className="py-2 text-right whitespace-nowrap tabular-nums text-[13px] font-bold text-[#0D9488] dark:text-emerald-400">
                         {row.payoutKHR > 0 ? formatKHR(row.payoutKHR) : '—'}
                       </td>
                     </tr>

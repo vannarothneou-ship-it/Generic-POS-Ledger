@@ -30,6 +30,7 @@ interface InvoiceModalProps {
   exchangeRate: number;
   currencyDisplay: CurrencyDisplay;
   languageMode?: LanguageMode;
+  claimWindowHours?: number;
   restoreFocusSelector?: string;
   onMarkInvoiceClaimed?: (orderId: string) => void;
   onClose: () => void;
@@ -41,6 +42,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   exchangeRate,
   currencyDisplay,
   languageMode = 'BILINGUAL',
+  claimWindowHours = DEFAULT_CLAIM_WINDOW_HOURS,
   restoreFocusSelector,
   onMarkInvoiceClaimed,
   onClose,
@@ -148,7 +150,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const isExpiredUnclaimed =
     order.status === 'ACTIVE' &&
     !order.settlementCleared &&
-    invoiceAgeHours > DEFAULT_CLAIM_WINDOW_HOURS;
+    invoiceAgeHours > claimWindowHours;
 
   return (
     <AccessibleModal

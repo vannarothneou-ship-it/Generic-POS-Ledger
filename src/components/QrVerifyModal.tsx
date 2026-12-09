@@ -39,6 +39,7 @@ interface QrVerifyModalProps {
   orders: BatchOrder[];
   exchangeRate: number;
   languageMode: LanguageMode;
+  claimWindowHours?: number;
   onOpenOrderInvoice?: (order: BatchOrder) => void;
   onMarkInvoiceClaimed?: (orderId: string) => void;
 }
@@ -109,6 +110,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
   orders,
   exchangeRate,
   languageMode,
+  claimWindowHours = 72,
   onOpenOrderInvoice,
   onMarkInvoiceClaimed,
 }) => {
@@ -146,10 +148,10 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
         setResult(null);
         return;
       }
-      const verified = verifyInvoiceQrPayload(trimmed, orders);
+      const verified = verifyInvoiceQrPayload(trimmed, orders, { claimWindowHours });
       setResult(verified);
     },
-    [orders]
+    [orders, claimWindowHours]
   );
 
   const handleImageBlob = useCallback(
@@ -200,9 +202,9 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
   // Keep displayed verification result live when orders change (e.g. right after marking Claimed)
   useEffect(() => {
     if (!isOpen || !inputCode.trim() || !result) return;
-    setResult(verifyInvoiceQrPayload(inputCode, orders));
+    setResult(verifyInvoiceQrPayload(inputCode, orders, { claimWindowHours }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders]);
+  }, [orders, claimWindowHours]);
 
   // Allow Ctrl+V pasting of an invoice screenshot directly while modal is open
   useEffect(() => {

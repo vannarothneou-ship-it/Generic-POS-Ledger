@@ -3,6 +3,7 @@
 
 :root {
   --ui-scale-px: 16px;
+  --lottery-digit-weight: 500;
   --font-sans: "Inter", "Kantumruy Pro", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Inter", "Kantumruy Pro", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Inter", "Kantumruy Pro", ui-monospace, monospace;
@@ -221,13 +222,14 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
 }
 
 .font-mono-digits {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Official Vietnamese lottery result numerals: crisp Arial Bold with tabular alignment & open (unslashed) zero */
+/* Official lottery, A4 print, invoice & POS entry numerals: crisp Arial with configurable weight (400 / 500 / 600) */
 .lottery-digits {
   font-family: Arial, 'Helvetica Neue', 'Liberation Sans', sans-serif;
+  font-weight: var(--lottery-digit-weight, 500);
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
 }

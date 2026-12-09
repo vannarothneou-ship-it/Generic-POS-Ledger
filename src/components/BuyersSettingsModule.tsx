@@ -292,6 +292,146 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             />
           </div>
         </div>
+
+        {/* Typography, Security & Live Draw Operator Preferences */}
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#edf0f5] dark:border-[#262B36] pt-4 md:grid-cols-2 lg:grid-cols-4">
+          {/* Arial Number Font Weight (Result Table, A4 Print, Invoice, POS Entry) */}
+          <div>
+            <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+              {bi('Lottery / Invoice Arial Weight', 'កម្រាស់លេខ Arial (តារាង/វិក្កយបត្រ)', lang)}
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {([400, 500, 600] as const).map((w) => {
+                const active = (settings.lotteryDigitWeight ?? 500) === w;
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ lotteryDigitWeight: w })}
+                    className={`apple-btn-press h-8 rounded-md text-xs font-semibold tabular-nums transition-colors ${
+                      active
+                        ? 'bg-[#0265DC] text-white dark:bg-[rgba(201,168,106,0.2)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {w}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 rounded-md bg-[#f8fafc] dark:bg-[#1E232D] px-2.5 py-1 text-center lottery-digits text-sm text-[#111827] dark:text-[#F3F4F6]">
+              63 · 7547 · 213x100B
+            </div>
+          </div>
+
+          {/* Invoice Claim Expiry Window */}
+          <div>
+            <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+              {bi('Invoice Claim Expiry', 'សុពលភាពបើករង្វាន់វិក្កយបត្រ', lang)}
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {(
+                [
+                  { hrs: 48 as const, label: '48h' },
+                  { hrs: 72 as const, label: '72h' },
+                  { hrs: 168 as const, label: '7d' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.claimWindowHours ?? 72) === opt.hrs;
+                return (
+                  <button
+                    key={opt.hrs}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ claimWindowHours: opt.hrs })}
+                    className={`apple-btn-press h-8 rounded-md text-xs font-semibold tabular-nums transition-colors ${
+                      active
+                        ? 'bg-[#0265DC] text-white dark:bg-[rgba(201,168,106,0.2)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="km-label mt-1 text-[10.5px] text-[#505056] dark:text-[#9CA3AF]">
+              {bi('Unclaimed tickets past this window expire in QR Verify.', 'សំបុត្រហួសកំណត់នេះនឹងផុតសុពលភាពពេលស្កេន QR។', lang)}
+            </p>
+          </div>
+
+          {/* Live Draw Rolling Animation Speed */}
+          <div>
+            <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+              {bi('Live Draw Rolling Speed', 'ល្បឿនបង្វិលលេខផ្សាយផ្ទាល់', lang)}
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {(
+                [
+                  { id: 'slow' as const, en: 'Slow', km: 'យឺត' },
+                  { id: 'normal' as const, en: 'Normal', km: 'មធ្យម' },
+                  { id: 'off' as const, en: 'Off', km: 'បិទ' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.liveReelSpeed ?? 'normal') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ liveReelSpeed: opt.id })}
+                    className={`apple-btn-press km-label h-8 rounded-md text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0265DC] text-white dark:bg-[rgba(201,168,106,0.2)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {bi(opt.en, opt.km, lang)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="km-label mt-1 text-[10.5px] text-[#505056] dark:text-[#9CA3AF]">
+              {bi('Controls the 0–9 rolling reel on empty live draw slots.', 'កំណត់ល្បឿនបង្វិលលេខ 0–9 ពេលកំពុងរង់ចាំលទ្ធផល។', lang)}
+            </p>
+          </div>
+
+          {/* Default Starting Screen */}
+          <div>
+            <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+              {bi('Default Start Tab', 'ទំព័រចាប់ផ្តើមលំនាំដើម', lang)}
+            </span>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {(
+                [
+                  { id: 'settlement' as const, en: 'Results', km: 'លទ្ធផល' },
+                  { id: 'pos' as const, en: 'POS', km: 'ការលក់' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.defaultStartModule ?? 'settlement') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ defaultStartModule: opt.id })}
+                    className={`apple-btn-press km-label h-8 rounded-md text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0265DC] text-white dark:bg-[rgba(201,168,106,0.2)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {bi(opt.en, opt.km, lang)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="km-label mt-1 text-[10.5px] text-[#505056] dark:text-[#9CA3AF]">
+              {bi('Tab opened automatically when refreshing the app.', 'ទំព័រដែលបើកដោយស្វ័យប្រវត្តិពេលផ្ទុកកម្មវិធីឡើងវិញ។', lang)}
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* Customer & Partner Profiles */}
@@ -338,7 +478,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                   <td className="py-2.5 pr-3">
                     <div className="font-semibold text-[#111827] dark:text-[#F3F4F6]">{b.name}</div>
                     {b.phone && (
-                      <div className="lottery-digits text-[11px] text-[#505056] dark:text-[#9CA3AF]">{b.phone}</div>
+                      <div className="tabular-nums text-[11px] text-[#505056] dark:text-[#9CA3AF]">{b.phone}</div>
                     )}
                   </td>
                   <td className="py-2.5 pr-3 whitespace-nowrap">
@@ -358,13 +498,13 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                           : bi('Walk-in', 'ទូទៅ', lang)}
                     </span>
                   </td>
-                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm font-bold whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums text-sm font-bold whitespace-nowrap">
                     {b.discountPercent}%
                   </td>
-                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm font-semibold whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums text-sm font-semibold whitespace-nowrap">
                     {b.rateFactorT2}x / {b.rateFactorT3}x
                   </td>
-                  <td className="py-2.5 pr-3 text-right lottery-digits text-sm whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums text-sm whitespace-nowrap">
                     {b.sessionBudgetLimitKHR ? formatKHR(b.sessionBudgetLimitKHR) : bi('Unlimited', 'គ្មានកំណត់', lang)}
                   </td>
                   <td className="py-2.5 pr-3 whitespace-nowrap">
