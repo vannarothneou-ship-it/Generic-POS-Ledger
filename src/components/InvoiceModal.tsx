@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Copy, Printer, Share2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Printer, Share2, ShieldCheck, X } from 'lucide-react';
+import QRCode from 'qrcode';
 import { BatchOrder, CurrencyDisplay, LanguageMode, SESSION_CONFIGS } from '../types/pos';
 import {
   bi,
@@ -13,6 +14,7 @@ import {
   formatReceiptUnitRate,
   groupOrderLinesForReceipt,
 } from '../utils/invoiceFormatter';
+import { buildInvoiceVerificationPayload } from '../utils/invoiceSecurity';
 import { AccessibleModal } from './AccessibleModal';
 import { PrintPortal } from './PrintPortal';
 import { triggerPrint, type PrintPreset } from '../utils/printEngine';
@@ -39,6 +41,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [printPreset, setPrintPreset] = useState<PrintPreset>('thermal80');
   const [isPrinting, setIsPrinting] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   const sessionCfg = useMemo(
     () => (order ? SESSION_CONFIGS[order.session] : null),
@@ -49,6 +52,34 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     () => (order ? groupOrderLinesForReceipt(order.lines) : []),
     [order]
   );
+
+  const signedQr = useMemo(
+    () => (order ? buildInvoiceVerificationPayload(order) : null),
+    [order]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!signedQr) {
+      setQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(signedQr.payload, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      width: 148,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedQr]);
 
   if (!order || !sessionCfg) return null;
 
@@ -116,17 +147,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <h2
                   id="invoice-modal-title"
-                  className="apple-display font-mono-digits text-base font-semibold tracking-tight text-[var(--text-primary)]"
+                  className="apple-display lottery-digits text-base font-semibold tracking-tight text-[var(--text-primary)]"
                 >
                   {bi('Invoice', 'វិក្កយបត្រ', languageMode)} #{order.id} · {sessionCfg.windowTimeLabel}
                 </h2>
                 {order.version > 1 && (
-                  <span className="status-badge status-badge--warning font-mono-digits">
+                  <span className="status-badge status-badge--warning lottery-digits">
                     v{order.version}
                   </span>
                 )}
                 {order.status === 'VOIDED' && (
-                  <span className="status-badge status-badge--danger font-mono-digits">
+                  <span className="status-badge status-badge--danger lottery-digits">
                     {bi('VOIDED', 'បានលុប', languageMode)}
                   </span>
                 )}
@@ -158,7 +189,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           {lineGroups.map((group) => (
             <div key={group.key} className="py-2.5 first:pt-1 last:pb-1">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="km-label font-mono-digits text-sm sm:text-[15px] font-bold tracking-wide text-[var(--text-secondary)] dark:text-[#C9A86A]">
+                <span className="km-label lottery-digits text-sm sm:text-[15px] font-bold tracking-wide text-[var(--text-secondary)] dark:text-[#C9A86A]">
                   {group.headerLabel}
                 </span>
               </div>
@@ -169,7 +200,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     key={line.id}
                     className="flex items-baseline justify-between gap-4 py-1"
                   >
-                    <div className="font-mono-digits text-[16px] leading-snug font-medium text-[var(--text-primary)]">
+                    <div className="lottery-digits text-[16px] leading-snug font-medium text-[var(--text-primary)]">
                       <span>{line.normalizedCode}</span>
                       {line.expandedNumbers.length > 1 && (
                         <span className="text-[var(--text-muted)]">
@@ -182,7 +213,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </span>
                     </div>
 
-                    <span className="text-right font-mono-digits text-[16px] font-medium text-[var(--text-primary)] whitespace-nowrap">
+                    <span className="text-right lottery-digits text-[16px] font-medium text-[var(--text-primary)] whitespace-nowrap">
                       {formatKHR(line.lineGrossKHR)}
                     </span>
                   </div>
@@ -195,7 +226,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         {/* Total Footer */}
         <div className="mt-2 border-t border-[var(--border-hairline)] pt-3.5 space-y-2">
           {order.discountPercent > 0 && (
-            <div className="space-y-1 text-xs text-[var(--text-muted)] font-mono-digits">
+            <div className="space-y-1 text-xs text-[var(--text-muted)] lottery-digits">
               <div className="flex justify-between">
                 <span className="km-label">{bi('Gross', 'សរុបដើម', languageMode)}</span>
                 <span className="font-medium text-[var(--text-primary)]">
@@ -217,7 +248,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 {bi('Total', 'សរុប', languageMode)}
               </span>
               <span
-                className={`status-badge font-mono-digits ${
+                className={`status-badge lottery-digits ${
                   order.status === 'VOIDED'
                     ? 'status-badge--danger'
                     : order.paymentMode === 'CASH'
@@ -233,7 +264,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </span>
             </div>
 
-            <div className="ml-auto text-right font-mono-digits whitespace-nowrap">
+            <div className="ml-auto text-right lottery-digits whitespace-nowrap">
               <div className="text-2xl font-semibold text-[var(--text-primary)] leading-tight">
                 {currencyDisplay === 'USD'
                   ? formatUSD(order.netTotalKHR, exchangeRate)
@@ -250,6 +281,37 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* Anti-Fraud Verification QR Code Footer */}
+          {signedQr && (
+            <div className="mt-3.5 pt-3 border-t border-dashed border-[var(--border-hairline)] flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="km-label">
+                    {bi('Official Security QR', 'កូដ QR សុវត្ថិភាពផ្លូវការ', languageMode)}
+                  </span>
+                </div>
+                <div className="lottery-digits text-[11px] font-bold text-[var(--text-secondary)]">
+                  Seal: {signedQr.sealCode}
+                </div>
+                <p className="km-label text-[10px] leading-snug text-[var(--text-muted)]">
+                  {bi(
+                    'Scan in POS Verify to confirm authenticity & prevent tampering.',
+                    'ស្កេនក្នុងប្រព័ន្ធដើម្បីផ្ទៀងផ្ទាត់វិក្កយបត្រពិត និងការពារការកែបន្លំលេខ។',
+                    languageMode
+                  )}
+                </p>
+              </div>
+              {qrDataUrl && (
+                <img
+                  src={qrDataUrl}
+                  alt={bi(`Verification QR for invoice ${order.id}`, `QR ផ្ទៀងផ្ទាត់វិក្កយបត្រ ${order.id}`, languageMode)}
+                  className="h-20 w-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1"
+                />
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -338,7 +400,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         <article className="text-black bg-white">
           <header className="pb-2 mb-2 border-b border-dashed border-slate-400">
             <div className="km-label text-sm font-bold">{hostName}</div>
-            <div className="font-mono-digits text-xs font-bold">
+            <div className="lottery-digits text-xs font-bold">
               {bi('Invoice', 'វិក្កយបត្រ', languageMode)} #{order.id} · {sessionCfg.windowTimeLabel}
               {order.version > 1 ? ` · v${order.version}` : ''}
               {order.status === 'VOIDED' ? ' [VOIDED]' : ''}
@@ -352,11 +414,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="space-y-2">
             {lineGroups.map((group) => (
               <section key={group.key} className="print-avoid-break pb-1.5 border-b border-dashed border-slate-300">
-                <div className="km-label font-mono-digits text-xs font-bold mb-1">
+                <div className="km-label lottery-digits text-xs font-bold mb-1">
                   {group.headerLabel}
                 </div>
                 {group.lines.map((line) => (
-                  <div key={line.id} className="flex justify-between gap-2 font-mono-digits text-xs leading-snug">
+                  <div key={line.id} className="flex justify-between gap-2 lottery-digits text-xs leading-snug">
                     <span>
                       {line.normalizedCode}
                       {line.expandedNumbers.length > 1 ? `(${line.expandedNumbers.length})` : ''} -{' '}
@@ -371,7 +433,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
           <footer className="print-avoid-break mt-2 pt-2 border-t border-slate-900 space-y-1">
             {order.discountPercent > 0 && (
-              <div className="flex justify-between font-mono-digits text-xs text-slate-700">
+              <div className="flex justify-between lottery-digits text-xs text-slate-700">
                 <span className="km-label">
                   {bi('Gross / Discount', 'សរុប / កាត់ទឹក', languageMode)} ({order.discountPercent}%)
                 </span>
@@ -380,7 +442,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
             )}
-            <div className="flex justify-between items-baseline font-mono-digits">
+            <div className="flex justify-between items-baseline lottery-digits">
               <span className="km-label text-xs font-bold uppercase">
                 {order.status === 'VOIDED'
                   ? bi('VOIDED', 'បានលុប', languageMode)
@@ -392,6 +454,22 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 {formatKHR(order.netTotalKHR)} ({formatUSD(order.netTotalKHR, exchangeRate)})
               </span>
             </div>
+
+            {signedQr && qrDataUrl && (
+              <div className="mt-2 pt-2 border-t border-dashed border-slate-400 flex flex-col items-center text-center gap-1">
+                <img
+                  src={qrDataUrl}
+                  alt={`QR ${order.id}`}
+                  className="h-24 w-24 bg-white"
+                />
+                <div className="lottery-digits text-[10px] font-bold text-slate-800">
+                  SEAL: {signedQr.sealCode}
+                </div>
+                <div className="km-label text-[9px] text-slate-600">
+                  {bi('Scan to verify official receipt', 'ស្កេនដើម្បីផ្ទៀងផ្ទាត់វិក្កយបត្រផ្លូវការ', languageMode)}
+                </div>
+              </div>
+            )}
           </footer>
         </article>
       </PrintPortal>

@@ -204,6 +204,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const activePostHighlight = hoveredPost ?? selectedPost;
   const prevSlipSnapshotRef = useRef<Map<string, string>>(new Map());
   const revealClearTimerRef = useRef<number | undefined>(undefined);
+  const autoFetchedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     setRegionsForm(windowResult?.regions ?? createEmptyRegions(selectedSession));
@@ -612,6 +613,28 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       setIsFetchingOfficial(false);
     }
   };
+
+  // Automatically fetch official results when switching date or session if not yet loaded
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.protocol === 'about:') return;
+    const windowKey = getWindowKey(selectedDate, selectedSession);
+    if (autoFetchedKeyRef.current === windowKey) return;
+    const hasSavedRegions = Boolean(
+      windowResult?.regions &&
+        Object.values(windowResult.regions).some((col) =>
+          Object.values(col?.tiers ?? {}).some((arr) =>
+            arr?.some((v) => v && v.replace(/\D/g, '').length > 0)
+          )
+        )
+    );
+    if (windowResult?.status === 'CONFIRMED' || hasSavedRegions) {
+      autoFetchedKeyRef.current = windowKey;
+      return;
+    }
+    autoFetchedKeyRef.current = windowKey;
+    void handleFetchOfficialResults(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, selectedSession]);
 
   const handleConfirmAndSettle = () => {
     const confirmedMeta: OfficialSourceMeta = sourceMeta ?? {

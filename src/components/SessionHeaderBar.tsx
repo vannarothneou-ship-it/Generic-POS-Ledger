@@ -1,7 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, ShieldAlert } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, ShieldAlert } from 'lucide-react';
 import { LanguageMode, SessionId, SESSION_CONFIGS } from '../types/pos';
-import { bi, getCutoffStatus } from '../utils/formatters';
+import { bi, getCutoffStatus, getTodayISO } from '../utils/formatters';
+
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays));
+  const y = d.getUTCFullYear();
+  const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${day}`;
+}
 
 interface SessionHeaderBarProps {
   selectedDate: string;
@@ -47,6 +57,9 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
 
   const showLiveCountdown = !cutoff.isLocked && /\d/.test(cutoff.countdownText);
 
+  const todayIso = getTodayISO();
+  const isToday = selectedDate === todayIso;
+
   if (embedded) {
     return (
       <div
@@ -54,14 +67,53 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
         aria-label={bi('Session and Cutoff Controls', 'ការគ្រប់គ្រងវគ្គ និងម៉ោងបិទ', languageMode)}
         className="flex flex-wrap items-center gap-2"
       >
-        <input
-          id="session-date-picker"
-          aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
-          type="date"
-          value={selectedDate}
-          onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-          className="h-[34px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] tabular-nums transition-colors hover:border-[var(--border-strong)] focus:border-[var(--focus-ring)] focus:outline-none"
-        />
+        {/* Sleek Date Stepper Pill (< | Date | > | Today) */}
+        <div className="inline-flex h-[34px] items-center rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 shadow-2xs transition-colors hover:border-[var(--border-strong)]">
+          <button
+            type="button"
+            onClick={() => onChangeDate(shiftIsoDate(selectedDate, -1))}
+            aria-label={bi('Previous day', 'ថ្ងៃមុន', languageMode)}
+            title={bi('Previous day', 'ថ្ងៃមុន', languageMode)}
+            className="apple-btn-press inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <div className="relative flex items-center px-1">
+            <Calendar
+              className="pointer-events-none mr-1.5 h-3.5 w-3.5 text-[var(--text-muted)] shrink-0"
+              aria-hidden="true"
+            />
+            <input
+              id="session-date-picker"
+              aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
+              type="date"
+              value={selectedDate}
+              onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+              className="lottery-digits h-[26px] bg-transparent text-[12px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none cursor-pointer"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onChangeDate(shiftIsoDate(selectedDate, 1))}
+            aria-label={bi('Next day', 'ថ្ងៃបន្ទាប់', languageMode)}
+            title={bi('Next day', 'ថ្ងៃបន្ទាប់', languageMode)}
+            className="apple-btn-press inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => onChangeDate(todayIso)}
+              className="apple-btn-press km-label ml-0.5 h-[24px] rounded-[6px] bg-[var(--accent-tint)] px-2 text-[10.5px] font-semibold text-[var(--accent-primary)] hover:opacity-90"
+            >
+              {bi('Today', 'ថ្ងៃនេះ', languageMode)}
+            </button>
+          )}
+        </div>
 
         <div
           role="group"

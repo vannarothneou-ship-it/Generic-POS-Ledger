@@ -3,20 +3,18 @@ import {
   Activity,
   BarChart3,
   CheckSquare,
-  Contrast,
-  Eye,
   Menu,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  QrCode,
   Receipt,
   Search,
   Settings,
   ShieldAlert,
   Sparkles,
-  Sun,
   X,
+  Zap,
 } from 'lucide-react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
@@ -25,11 +23,14 @@ import { HeaderDisplayPopover } from './components/HeaderDisplayPopover';
 import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
-import { BatchOrder, DisplayScale, LanguageMode } from './types/pos';
+import { BatchOrder, LanguageMode } from './types/pos';
 import { bi, formatWholeNumber } from './utils/formatters';
 
 const InvoiceModal = lazy(() =>
   import('./components/InvoiceModal').then((module) => ({ default: module.InvoiceModal }))
+);
+const QrVerifyModal = lazy(() =>
+  import('./components/QrVerifyModal').then((module) => ({ default: module.QrVerifyModal }))
 );
 const PosModule = lazy(() =>
   import('./components/PosModule').then((module) => ({ default: module.PosModule }))
@@ -106,7 +107,23 @@ export default function App() {
     handleSaveBuyer,
   } = useLedgerWorkspace();
 
-  const [activeModule, setActiveModuleRaw] = useState<NavModule>('pos');
+  const [activeModule, setActiveModuleRaw] = useState<NavModule>('settlement');
+  const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
+  const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pos_rapid_counter_mode_v1', rapidCounterMode ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [rapidCounterMode]);
   const setActiveModule = useCallback((next: NavModule) => {
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => void;
@@ -629,8 +646,42 @@ export default function App() {
               )}
             </div>
 
-            {/* Right: Calm Utility Cluster (Sync + Quick Jump + Display Popover) */}
+            {/* Right: Calm Utility Cluster (Rapid Mode + Verify QR + Sync + Quick Jump + Display Popover) */}
             <div className="flex items-center gap-2 shrink-0">
+              {activeModule === 'pos' && (
+                <button
+                  type="button"
+                  aria-pressed={rapidCounterMode}
+                  onClick={() => setRapidCounterMode((prev) => !prev)}
+                  title={bi(
+                    'Rapid Counter Mode (skip invoice popup on save)',
+                    'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រពេលរក្សាទុក)',
+                    lang
+                  )}
+                  className={`apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    rapidCounterMode
+                      ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {bi('Rapid', 'លក់រហ័ស', lang)}: {rapidCounterMode ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setQrVerifyOpen(true)}
+                title={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
+                aria-label={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
+                className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB] whitespace-nowrap"
+              >
+                <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">{bi('Verify QR', 'ផ្ទៀង QR', lang)}</span>
+              </button>
+
               <SaveStatusBadge
                 sync={syncSnapshot}
                 languageMode={lang}
@@ -674,31 +725,31 @@ export default function App() {
               }
             >
               {activeModule === 'pos' && (
-                <DashboardSummary
-                  orders={orders}
-                  windowResults={windowResults}
-                  selectedDate={selectedDate}
-                  selectedSession={selectedSession}
-                  settings={settings}
-                />
-              )}
-
-              {activeModule === 'pos' && (
-                <PosModule
-                  selectedDate={selectedDate}
-                  selectedSession={selectedSession}
-                  isLocked={isPosLocked}
-                  buyers={buyers}
-                  sessionOrders={sessionOrders}
-                  settings={settings}
-                  prefillDraft={prefillDraft}
-                  onClearPrefill={() => setPrefillDraft(null)}
-                  onSaveOrder={handleSaveOrder}
-                  onVoidOrder={handleVoidOrder}
-                  onQuickMarkPaid={handleQuickMarkPaid}
-                  onViewInvoice={setInvoiceOrder}
-                  onSaveBuyer={handleSaveBuyer}
-                />
+                <>
+                  <PosModule
+                    selectedDate={selectedDate}
+                    selectedSession={selectedSession}
+                    isLocked={isPosLocked}
+                    buyers={buyers}
+                    sessionOrders={sessionOrders}
+                    settings={settings}
+                    prefillDraft={prefillDraft}
+                    onClearPrefill={() => setPrefillDraft(null)}
+                    onSaveOrder={handleSaveOrder}
+                    onVoidOrder={handleVoidOrder}
+                    onQuickMarkPaid={handleQuickMarkPaid}
+                    onViewInvoice={setInvoiceOrder}
+                    onSaveBuyer={handleSaveBuyer}
+                    rapidCounterMode={rapidCounterMode}
+                  />
+                  <DashboardSummary
+                    orders={orders}
+                    windowResults={windowResults}
+                    selectedDate={selectedDate}
+                    selectedSession={selectedSession}
+                    settings={settings}
+                  />
+                </>
               )}
 
               {activeModule === 'exposure' && (
@@ -874,6 +925,20 @@ export default function App() {
           updateSettings({ languageMode: next });
         }}
       />
+
+      {/* Anti-Fraud Invoice QR Security Verification Modal */}
+      {qrVerifyOpen && (
+        <Suspense fallback={null}>
+          <QrVerifyModal
+            isOpen={qrVerifyOpen}
+            onClose={() => setQrVerifyOpen(false)}
+            orders={orders}
+            exchangeRate={settings.exchangeRateKHRPerUSD}
+            languageMode={lang}
+            onOpenOrderInvoice={(order) => setInvoiceOrder(order)}
+          />
+        </Suspense>
+      )}
 
       {/* Invoice / Thermal Receipt Modal */}
       {invoiceOrder && (
