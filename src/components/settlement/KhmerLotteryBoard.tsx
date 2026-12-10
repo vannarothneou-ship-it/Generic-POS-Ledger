@@ -76,8 +76,12 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
               >
                 {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
               </div>
-              <div className="lottery-digits mt-1 text-[13px] font-bold leading-none text-[#0f172a]">
-                {cfg.windowTimeLabel} · {dateLabel}
+              <div className="lottery-digits mt-1 text-[14px] font-bold leading-none text-[#0f172a]">
+                {(() => {
+                  const p = selectedDate.split('-');
+                  const d = p.length === 3 ? `${p[2]}-${p[1]}-${p[0].slice(-2)}` : dateLabel;
+                  return `${d} ${cfg.windowTimeLabel.replace(/\s+/g, '')}`;
+                })()}
               </div>
             </td>
           </tr>
