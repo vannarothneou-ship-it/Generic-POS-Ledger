@@ -31,11 +31,13 @@ export async function triggerPrint(
   if (preset === 'thermal80') {
     pageStyle.textContent = '@page { size: 80mm auto; margin: 3mm 4mm; }';
   } else if (target === 'slip-4up' || target === 'slip-3up') {
-    pageStyle.textContent = '@page { size: A4 landscape; margin: 4mm; }';
+    pageStyle.textContent =
+      '@page { size: 297mm 210mm landscape; margin: 4mm; } @page slipLandscape { size: 297mm 210mm landscape; margin: 4mm; }';
   } else {
     pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
   }
   document.head.appendChild(pageStyle);
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
 
   // Wait for web fonts (especially Khmer) with a bounded safety timeout
   if (document.fonts && typeof document.fonts.ready?.then === 'function') {

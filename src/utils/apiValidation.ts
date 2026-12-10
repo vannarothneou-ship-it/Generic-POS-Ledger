@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import { ALL_SESSIONS } from '../types/pos.ts';
+
+const sessionIdSchema = z.enum(ALL_SESSIONS as [string, ...string[]]);
 
 export const aiSummaryRequestSchema = z.object({
   lang: z.enum(['EN', 'KM', 'BILINGUAL']).default('KM'),
   selectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  selectedSession: z.enum(['PM_1630', 'EV_1830']).optional(),
+  selectedSession: sessionIdSchema.optional(),
   insights: z
     .object({
       windowDays: z.number().int().min(1).max(365),
@@ -36,7 +39,7 @@ export const aiSummaryRequestSchema = z.object({
 
 export const officialResultsQuerySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  session: z.enum(['PM_1630', 'EV_1830']),
+  session: sessionIdSchema,
   force: z.enum(['0', '1', 'true', 'false']).optional(),
 });
 

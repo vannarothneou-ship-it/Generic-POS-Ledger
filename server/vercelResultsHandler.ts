@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { SessionId } from '../src/types/pos.ts';
+import { SESSION_CONFIGS, type SessionId } from '../src/types/pos.ts';
 import { getOfficialResults } from './officialResultsService.ts';
 
 /**
@@ -38,8 +38,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     sendJson(res, 400, { error: 'Invalid date parameter. Expected YYYY-MM-DD.' });
     return;
   }
-  if (session !== 'PM_1630' && session !== 'EV_1830') {
-    sendJson(res, 400, { error: 'Invalid session parameter. Expected PM_1630 or EV_1830.' });
+  if (!Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, session)) {
+    sendJson(res, 400, { error: 'Invalid session parameter.' });
     return;
   }
 
@@ -51,7 +51,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       drawDate: date,
       session,
       fetchedAt: new Date().toISOString(),
-      sourceLabel: session === 'PM_1630' ? 'XSMN · 4:30 PM' : 'XSMB · 6:30 PM',
+      sourceLabel: SESSION_CONFIGS[session as SessionId]?.sourceName ?? session,
       provider: 'Official Feed API',
       cached: false,
       warning: error instanceof Error ? error.message : 'Unable to reach the results sources.',
