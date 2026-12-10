@@ -633,11 +633,11 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Responsive Auto-Layout Command Bar (Clean 2-row on Mobile/Tablet, Single-row on Desktop xl+) */}
+        {/* Clean Unclipped 2-Row Command Bar across Mobile, Tablet & Desktop */}
         <header className="app-top-bar glass-bar sticky top-0 z-30 px-3 py-2 sm:px-5 sm:py-2.5 no-print">
-          <div className="mx-auto max-w-[1440px] flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
-            {/* Row 1: Left [Menu + Title] & Right [Utility Cluster] */}
-            <div className="flex items-center justify-between gap-2 min-w-0 xl:contents">
+          <div className="mx-auto max-w-[1440px] flex flex-col gap-2">
+            {/* Row 1: Left [Menu + Unclipped Title] & Right [Utility Cluster] */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -663,7 +663,7 @@ export default function App() {
               </div>
 
               {/* Right Utility Cluster (Always accessible on Mobile, Tablet & Desktop) */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 xl:order-3">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {activeModule === 'pos' && (
                   <button
                     type="button"
@@ -739,9 +739,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Row 2 on Mobile/Tablet (Inline center on xl+ Desktop): Session & Date Controls */}
+            {/* Row 2: Dedicated Full-Width Chronological Session & Date Bar (Zero Clipping) */}
             {activeModule !== 'settings' && (
-              <div className="flex items-center border-t border-[var(--border-hairline)]/70 pt-2 xl:border-t-0 xl:pt-0 xl:order-2 min-w-0">
+              <div className="flex items-center border-t border-[var(--border-hairline)]/70 pt-2 min-w-0">
                 <SessionHeaderBar
                   embedded
                   selectedDate={selectedDate}

@@ -7,7 +7,7 @@ import {
   LanguageMode,
   SessionId,
   SESSION_CONFIGS,
-  VN_EXTRA_SESSIONS,
+  VN_ALL_SESSIONS,
 } from '../types/pos';
 import { bi, getCutoffStatus, getTodayISO } from '../utils/formatters';
 
@@ -112,8 +112,8 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   const todayIso = getTodayISO();
   const isToday = selectedDate === todayIso;
   const gameMode = getSessionGameMode(selectedSession);
-  const vnOrderedSessions: SessionId[] = ['PM_1630', 'EV_1830', ...VN_EXTRA_SESSIONS];
-  const visibleSessions: SessionId[] = gameMode === 'VN' ? vnOrderedSessions : KH_NEW_SESSIONS;
+  // Strict chronological order from morning -> night (9:30AM, 10:30AM, ..., 4:30PM, 5:30PM, 6:30PM, 7:15PM, 8:30PM)
+  const visibleSessions: SessionId[] = gameMode === 'VN' ? VN_ALL_SESSIONS : KH_NEW_SESSIONS;
 
   const handleSwitchGameMode = (mode: 'VN' | 'KH') => {
     if (mode === gameMode) return;
@@ -132,7 +132,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           type="button"
           onClick={() => handleSwitchGameMode('VN')}
           aria-pressed={gameMode === 'VN'}
-          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
             gameMode === 'VN'
               ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -144,7 +144,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           type="button"
           onClick={() => handleSwitchGameMode('KH')}
           aria-pressed={gameMode === 'KH'}
-          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
             gameMode === 'KH'
               ? 'bg-[#DC2626] text-white shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -154,15 +154,16 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
         </button>
       </div>
 
-      {/* 2. Smooth Horizontal Swipeable Session Time Pills */}
+      {/* 2. Chronological Swipeable Session Time Pills (Morning -> Night) */}
       <div
         role="group"
         aria-label={bi('Session Time Selector', 'ជ្រើសរើសម៉ោងឆ្នោត', languageMode)}
-        className="inline-flex shrink-0 items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+        className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[3px]"
       >
         {visibleSessions.map((sId) => {
           const sCfg = SESSION_CONFIGS[sId];
           const isSelected = selectedSession === sId;
+          const isPrimaryDraw = sId === 'PM_1630' || sId === 'EV_1830';
           const compactTime = sCfg.windowTimeLabel.replace(' AM', 'AM').replace(' PM', 'PM');
           return (
             <button
@@ -175,15 +176,20 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               }}
               aria-pressed={isSelected}
               title={sCfg.sourceName}
-              className={`apple-btn-press lottery-digits h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
+              className={`apple-btn-press lottery-digits h-[28px] inline-flex items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-bold tabular-nums whitespace-nowrap shrink-0 transition-all ${
                 isSelected
                   ? gameMode === 'KH'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[#DC2626] text-white shadow-sm'
+                    : 'bg-[#0265DC] text-white shadow-sm dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                  : isPrimaryDraw
+                    ? 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/60 hover:text-[var(--text-primary)]'
               }`}
             >
-              {compactTime}
+              {isPrimaryDraw && !isSelected && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0265DC] dark:bg-[#d4b170]" aria-hidden="true" />
+              )}
+              <span>{compactTime}</span>
             </button>
           );
         })}

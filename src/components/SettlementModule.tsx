@@ -620,24 +620,16 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     }
   };
 
-  // Automatically fetch official results when switching date or session if not yet loaded
+  // Automatically fetch fresh official results every time the user switches date or session
   useEffect(() => {
     if (typeof window === 'undefined' || window.location.protocol === 'about:') return;
     const windowKey = getWindowKey(selectedDate, selectedSession);
     if (autoFetchedKeyRef.current === windowKey) return;
-    const hasSavedRegions = Boolean(
-      windowResult?.regions &&
-        Object.values(windowResult.regions).some((col) =>
-          Object.values(col?.tiers ?? {}).some((arr) =>
-            arr?.some((v) => v && v.replace(/\D/g, '').length > 0)
-          )
-        )
-    );
-    if (windowResult?.status === 'CONFIRMED' || hasSavedRegions) {
-      autoFetchedKeyRef.current = windowKey;
+    autoFetchedKeyRef.current = windowKey;
+    const isTodayDraw = selectedDate === new Date().toISOString().slice(0, 10);
+    if (windowResult?.status === 'CONFIRMED' && !isTodayDraw) {
       return;
     }
-    autoFetchedKeyRef.current = windowKey;
     void handleFetchOfficialResults(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, selectedSession]);
@@ -851,12 +843,12 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Toolbar & Status Header */}
-      <section className="ledger-card rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      {/* Streamlined Top Toolbar & Status Header */}
+      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="apple-display km-label text-base font-semibold text-[var(--text-primary)]">
+              <h2 className="apple-display km-label text-[15px] sm:text-base font-bold text-[var(--text-primary)]">
                 {bi('Results & Settle', 'លទ្ធផល និងទូទាត់', lang)}
               </h2>
               <span
@@ -869,66 +861,52 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
                 }`}
               >
                 {isConfirmed
-                  ? bi('Official Verified', 'ផ្លូវការ / បានបញ្ជាក់', lang)
+                  ? bi('Verified', 'បានបញ្ជាក់', lang)
                   : isDraft || hasAnyDigitsEntered
-                    ? bi('Live / Draft Preview', 'កំពុងផ្ទៀងផ្ទាត់', lang)
+                    ? bi('Live / Draft', 'កំពុងផ្ទៀង', lang)
                     : bi('Waiting', 'កំពុងរង់ចាំ', lang)}
               </span>
-
-              <span className="km-label text-[11px] font-medium text-[var(--text-muted)]">
-                · {feedBadgeLabel}
-              </span>
+              {isFetchingOfficial && (
+                <span className="km-label inline-flex items-center gap-1 text-[11px] font-medium text-[#0265DC]">
+                  <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  {bi('Updating…', 'កំពុងទាញ…', lang)}
+                </span>
+              )}
             </div>
-            <p className="mt-1 km-label text-xs text-[var(--text-muted)]">
-              {selectedDate} · {lang === 'KM' ? cfg.kmName : cfg.enName} ({cfg.sourceName})
+            <p className="mt-1 truncate km-label text-xs text-[var(--text-muted)]">
+              <span className="lottery-digits font-semibold text-[var(--text-secondary)]">
+                {selectedDate} · {cfg.windowTimeLabel}
+              </span>
+              {' · '}
+              {feedBadgeLabel}
               {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
-              {windowResult?.sourceLabel ? ` · ${windowResult.sourceLabel}` : ''}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Crisp Single-Row Action Cluster (Zero Orphaned Buttons) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setLiveWatchManual((v) => !v)}
               aria-pressed={isLiveWatching}
+              aria-label={bi('Live Watch', 'តាមដានផ្ទាល់', lang)}
               title={bi(
-                'Auto-check live draw feed every 4 seconds so numbers appear one by one',
-                'ពិនិត្យលទ្ធផលផ្សាយផ្ទាល់រៀងរាល់ ៤ វិនាទី ដើម្បីបង្ហាញលេខម្តងមួយៗ',
+                'Auto-check live draw feed every 4 seconds',
+                'តាមដានផ្សាយផ្ទាល់រៀងរាល់ ៤ វិនាទី',
                 lang
               )}
-              className={`apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-[8px] border px-3 text-xs font-semibold ${
+              className={`apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
                 isLiveWatching
                   ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
                   : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Radio
-                className={`h-3.5 w-3.5 ${isLiveWatching ? 'animate-pulse' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${isLiveWatching ? 'animate-pulse' : ''}`}
                 aria-hidden="true"
               />
-              <span>
-                {isLiveWatching
-                  ? bi('Live Watch: ON (4s)', 'តាមដានផ្ទាល់៖ បើក (៤វិ)', lang)
-                  : bi('Live Watch', 'តាមដានផ្ទាល់', lang)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isFetchingOfficial}
-              onClick={() => void handleFetchOfficialResults(false)}
-              title={bi(
-                'Fetch live official XSMN (4:30 PM) / XSMB (6:30 PM) results',
-                'ទាញលទ្ធផលផ្លូវការពីបណ្តាញ XSMN / XSMB',
-                lang
-              )}
-              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 px-3 text-xs font-semibold disabled:opacity-60"
-            >
-              <DownloadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {isFetchingOfficial
-                  ? bi('Fetching…', 'កំពុងទាញ…', lang)
-                  : bi('Fetch Official Results', 'ទាញលទ្ធផលផ្លូវការ', lang)}
+              <span className="hidden xs:inline sm:inline">
+                {isLiveWatching ? bi('Live ON', 'ផ្ទាល់ (4s)', lang) : bi('Live', 'តាមដាន', lang)}
               </span>
             </button>
 
@@ -936,27 +914,27 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               type="button"
               disabled={isFetchingOfficial}
               onClick={() => void handleFetchOfficialResults(true)}
-              title={bi('Force refresh official results', 'ទាញលទ្ធផលថ្មីឡើងវិញ', lang)}
-              className="apple-btn-press h-9 inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60"
+              title={bi('Refresh live official results', 'ទាញលទ្ធផលផ្លូវការថ្មី', lang)}
+              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2.5 sm:px-3 text-xs font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] disabled:opacity-60"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isFetchingOfficial ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${isFetchingOfficial ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              <span className="sr-only sm:not-sr-only">{bi('Refresh', 'ផ្ទុកឡើងវិញ', lang)}</span>
+              <span>{bi('Refresh', 'ទាញលទ្ធផល', lang)}</span>
             </button>
 
             <button
               type="button"
               disabled={!hasAnyDigitsEntered}
               onClick={handleConfirmAndSettle}
-              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold disabled:bg-[var(--surface-inset)] disabled:text-[var(--text-muted)]"
+              className="apple-btn-primary km-label h-9 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:bg-[var(--surface-inset)] disabled:text-[var(--text-muted)]"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
                 {isConfirmed
-                  ? bi('Update Settlement', 'ធ្វើបច្ចុប្បន្នភាពការទូទាត់', lang)
-                  : bi('Confirm & Settle', 'បញ្ជាក់ និងទូទាត់', lang)}
+                  ? bi('Update', 'ធ្វើបច្ចុប្បន្នភាព', lang)
+                  : bi('Confirm', 'បញ្ជាក់ និងទូទាត់', lang)}
               </span>
             </button>
 
@@ -964,10 +942,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setShowResetConfirm(true)}
-                className="apple-btn-press km-label h-9 inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                title={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
+                aria-label={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
+                className="apple-btn-press h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-rose-600"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{bi('Clear', 'សម្អាត', lang)}</span>
               </button>
             )}
           </div>
