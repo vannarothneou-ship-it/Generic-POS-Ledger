@@ -1,5 +1,5 @@
 import React from 'react';
-import { Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { FileDown, Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
 import {
   BatchTierKey,
   ChannelMatrixMap,
@@ -20,6 +20,7 @@ import {
 } from '../../types/pos';
 import { bi, formatDdMmYyyy, formatTimeShort } from '../../utils/formatters';
 import { EV_SEQUENCE_SLOTS, getPostDerivationHint } from '../../utils/settlementEngine';
+import { isTouchMobileOrTablet, shareOrDownloadA4Pdf } from '../../utils/a4PdfGenerator';
 import { PrintPortal } from '../PrintPortal';
 
 export interface LiveProgressMeta {
@@ -348,7 +349,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     </div>
                   </td>
                   <td
-                    className="lottery-digits font-bold tracking-[0.03em] text-[#0f172a]"
+                    className="lottery-digits whitespace-nowrap font-bold tracking-[0.03em] text-[#0f172a]"
                     style={{ fontSize: postFontSize }}
                   >
                     {code.twoDigit || '••'} - {code.threeDigit || '•••'}
@@ -814,12 +815,43 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           )}
           <button
             type="button"
-            onClick={onPrintSlip3Up}
-            title={bi('Print 4 slips on 1 A4 page', 'បោះពុម្ពក្រដាសលទ្ធផល ៤ សន្លឹកលើក្រដាស A4 មួយ', lang)}
+            onClick={() => {
+              if (isTouchMobileOrTablet()) {
+                void shareOrDownloadA4Pdf({
+                  selectedDate,
+                  selectedSession,
+                  effectivePosts,
+                  regionsForm,
+                  resolvedMainRegionId,
+                  slipBottomPosts,
+                });
+              } else {
+                onPrintSlip3Up();
+              }
+            }}
+            title={bi('Print 4 slips on 1 A4 Landscape page', 'បោះពុម្ពក្រដាសលទ្ធផល ៤ សន្លឹកលើក្រដាស A4 ផ្ដេក', lang)}
             className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{bi('4-Up A4', 'ព្រីន ៤/A4', lang)}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void shareOrDownloadA4Pdf({
+                selectedDate,
+                selectedSession,
+                effectivePosts,
+                regionsForm,
+                resolvedMainRegionId,
+                slipBottomPosts,
+              })
+            }
+            title={bi('Export A4 Landscape PDF (4-Up)', 'ទាញយក PDF A4 ផ្ដេក (៤ សន្លឹក)', lang)}
+            className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+          >
+            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>PDF A4</span>
           </button>
           <button
             type="button"
