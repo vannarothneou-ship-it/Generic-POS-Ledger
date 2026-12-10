@@ -108,6 +108,7 @@ export default function App() {
     handleRecordPayment,
     handleReversePayment,
     handleSaveBuyer,
+    pullRemoteCloudUpdates,
   } = useLedgerWorkspace();
 
   const [activeModule, setActiveModuleRaw] = useState<NavModule>(
@@ -828,8 +829,11 @@ export default function App() {
                   {ledgerAccessUiEnabled && (
                     <LedgerAccessPanel
                       languageMode={lang}
+                      buyers={buyers}
                       orders={orders}
+                      windowResults={windowResults}
                       payments={payments}
+                      onPullCloudUpdates={pullRemoteCloudUpdates}
                     />
                   )}
                   <BuyersSettingsModule

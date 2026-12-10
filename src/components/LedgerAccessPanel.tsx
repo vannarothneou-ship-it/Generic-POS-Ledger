@@ -1,22 +1,37 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Cloud, CloudDownload, CloudUpload, RefreshCw } from 'lucide-react';
 import {
   createMyLedgerEntity,
   listMyLedgerEntities,
-  listMyLedgerSourceReferences,
   type LedgerEntitySummary,
 } from '../services/ledgerEntityAccess.ts';
 import {
+  getActiveCloudEntityId,
+  pushLocalWorkspaceToCloud,
+  setActiveCloudEntityId,
+  type BulkCloudSyncProgress,
+} from '../services/cloudSyncBridge.ts';
+import {
   supabaseBrowserRuntime,
 } from '../services/supabaseBrowser.ts';
+import { SupabasePosRepository } from '../services/supabaseRepository.ts';
 import type { LedgerAuthState } from '../services/ledgerAuth.ts';
-import type { BatchOrder, LanguageMode, LedgerPayment } from '../types/pos.ts';
-import { collectPosSourceInventory } from '../utils/posLedgerSourceInventory.ts';
-import { compareSourceIdentityCoverage, type SourceIdentityCoverage } from '../utils/ledgerSourceCoverage.ts';
+import type {
+  BatchOrder,
+  BuyerProfile,
+  LanguageMode,
+  LedgerPayment,
+  WindowReferenceRecord,
+} from '../types/pos.ts';
+import { emitAppToast } from './ToastHost.tsx';
 
 interface LedgerAccessPanelProps {
   languageMode: LanguageMode;
+  buyers?: BuyerProfile[];
   orders: BatchOrder[];
+  windowResults?: Record<string, WindowReferenceRecord>;
   payments: LedgerPayment[];
+  onPullCloudUpdates?: () => Promise<void>;
 }
 
 const SIGNED_OUT: LedgerAuthState = {
@@ -39,7 +54,14 @@ function bi(en: string, km: string, mode: LanguageMode): string {
   return en;
 }
 
-export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAccessPanelProps) {
+export function LedgerAccessPanel({
+  languageMode,
+  buyers = [],
+  orders,
+  windowResults = {},
+  payments,
+  onPullCloudUpdates,
+}: LedgerAccessPanelProps) {
   const runtime = supabaseBrowserRuntime;
   const configured = runtime.configured;
   const authController = configured ? runtime.authController : null;
@@ -51,17 +73,21 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
   const [password, setPassword] = useState('');
   const [entityName, setEntityName] = useState('');
   const [entities, setEntities] = useState<LedgerEntitySummary[]>([]);
-  const [selectedEntityId, setSelectedEntityId] = useState('');
+  const [selectedEntityId, setSelectedEntityId] = useState(() => getActiveCloudEntityId() ?? '');
   const [loadingEntities, setLoadingEntities] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [pullingCloud, setPullingCloud] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<BulkCloudSyncProgress | null>(null);
+  const [cloudCounts, setCloudCounts] = useState<{
+    orders: number;
+    buyers: number;
+    payments: number;
+    windowResults: number;
+  } | null>(null);
+  const [loadingCounts, setLoadingCounts] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const localInventory = useMemo(() => collectPosSourceInventory({ orders, payments }), [orders, payments]);
-  const [coverage, setCoverage] = useState<{
-    status: 'idle' | 'loading' | 'ready' | 'error';
-    result: SourceIdentityCoverage | null;
-    error: string | null;
-  }>({ status: 'idle', result: null, error: null });
 
   useEffect(() => {
     if (!authController) return;
@@ -74,6 +100,7 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
     if (!entityAccessClient || authState.status !== 'signed_in') {
       setEntities([]);
       setSelectedEntityId('');
+      setActiveCloudEntityId(null);
       return;
     }
     let active = true;
@@ -83,16 +110,19 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
       .then((nextEntities) => {
         if (!active) return;
         setEntities(nextEntities);
-        setSelectedEntityId((current) =>
-          nextEntities.some((entity) => entity.id === current)
+        setSelectedEntityId((current) => {
+          const resolved = nextEntities.some((entity) => entity.id === current)
             ? current
-            : nextEntities[0]?.id ?? ''
-        );
+            : nextEntities[0]?.id ?? '';
+          setActiveCloudEntityId(resolved || null);
+          return resolved;
+        });
       })
       .catch((cause: unknown) => {
         if (!active) return;
         setEntities([]);
         setSelectedEntityId('');
+        setActiveCloudEntityId(null);
         setError(cause instanceof Error ? cause.message : 'Unable to load ledger memberships.');
       })
       .finally(() => {
@@ -103,44 +133,81 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
     };
   }, [entityAccessClient, authState.status, authState.status === 'signed_in' ? authState.user.id : '']);
 
+  const refreshCloudCounts = useCallback(async (entityId: string) => {
+    if (!runtime.configured || !runtime.client || !entityId) return;
+    setLoadingCounts(true);
+    try {
+      const repo = new SupabasePosRepository(runtime.client);
+      const counts = await repo.getEntityCloudCounts(entityId);
+      setCloudCounts(counts);
+    } catch {
+      // Keep previous counts on transient network hiccup
+    } finally {
+      setLoadingCounts(false);
+    }
+  }, [runtime]);
+
   useEffect(() => {
-    const userId = authState.status === 'signed_in' ? authState.user.id : '';
     const selectedEntityIsVerified = entities.some((entity) => entity.id === selectedEntityId);
-    if (!entityAccessClient || !userId || !selectedEntityId || !selectedEntityIsVerified) {
-      setCoverage({ status: 'idle', result: null, error: null });
+    if (!selectedEntityId || !selectedEntityIsVerified || authState.status !== 'signed_in') {
+      setCloudCounts(null);
       return;
     }
+    setActiveCloudEntityId(selectedEntityId);
+    void refreshCloudCounts(selectedEntityId);
+  }, [selectedEntityId, entities, authState.status, orders.length, payments.length, refreshCloudCounts]);
 
-    let active = true;
-    setCoverage({ status: 'loading', result: null, error: null });
-    void listMyLedgerSourceReferences(entityAccessClient, selectedEntityId)
-      .then((ledgerSources) => {
-        if (!active) return;
-        setCoverage({
-          status: 'ready',
-          result: compareSourceIdentityCoverage(localInventory.references, ledgerSources),
-          error: null,
-        });
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setCoverage({
-          status: 'error',
-          result: null,
-          error: cause instanceof Error ? cause.message : 'Unable to load ledger source coverage.',
-        });
-      });
-    return () => {
-      active = false;
-    };
-  }, [
-    entityAccessClient,
-    authState.status,
-    authState.status === 'signed_in' ? authState.user.id : '',
-    entities,
-    selectedEntityId,
-    localInventory,
-  ]);
+  const handleSyncAllToCloud = async () => {
+    if (!runtime.configured || !runtime.client || !selectedEntityId || syncingAll) return;
+    setSyncingAll(true);
+    setError(null);
+    setMessage(null);
+    setSyncProgress({ phase: 'buyers', completed: 0, total: orders.length + buyers.length });
+    try {
+      const summary = await pushLocalWorkspaceToCloud(
+        runtime.client,
+        selectedEntityId,
+        { buyers, orders, windowResults, payments },
+        setSyncProgress
+      );
+      await refreshCloudCounts(selectedEntityId);
+      const msg = bi(
+        `Cloud sync complete: ${summary.ordersSynced} tickets uploaded (${summary.skippedOrders} already in cloud), ${summary.buyersSynced} customers, ${summary.resultsSynced} draw results.`,
+        `បញ្ជូនទៅ Cloud រួចរាល់៖ សំបុត្រថ្មី ${summary.ordersSynced} (មានស្រាប់ ${summary.skippedOrders}) · អតិថិជន ${summary.buyersSynced} · លទ្ធផល ${summary.resultsSynced}។`,
+        languageMode
+      );
+      setMessage(msg);
+      emitAppToast(bi('Synced all data to Cloud', 'បានបញ្ជូនទិន្នន័យទាំងអស់ទៅ Cloud', languageMode), 'success');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to sync local data to cloud.');
+    } finally {
+      setSyncingAll(false);
+      setSyncProgress(null);
+    }
+  };
+
+  const handlePullFromCloud = async () => {
+    if (!onPullCloudUpdates || !selectedEntityId || pullingCloud) return;
+    setPullingCloud(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await onPullCloudUpdates();
+      await refreshCloudCounts(selectedEntityId);
+      setMessage(
+        bi(
+          'Pulled latest tickets, customers, and draw results from Cloud.',
+          'បានទាញសំបុត្រ អតិថិជន និងលទ្ធផលថ្មីបំផុតពី Cloud រួចរាល់។',
+          languageMode
+        )
+      );
+      emitAppToast(bi('Pulled latest Cloud data', 'បានទាញទិន្នន័យថ្មីពី Cloud', languageMode), 'success');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to pull cloud updates.');
+    } finally {
+      setPullingCloud(false);
+    }
+  };
 
   if (!configured) {
     return (
@@ -218,7 +285,11 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
             {bi('Ledger account', 'គណនីសៀវភៅបញ្ជី', languageMode)}
           </h2>
           <p className="mt-1 text-xs text-[#6b7280] dark:text-[#7D8590]">
-            {bi('Optional cloud ledger access. This does not move or post local POS transactions.', 'ការចូលប្រើ Ledger លើ Cloud ជាជម្រើស។ វាមិនផ្ទេរ ឬបញ្ចូលប្រតិបត្តិការ POS ក្នុងម៉ាស៊ីនទេ។', languageMode)}
+            {bi(
+              'Multi-device Cloud Sync via Supabase. New tickets, edits, payments, and results sync automatically.',
+              'ភ្ជាប់ Cloud Sync ឆ្លងឧបករណ៍តាម Supabase។ សំបុត្រថ្មី ការកែប្រែ និងការទូទាត់នឹងសមកាលកម្មដោយស្វ័យប្រវត្តិ។',
+              languageMode
+            )}
           </p>
         </div>
         <span className={`km-label status-badge ${authState.status === 'signed_in' ? 'status-badge--success' : ''}`}>
@@ -329,46 +400,105 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
               </span>
             </form>
           </div>
-          {selectedEntityId && coverage.status !== 'idle' && (
-            <section className="rounded-[5px] border border-[#dce1e8] bg-[#fafbfc] p-3 dark:border-[#262B36] dark:bg-[#1E232D]" aria-labelledby="ledger-coverage-title">
+          {selectedEntityId && (
+            <section
+              className="rounded-xl border border-[#dce1e8] bg-[#fafbfc] p-3.5 dark:border-[#262B36] dark:bg-[#1E232D] space-y-3"
+              aria-labelledby="ledger-coverage-title"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 id="ledger-coverage-title" className="text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                  {bi('POS ↔ ledger source coverage', 'ការផ្គូផ្គងប្រភព POS ↔ Ledger', languageMode)}
-                </h3>
-                <span className="km-label text-[10px] font-medium text-[#6b7280] dark:text-[#7D8590]">
-                  {bi('Read only', 'អានតែប៉ុណ្ណោះ', languageMode)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <Cloud className="h-4 w-4 text-[#0265DC]" aria-hidden="true" />
+                  <h3 id="ledger-coverage-title" className="km-label text-xs font-bold text-[#111827] dark:text-[#F3F4F6]">
+                    {bi('Live Cloud POS Sync', 'សមកាលកម្មទិន្នន័យ POS ↔ Cloud ផ្ទាល់', languageMode)}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="km-label inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {bi('Auto-Sync ON', 'បើកសមកាលកម្មស្វ័យប្រវត្តិ', languageMode)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={loadingCounts}
+                    onClick={() => void refreshCloudCounts(selectedEntityId)}
+                    title={bi('Refresh cloud counts', 'ផ្ទុកចំនួនលើ Cloud ឡើងវិញ', languageMode)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] text-[#6b7280] hover:text-[#0265DC]"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingCounts ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
               </div>
-              {coverage.status === 'loading' && (
-                <p role="status" className="km-label mt-2 text-xs text-[#6b7280] dark:text-[#7D8590]">
-                  {bi('Checking source identities…', 'កំពុងពិនិត្យអត្តសញ្ញាណប្រភព…', languageMode)}
-                </p>
-              )}
-              {coverage.status === 'error' && (
-                <p role="alert" className="mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">{coverage.error}</p>
-              )}
-              {coverage.status === 'ready' && coverage.result && (
-                <>
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Local records', 'កំណត់ត្រាក្នុងម៉ាស៊ីន', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{localInventory.orderCount + localInventory.paymentCount}</div></div>
-                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Missing in ledger', 'មិនទាន់មានក្នុង Ledger', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#875a13] dark:text-[#fbbf24]">{coverage.result.missingInLedger.length}</div></div>
-                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Orphaned in ledger', 'លើសក្នុង Ledger', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.orphanedInLedger.length}</div></div>
-                    <div><div className="km-label text-[10px] text-[#6b7280] dark:text-[#7D8590]">{bi('Duplicate local IDs', 'លេខកូដស្ទួនក្នុងម៉ាស៊ីន', languageMode)}</div><div className="text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F3F4F6]">{coverage.result.duplicateLocalSources.length}</div></div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-lg border border-[#e5e9f0] dark:border-[#262B36] bg-white dark:bg-[#161920] p-2.5">
+                  <div className="km-label text-[10.5px] text-[#6b7280] dark:text-[#7D8590]">
+                    {bi('Local Tickets', 'សំបុត្រក្នុងម៉ាស៊ីន', languageMode)}
                   </div>
-                  {localInventory.invalidRecords.length > 0 && (
-                    <p className="km-label mt-2 text-xs text-[#9c3434] dark:text-[#fca5a5]">
-                      {localInventory.invalidRecords.length} {bi('local records have missing or invalid IDs.', 'កំណត់ត្រាក្នុងម៉ាស៊ីនមានលេខកូដខ្វះ ឬមិនត្រឹមត្រូវ។', languageMode)}
-                    </p>
-                  )}
-                  <p className="km-label mt-2 text-[10px] leading-relaxed text-[#6b7280] dark:text-[#7D8590]">
-                    {bi(
-                      'Identity coverage only—not balance reconciliation or proof of correct accounting. Missing identities are not auto-posted. No amounts or account mappings are read.',
-                      'សម្រាប់ផ្ទៀងផ្ទាត់អត្តសញ្ញាណប្រភពប៉ុណ្ណោះ—មិនមែនជាការផ្សះផ្សាសមតុល្យទេ។ កំណត់ត្រាដែលខ្វះមិនត្រូវបានបញ្ជូនដោយស្វ័យប្រវត្តិឡើយ។',
-                      languageMode
-                    )}
-                  </p>
-                </>
-              )}
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#111827] dark:text-[#F3F4F6]">
+                    {orders.length}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#e5e9f0] dark:border-[#262B36] bg-white dark:bg-[#161920] p-2.5">
+                  <div className="km-label text-[10.5px] text-[#6b7280] dark:text-[#7D8590]">
+                    {bi('Synced in Cloud', 'សំបុត្រលើ Cloud', languageMode)}
+                  </div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#0265DC] dark:text-blue-300">
+                    {cloudCounts ? cloudCounts.orders : '—'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#e5e9f0] dark:border-[#262B36] bg-white dark:bg-[#161920] p-2.5">
+                  <div className="km-label text-[10.5px] text-[#6b7280] dark:text-[#7D8590]">
+                    {bi('Cloud Customers', 'អតិថិជនលើ Cloud', languageMode)}
+                  </div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#111827] dark:text-[#F3F4F6]">
+                    {cloudCounts ? cloudCounts.buyers : '—'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#e5e9f0] dark:border-[#262B36] bg-white dark:bg-[#161920] p-2.5">
+                  <div className="km-label text-[10.5px] text-[#6b7280] dark:text-[#7D8590]">
+                    {bi('Cloud Draw Results', 'លទ្ធផលលើ Cloud', languageMode)}
+                  </div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#111827] dark:text-[#F3F4F6]">
+                    {cloudCounts ? cloudCounts.windowResults : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncingAll || pullingCloud}
+                  onClick={() => void handleSyncAllToCloud()}
+                  className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold disabled:opacity-60"
+                >
+                  <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {syncingAll && syncProgress
+                      ? bi(
+                          `Syncing… ${syncProgress.completed}/${syncProgress.total}`,
+                          `កំពុងបញ្ជូន… ${syncProgress.completed}/${syncProgress.total}`,
+                          languageMode
+                        )
+                      : bi('Sync All Local Data to Cloud', 'បញ្ជូនទិន្នន័យទាំងអស់ទៅ Cloud', languageMode)}
+                  </span>
+                </button>
+
+                {onPullCloudUpdates && (
+                  <button
+                    type="button"
+                    disabled={syncingAll || pullingCloud}
+                    onClick={() => void handlePullFromCloud()}
+                    className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3.5 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] hover:border-[#0265DC] disabled:opacity-60"
+                  >
+                    <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {pullingCloud
+                        ? bi('Pulling…', 'កំពុងទាញ…', languageMode)
+                        : bi('Pull from Cloud', 'ទាញទិន្នន័យពី Cloud', languageMode)}
+                    </span>
+                  </button>
+                )}
+              </div>
             </section>
           )}
           {loadingEntities && (
@@ -377,8 +507,14 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
             </p>
           )}
           {entities.length > 0 && selectedEntityId && (
-            <p className="km-label text-[11px] text-[#176b4a] dark:text-[#6ee7b7]">
-              {bi('Selected', 'បានជ្រើស', languageMode)}: {entities.find((entity) => entity.id === selectedEntityId)?.name ?? '—'} · {bi('selection only; POS records are not linked to this entity.', 'ការជ្រើសសម្រាប់មើលប៉ុណ្ណោះ; ទិន្នន័យ POS មិនត្រូវបានភ្ជាប់ទេ។', languageMode)}
+            <p className="km-label text-[11px] font-medium text-[#176b4a] dark:text-[#6ee7b7]">
+              {bi('Connected', 'ភ្ជាប់រួច', languageMode)}:{' '}
+              <strong>{entities.find((entity) => entity.id === selectedEntityId)?.name ?? '—'}</strong> ·{' '}
+              {bi(
+                'Every new ticket, edit, void, payment, and draw result now syncs automatically.',
+                'រាល់សំបុត្រថ្មី ការកែប្រែ ការលុប ការទូទាត់ និងលទ្ធផល នឹងបញ្ជូនទៅ Cloud ដោយស្វ័យប្រវត្តិ។',
+                languageMode
+              )}
             </p>
           )}
         </div>
@@ -388,8 +524,8 @@ export function LedgerAccessPanel({ languageMode, orders, payments }: LedgerAcce
       {message && <p role="status" className="mt-3 rounded-[5px] border border-[#b8d8c7] bg-[#e8f3ee] px-3 py-2 text-xs text-[#176b4a] dark:border-[rgba(52,211,153,0.42)] dark:bg-[rgba(52,211,153,0.12)] dark:text-[#6ee7b7]">{message}</p>}
       <p className="km-label mt-3 text-[11px] text-[#6b7280] dark:text-[#7D8590]">
         {bi(
-          'Cloud entity access is separate from the local POS workspace. Account mapping, posting, and transaction migration remain disabled pending approval.',
-          'ការចូលប្រើអង្គភាពលើ Cloud ដាច់ដោយឡែកពីទិន្នន័យ POS ក្នុងម៉ាស៊ីន។',
+          'Offline-first: if Wi-Fi drops, your POS keeps working locally and replays pending changes when reconnected.',
+          'ដំណើរការបានទោះគ្មានអ៊ីនធឺណិត៖ ទិន្នន័យត្រូវរក្សាទុកក្នុងម៉ាស៊ីន និងបញ្ជូនទៅ Cloud ដោយស្វ័យប្រវត្តិពេលមានអ៊ីនធឺណិតវិញ។',
           languageMode
         )}
       </p>
