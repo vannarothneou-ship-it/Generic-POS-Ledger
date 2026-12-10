@@ -1,4 +1,9 @@
-import type { SessionId } from '../src/types/pos.ts';
+import {
+  isKhmerSession,
+  SESSION_CONFIGS,
+  type SessionId,
+  type WindowReferenceRecord,
+} from '../src/types/pos.ts';
 import {
   getExpectedStationCount,
   parseOfficialHtmlTables,
@@ -7,7 +12,7 @@ import {
   type OfficialFeedParseResult,
   type OfficialResultsApiResponse,
 } from '../src/utils/officialResultsParser.ts';
-import { getCycleTierSchema } from '../src/utils/settlementEngine.ts';
+import { createEmptyChannelMatrixMap, getCycleTierSchema } from '../src/utils/settlementEngine.ts';
 import { isLiveDrawWindow } from '../src/utils/drawSchedule.ts';
 
 const LIVE_JSON_TIMEOUT_MS = 3500;
@@ -26,7 +31,64 @@ export const ALLOWED_FEED_HOSTS = new Set([
   'www.xosodaiphat.com',
   'xskt.com.vn',
   'www.xskt.com.vn',
+  'khmerlottery.cc',
+  'www.khmerlottery.cc',
 ]);
+
+const KH_SESSION_TIME_MATCH: Partial<Record<SessionId, string>> = {
+  KH_OLD_0835: '08:45 AM',
+  KH_NEW_0845: '08:45 AM',
+  KH_OLD_1035: '10:35 AM',
+  KH_NEW_1035: '10:35 AM',
+  KH_OLD_1300: '01:00 PM',
+  KH_NEW_1300: '01:00 PM',
+  KH_OLD_1545: '03:45 PM',
+  KH_NEW_1545: '03:45 PM',
+  KH_OLD_1800: '06:00 PM',
+  KH_NEW_1800: '06:00 PM',
+  KH_OLD_1945: '07:45 PM',
+  KH_NEW_1945: '07:45 PM',
+};
+
+function parseKhmerLotteryHtml(
+  html: string,
+  date: string,
+  session: SessionId,
+  fetchedAt: string
+): WindowReferenceRecord | null {
+  const targetTime = KH_SESSION_TIME_MATCH[session];
+  if (!targetTime) return null;
+  const rowRe =
+    /<tr[^>]*>\s*<td[^>]*>([^<]+)<\/td>\s*<td[^>]*>(\d{5})<\/td>\s*<td[^>]*>(\d{5})<\/td>\s*<td[^>]*>(\d{5})<\/td>\s*<td[^>]*>(\d{5})<\/td>\s*<\/tr>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = rowRe.exec(html)) !== null) {
+    const rowTime = match[1].trim().toUpperCase().replace(/\s+/g, ' ');
+    if (rowTime !== targetTime) continue;
+    const [, , a5, b5, c5, d5] = match;
+    const posts = createEmptyChannelMatrixMap();
+    posts.A = { twoDigit: a5.slice(0, 2), threeDigit: a5.slice(2, 5) };
+    posts.B = { twoDigit: b5.slice(0, 2), threeDigit: b5.slice(2, 5) };
+    posts.C = { twoDigit: c5.slice(0, 2), threeDigit: c5.slice(2, 5) };
+    posts.D = { twoDigit: d5.slice(0, 2), threeDigit: d5.slice(2, 5) };
+    return {
+      key: `${date}_${session}`,
+      date,
+      session,
+      status: 'DRAFT',
+      posts,
+      postOverrides: { A: posts.A, B: posts.B, C: posts.C, D: posts.D },
+      sourceLabel: `khmerlottery.cc · ${targetTime}`,
+      fetchedAt,
+      officialSourceMeta: {
+        provider: 'Khmer Lottery Official (khmerlottery.cc)',
+        feedStatus: 'LIVE',
+        cached: false,
+        regionLabel: SESSION_CONFIGS[session].sourceName,
+      },
+    };
+  }
+  return null;
+}
 
 export type FetchText = (url: string) => Promise<string>;
 
@@ -243,6 +305,75 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
     opts.fetchText ?? ((url) => fetchTextWithTimeout(url, FALLBACK_TIMEOUT_MS));
 
   const fetchedAt = now.toISOString();
+
+  // 1. Live Khmer Lottery Official Fetch (khmerlottery.cc)
+  if (isKhmerSession(session)) {
+    const cfg = SESSION_CONFIGS[session];
+    try {
+      const html = await fallbackFetcher(
+        `https://khmerlottery.cc/api/render_results.php?date=${encodeURIComponent(date)}`
+      );
+      const record = parseKhmerLotteryHtml(html, date, session, fetchedAt);
+      if (record) {
+        const payload: OfficialResultsApiResponse = {
+          status: 'LIVE',
+          drawDate: date,
+          session,
+          fetchedAt,
+          sourceLabel: record.sourceLabel ?? cfg.sourceName,
+          provider: 'Khmer Lottery Official (khmerlottery.cc)',
+          cached: false,
+          record,
+          sourcesTried: [{ provider: 'khmerlottery.cc', outcome: 'parsed A-D live' }],
+        };
+        cache.set(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
+        return payload;
+      }
+      const waitingPayload: OfficialResultsApiResponse = {
+        status: 'UNAVAILABLE',
+        drawDate: date,
+        session,
+        fetchedAt,
+        sourceLabel: cfg.sourceName,
+        provider: 'Khmer Lottery Official (khmerlottery.cc)',
+        cached: false,
+        warning: `No published draw yet for ${cfg.windowTimeLabel} on ${date}. Enter numbers manually or tap Sample.`,
+        sourcesTried: [{ provider: 'khmerlottery.cc', outcome: `no ${cfg.windowTimeLabel} row yet` }],
+      };
+      cache.set(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: waitingPayload });
+      return waitingPayload;
+    } catch (err) {
+      return {
+        status: 'UNAVAILABLE',
+        drawDate: date,
+        session,
+        fetchedAt,
+        sourceLabel: cfg.sourceName,
+        provider: 'Khmer Lottery Official (khmerlottery.cc)',
+        cached: false,
+        warning:
+          err instanceof Error
+            ? `Khmer feed temporarily unavailable (${err.message}). Enter A–D manually.`
+            : 'Khmer feed temporarily unavailable. Enter A–D manually.',
+      };
+    }
+  }
+
+  // 2. Regional Extra VN Sessions (Thinhnam 10:30/2:30, VN 11:30/1:14, Phía Đông 7:15/8:30)
+  // These are regional private draws not published on Vietnamese state XSMN/XSMB feeds.
+  if (session !== 'PM_1630' && session !== 'EV_1830') {
+    const cfg = SESSION_CONFIGS[session];
+    return {
+      status: 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt,
+      sourceLabel: cfg.sourceName,
+      provider: 'Manual Regional Entry',
+      cached: false,
+      warning: `${cfg.sourceName} is a regional draw not published on state XSMN/XSMB feeds. Enter numbers directly or use Paste S1.`,
+    };
+  }
   const sourcesTried: Array<{ provider: string; outcome: string }> = [];
   let best: CandidateHit | null = null;
 

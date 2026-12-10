@@ -1019,6 +1019,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             onChangePostDigit={handlePostOverrideChange}
             onConfirmAndSettle={handleConfirmAndSettle}
             onResetBoard={() => setShowResetConfirm(true)}
+            onFetchLive={() => void handleFetchOfficialResults(true)}
+            isFetching={isFetchingOfficial}
           />
 
           <SettlementComparisonSection

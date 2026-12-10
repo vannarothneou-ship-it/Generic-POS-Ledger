@@ -386,10 +386,14 @@ html.dark.high-contrast textarea {
   display: none;
 }
 
-/* Print / Export PDF Engine (A4 Report & 80mm Thermal Presets) */
+/* Print / Export PDF Engine (A4 Report, Landscape 4-Up Slip & 80mm Thermal Presets) */
 @page {
-  size: A4 portrait;
-  margin: 12mm;
+  margin: 10mm;
+}
+
+@page slipLandscape {
+  size: 297mm 210mm landscape;
+  margin: 4mm;
 }
 
 @page thermal80 {
@@ -450,9 +454,11 @@ html.dark.high-contrast textarea {
   /* 4-up A4 Landscape single-page full-fill official extracted result slip */
   body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
   body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
+    page: slipLandscape;
     display: block !important;
     position: static !important;
-    width: 100% !important;
+    width: 289mm !important;
+    max-width: 100% !important;
     height: 201mm !important;
     max-height: 201mm !important;
     margin: 0 !important;

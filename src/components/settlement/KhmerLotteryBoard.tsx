@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Clock, Printer, RotateCcw, Sparkles } from 'lucide-react';
+import { CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import {
   ABCD_POSTS,
   ChannelMatrixMap,
@@ -21,6 +21,8 @@ interface KhmerLotteryBoardProps {
   onChangePostDigit: (post: PostId, field: 'twoDigit' | 'threeDigit', raw: string) => void;
   onConfirmAndSettle: () => void;
   onResetBoard: () => void;
+  onFetchLive?: () => void;
+  isFetching?: boolean;
 }
 
 const SAMPLE_KH_RESULTS: Partial<Record<SessionId, Record<'A' | 'B' | 'C' | 'D', [string, string]>>> = {
@@ -47,6 +49,8 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
   onChangePostDigit,
   onConfirmAndSettle,
   onResetBoard,
+  onFetchLive,
+  isFetching = false,
 }) => {
   const cfg = SESSION_CONFIGS[selectedSession];
   const isOld = cfg.khVariant !== 'NEW';
@@ -146,6 +150,21 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onFetchLive && (
+            <button
+              type="button"
+              disabled={isFetching}
+              onClick={onFetchLive}
+              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 px-3 text-xs font-semibold text-[#0265DC] dark:text-blue-300 hover:bg-blue-100/70 disabled:opacity-60"
+            >
+              {isFetching ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <DownloadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{bi('Fetch Live KH', 'ទាញលទ្ធផលខ្មែរផ្ទាល់', lang)}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleLoadSample}
