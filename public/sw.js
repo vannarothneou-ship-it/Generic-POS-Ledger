@@ -1,7 +1,15 @@
 // Lightweight Service Worker for offline POS shell caching.
 // API and Supabase requests stay NetworkOnly so financial data is never served stale.
-const CACHE_NAME = 'pos-ledger-shell-v1';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'pos-ledger-shell-v2';
+const SHELL_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
