@@ -1,6 +1,8 @@
 import {
+  isEveningTemplateSession,
   isKhmerSession,
   SESSION_CONFIGS,
+  sessionHasKOnlyPost,
   type SessionId,
   type WindowReferenceRecord,
 } from '../src/types/pos.ts';
@@ -53,10 +55,6 @@ interface BkhlotteryCandidate {
 }
 
 const BKHLOTTERY_VN_CANDIDATES: Partial<Record<SessionId, BkhlotteryCandidate[]>> = {
-  VN_0830: [
-    { code: 'tc', slot: '08:30 AM', label: 'Thinhnam 8:30 AM (bkhlottery.cc)' },
-    { code: 'mn', slot: '08:30 AM', label: 'MN Lottery 8:30 AM (bkhlottery.cc)' },
-  ],
   VN_0930: [
     { code: 'tc', slot: '09:30 AM', label: 'Thinhnam 9:30 AM (bkhlottery.cc)' },
     { code: 'mn', slot: '09:30 AM', label: 'MN Lottery 9:30 AM (bkhlottery.cc)' },
@@ -69,20 +67,28 @@ const BKHLOTTERY_VN_CANDIDATES: Partial<Record<SessionId, BkhlotteryCandidate[]>
     { code: 'tc', slot: '11:30 AM', label: 'Thinhnam 11:30 AM (bkhlottery.cc)' },
     { code: 'mn', slot: '11:30 AM', label: 'MN Lottery 11:30 AM (bkhlottery.cc)' },
   ],
+  VN_1230: [
+    { code: 'tc', slot: '12:30 PM', label: 'Thinhnam 12:30 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '12:30 PM', label: 'MN Lottery 12:30 PM (bkhlottery.cc)' },
+  ],
   VN_1314: [
-    { code: 'tc', slot: '01:30 PM', label: 'Thinhnam 1:30 PM (bkhlottery.cc)' },
-    { code: 'mn', slot: '01:30 PM', label: 'MN Lottery 1:30 PM (bkhlottery.cc)' },
+    { code: 'tc', slot: '01:30 PM', label: 'VN 1:15 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '01:30 PM', label: 'MN Lottery 1:15 PM (bkhlottery.cc)' },
   ],
   VN_1430: [
     { code: 'tc', slot: '02:30 PM', label: 'Thinhnam 2:30 PM (bkhlottery.cc)' },
     { code: 'mn', slot: '02:30 PM', label: 'MN Lottery 2:30 PM (bkhlottery.cc)' },
   ],
+  VN_1730: [
+    { code: 'tc', slot: '05:30 PM', label: 'Thinhnam 5:30 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '05:30 PM', label: 'MN Lottery 5:30 PM (bkhlottery.cc)' },
+  ],
   VN_1915: [
-    { code: 'tc', slot: '07:30 PM', label: 'Thinhnam 7:30 PM (bkhlottery.cc)' },
-    { code: 'mn', slot: '07:30 PM', label: 'MN Lottery 7:30 PM (bkhlottery.cc)' },
+    { code: 'tc', slot: '07:30 PM', label: 'Phía Đông 7:15 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '07:30 PM', label: 'MN Lottery 7:15 PM (bkhlottery.cc)' },
   ],
   VN_2030: [
-    { code: 'tc', slot: '08:30 PM', label: 'Thinhnam 8:30 PM (bkhlottery.cc)' },
+    { code: 'tc', slot: '08:30 PM', label: 'Phía Đông 8:30 PM (bkhlottery.cc)' },
     { code: 'mn', slot: '08:30 PM', label: 'MN Lottery 8:30 PM (bkhlottery.cc)' },
   ],
   PM_1630: [
@@ -164,8 +170,9 @@ function parseBkhlotteryJson(
     };
   }
 
-  // VN Evening (6:30 PM XSMB via bkhlottery mc)
-  if (session === 'EV_1830') {
+  // VN Evening template sessions (6:30 PM XSMB, 7:15 PM Phía Đông, 8:30 PM Phía Đông):
+  // A = 4x 2D & 3x 3D (A1..A4), B/C/D, NO F/I/N/K/P/O/Z, and 19 Lo (19 -> 1)
+  if (isEveningTemplateSession(session)) {
     const a2List = ['A1', 'A2', 'A3', 'A4']
       .map((k) => cleanDigits(g[k]?.result_2d).slice(-2))
       .filter((v) => v.length === 2);
@@ -191,14 +198,13 @@ function parseBkhlotteryJson(
         parsedCount += (d2 ? 1 : 0) + (d3 ? 1 : 0);
       }
     }
-    const loList: string[] = [];
-    for (let i = 1; i <= 19; i++) {
-      const loRaw = cleanDigits(g[`LO${i}`]?.result_lo) || cleanDigits(g[`LO${i}`]?.result_3d);
-      if (loRaw) {
-        loList.push(loRaw);
-        parsedCount += 1;
-      }
-    }
+    // Map LO1..LO19 directly to sequence 1..19 (EV_SEQUENCE_SLOTS displays 19 -> 1)
+    const loBySeq: string[] = Array.from({ length: 19 }, (_, idx) => {
+      const entry = g[`LO${idx + 1}`];
+      const loRaw = cleanDigits(entry?.result_lo) || cleanDigits(entry?.result_3d);
+      if (loRaw) parsedCount += 1;
+      return loRaw;
+    });
     if (parsedCount === 0) return null;
     const bCombined = posts.B.threeDigit && posts.B.twoDigit ? `${posts.B.threeDigit}${posts.B.twoDigit}`.slice(-5) : '';
     const cCombined = posts.C.threeDigit && posts.C.twoDigit ? `${posts.C.threeDigit}${posts.C.twoDigit}`.slice(-5) : '';
@@ -206,14 +212,15 @@ function parseBkhlotteryJson(
     const regions: WindowReferenceRecord['regions'] = {
       S1: {
         id: 'S1',
-        name: 'XSMB · S1 (6:30 PM)',
+        name: `${SESSION_CONFIGS[session].sourceName} · S1`,
         tiers: {
           primary: [bCombined],
-          tier1: [cCombined],
-          tier2: [dCombined, loList[0] ?? ''],
-          tier3: loList.slice(1, 7),
-          tier4: loList.slice(7, 11),
-          tier5: loList.slice(11, 17),
+          // EV_SEQUENCE_SLOTS: seq 19 = tier1[0], 18..17 = tier2[0..1], 16..11 = tier3[0..5], 10..7 = tier4[0..3], 6..1 = tier5[0..5]
+          tier1: [loBySeq[18] || cCombined],
+          tier2: [loBySeq[17] || dCombined, loBySeq[16] || ''],
+          tier3: [loBySeq[15], loBySeq[14], loBySeq[13], loBySeq[12], loBySeq[11], loBySeq[10]],
+          tier4: [loBySeq[9], loBySeq[8], loBySeq[7], loBySeq[6]],
+          tier5: [loBySeq[5], loBySeq[4], loBySeq[3], loBySeq[2], loBySeq[1], loBySeq[0]],
           tier6: a3List.slice(0, 3),
           tier7: a2List.slice(0, 4),
         },
@@ -236,14 +243,19 @@ function parseBkhlotteryJson(
           provider: candidate.label,
           feedStatus: 'LIVE',
           cached: false,
-          regionLabel: 'XSMB · 6:30 PM',
+          regionLabel: SESSION_CONFIGS[session].sourceName,
         },
       },
     };
   }
 
-  // VN Daytime / Extra sessions (A, B, C, D, F, I, N, K, P, O, Z + LO1..LO15)
-  const vnPostKeys = ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'] as const;
+  // VN Daytime / Extra sessions
+  // 10:30, 11:30, 1:15, 2:30 have A-N + K ONLY (no P, O, Z).
+  // 9:30, 12:30, 5:30 (and 4:30 fallback) have full A-N + K, P, O, Z.
+  const kOnly = sessionHasKOnlyPost(session);
+  const vnPostKeys = kOnly
+    ? (['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K'] as const)
+    : (['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'] as const);
   for (const p of vnPostKeys) {
     const entry = g[p];
     const d2 = cleanDigits(entry?.result_2d).slice(-2);
@@ -254,8 +266,9 @@ function parseBkhlotteryJson(
       parsedCount += (d2 ? 1 : 0) + (d3 ? 1 : 0);
     }
   }
+  const maxLo = session === 'VN_1314' ? 12 : 15;
   const loList: string[] = [];
-  for (let i = 1; i <= 15; i++) {
+  for (let i = 1; i <= maxLo; i++) {
     const loRaw = cleanDigits(g[`LO${i}`]?.result_lo) || cleanDigits(g[`LO${i}`]?.result_3d);
     if (loRaw) {
       loList.push(loRaw);
@@ -264,21 +277,20 @@ function parseBkhlotteryJson(
   }
   if (parsedCount === 0) return null;
 
-  // Ensure O, Z, and P are populated when a feed omits them (e.g. Thinhnam 10:30 AM omits P):
-  // - O = last 2D / full 3D of Post A 3D
-  // - Z = last 2D / last 3D of Lo 1
-  // - P = last 2D / last 3D of Lo 15 (Giải 1)
-  if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
-    posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
-    postOverrides.O = { ...posts.O };
-  }
-  if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
-    posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
-    postOverrides.Z = { ...posts.Z };
-  }
-  if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
-    posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
-    postOverrides.P = { ...posts.P };
+  // For full K/P/O/Z sessions only, derive O, Z, P if omitted by upstream
+  if (!kOnly) {
+    if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
+      posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
+      postOverrides.O = { ...posts.O };
+    }
+    if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
+      posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
+      postOverrides.Z = { ...posts.Z };
+    }
+    if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
+      posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
+      postOverrides.P = { ...posts.P };
+    }
   }
 
   // Populate S1 tiers so the Official Draw Board table renders all Lo + A/B prizes cleanly

@@ -26,17 +26,11 @@ interface KhmerLotteryBoardProps {
 }
 
 const SAMPLE_KH_RESULTS: Partial<Record<SessionId, Record<'A' | 'B' | 'C' | 'D', [string, string]>>> = {
-  KH_OLD_0835: { A: ['35', '927'], B: ['65', '479'], C: ['61', '472'], D: ['73', '009'] },
   KH_NEW_0845: { A: ['52', '181'], B: ['09', '117'], C: ['60', '713'], D: ['56', '865'] },
-  KH_OLD_1035: { A: ['40', '402'], B: ['33', '708'], C: ['29', '073'], D: ['36', '300'] },
-  KH_NEW_1035: { A: ['42', '631'], B: ['91', '474'], C: ['62', '968'], D: ['40', '364'] },
-  KH_OLD_1300: { A: ['21', '144'], B: ['24', '946'], C: ['71', '134'], D: ['42', '107'] },
+  KH_NEW_1035: { A: ['85', '097'], B: ['67', '252'], C: ['51', '752'], D: ['31', '840'] },
   KH_NEW_1300: { A: ['17', '023'], B: ['30', '096'], C: ['07', '307'], D: ['39', '601'] },
-  KH_OLD_1545: { A: ['78', '975'], B: ['18', '134'], C: ['15', '807'], D: ['92', '575'] },
   KH_NEW_1545: { A: ['67', '486'], B: ['68', '699'], C: ['87', '284'], D: ['85', '835'] },
-  KH_OLD_1800: { A: ['65', '349'], B: ['10', '898'], C: ['16', '082'], D: ['87', '697'] },
   KH_NEW_1800: { A: ['92', '919'], B: ['81', '481'], C: ['31', '292'], D: ['05', '566'] },
-  KH_OLD_1945: { A: ['81', '361'], B: ['89', '739'], C: ['99', '074'], D: ['63', '525'] },
   KH_NEW_1945: { A: ['23', '017'], B: ['38', '353'], C: ['16', '080'], D: ['74', '075'] },
 };
 
@@ -57,7 +51,7 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
   const dateLabel = formatDdMmYyyy(selectedDate);
 
   const handleLoadSample = () => {
-    const sample = SAMPLE_KH_RESULTS[selectedSession] ?? SAMPLE_KH_RESULTS.KH_OLD_0835!;
+    const sample = SAMPLE_KH_RESULTS[selectedSession] ?? SAMPLE_KH_RESULTS.KH_NEW_0845!;
     for (const p of ABCD_POSTS) {
       const [d2, d3] = sample[p as 'A' | 'B' | 'C' | 'D'];
       onChangePostDigit(p, 'twoDigit', d2);

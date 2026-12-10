@@ -6,6 +6,7 @@ import {
   ChannelReferenceCodes,
   isDaytimeVnSession,
   isEveningTemplateSession,
+  isSession12Lo,
   LanguageMode,
   PM_STATION_REGIONS,
   POST_LABELS,
@@ -14,6 +15,8 @@ import {
   RegionId,
   SessionId,
   SESSION_CONFIGS,
+  sessionHasKOnlyPost,
+  sessionHasPozPosts,
 } from '../../types/pos';
 import { bi, formatDdMmYyyy, formatTimeShort } from '../../utils/formatters';
 import { EV_SEQUENCE_SLOTS, getPostDerivationHint } from '../../utils/settlementEngine';
@@ -89,14 +92,21 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   recentlyRevealedKeys,
 }) => {
   const isDaytimeVn = isDaytimeVnSession(selectedSession);
-  const [showKpoz, setShowKpoz] = React.useState<boolean>(() => selectedSession !== 'PM_1630');
+  const is12Lo = isSession12Lo(selectedSession);
+  const hasPoz = sessionHasPozPosts(selectedSession);
+  const hasKOnly = sessionHasKOnlyPost(selectedSession);
+  const [showKpoz, setShowKpoz] = React.useState<boolean>(() => hasPoz);
   React.useEffect(() => {
-    setShowKpoz(selectedSession !== 'PM_1630');
-  }, [selectedSession]);
+    setShowKpoz(hasPoz);
+  }, [selectedSession, hasPoz]);
   const slipBottomPosts: PostId[] = isDaytimeVn
-    ? showKpoz
+    ? hasPoz
       ? ['B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z']
-      : ['B', 'C', 'D', 'F', 'I', 'N']
+      : hasKOnly
+        ? ['B', 'C', 'D', 'F', 'I', 'N', 'K']
+        : showKpoz
+          ? ['B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z']
+          : ['B', 'C', 'D', 'F', 'I', 'N']
     : ['B', 'C', 'D'];
   const sessionTimeCompact = SESSION_CONFIGS[selectedSession].windowTimeLabel.replace(/\s+/g, '');
 
@@ -112,7 +122,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   const s4G7 = s4Col?.tiers?.tier7?.[0] ?? '';
 
   const mainTiers = regionsForm[resolvedMainRegionId]?.tiers;
-  const pmNumberedRows = [
+  const allPmNumberedRows = [
     { num: 1, key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '', placeholder: '••••' },
     { num: 2, key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '', placeholder: '••••' },
     { num: 3, key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '', placeholder: '••••' },
@@ -129,51 +139,84 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
     { num: 14, key: 'tier:tier2:0', val: mainTiers?.tier2?.[0] ?? '', placeholder: '•••••' },
     { num: 15, key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '', placeholder: '•••••' },
   ];
+  const pmNumberedRows = is12Lo ? allPmNumberedRows.slice(0, 12) : allPmNumberedRows;
 
-  const pmGroupedRows = [
-    {
-      label: '200N',
-      items: [
-        { key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '' },
-        { key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '' },
-      ],
-      placeholder: '••••',
-    },
-    {
-      label: '500N',
-      items: [
-        { key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '' },
-        { key: 'tier:tier5:0', val: mainTiers?.tier5?.[0] ?? '' },
-      ],
-      placeholder: '••••',
-    },
-    {
-      label: '1,5Tr',
-      items: Array.from({ length: 7 }, (_, i) => ({
-        key: `tier:tier4:${i}`,
-        val: mainTiers?.tier4?.[i] ?? '',
-      })),
-      placeholder: '•••••',
-    },
-    {
-      label: '5Tr',
-      items: [
-        { key: 'tier:tier3:0', val: mainTiers?.tier3?.[0] ?? '' },
-        { key: 'tier:tier3:1', val: mainTiers?.tier3?.[1] ?? '' },
-      ],
-      placeholder: '•••••',
-    },
-    {
-      label: '8Tr',
-      items: [{ key: 'tier:tier2:0', val: mainTiers?.tier2?.[0] ?? '' }],
-      placeholder: '•••••',
-    },
-    {
-      label: '12Tr',
-      items: [{ key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '' }],
-      placeholder: '•••••',
-    },
-  ] as const;
+  const pmGroupedRows = is12Lo
+    ? ([
+        {
+          label: '200N',
+          items: [
+            { key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '' },
+            { key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '' },
+          ],
+          placeholder: '••••',
+        },
+        {
+          label: '500N',
+          items: [
+            { key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '' },
+            { key: 'tier:tier5:0', val: mainTiers?.tier5?.[0] ?? '' },
+          ],
+          placeholder: '••••',
+        },
+        {
+          label: '1,5Tr',
+          items: Array.from({ length: 7 }, (_, i) => ({
+            key: `tier:tier4:${i}`,
+            val: mainTiers?.tier4?.[i] ?? '',
+          })),
+          placeholder: '•••••',
+        },
+        {
+          label: '5Tr',
+          items: [{ key: 'tier:tier3:0', val: mainTiers?.tier3?.[0] ?? '' }],
+          placeholder: '•••••',
+        },
+      ] as const)
+    : ([
+        {
+          label: '200N',
+          items: [
+            { key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '' },
+            { key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '' },
+          ],
+          placeholder: '••••',
+        },
+        {
+          label: '500N',
+          items: [
+            { key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '' },
+            { key: 'tier:tier5:0', val: mainTiers?.tier5?.[0] ?? '' },
+          ],
+          placeholder: '••••',
+        },
+        {
+          label: '1,5Tr',
+          items: Array.from({ length: 7 }, (_, i) => ({
+            key: `tier:tier4:${i}`,
+            val: mainTiers?.tier4?.[i] ?? '',
+          })),
+          placeholder: '•••••',
+        },
+        {
+          label: '5Tr',
+          items: [
+            { key: 'tier:tier3:0', val: mainTiers?.tier3?.[0] ?? '' },
+            { key: 'tier:tier3:1', val: mainTiers?.tier3?.[1] ?? '' },
+          ],
+          placeholder: '•••••',
+        },
+        {
+          label: '8Tr',
+          items: [{ key: 'tier:tier2:0', val: mainTiers?.tier2?.[0] ?? '' }],
+          placeholder: '•••••',
+        },
+        {
+          label: '12Tr',
+          items: [{ key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '' }],
+          placeholder: '•••••',
+        },
+      ] as const);
 
   const getSlipPostSourceLabel = (post: PostId): string | null => {
     if (selectedSession !== 'PM_1630') return null;

@@ -57,29 +57,35 @@ test('VN K/P/O/Z shorthand parsing: KPOZ and ALL11 work on daytime VN, excluded 
   assert.equal(kpoz.error, undefined);
   assert.deepEqual(kpoz.line?.posts, KPOZ_POSTS);
 
-  const all11 = parseSingleOrderLine('11-500 ALL11', PM_POSTS, 'KHR', 4000, 'VN_1030');
+  const all11 = parseSingleOrderLine('11-500 ALL11', PM_POSTS, 'KHR', 4000, 'VN_1230');
   assert.equal(all11.error, undefined);
   assert.deepEqual(all11.line?.posts, VN_EXTENDED_POSTS);
 
+  // 10:30, 11:30, 1:15, 2:30 have K only (NO P, O, Z)
+  assert.equal(isPostAllowedInSession('K', 'VN_1030'), true);
+  assert.equal(isPostAllowedInSession('P', 'VN_1030'), false);
+  assert.equal(isPostAllowedInSession('O', 'VN_1314'), false);
+  assert.equal(isPostAllowedInSession('Z', 'VN_1430'), false);
+
   // Excluded on EV_1830 & Phía Đông 7:15 PM / 8:30 PM
   assert.equal(isPostAllowedInSession('K', 'EV_1830'), false);
+  assert.equal(isPostAllowedInSession('F', 'VN_1915'), false);
   assert.equal(isPostAllowedInSession('O', 'VN_1915'), false);
   assert.equal(isPostAllowedInSession('Z', 'VN_2030'), false);
 });
 
 test('Khmer Lottery sessions: separated under KH mode, A-D only, Lo disabled', () => {
-  assert.equal(getSessionGameMode('KH_OLD_0835'), 'KH');
   assert.equal(getSessionGameMode('KH_NEW_0845'), 'KH');
-  assert.equal(getSessionGameMode('KH_OLD_1945'), 'KH');
+  assert.equal(getSessionGameMode('KH_NEW_1945'), 'KH');
   assert.equal(getSessionGameMode('PM_1630'), 'VN');
 
-  assert.deepEqual(getSessionPosts('KH_OLD_0835'), ABCD_POSTS);
+  assert.deepEqual(getSessionPosts('KH_NEW_0845'), ABCD_POSTS);
   assert.deepEqual(getSessionPosts('KH_NEW_1545'), ABCD_POSTS);
-  assert.equal(isLoAllowedInSession('KH_OLD_0835'), false);
-  assert.equal(isPostAllowedInSession('F', 'KH_OLD_0835'), false);
+  assert.equal(isLoAllowedInSession('KH_NEW_0845'), false);
+  assert.equal(isPostAllowedInSession('F', 'KH_NEW_0845'), false);
   assert.equal(isPostAllowedInSession('K', 'KH_NEW_1300'), false);
 
-  const validKh = parseSingleOrderLine('35-1000 ABCD', ABCD_POSTS, 'KHR', 4000, 'KH_OLD_0835');
+  const validKh = parseSingleOrderLine('35-1000 ABCD', ABCD_POSTS, 'KHR', 4000, 'KH_NEW_0845');
   assert.equal(validKh.error, undefined);
   assert.deepEqual(validKh.line?.posts, ABCD_POSTS);
 });

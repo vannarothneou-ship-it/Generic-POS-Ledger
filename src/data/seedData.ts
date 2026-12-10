@@ -4,14 +4,15 @@ import {
   AppSettings,
   BatchOrder,
   BuyerProfile,
+  isEveningTemplateSession,
   KH_NEW_SESSIONS,
-  KH_OLD_SESSIONS,
   LedgerPayment,
   OrderLine,
   OrderRevision,
   PaymentMode,
   PostId,
   SESSION_CONFIGS,
+  sessionHasPozPosts,
   SessionId,
   VN_EXTRA_SESSIONS,
   WindowReferenceRecord,
@@ -1189,12 +1190,6 @@ export function createSeedDataset(): {
   ];
 
   // Real verified reference overrides from official draws
-  const REAL_KH_OLD_1035_DEC10 = {
-    A: { twoDigit: '14', threeDigit: '831' },
-    B: { twoDigit: '20', threeDigit: '262' },
-    C: { twoDigit: '31', threeDigit: '146' },
-    D: { twoDigit: '18', threeDigit: '663' },
-  };
   const REAL_KH_NEW_1035_DEC10 = {
     A: { twoDigit: '85', threeDigit: '097' },
     B: { twoDigit: '67', threeDigit: '252' },
@@ -1208,10 +1203,14 @@ export function createSeedDataset(): {
     const isTodayDate = dateISO === today;
     const ordersPerSession = isTodayDate || dateISO === offsetDateISO(today, -1) ? 2 : 1;
 
-    // 1. Extra VN Sessions (Thinhnam 10:30, VN 11:30, VN 1:14, Thinhnam 2:30, Phía Đông 7:15, 8:30)
+    // 1. Extra VN Sessions (9:30, 10:30, 11:30, 12:30, 1:15, 2:30, 5:30, 7:15, 8:30)
     VN_EXTRA_SESSIONS.forEach((sess, sIdx) => {
       const cfg = SESSION_CONFIGS[sess];
       const baseKey = `${dateISO}|${sess}`;
+      const isEvStyle = isEveningTemplateSession(sess);
+      const hasPoz = sessionHasPozPosts(sess);
+      const emptySlot = { twoDigit: '', threeDigit: '' };
+
       const pA2 = pickDigits(`${baseKey}|A2`, 2);
       const pA3 = pickDigits(`${baseKey}|A3`, 3);
       const pB2 = pickDigits(`${baseKey}|B2`, 2);
@@ -1237,19 +1236,38 @@ export function createSeedDataset(): {
 
       // Leave today's VN extra windowResult open so live bkhlottery.cc auto-fetch runs cleanly
       if (!isTodayDate) {
-        const postsMap = {
-          A: { twoDigit: pA2, threeDigit: pA3 },
-          B: { twoDigit: pB2, threeDigit: pB3 },
-          C: { twoDigit: pC2, threeDigit: pC3 },
-          D: { twoDigit: pD2, threeDigit: pD3 },
-          F: { twoDigit: pF2, threeDigit: pF3 },
-          I: { twoDigit: pI2, threeDigit: pI3 },
-          N: { twoDigit: pN2, threeDigit: pN3 },
-          K: { twoDigit: pK2, threeDigit: pK3 },
-          P: { twoDigit: pP2, threeDigit: pP3 },
-          O: { twoDigit: pO2, threeDigit: pO3 },
-          Z: { twoDigit: pZ2, threeDigit: pZ3 },
-        };
+        const postsMap = isEvStyle
+          ? {
+              A: {
+                twoDigit: pA2,
+                threeDigit: pA3,
+                twoDigits: [pA2, pickDigits(`${baseKey}|A2b`, 2), pickDigits(`${baseKey}|A2c`, 2), pickDigits(`${baseKey}|A2d`, 2)],
+                threeDigits: [pA3, pickDigits(`${baseKey}|A3b`, 3), pickDigits(`${baseKey}|A3c`, 3)],
+              },
+              B: { twoDigit: pB2, threeDigit: pB3 },
+              C: { twoDigit: pC2, threeDigit: pC3 },
+              D: { twoDigit: pD2, threeDigit: pD3 },
+              F: emptySlot,
+              I: emptySlot,
+              N: emptySlot,
+              K: emptySlot,
+              P: emptySlot,
+              O: emptySlot,
+              Z: emptySlot,
+            }
+          : {
+              A: { twoDigit: pA2, threeDigit: pA3 },
+              B: { twoDigit: pB2, threeDigit: pB3 },
+              C: { twoDigit: pC2, threeDigit: pC3 },
+              D: { twoDigit: pD2, threeDigit: pD3 },
+              F: { twoDigit: pF2, threeDigit: pF3 },
+              I: { twoDigit: pI2, threeDigit: pI3 },
+              N: { twoDigit: pN2, threeDigit: pN3 },
+              K: { twoDigit: pK2, threeDigit: pK3 },
+              P: hasPoz ? { twoDigit: pP2, threeDigit: pP3 } : emptySlot,
+              O: hasPoz ? { twoDigit: pO2, threeDigit: pO3 } : emptySlot,
+              Z: hasPoz ? { twoDigit: pZ2, threeDigit: pZ3 } : emptySlot,
+            };
         windowResults[getWindowKey(dateISO, sess)] = {
           key: getWindowKey(dateISO, sess),
           date: dateISO,
@@ -1271,6 +1289,14 @@ export function createSeedDataset(): {
         const n1 = oi === 0 && (dateIdx + sIdx) % 3 === 0 ? pA2 : pickDigits(`${baseKey}|O${oi}|N1`, 2);
         const n2 = pickDigits(`${baseKey}|O${oi}|N2`, 2);
         const n3 = pickDigits(`${baseKey}|O${oi}|N3`, 3);
+        const secondPosts: PostId[] = isEvStyle
+          ? ABCD_POSTS
+          : ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+        const thirdPosts: PostId[] = isEvStyle
+          ? ['A', 'B']
+          : hasPoz
+            ? ['A', 'B', 'K', 'P']
+            : ['A', 'B', 'K'];
         orders.push(
           buildOrder({
             id: `${sess.replace('VN_', 'VN')}-${tag}-${oi + 1}`,
@@ -1281,54 +1307,42 @@ export function createSeedDataset(): {
             createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
             entries: [
               { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
-              { raw: `${n2} ${stake2d}`, posts: ['A', 'B', 'C', 'D', 'F', 'I', 'N'] },
-              { raw: `${n3}x ${stake3d}`, posts: ['A', 'B', 'K', 'P'] },
+              { raw: `${n2} ${stake2d}`, posts: secondPosts },
+              { raw: `${n3}x ${stake3d}`, posts: thirdPosts },
             ],
           })
         );
       }
     });
 
-    // 2. Khmer Old (ឆ្នោតខ្មែរចាស់) & Khmer New (ឆ្នោតខ្មែរថ្មី) — strictly distinct numbers!
-    const allKhmerSessions: SessionId[] = [...KH_OLD_SESSIONS, ...KH_NEW_SESSIONS];
-    allKhmerSessions.forEach((sess, kIdx) => {
+    // 2. Khmer Lottery (ឆ្នោតខ្មែរ) — live khmerlottery.cc / bkhlottery.cc source
+    KH_NEW_SESSIONS.forEach((sess, kIdx) => {
       const cfg = SESSION_CONFIGS[sess];
-      const isOld = sess.startsWith('KH_OLD_');
-      const salt = isOld ? 'KHMER_OLD_V1' : 'KHMER_NEW_V2';
-      const baseKey = `${salt}|${dateISO}|${sess}`;
+      const baseKey = `KHMER_V2|${dateISO}|${sess}`;
 
       let khA = { twoDigit: pickDigits(`${baseKey}|A2`, 2), threeDigit: pickDigits(`${baseKey}|A3`, 3) };
       let khB = { twoDigit: pickDigits(`${baseKey}|B2`, 2), threeDigit: pickDigits(`${baseKey}|B3`, 3) };
       let khC = { twoDigit: pickDigits(`${baseKey}|C2`, 2), threeDigit: pickDigits(`${baseKey}|C3`, 3) };
       let khD = { twoDigit: pickDigits(`${baseKey}|D2`, 2), threeDigit: pickDigits(`${baseKey}|D3`, 3) };
 
-      if (dateISO === '2026-12-10' && sess === 'KH_OLD_1035') {
-        khA = REAL_KH_OLD_1035_DEC10.A;
-        khB = REAL_KH_OLD_1035_DEC10.B;
-        khC = REAL_KH_OLD_1035_DEC10.C;
-        khD = REAL_KH_OLD_1035_DEC10.D;
-      } else if (dateISO === '2026-12-10' && sess === 'KH_NEW_1035') {
+      if (dateISO === '2026-12-10' && sess === 'KH_NEW_1035') {
         khA = REAL_KH_NEW_1035_DEC10.A;
         khB = REAL_KH_NEW_1035_DEC10.B;
         khC = REAL_KH_NEW_1035_DEC10.C;
         khD = REAL_KH_NEW_1035_DEC10.D;
       }
 
-      // Seed Khmer Old even for today (no live web API), and Khmer New for all non-today dates
-      // (so today's Khmer New auto-fetches live from khmerlottery.cc / bkhlottery.cc)
-      if (isOld || !isTodayDate) {
+      if (!isTodayDate) {
         const emptySlot = { twoDigit: '', threeDigit: '' };
         windowResults[getWindowKey(dateISO, sess)] = {
           key: getWindowKey(dateISO, sess),
           date: dateISO,
           session: sess,
-          status: isTodayDate ? 'DRAFT' : 'CONFIRMED',
-          sourceLabel: isOld
-            ? `Khmer Old · ${cfg.windowTimeLabel}`
-            : isPastDate
-              ? `Settled Archive · ${cfg.sourceName}`
-              : `Sample Schedule · ${cfg.sourceName}`,
-          confirmedAt: isTodayDate ? undefined : `${dateISO}T12:00:00.000Z`,
+          status: 'CONFIRMED',
+          sourceLabel: isPastDate
+            ? `Settled Archive · ${cfg.sourceName}`
+            : `Sample Schedule · ${cfg.sourceName}`,
+          confirmedAt: `${dateISO}T12:00:00.000Z`,
           posts: {
             A: khA,
             B: khB,
@@ -1353,7 +1367,7 @@ export function createSeedDataset(): {
         const n1 = oi === 0 && (dateIdx + kIdx) % 3 === 0 ? khA.twoDigit : pickDigits(`${baseKey}|T${oi}|N1`, 2);
         const n2 = pickDigits(`${baseKey}|T${oi}|N2`, 2);
         const n3 = pickDigits(`${baseKey}|T${oi}|N3`, 3);
-        const shortCode = sess.replace('KH_OLD_', 'KO').replace('KH_NEW_', 'KN');
+        const shortCode = sess.replace('KH_NEW_', 'KH');
         orders.push(
           buildOrder({
             id: `${shortCode}-${tag}-${oi + 1}`,

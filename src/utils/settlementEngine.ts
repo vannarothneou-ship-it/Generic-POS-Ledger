@@ -4,6 +4,7 @@ import {
   isDaytimeVnSession,
   isEveningTemplateSession,
   isKhmerSession,
+  isSession12Lo,
   PM_STATION_REGIONS,
   SESSION_CONFIGS,
 } from '../types/pos.ts';
@@ -230,7 +231,18 @@ export function getEveningSequenceNumber(
   return EV_SEQUENCE_LOOKUP.get(`${tierKey}_${slotIndex}`) ?? null;
 }
 
+export const PM_12LO_CYCLE_TIERS: BatchTierSpec[] = [
+  { key: 'tier8', label: 'G.8', kmLabel: 'រង្វាន់ទី ៨', prizeTag: '100N', digits: 2, count: 1 },
+  { key: 'tier7', label: 'G.7', kmLabel: 'រង្វាន់ទី ៧', prizeTag: '200N', digits: 3, count: 1 },
+  { key: 'tier6', label: 'G.6', kmLabel: 'រង្វាន់ទី ៦', prizeTag: '400N', digits: 4, count: 3 },
+  { key: 'tier5', label: 'G.5', kmLabel: 'រង្វាន់ទី ៥', prizeTag: '1Tr', digits: 5, count: 1 },
+  { key: 'tier4', label: 'G.4', kmLabel: 'រង្វាន់ទី ៤', prizeTag: '3Tr', digits: 5, count: 7 },
+  { key: 'tier3', label: 'G.3', kmLabel: 'រង្វាន់ទី ៣', prizeTag: '10Tr', digits: 5, count: 1 },
+  { key: 'primary', label: 'Special', kmLabel: 'រង្វាន់ពិសេស', prizeTag: '2Tỷ', digits: 6, count: 1 },
+];
+
 export function getCycleTierSchema(session: SessionId): BatchTierSpec[] {
+  if (isSession12Lo(session)) return PM_12LO_CYCLE_TIERS;
   return isDaytimeVnSession(session) ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 

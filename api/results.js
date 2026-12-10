@@ -3,34 +3,31 @@
 // src/types/pos.ts
 var ALL_POSTS = ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"];
 var PM_POSTS = ["A", "B", "C", "D", "F", "I", "N"];
+var VN_WITH_K_POSTS = ["A", "B", "C", "D", "F", "I", "N", "K"];
 var VN_EXTENDED_POSTS = ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"];
 var EV_POSTS = ["A", "B", "C", "D"];
 var VN_ALL_SESSIONS = [
-  "VN_0830",
   "VN_0930",
   "VN_1030",
   "VN_1130",
+  "VN_1230",
   "VN_1314",
   "VN_1430",
   "PM_1630",
+  "VN_1730",
   "EV_1830",
   "VN_1915",
   "VN_2030"
 ];
-var KH_ALL_SESSIONS = [
-  "KH_OLD_0835",
+var KH_NEW_SESSIONS = [
   "KH_NEW_0845",
-  "KH_OLD_1035",
   "KH_NEW_1035",
-  "KH_OLD_1300",
   "KH_NEW_1300",
-  "KH_OLD_1545",
   "KH_NEW_1545",
-  "KH_OLD_1800",
   "KH_NEW_1800",
-  "KH_OLD_1945",
   "KH_NEW_1945"
 ];
+var KH_ALL_SESSIONS = [...KH_NEW_SESSIONS];
 var ALL_SESSIONS = [...VN_ALL_SESSIONS, ...KH_ALL_SESSIONS];
 function isKhmerSession(session) {
   return session.startsWith("KH_");
@@ -41,9 +38,20 @@ function isEveningTemplateSession(session) {
 function isDaytimeVnSession(session) {
   return !isKhmerSession(session) && !isEveningTemplateSession(session);
 }
+function sessionHasPozPosts(session) {
+  return session === "VN_0930" || session === "VN_1230" || session === "VN_1730";
+}
+function sessionHasKOnlyPost(session) {
+  return session === "VN_1030" || session === "VN_1130" || session === "VN_1314" || session === "VN_1430";
+}
+function isSession12Lo(session) {
+  return session === "VN_1314";
+}
 function getSessionPosts(session) {
   if (session === "PM_1630") return PM_POSTS;
-  return isDaytimeVnSession(session) ? VN_EXTENDED_POSTS : EV_POSTS;
+  if (sessionHasPozPosts(session)) return VN_EXTENDED_POSTS;
+  if (sessionHasKOnlyPost(session)) return VN_WITH_K_POSTS;
+  return EV_POSTS;
 }
 var SESSION_CONFIGS = {
   PM_1630: {
@@ -69,18 +77,6 @@ var SESSION_CONFIGS = {
     sourceName: "XSMB \xB7 S1 (6:30 PM)",
     enName: "Evening 6:30 PM (XSMB)",
     kmName: "\u179C\u1782\u17D2\u1782 \u17E6:\u17E3\u17E0 \u179B\u17D2\u1784\u17B6\u1785 (XSMB)"
-  },
-  VN_0830: {
-    id: "VN_0830",
-    gameMode: "VN",
-    codePrefix: "T08",
-    windowTimeLabel: "8:30 AM",
-    cutoffTimeLabel: "8:20 AM",
-    cutoffHour: 8,
-    cutoffMinute: 20,
-    sourceName: "Thinhnam \xB7 8:30 AM",
-    enName: "Thinhnam 8:30 AM",
-    kmName: "Thinhnam \u17E8:\u17E3\u17E0 \u1796\u17D2\u179A\u17B9\u1780"
   },
   VN_0930: {
     id: "VN_0930",
@@ -118,17 +114,29 @@ var SESSION_CONFIGS = {
     enName: "VN 11:30 AM",
     kmName: "VN \u17E1\u17E1:\u17E3\u17E0 \u1790\u17D2\u1784\u17C3\u178F\u17D2\u179A\u1784\u17CB"
   },
+  VN_1230: {
+    id: "VN_1230",
+    gameMode: "VN",
+    codePrefix: "T12",
+    windowTimeLabel: "12:30 PM",
+    cutoffTimeLabel: "12:20 PM",
+    cutoffHour: 12,
+    cutoffMinute: 20,
+    sourceName: "Thinhnam \xB7 12:30 PM",
+    enName: "Thinhnam 12:30 PM",
+    kmName: "Thinhnam \u17E1\u17E2:\u17E3\u17E0 \u1790\u17D2\u1784\u17C3\u178F\u17D2\u179A\u1784\u17CB"
+  },
   VN_1314: {
     id: "VN_1314",
     gameMode: "VN",
     codePrefix: "V13",
-    windowTimeLabel: "1:14 PM",
+    windowTimeLabel: "1:15 PM",
     cutoffTimeLabel: "1:05 PM",
     cutoffHour: 13,
     cutoffMinute: 5,
-    sourceName: "VN \xB7 1:14 PM",
-    enName: "VN 1:14 PM",
-    kmName: "VN \u17E1:\u17E1\u17E4 \u179A\u179F\u17C0\u179B"
+    sourceName: "VN \xB7 1:15 PM",
+    enName: "VN 1:15 PM",
+    kmName: "VN \u17E1:\u17E1\u17E5 \u179A\u179F\u17C0\u179B"
   },
   VN_1430: {
     id: "VN_1430",
@@ -141,6 +149,18 @@ var SESSION_CONFIGS = {
     sourceName: "Thinhnam \xB7 2:30 PM",
     enName: "Thinhnam 2:30 PM",
     kmName: "Thinhnam \u17E2:\u17E3\u17E0 \u179A\u179F\u17C0\u179B"
+  },
+  VN_1730: {
+    id: "VN_1730",
+    gameMode: "VN",
+    codePrefix: "T17",
+    windowTimeLabel: "5:30 PM",
+    cutoffTimeLabel: "5:20 PM",
+    cutoffHour: 17,
+    cutoffMinute: 20,
+    sourceName: "Thinhnam \xB7 5:30 PM",
+    enName: "Thinhnam 5:30 PM",
+    kmName: "Thinhnam \u17E5:\u17E3\u17E0 \u179B\u17D2\u1784\u17B6\u1785"
   },
   VN_1915: {
     id: "VN_1915",
@@ -166,161 +186,83 @@ var SESSION_CONFIGS = {
     enName: "Ph\xEDa \u0110\xF4ng 8:30 PM",
     kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1798\u17C9\u17C4\u1784 \u17E8:\u17E3\u17E0 \u1799\u1794\u17CB"
   },
-  KH_OLD_0835: {
-    id: "KH_OLD_0835",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO1",
-    windowTimeLabel: "8:35 AM",
-    cutoffTimeLabel: "8:30 AM",
-    cutoffHour: 8,
-    cutoffMinute: 30,
-    sourceName: "Khmer Old \xB7 8:35 AM",
-    enName: "Khmer Old 8:35 AM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E8:\u17E3\u17E5"
-  },
   KH_NEW_0845: {
     id: "KH_NEW_0845",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN1",
+    codePrefix: "KH1",
     windowTimeLabel: "8:45 AM",
     cutoffTimeLabel: "8:40 AM",
     cutoffHour: 8,
     cutoffMinute: 40,
-    sourceName: "Khmer New \xB7 8:45 AM",
-    enName: "Khmer New 8:45 AM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E8:\u17E4\u17E5"
-  },
-  KH_OLD_1035: {
-    id: "KH_OLD_1035",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO2",
-    windowTimeLabel: "10:35 AM",
-    cutoffTimeLabel: "10:30 AM",
-    cutoffHour: 10,
-    cutoffMinute: 30,
-    sourceName: "Khmer Old \xB7 10:35 AM",
-    enName: "Khmer Old 10:35 AM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E1\u17E0:\u17E3\u17E5"
+    sourceName: "Khmer Lottery \xB7 8:45 AM",
+    enName: "Khmer Lottery 8:45 AM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E8:\u17E4\u17E5"
   },
   KH_NEW_1035: {
     id: "KH_NEW_1035",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN2",
+    codePrefix: "KH2",
     windowTimeLabel: "10:35 AM",
     cutoffTimeLabel: "10:30 AM",
     cutoffHour: 10,
     cutoffMinute: 30,
-    sourceName: "Khmer New \xB7 10:35 AM",
-    enName: "Khmer New 10:35 AM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E1\u17E0:\u17E3\u17E5"
-  },
-  KH_OLD_1300: {
-    id: "KH_OLD_1300",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO3",
-    windowTimeLabel: "1:00 PM",
-    cutoffTimeLabel: "12:55 PM",
-    cutoffHour: 12,
-    cutoffMinute: 55,
-    sourceName: "Khmer Old \xB7 1:00 PM",
-    enName: "Khmer Old 1:00 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E1:\u17E0\u17E0"
+    sourceName: "Khmer Lottery \xB7 10:35 AM",
+    enName: "Khmer Lottery 10:35 AM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E1\u17E0:\u17E3\u17E5"
   },
   KH_NEW_1300: {
     id: "KH_NEW_1300",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN3",
+    codePrefix: "KH3",
     windowTimeLabel: "1:00 PM",
     cutoffTimeLabel: "12:55 PM",
     cutoffHour: 12,
     cutoffMinute: 55,
-    sourceName: "Khmer New \xB7 1:00 PM",
-    enName: "Khmer New 1:00 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E1:\u17E0\u17E0"
-  },
-  KH_OLD_1545: {
-    id: "KH_OLD_1545",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO4",
-    windowTimeLabel: "3:45 PM",
-    cutoffTimeLabel: "3:40 PM",
-    cutoffHour: 15,
-    cutoffMinute: 40,
-    sourceName: "Khmer Old \xB7 3:45 PM",
-    enName: "Khmer Old 3:45 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E3:\u17E4\u17E5"
+    sourceName: "Khmer Lottery \xB7 1:00 PM",
+    enName: "Khmer Lottery 1:00 PM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E1:\u17E0\u17E0"
   },
   KH_NEW_1545: {
     id: "KH_NEW_1545",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN4",
+    codePrefix: "KH4",
     windowTimeLabel: "3:45 PM",
     cutoffTimeLabel: "3:40 PM",
     cutoffHour: 15,
     cutoffMinute: 40,
-    sourceName: "Khmer New \xB7 3:45 PM",
-    enName: "Khmer New 3:45 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E3:\u17E4\u17E5"
-  },
-  KH_OLD_1800: {
-    id: "KH_OLD_1800",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO5",
-    windowTimeLabel: "6:00 PM",
-    cutoffTimeLabel: "5:55 PM",
-    cutoffHour: 17,
-    cutoffMinute: 55,
-    sourceName: "Khmer Old \xB7 6:00 PM",
-    enName: "Khmer Old 6:00 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E6:\u17E0\u17E0"
+    sourceName: "Khmer Lottery \xB7 3:45 PM",
+    enName: "Khmer Lottery 3:45 PM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E3:\u17E4\u17E5"
   },
   KH_NEW_1800: {
     id: "KH_NEW_1800",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN5",
+    codePrefix: "KH5",
     windowTimeLabel: "6:00 PM",
     cutoffTimeLabel: "5:55 PM",
     cutoffHour: 17,
     cutoffMinute: 55,
-    sourceName: "Khmer New \xB7 6:00 PM",
-    enName: "Khmer New 6:00 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E6:\u17E0\u17E0"
-  },
-  KH_OLD_1945: {
-    id: "KH_OLD_1945",
-    gameMode: "KH",
-    khVariant: "OLD",
-    codePrefix: "KHO6",
-    windowTimeLabel: "7:45 PM",
-    cutoffTimeLabel: "7:40 PM",
-    cutoffHour: 19,
-    cutoffMinute: 40,
-    sourceName: "Khmer Old \xB7 7:45 PM",
-    enName: "Khmer Old 7:45 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1785\u17B6\u179F\u17CB \u17E7:\u17E4\u17E5"
+    sourceName: "Khmer Lottery \xB7 6:00 PM",
+    enName: "Khmer Lottery 6:00 PM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E6:\u17E0\u17E0"
   },
   KH_NEW_1945: {
     id: "KH_NEW_1945",
     gameMode: "KH",
     khVariant: "NEW",
-    codePrefix: "KHN6",
+    codePrefix: "KH6",
     windowTimeLabel: "7:45 PM",
     cutoffTimeLabel: "7:40 PM",
     cutoffHour: 19,
     cutoffMinute: 40,
-    sourceName: "Khmer New \xB7 7:45 PM",
-    enName: "Khmer New 7:45 PM",
-    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A\u1790\u17D2\u1798\u17B8 \u17E7:\u17E4\u17E5"
+    sourceName: "Khmer Lottery \xB7 7:45 PM",
+    enName: "Khmer Lottery 7:45 PM",
+    kmName: "\u1786\u17D2\u1793\u17C4\u178F\u1781\u17D2\u1798\u17C2\u179A \u17E7:\u17E4\u17E5"
   }
 };
 var PM_STATION_REGIONS = ["S1", "S2", "S3", "S4"];
@@ -373,7 +315,17 @@ var EV_SEQUENCE_SLOTS = (() => {
 var EV_SEQUENCE_LOOKUP = new Map(
   EV_SEQUENCE_SLOTS.map((s) => [`${s.tierKey}_${s.slotIndex}`, s.sequenceNumber])
 );
+var PM_12LO_CYCLE_TIERS = [
+  { key: "tier8", label: "G.8", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E8", prizeTag: "100N", digits: 2, count: 1 },
+  { key: "tier7", label: "G.7", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E7", prizeTag: "200N", digits: 3, count: 1 },
+  { key: "tier6", label: "G.6", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E6", prizeTag: "400N", digits: 4, count: 3 },
+  { key: "tier5", label: "G.5", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E5", prizeTag: "1Tr", digits: 5, count: 1 },
+  { key: "tier4", label: "G.4", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E4", prizeTag: "3Tr", digits: 5, count: 7 },
+  { key: "tier3", label: "G.3", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1791\u17B8 \u17E3", prizeTag: "10Tr", digits: 5, count: 1 },
+  { key: "primary", label: "Special", kmLabel: "\u179A\u1784\u17D2\u179C\u17B6\u1793\u17CB\u1796\u17B7\u179F\u17C1\u179F", prizeTag: "2T\u1EF7", digits: 6, count: 1 }
+];
 function getCycleTierSchema(session) {
+  if (isSession12Lo(session)) return PM_12LO_CYCLE_TIERS;
   return isDaytimeVnSession(session) ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 function getDefaultRegionIds(session) {
@@ -1150,23 +1102,20 @@ var OFFSET_MINUTES = 7 * 60;
 var LIVE_WINDOWS = {
   PM_1630: { start: 16 * 60 + 5, end: 17 * 60 + 15 },
   EV_1830: { start: 18 * 60 + 5, end: 19 * 60 + 15 },
+  VN_0930: { start: 9 * 60 + 15, end: 9 * 60 + 50 },
   VN_1030: { start: 10 * 60 + 15, end: 10 * 60 + 50 },
   VN_1130: { start: 11 * 60 + 15, end: 11 * 60 + 50 },
+  VN_1230: { start: 12 * 60 + 15, end: 12 * 60 + 50 },
   VN_1314: { start: 13 * 60 + 0, end: 13 * 60 + 35 },
   VN_1430: { start: 14 * 60 + 15, end: 14 * 60 + 50 },
+  VN_1730: { start: 17 * 60 + 15, end: 17 * 60 + 50 },
   VN_1915: { start: 19 * 60 + 0, end: 19 * 60 + 35 },
   VN_2030: { start: 20 * 60 + 15, end: 20 * 60 + 50 },
-  KH_OLD_0835: { start: 8 * 60 + 25, end: 8 * 60 + 55 },
   KH_NEW_0845: { start: 8 * 60 + 35, end: 9 * 60 + 5 },
-  KH_OLD_1035: { start: 10 * 60 + 25, end: 10 * 60 + 55 },
   KH_NEW_1035: { start: 10 * 60 + 25, end: 10 * 60 + 55 },
-  KH_OLD_1300: { start: 12 * 60 + 50, end: 13 * 60 + 20 },
   KH_NEW_1300: { start: 12 * 60 + 50, end: 13 * 60 + 20 },
-  KH_OLD_1545: { start: 15 * 60 + 35, end: 16 * 60 + 5 },
   KH_NEW_1545: { start: 15 * 60 + 35, end: 16 * 60 + 5 },
-  KH_OLD_1800: { start: 17 * 60 + 50, end: 18 * 60 + 20 },
   KH_NEW_1800: { start: 17 * 60 + 50, end: 18 * 60 + 20 },
-  KH_OLD_1945: { start: 19 * 60 + 35, end: 20 * 60 + 5 },
   KH_NEW_1945: { start: 19 * 60 + 35, end: 20 * 60 + 5 }
 };
 function getPhnomPenhClock(now = /* @__PURE__ */ new Date()) {
@@ -1212,10 +1161,6 @@ var KH_NEW_SESSION_TIME_MATCH = {
   KH_NEW_1945: "07:45 PM"
 };
 var BKHLOTTERY_VN_CANDIDATES = {
-  VN_0830: [
-    { code: "tc", slot: "08:30 AM", label: "Thinhnam 8:30 AM (bkhlottery.cc)" },
-    { code: "mn", slot: "08:30 AM", label: "MN Lottery 8:30 AM (bkhlottery.cc)" }
-  ],
   VN_0930: [
     { code: "tc", slot: "09:30 AM", label: "Thinhnam 9:30 AM (bkhlottery.cc)" },
     { code: "mn", slot: "09:30 AM", label: "MN Lottery 9:30 AM (bkhlottery.cc)" }
@@ -1228,20 +1173,28 @@ var BKHLOTTERY_VN_CANDIDATES = {
     { code: "tc", slot: "11:30 AM", label: "Thinhnam 11:30 AM (bkhlottery.cc)" },
     { code: "mn", slot: "11:30 AM", label: "MN Lottery 11:30 AM (bkhlottery.cc)" }
   ],
+  VN_1230: [
+    { code: "tc", slot: "12:30 PM", label: "Thinhnam 12:30 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "12:30 PM", label: "MN Lottery 12:30 PM (bkhlottery.cc)" }
+  ],
   VN_1314: [
-    { code: "tc", slot: "01:30 PM", label: "Thinhnam 1:30 PM (bkhlottery.cc)" },
-    { code: "mn", slot: "01:30 PM", label: "MN Lottery 1:30 PM (bkhlottery.cc)" }
+    { code: "tc", slot: "01:30 PM", label: "VN 1:15 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "01:30 PM", label: "MN Lottery 1:15 PM (bkhlottery.cc)" }
   ],
   VN_1430: [
     { code: "tc", slot: "02:30 PM", label: "Thinhnam 2:30 PM (bkhlottery.cc)" },
     { code: "mn", slot: "02:30 PM", label: "MN Lottery 2:30 PM (bkhlottery.cc)" }
   ],
+  VN_1730: [
+    { code: "tc", slot: "05:30 PM", label: "Thinhnam 5:30 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "05:30 PM", label: "MN Lottery 5:30 PM (bkhlottery.cc)" }
+  ],
   VN_1915: [
-    { code: "tc", slot: "07:30 PM", label: "Thinhnam 7:30 PM (bkhlottery.cc)" },
-    { code: "mn", slot: "07:30 PM", label: "MN Lottery 7:30 PM (bkhlottery.cc)" }
+    { code: "tc", slot: "07:30 PM", label: "Ph\xEDa \u0110\xF4ng 7:15 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "07:30 PM", label: "MN Lottery 7:15 PM (bkhlottery.cc)" }
   ],
   VN_2030: [
-    { code: "tc", slot: "08:30 PM", label: "Thinhnam 8:30 PM (bkhlottery.cc)" },
+    { code: "tc", slot: "08:30 PM", label: "Ph\xEDa \u0110\xF4ng 8:30 PM (bkhlottery.cc)" },
     { code: "mn", slot: "08:30 PM", label: "MN Lottery 8:30 PM (bkhlottery.cc)" }
   ],
   PM_1630: [
@@ -1300,7 +1253,7 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
       }
     };
   }
-  if (session === "EV_1830") {
+  if (isEveningTemplateSession(session)) {
     const a2List = ["A1", "A2", "A3", "A4"].map((k) => cleanDigits(g[k]?.result_2d).slice(-2)).filter((v) => v.length === 2);
     const a3List = ["A1", "A2", "A3", "A4"].map((k) => cleanDigits(g[k]?.result_3d).slice(-3)).filter((v) => v.length === 3);
     if (a2List.length > 0 || a3List.length > 0) {
@@ -1322,14 +1275,12 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
         parsedCount += (d2 ? 1 : 0) + (d3 ? 1 : 0);
       }
     }
-    const loList2 = [];
-    for (let i = 1; i <= 19; i++) {
-      const loRaw = cleanDigits(g[`LO${i}`]?.result_lo) || cleanDigits(g[`LO${i}`]?.result_3d);
-      if (loRaw) {
-        loList2.push(loRaw);
-        parsedCount += 1;
-      }
-    }
+    const loBySeq = Array.from({ length: 19 }, (_, idx) => {
+      const entry = g[`LO${idx + 1}`];
+      const loRaw = cleanDigits(entry?.result_lo) || cleanDigits(entry?.result_3d);
+      if (loRaw) parsedCount += 1;
+      return loRaw;
+    });
     if (parsedCount === 0) return null;
     const bCombined = posts.B.threeDigit && posts.B.twoDigit ? `${posts.B.threeDigit}${posts.B.twoDigit}`.slice(-5) : "";
     const cCombined = posts.C.threeDigit && posts.C.twoDigit ? `${posts.C.threeDigit}${posts.C.twoDigit}`.slice(-5) : "";
@@ -1337,14 +1288,15 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
     const regions2 = {
       S1: {
         id: "S1",
-        name: "XSMB \xB7 S1 (6:30 PM)",
+        name: `${SESSION_CONFIGS[session].sourceName} \xB7 S1`,
         tiers: {
           primary: [bCombined],
-          tier1: [cCombined],
-          tier2: [dCombined, loList2[0] ?? ""],
-          tier3: loList2.slice(1, 7),
-          tier4: loList2.slice(7, 11),
-          tier5: loList2.slice(11, 17),
+          // EV_SEQUENCE_SLOTS: seq 19 = tier1[0], 18..17 = tier2[0..1], 16..11 = tier3[0..5], 10..7 = tier4[0..3], 6..1 = tier5[0..5]
+          tier1: [loBySeq[18] || cCombined],
+          tier2: [loBySeq[17] || dCombined, loBySeq[16] || ""],
+          tier3: [loBySeq[15], loBySeq[14], loBySeq[13], loBySeq[12], loBySeq[11], loBySeq[10]],
+          tier4: [loBySeq[9], loBySeq[8], loBySeq[7], loBySeq[6]],
+          tier5: [loBySeq[5], loBySeq[4], loBySeq[3], loBySeq[2], loBySeq[1], loBySeq[0]],
           tier6: a3List.slice(0, 3),
           tier7: a2List.slice(0, 4)
         }
@@ -1367,12 +1319,13 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
           provider: candidate.label,
           feedStatus: "LIVE",
           cached: false,
-          regionLabel: "XSMB \xB7 6:30 PM"
+          regionLabel: SESSION_CONFIGS[session].sourceName
         }
       }
     };
   }
-  const vnPostKeys = ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"];
+  const kOnly = sessionHasKOnlyPost(session);
+  const vnPostKeys = kOnly ? ["A", "B", "C", "D", "F", "I", "N", "K"] : ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"];
   for (const p of vnPostKeys) {
     const entry = g[p];
     const d2 = cleanDigits(entry?.result_2d).slice(-2);
@@ -1383,8 +1336,9 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
       parsedCount += (d2 ? 1 : 0) + (d3 ? 1 : 0);
     }
   }
+  const maxLo = session === "VN_1314" ? 12 : 15;
   const loList = [];
-  for (let i = 1; i <= 15; i++) {
+  for (let i = 1; i <= maxLo; i++) {
     const loRaw = cleanDigits(g[`LO${i}`]?.result_lo) || cleanDigits(g[`LO${i}`]?.result_3d);
     if (loRaw) {
       loList.push(loRaw);
@@ -1392,17 +1346,19 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
     }
   }
   if (parsedCount === 0) return null;
-  if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
-    posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
-    postOverrides.O = { ...posts.O };
-  }
-  if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
-    posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
-    postOverrides.Z = { ...posts.Z };
-  }
-  if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
-    posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
-    postOverrides.P = { ...posts.P };
+  if (!kOnly) {
+    if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
+      posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
+      postOverrides.O = { ...posts.O };
+    }
+    if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
+      posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
+      postOverrides.Z = { ...posts.Z };
+    }
+    if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
+      posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
+      postOverrides.P = { ...posts.P };
+    }
   }
   const primaryDigits = posts.B.threeDigit && posts.B.twoDigit ? `0${posts.B.threeDigit}${posts.B.twoDigit}`.slice(-6) : "";
   const regions = {

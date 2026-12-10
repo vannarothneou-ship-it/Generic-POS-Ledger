@@ -4,7 +4,6 @@ import {
   getSessionGameMode,
   isKhmerSession,
   KH_NEW_SESSIONS,
-  KH_OLD_SESSIONS,
   LanguageMode,
   SessionId,
   SESSION_CONFIGS,
@@ -90,22 +89,10 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   const isToday = selectedDate === todayIso;
   const gameMode = getSessionGameMode(selectedSession);
   const isExtraVnSelected = VN_EXTRA_SESSIONS.includes(selectedSession as (typeof VN_EXTRA_SESSIONS)[number]);
-  const khVariant: 'OLD' | 'NEW' = cfg.khVariant ?? 'OLD';
-  const khSlotIndex = Math.max(
-    0,
-    (khVariant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS).indexOf(
-      selectedSession as (typeof KH_OLD_SESSIONS)[number]
-    )
-  );
 
   const handleSwitchGameMode = (mode: 'VN' | 'KH') => {
     if (mode === gameMode) return;
-    onChangeSession(mode === 'VN' ? 'PM_1630' : 'KH_OLD_0835');
-  };
-
-  const handleSwitchKhVariant = (variant: 'OLD' | 'NEW') => {
-    const list = variant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS;
-    onChangeSession(list[khSlotIndex] ?? list[0]);
+    onChangeSession(mode === 'VN' ? 'PM_1630' : 'KH_NEW_0845');
   };
 
   const renderGameAndSessionControls = () => (
@@ -257,39 +244,15 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           aria-label={bi('Khmer Lottery Session Selector', 'ជ្រើសរើសវគ្គឆ្នោតខ្មែរ', languageMode)}
           className="relative inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
         >
-          <button
-            type="button"
-            onClick={() => handleSwitchKhVariant('OLD')}
-            aria-pressed={khVariant === 'OLD'}
-            className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-all ${
-              khVariant === 'OLD'
-                ? 'bg-rose-600 text-white shadow-xs'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {bi('Old KH', 'ខ្មែរចាស់', languageMode)}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchKhVariant('NEW')}
-            aria-pressed={khVariant === 'NEW'}
-            className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-all ${
-              khVariant === 'NEW'
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {bi('New KH', 'ខ្មែរថ្មី', languageMode)}
-          </button>
-
           <div className="relative">
             <button
               type="button"
               aria-haspopup="menu"
               aria-expanded={openMenu === 'KH_TIME'}
               onClick={() => setOpenMenu((cur) => (cur === 'KH_TIME' ? null : 'KH_TIME'))}
-              className="apple-btn-press km-label inline-flex h-[28px] items-center gap-1 rounded-[7px] bg-[var(--bg-surface)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] tabular-nums ring-1 ring-[var(--border-hairline)] whitespace-nowrap"
+              className="apple-btn-press km-label inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-[var(--bg-surface)] px-3 text-[12px] font-bold text-[#0265DC] dark:text-sky-300 tabular-nums ring-1 ring-[var(--border-hairline)] whitespace-nowrap"
             >
+              <Clock className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
               <span>{cfg.windowTimeLabel}</span>
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform ${openMenu === 'KH_TIME' ? 'rotate-180' : ''}`}
@@ -303,11 +266,9 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                 className="popover-in absolute right-0 sm:left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[#161920] p-1.5 shadow-xl"
               >
                 <div className="km-label px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {khVariant === 'OLD'
-                    ? bi('Khmer Old Times', 'ម៉ោងឆ្នោតខ្មែរចាស់', languageMode)
-                    : bi('Khmer New Times', 'ម៉ោងឆ្នោតខ្មែរថ្មី', languageMode)}
+                  {bi('Khmer Lottery Times', 'ម៉ោងឆ្នោតខ្មែរ', languageMode)}
                 </div>
-                {(khVariant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS).map((sId) => {
+                {KH_NEW_SESSIONS.map((sId) => {
                   const sCfg = SESSION_CONFIGS[sId];
                   const active = selectedSession === sId;
                   return (
@@ -321,9 +282,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
                       }}
                       className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs tabular-nums transition-colors ${
                         active
-                          ? khVariant === 'OLD'
-                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold'
-                            : 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold'
+                          ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold'
                           : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 font-medium'
                       }`}
                     >
