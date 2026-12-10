@@ -75,6 +75,8 @@ interface PosModuleProps {
     rolloverFromOrderId?: string;
   }) => BatchOrder;
   onVoidOrder: (orderId: string, reason: string) => void;
+  onRestoreVoidedOrder?: (orderId: string) => void;
+  onUnmarkInvoiceClaimed?: (orderId: string) => void;
   onQuickMarkPaid?: (order: BatchOrder) => string | null | void;
   onViewInvoice: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
@@ -137,6 +139,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onClearPrefill,
   onSaveOrder,
   onVoidOrder,
+  onRestoreVoidedOrder,
+  onUnmarkInvoiceClaimed,
   onQuickMarkPaid,
   onViewInvoice,
   onSaveBuyer,
@@ -1164,6 +1168,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
         onCancelVoidPrompt={() => setVoidPromptId(null)}
         onChangeVoidReason={setVoidReasonInput}
         onConfirmVoidOrder={handleConfirmVoidOrder}
+        onRestoreVoidedOrder={onRestoreVoidedOrder}
+        onUnmarkInvoiceClaimed={onUnmarkInvoiceClaimed}
         onQuickMarkPaid={
           onQuickMarkPaid
             ? (order) => {

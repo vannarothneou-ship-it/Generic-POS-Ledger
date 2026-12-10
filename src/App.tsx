@@ -101,9 +101,11 @@ export default function App() {
     handleRetrySync,
     handleSaveOrder,
     handleVoidOrder,
+    handleRestoreVoidedOrder,
     handleSaveWindowResult,
     handleMarkSettlementCleared,
     handleMarkInvoiceClaimed,
+    handleUnmarkInvoiceClaimed,
     handleRolloverToEvening,
     handleRecordPayment,
     handleReversePayment,
@@ -733,6 +735,8 @@ export default function App() {
                     onClearPrefill={() => setPrefillDraft(null)}
                     onSaveOrder={handleSaveOrder}
                     onVoidOrder={handleVoidOrder}
+                    onRestoreVoidedOrder={handleRestoreVoidedOrder}
+                    onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
                     onQuickMarkPaid={handleQuickMarkPaid}
                     onViewInvoice={setInvoiceOrder}
                     onSaveBuyer={handleSaveBuyer}
@@ -793,6 +797,7 @@ export default function App() {
                     settings={settings}
                     onSaveWindowResult={handleSaveWindowResult}
                     onMarkSettlementCleared={handleMarkSettlementCleared}
+                    onUnmarkSettlementCleared={handleUnmarkInvoiceClaimed}
                     onRolloverToEvening={(os) => {
                       handleRolloverToEvening(os);
                       setActiveModule('pos');
@@ -938,6 +943,7 @@ export default function App() {
             claimWindowHours={settings.claimWindowHours ?? 72}
             onOpenOrderInvoice={(order) => setInvoiceOrder(order)}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
+            onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
           />
         </Suspense>
       )}
@@ -954,6 +960,7 @@ export default function App() {
             claimWindowHours={settings.claimWindowHours ?? 72}
             restoreFocusSelector={activeModule === 'pos' ? '#shorthand-batch-input' : undefined}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
+            onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
             onClose={() => {
               setInvoiceOrder(null);
             }}

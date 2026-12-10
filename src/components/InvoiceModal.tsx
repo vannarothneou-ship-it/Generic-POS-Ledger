@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BadgeCheck, Check, Clock, Copy, Printer, Share2, ShieldCheck, X } from 'lucide-react';
+import { BadgeCheck, Check, Clock, Copy, Printer, RotateCcw, Share2, ShieldCheck, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BatchOrder, CurrencyDisplay, LanguageMode, SESSION_CONFIGS } from '../types/pos';
 import {
@@ -33,6 +33,7 @@ interface InvoiceModalProps {
   claimWindowHours?: number;
   restoreFocusSelector?: string;
   onMarkInvoiceClaimed?: (orderId: string) => void;
+  onUnmarkInvoiceClaimed?: (orderId: string) => void;
   onClose: () => void;
 }
 
@@ -45,6 +46,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   claimWindowHours = DEFAULT_CLAIM_WINDOW_HOURS,
   restoreFocusSelector,
   onMarkInvoiceClaimed,
+  onUnmarkInvoiceClaimed,
   onClose,
 }) => {
   const [copiedMode, setCopiedMode] = useState<'idle' | 'copied' | 'downloaded'>('idle');
@@ -388,6 +390,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             >
               <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{bi('Mark Claimed', 'បញ្ជាក់បើករង្វាន់រួច', languageMode)}</span>
+            </button>
+          )}
+        {onUnmarkInvoiceClaimed &&
+          order.status === 'ACTIVE' &&
+          order.settlementCleared && (
+            <button
+              type="button"
+              onClick={() => onUnmarkInvoiceClaimed(order.id)}
+              className="apple-btn-press km-label min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Undo Claimed', 'ដកការបើករង្វាន់វិញ', languageMode)}</span>
             </button>
           )}
         {canWebShare && (

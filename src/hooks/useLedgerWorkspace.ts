@@ -386,6 +386,17 @@ export function useLedgerWorkspace() {
     [activeCloudEntityId, commit, enqueueCloudMutation]
   );
 
+  const handleRestoreVoidedOrder = useCallback(
+    (orderId: string) => {
+      const prev = appStateRef.current;
+      const next = ledgerDataApi.restoreVoidedOrder(prev, orderId);
+      if (next === prev) return;
+      commit(next);
+      emitAppToast(`#${orderId} restored to Active`, 'success');
+    },
+    [commit]
+  );
+
   const handleSaveWindowResult = useCallback(
     (record: WindowReferenceRecord) => {
       commit(ledgerDataApi.saveWindowResult(appStateRef.current, record));
@@ -433,6 +444,17 @@ export function useLedgerWorkspace() {
       }
     },
     [activeCloudEntityId, commit, enqueueCloudMutation, selectedDate]
+  );
+
+  const handleUnmarkInvoiceClaimed = useCallback(
+    (orderId: string) => {
+      const prev = appStateRef.current;
+      const next = ledgerDataApi.unmarkSettlementCleared(prev, orderId);
+      if (next === prev) return;
+      commit(next);
+      emitAppToast(`#${orderId} reverted to Unclaimed / Unpaid`, 'info');
+    },
+    [commit]
   );
 
   const handleRolloverToEvening = useCallback((os: OrderSettlement) => {
@@ -522,9 +544,11 @@ export function useLedgerWorkspace() {
     handleRetrySync,
     handleSaveOrder,
     handleVoidOrder,
+    handleRestoreVoidedOrder,
     handleSaveWindowResult,
     handleMarkSettlementCleared,
     handleMarkInvoiceClaimed,
+    handleUnmarkInvoiceClaimed,
     handleRolloverToEvening,
     handleRecordPayment,
     handleReversePayment,
