@@ -693,10 +693,10 @@ export default function App() {
                     onClick={() => setCloudModalOpen(true)}
                     title={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
                     aria-label={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
-                    className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2.5 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] whitespace-nowrap"
+                    className="apple-btn-press km-label h-[34px] inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2 sm:px-2.5 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] whitespace-nowrap"
                   >
                     <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{bi('Cloud', 'គណនី', lang)}</span>
+                    <span className="hidden sm:inline">{bi('Cloud', 'គណនី', lang)}</span>
                   </button>
                 )}
 

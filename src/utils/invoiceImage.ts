@@ -1,5 +1,6 @@
 import type { BatchOrder, CurrencyDisplay, LanguageMode } from '../types/pos';
 import { SESSION_CONFIGS } from '../types/pos';
+import { base64ToUint8Array, buildSinglePagePdfFromJpeg } from './a4PdfGenerator';
 import { bi, formatDateFriendly, formatKHR, formatTimeShort, formatUSD } from './formatters';
 import { formatReceiptUnitRate, groupOrderLinesForReceipt } from './invoiceFormatter';
 
@@ -251,6 +252,66 @@ export async function renderInvoicePngBlob(params: {
       else reject(new Error('Failed to encode invoice PNG'));
     }, 'image/png');
   });
+}
+
+/**
+ * Renders the invoice as a crisp native PDF receipt and opens the OS Share Sheet
+ * (AirPrint Print, Save to Files, Telegram) on iPhone/iPad/Android, or downloads on desktop.
+ */
+export async function shareOrDownloadInvoicePdf(
+  opts: Parameters<typeof renderInvoicePngBlob>[0]
+): Promise<void> {
+  const pngBlob = await renderInvoicePngBlob(opts);
+  const imgUrl = URL.createObjectURL(pngBlob);
+  try {
+    const img = await loadImage(imgUrl);
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    const jpegDataUrl = c.toDataURL('image/jpeg', 0.95);
+    const b64 = jpegDataUrl.split(',')[1] ?? '';
+    const pageW = 226.77; // 80mm thermal width in pt
+    const pageH = Math.max(220, (img.height / img.width) * pageW);
+    const pdfBlob = buildSinglePagePdfFromJpeg(
+      base64ToUint8Array(b64),
+      img.width,
+      img.height,
+      pageW,
+      pageH
+    );
+
+    const filename = `Invoice_${opts.order.id}.pdf`;
+    const file = new File([pdfBlob], filename, { type: 'application/pdf' });
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+    };
+    if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+      try {
+        await nav.share({ files: [file], title: filename });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+
+    const pdfUrl = URL.createObjectURL(pdfBlob);
+    const a = document.createElement('a');
+    a.href = pdfUrl;
+    a.download = filename;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000);
+  } finally {
+    URL.revokeObjectURL(imgUrl);
+  }
 }
 
 /**

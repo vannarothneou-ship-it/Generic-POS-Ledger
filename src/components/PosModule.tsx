@@ -940,9 +940,17 @@ export const PosModule: React.FC<PosModuleProps> = ({
       {draftNotice && (
         <div
           role="status"
-          className="km-label rounded-[6px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-sm text-[var(--status-warning-fg)]"
+          className="km-label flex items-center justify-between gap-2 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-1.5 text-xs text-[var(--status-warning-fg)]"
         >
-          {draftNotice}
+          <span className="min-w-0 flex-1">{draftNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDraftNotice('')}
+            aria-label={bi('Dismiss notice', 'បិទការជូនដំណឹង', lang)}
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold opacity-75 hover:opacity-100"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -950,7 +958,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="space-y-1 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-fg)]"
+          className="space-y-0.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-1.5 text-[11.5px] text-[var(--status-warning-fg)]"
         >
           {draftAnomalies.map((warn) => (
             <div key={warn.code} className="km-label font-medium">
@@ -961,13 +969,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
       )}
 
       {/* Mobile Entry / Breakdown Tab Switcher (< md) */}
-      <div className="grid grid-cols-2 gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 md:hidden">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 md:hidden">
         <button
           type="button"
           onClick={() => setMobilePane('ENTRY')}
-          className={`km-label min-h-[42px] rounded-[5px] px-3 text-xs font-semibold ${
+          className={`apple-btn-press km-label min-h-[38px] rounded-lg px-3 text-xs font-semibold transition-all ${
             mobilePane === 'ENTRY'
-              ? 'bg-[#0066cc] text-white dark:bg-[#1E232D] dark:text-[#C9A86A]'
+              ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#1E232D] dark:text-[#C9A86A]'
               : 'text-[var(--text-secondary)]'
           }`}
         >
@@ -976,9 +984,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
         <button
           type="button"
           onClick={() => setMobilePane('BREAKDOWN')}
-          className={`km-label min-h-[42px] rounded-[5px] px-3 text-xs font-semibold tabular-nums ${
+          className={`apple-btn-press km-label min-h-[38px] rounded-lg px-3 text-xs font-semibold tabular-nums transition-all ${
             mobilePane === 'BREAKDOWN'
-              ? 'bg-[#0066cc] text-white dark:bg-[#1E232D] dark:text-[#C9A86A]'
+              ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#1E232D] dark:text-[#C9A86A]'
               : 'text-[var(--text-secondary)]'
           }`}
         >

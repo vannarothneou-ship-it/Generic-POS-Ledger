@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileDown, Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
 import {
   BatchTierKey,
   ChannelMatrixMap,
@@ -834,24 +834,6 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{bi('4-Up A4', 'ព្រីន ៤/A4', lang)}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void shareOrDownloadA4Pdf({
-                selectedDate,
-                selectedSession,
-                effectivePosts,
-                regionsForm,
-                resolvedMainRegionId,
-                slipBottomPosts,
-              })
-            }
-            title={bi('Export A4 Landscape PDF (4-Up)', 'ទាញយក PDF A4 ផ្ដេក (៤ សន្លឹក)', lang)}
-            className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-          >
-            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>PDF A4</span>
           </button>
           <button
             type="button"

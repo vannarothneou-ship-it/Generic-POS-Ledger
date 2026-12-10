@@ -19,7 +19,11 @@ import {
   computeInvoiceAgeHours,
   DEFAULT_CLAIM_WINDOW_HOURS,
 } from '../utils/invoiceSecurity';
-import { copyInvoiceScreenshotToClipboard } from '../utils/invoiceImage';
+import {
+  copyInvoiceScreenshotToClipboard,
+  shareOrDownloadInvoicePdf,
+} from '../utils/invoiceImage';
+import { isTouchMobileOrTablet } from '../utils/a4PdfGenerator';
 import { AccessibleModal } from './AccessibleModal';
 import { PrintPortal } from './PrintPortal';
 import { triggerPrint, type PrintPreset } from '../utils/printEngine';
@@ -141,7 +145,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const handlePrint = async () => {
     setIsPrinting(true);
     try {
-      await triggerPrint('invoice', printPreset);
+      if (isTouchMobileOrTablet()) {
+        await shareOrDownloadInvoicePdf({
+          order,
+          exchangeRate,
+          currencyDisplay,
+          languageMode,
+          qrDataUrl: qrDataUrl || undefined,
+          sealCode: signedQr?.sealCode,
+        });
+      } else {
+        await triggerPrint('invoice', printPreset);
+      }
     } finally {
       setIsPrinting(false);
     }
