@@ -593,7 +593,125 @@ body {
   .app-main-pad {
     padding-left: 12px !important;
     padding-right: 12px !important;
-    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Docked Edge-to-Edge Icon-Only Mobile Bottom Navigation */
+.mobile-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  justify-items: center;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding: 4px 10px env(safe-area-inset-bottom, 0px);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.mobile-dock__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--text-muted);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease, background-color 200ms ease;
+}
+
+.mobile-dock__btn:active {
+  transform: scale(0.9);
+}
+
+.mobile-dock__btn[aria-current="page"] {
+  color: #0265dc;
+  background: rgba(2, 101, 220, 0.11);
+  transform: translate3d(0, -1px, 0) scale(1.06);
+}
+
+.dark .mobile-dock__btn[aria-current="page"] {
+  color: #d4b170;
+  background: rgba(212, 177, 112, 0.16);
+}
+
+.mobile-dock__btn[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: dockDotPop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mobile-dock__add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #0265dc;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(2, 101, 220, 0.28);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+
+.mobile-dock__add:active {
+  transform: scale(0.92);
+}
+
+.dark .mobile-dock__add {
+  background: #d4b170;
+  color: #0b0e14;
+}
+
+@keyframes dockDotPop {
+  from {
+    opacity: 0;
+    transform: scaleX(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* Smooth GPU-composited view cross-fade + micro-slide */
+@keyframes viewSmoothEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.motion-view-enter {
+  animation: viewSmoothEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-dock__btn,
+  .mobile-dock__add,
+  .mobile-dock__btn[aria-current="page"]::after,
+  .motion-view-enter {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
   }
 }
 

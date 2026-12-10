@@ -843,44 +843,38 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Streamlined Top Toolbar & Status Header */}
-      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="apple-display km-label text-[15px] sm:text-base font-bold text-[var(--text-primary)]">
-                {bi('Results & Settle', 'លទ្ធផល និងទូទាត់', lang)}
-              </h2>
-              <span
-                className={`status-badge ${
-                  isConfirmed
-                    ? 'status-badge--success'
-                    : isDraft || hasAnyDigitsEntered
-                      ? 'status-badge--warning'
-                      : ''
-                }`}
-              >
-                {isConfirmed
-                  ? bi('Verified', 'បានបញ្ជាក់', lang)
+      {/* Compact Single-Strip Settlement Action Bar (No duplicate title box) */}
+      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span
+              className={`status-badge ${
+                isConfirmed
+                  ? 'status-badge--success'
                   : isDraft || hasAnyDigitsEntered
-                    ? bi('Live / Draft', 'កំពុងផ្ទៀង', lang)
-                    : bi('Waiting', 'កំពុងរង់ចាំ', lang)}
-              </span>
-              {isFetchingOfficial && (
-                <span className="km-label inline-flex items-center gap-1 text-[11px] font-medium text-[#0265DC]">
-                  <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  {bi('Updating…', 'កំពុងទាញ…', lang)}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 truncate km-label text-xs text-[var(--text-muted)]">
-              <span className="lottery-digits font-semibold text-[var(--text-secondary)]">
-                {selectedDate} · {cfg.windowTimeLabel}
-              </span>
-              {' · '}
-              {feedBadgeLabel}
+                    ? 'status-badge--warning'
+                    : ''
+              }`}
+            >
+              {isConfirmed
+                ? bi('Verified', 'បានបញ្ជាក់', lang)
+                : isDraft || hasAnyDigitsEntered
+                  ? bi('Live / Draft', 'កំពុងផ្ទៀង', lang)
+                  : bi('Waiting', 'កំពុងរង់ចាំ', lang)}
+            </span>
+            <span className="lottery-digits text-xs font-semibold text-[var(--text-primary)]">
+              {selectedDate} · {cfg.windowTimeLabel}
+            </span>
+            <span className="hidden sm:inline km-label text-xs text-[var(--text-muted)]">
+              · {feedBadgeLabel}
               {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
-            </p>
+            </span>
+            {isFetchingOfficial && (
+              <span className="km-label inline-flex items-center gap-1 text-[11px] font-medium text-[#0265DC]">
+                <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
+                {bi('Updating…', 'កំពុងទាញ…', lang)}
+              </span>
+            )}
           </div>
 
           {/* Crisp Single-Row Action Cluster (Zero Orphaned Buttons) */}

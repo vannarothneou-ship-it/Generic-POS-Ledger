@@ -264,19 +264,19 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
       const rightW = colW - leftW;
 
       const isDense = opts.slipBottomPosts.length > 6;
-      const prizeFont = isDense ? '700 36px Arial, sans-serif' : '700 40px Arial, sans-serif';
-      const postFont = isDense ? '700 36px Arial, sans-serif' : '700 42px Arial, sans-serif';
-      const labelFont = isDense ? '700 34px Arial, sans-serif' : '700 40px Arial, sans-serif';
+      const prizeFont = isDense ? '700 42px Arial, sans-serif' : '700 48px Arial, sans-serif';
+      const postFont = isDense ? '700 40px Arial, sans-serif' : '700 48px Arial, sans-serif';
+      const labelFont = isDense ? '700 38px Arial, sans-serif' : '700 44px Arial, sans-serif';
 
       // Header
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
-      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, '700 30px Arial, sans-serif');
+      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, '700 32px Arial, sans-serif');
 
       let cy = y0 + headerH;
 
       // Post A (2 rows)
       drawCell(ctx, x0, cy, leftW, bodyRowH * 2);
-      drawCenteredText(ctx, 'A', x0, cy, leftW, bodyRowH * 2, '700 54px Arial, sans-serif');
+      drawCenteredText(ctx, 'A', x0, cy, leftW, bodyRowH * 2, '700 58px Arial, sans-serif');
       drawCell(ctx, x0 + leftW, cy, rightW, bodyRowH);
       drawCenteredText(
         ctx,
@@ -285,7 +285,7 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
         cy,
         rightW,
         bodyRowH,
-        '700 44px Arial, sans-serif'
+        '700 50px Arial, sans-serif'
       );
       drawCell(ctx, x0 + leftW, cy + bodyRowH, rightW, bodyRowH);
       drawCenteredText(
@@ -295,7 +295,7 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
         cy + bodyRowH,
         rightW,
         bodyRowH,
-        '700 44px Arial, sans-serif'
+        '700 50px Arial, sans-serif'
       );
       cy += bodyRowH * 2;
 
@@ -353,9 +353,9 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
         const v3 = i < 3 ? opts.effectivePosts.A.threeDigits?.[i] ?? (i === 0 ? opts.effectivePosts.A.threeDigit : '') ?? '' : '';
         drawCell(ctx, x0 + c1, ry, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, ry, c3, rowH);
-        drawCenteredText(ctx, v2 || '••', x0 + c1, ry, c2, rowH, '700 38px Arial, sans-serif');
+        drawCenteredText(ctx, v2 || '••', x0 + c1, ry, c2, rowH, '700 44px Arial, sans-serif');
         if (i < 3) {
-          drawCenteredText(ctx, v3 || '•••', x0 + c1 + c2, ry, c3, rowH, '700 38px Arial, sans-serif');
+          drawCenteredText(ctx, v3 || '•••', x0 + c1 + c2, ry, c3, rowH, '700 44px Arial, sans-serif');
         }
       }
       cy += rowH * 4;
@@ -366,9 +366,9 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
         drawCell(ctx, x0, cy, c1, rowH);
         drawCell(ctx, x0 + c1, cy, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, cy, c3, rowH);
-        drawCenteredText(ctx, post, x0, cy, c1, rowH, '700 40px Arial, sans-serif');
-        drawCenteredText(ctx, code.twoDigit || '••', x0 + c1, cy, c2, rowH, '700 40px Arial, sans-serif');
-        drawCenteredText(ctx, code.threeDigit || '•••', x0 + c1 + c2, cy, c3, rowH, '700 40px Arial, sans-serif');
+        drawCenteredText(ctx, post, x0, cy, c1, rowH, '700 44px Arial, sans-serif');
+        drawCenteredText(ctx, code.twoDigit || '••', x0 + c1, cy, c2, rowH, '700 44px Arial, sans-serif');
+        drawCenteredText(ctx, code.threeDigit || '•••', x0 + c1 + c2, cy, c3, rowH, '700 44px Arial, sans-serif');
         cy += rowH;
       }
 
@@ -394,7 +394,7 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
           cy,
           c2 + c3,
           rowH,
-          '700 38px Arial, sans-serif'
+          '700 43px Arial, sans-serif'
         );
         cy += rowH;
       }

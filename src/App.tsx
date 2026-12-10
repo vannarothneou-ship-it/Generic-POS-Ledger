@@ -900,36 +900,36 @@ export default function App() {
           </AppErrorBoundary>
         </main>
 
-        {/* Mobile Floating Bottom Pill Dock with Centered Elevated Quick-Add Action */}
+        {/* Docked Edge-to-Edge Icon-Only Mobile Bottom Bar (No floating gap, no text, smooth spring indicator) */}
         <nav
           aria-label={bi('Quick navigation', 'ម៉ឺនុយរហ័ស', lang)}
-          className="tab-bar glass-bar md:hidden no-print"
+          className="mobile-dock md:hidden no-print"
         >
           <button
             type="button"
             aria-current={activeModule === 'settlement' ? 'page' : undefined}
+            aria-label={bi('Results & Settle', 'លទ្ធផល និងទូទាត់', lang)}
             onClick={() => setActiveModule('settlement')}
-            className="tab-bar__item"
+            className="mobile-dock__btn"
           >
-            <CheckSquare className="h-[19px] w-[19px]" aria-hidden="true" />
-            <span className="km-label">{bi('Results', 'លទ្ធផល', lang)}</span>
+            <CheckSquare className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
 
           <button
             type="button"
             aria-current={activeModule === 'pos' ? 'page' : undefined}
+            aria-label={bi('POS & Orders', 'ការលក់ និងវិក្កយបត្រ', lang)}
             onClick={() => setActiveModule('pos')}
-            className="tab-bar__item"
+            className="mobile-dock__btn"
           >
-            <Receipt className="h-[19px] w-[19px]" aria-hidden="true" />
-            <span className="km-label">{bi('POS', 'លក់', lang)}</span>
+            <Receipt className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
 
           <button
             type="button"
             onClick={handleJumpToNewTicket}
             aria-label={bi('New ticket entry', 'បញ្ចូលសំបុត្រថ្មី', lang)}
-            className="tab-bar__fab"
+            className="mobile-dock__add"
           >
             <Plus className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
@@ -937,21 +937,21 @@ export default function App() {
           <button
             type="button"
             aria-current={activeModule === 'exposure' ? 'page' : undefined}
+            aria-label={bi('Limits & Split', 'ដែនកំណត់ & បែងចែក', lang)}
             onClick={() => setActiveModule('exposure')}
-            className="tab-bar__item"
+            className="mobile-dock__btn"
           >
-            <ShieldAlert className="h-[19px] w-[19px]" aria-hidden="true" />
-            <span className="km-label">{bi('Limits', 'ដែនកំណត់', lang)}</span>
+            <ShieldAlert className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
 
           <button
             type="button"
             aria-current={activeModule === 'cashflow' ? 'page' : undefined}
+            aria-label={bi('Cashflow & Ledger', 'ហិរញ្ញវត្ថុ និងជំពាក់', lang)}
             onClick={() => setActiveModule('cashflow')}
-            className="tab-bar__item"
+            className="mobile-dock__btn"
           >
-            <BarChart3 className="h-[19px] w-[19px]" aria-hidden="true" />
-            <span className="km-label">{bi('Ledger', 'ហិរញ្ញវត្ថុ', lang)}</span>
+            <BarChart3 className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
         </nav>
       </div>

@@ -247,9 +247,9 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    */
   const renderPrintSlipColumn = () => {
     const isDenseBottom = slipBottomPosts.length > 6;
-    const prizeFontSize = isDenseBottom ? '18px' : '21px';
-    const postFontSize = isDenseBottom ? '18px' : '22px';
-    const postLabelFontSize = isDenseBottom ? '17px' : '20px';
+    const prizeFontSize = isDenseBottom ? '21px' : '25px';
+    const postFontSize = isDenseBottom ? '21px' : '25px';
+    const postLabelFontSize = isDenseBottom ? '19px' : '22px';
     const dateParts = selectedDate.split('-');
     const shortDateLabel =
       dateParts.length === 3
@@ -289,7 +289,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               </td>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '21px' : '24px' }}
+                style={{ fontSize: isDenseBottom ? '23px' : '26px' }}
               >
                 {effectivePosts.A.twoDigit || '••'}
               </td>
@@ -297,7 +297,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <tr>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '21px' : '24px' }}
+                style={{ fontSize: isDenseBottom ? '23px' : '26px' }}
               >
                 {effectivePosts.A.threeDigit || '•••'}
               </td>
@@ -408,13 +408,13 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   )}
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '19px' }}
+                    style={{ fontSize: '22px' }}
                   >
                     {val2 || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '19px' }}
+                    style={{ fontSize: '22px' }}
                   >
                     {rowIdx < 3 ? val3 || '•••' : ''}
                   </td>
@@ -429,19 +429,19 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                 <tr key={post}>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '20px' }}
+                    style={{ fontSize: '22px' }}
                   >
                     {post}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '20px' }}
+                    style={{ fontSize: '22px' }}
                   >
                     {code.twoDigit || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '20px' }}
+                    style={{ fontSize: '22px' }}
                   >
                     {code.threeDigit || '•••'}
                   </td>
@@ -465,7 +465,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   <td
                     colSpan={2}
                     className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
-                    style={{ fontSize: '18.5px' }}
+                    style={{ fontSize: '21.5px' }}
                   >
                     {val || '•'.repeat(slot.digits)}
                   </td>
