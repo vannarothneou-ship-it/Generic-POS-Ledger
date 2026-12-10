@@ -159,7 +159,7 @@ export class SupabasePosRepository {
       active_main_region_id: record.activeMainRegionId ?? 'S1',
       posts_json: record.posts,
       regions_json: record.regions ?? null,
-      post_overrides_json: record.postOverrides ?? null,
+      post_overrides_json: record.postOverrides ?? {},
       source_label: record.sourceLabel ?? null,
       fetched_at: record.fetchedAt ?? null,
       confirmed_at: record.confirmedAt ?? null,
