@@ -40,6 +40,10 @@ function emptyMatrix(aTwo = '21', aThree = '213'): ChannelMatrixMap {
     F: { twoDigit: '', threeDigit: '' },
     I: { twoDigit: '', threeDigit: '' },
     N: { twoDigit: '', threeDigit: '' },
+    K: { twoDigit: '', threeDigit: '' },
+    P: { twoDigit: '', threeDigit: '' },
+    O: { twoDigit: '', threeDigit: '' },
+    Z: { twoDigit: '', threeDigit: '' },
   };
 }
 

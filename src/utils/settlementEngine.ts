@@ -1,6 +1,9 @@
 import {
   ALL_POSTS,
   getSessionPosts,
+  isDaytimeVnSession,
+  isEveningTemplateSession,
+  isKhmerSession,
   PM_STATION_REGIONS,
 } from '../types/pos.ts';
 import type {
@@ -227,7 +230,7 @@ export function getEveningSequenceNumber(
 }
 
 export function getCycleTierSchema(session: SessionId): BatchTierSpec[] {
-  return session === 'PM_1630' ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
+  return isDaytimeVnSession(session) ? PM_CYCLE_TIERS : EV_CYCLE_TIERS;
 }
 
 export const DEFAULT_PM_LO_RULE_CONFIG: LoRuleConfig = {
@@ -250,7 +253,10 @@ export const DEFAULT_EV_LO_RULE_CONFIG: LoRuleConfig = {
   stationScope: 'S1',
 };
 
-export const DEFAULT_LO_RULE_BY_SESSION: Record<SessionId, LoRuleConfig> = {
+export const DEFAULT_LO_RULE_BY_SESSION: {
+  PM_1630: LoRuleConfig;
+  EV_1830: LoRuleConfig;
+} & Partial<Record<SessionId, LoRuleConfig>> = {
   PM_1630: DEFAULT_PM_LO_RULE_CONFIG,
   EV_1830: DEFAULT_EV_LO_RULE_CONFIG,
 };
@@ -261,7 +267,9 @@ export function getSessionLoRuleConfig(
   loRuleInput: LoRuleInput | undefined,
   session: SessionId
 ): LoRuleConfig {
-  const base = DEFAULT_LO_RULE_BY_SESSION[session];
+  const base = isDaytimeVnSession(session)
+    ? DEFAULT_PM_LO_RULE_CONFIG
+    : DEFAULT_EV_LO_RULE_CONFIG;
   if (!loRuleInput) return base;
   const validKeys = new Set(getCycleTierSchema(session).map((t) => t.key));
 
@@ -304,7 +312,7 @@ export function getLoDrawSlotCount(
     return sum + spec.count;
   }, 0);
 
-  const safeStations = session === 'PM_1630' ? Math.max(1, stationCount) : 1;
+  const safeStations = isDaytimeVnSession(session) ? Math.max(1, stationCount) : 1;
   return Math.max(1, perStationTotal * safeStations);
 }
 
@@ -330,6 +338,10 @@ export function createEmptyChannelMatrixMap(): ChannelMatrixMap {
     F: { twoDigit: '', threeDigit: '' },
     I: { twoDigit: '', threeDigit: '' },
     N: { twoDigit: '', threeDigit: '' },
+    K: { twoDigit: '', threeDigit: '' },
+    P: { twoDigit: '', threeDigit: '' },
+    O: { twoDigit: '', threeDigit: '' },
+    Z: { twoDigit: '', threeDigit: '' },
   };
 }
 
@@ -396,7 +408,10 @@ export function extractDbSplits(specialDigits: string): {
 }
 
 export function getPostDerivationHint(session: SessionId, post: PostId): string {
-  if (session === 'PM_1630') {
+  if (isKhmerSession(session)) {
+    return `Khmer Lottery · Post ${post} (2D / 3D)`;
+  }
+  if (isDaytimeVnSession(session)) {
     switch (post) {
       case 'A':
         return 'Main Station · G.8 (2D) & G.7 (3D)';
@@ -412,6 +427,14 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
         return 'Station 3 (S3) · G.8 (2D) & G.7 (3D)';
       case 'N':
         return 'Station 4 (Sat) · or S2 ĐB₅ [0–1] / [2–4] (Sun–Fri)';
+      case 'K':
+        return 'Post K · 2D = last 2 of 3D (S2/S1 G.1)';
+      case 'P':
+        return 'Post P · Extra Station (S3 G.1 / Manual)';
+      case 'O':
+        return 'Post O · Derived from Post A 3D (G.7)';
+      case 'Z':
+        return 'Post Z · Derived from Lo 1 (G.6 #1)';
     }
   }
   switch (post) {
@@ -423,9 +446,7 @@ export function getPostDerivationHint(session: SessionId, post: PostId): string 
       return 'S1 · G.ĐB [3–4] / [0–2]';
     case 'D':
       return 'S1 · G.ĐB [0+4] / [1–3]';
-    case 'F':
-    case 'I':
-    case 'N':
+    default:
       return 'មិនប្រើនៅវគ្គ ៦:៣០ ល្ងាច (Disabled at 6:30 PM)';
   }
 }
@@ -485,13 +506,13 @@ export function derivePostsFromRegions(
 ): ChannelMatrixMap {
   const derived = createEmptyChannelMatrixMap();
 
-  if (regions) {
+  if (regions && !isKhmerSession(session)) {
     const mainCol =
-      session === 'PM_1630'
+      isDaytimeVnSession(session)
         ? (regions[activeMainRegionId] ?? regions.S1)
         : regions.S1;
 
-    if (session === 'PM_1630') {
+    if (isDaytimeVnSession(session)) {
       const s1Tier8 = getTierDigits(mainCol, 'tier8', 0);
       const s1Tier7 = getTierDigits(mainCol, 'tier7', 0);
       const s1Primary = getTierDigits(mainCol, 'primary', 0);
@@ -521,7 +542,42 @@ export function derivePostsFromRegions(
           derived[fp] = { twoDigit, threeDigit };
         }
       });
-    } else {
+
+      // Verified K / P / O / Z extraction rules:
+      // - O: last 2 & 3 digits of Post A's 3D (Giải 7)
+      // - Z: last 2 & 3 digits of Lo 1 (Giải 6 #1)
+      // - K: last 2 & 3 digits of S2 Giải 1 (fallback S1 Giải 1), always overridable
+      // - P: last 2 & 3 digits of S3 Giải 1, always overridable
+      if (derived.A.threeDigit.length === 3) {
+        derived.O = {
+          twoDigit: derived.A.threeDigit.slice(-2),
+          threeDigit: derived.A.threeDigit,
+        };
+      }
+      const lo1 = getTierDigits(mainCol, 'tier6', 0);
+      if (lo1.length >= 3) {
+        derived.Z = {
+          twoDigit: lo1.slice(-2),
+          threeDigit: lo1.slice(-3),
+        };
+      }
+      const kSrc =
+        getTierDigits(regions[otherRegions[0]], 'tier1', 0) ||
+        getTierDigits(mainCol, 'tier1', 0);
+      if (kSrc.length >= 3) {
+        derived.K = {
+          twoDigit: kSrc.slice(-2),
+          threeDigit: kSrc.slice(-3),
+        };
+      }
+      const pSrc = getTierDigits(regions[otherRegions[1]], 'tier1', 0);
+      if (pSrc.length >= 3) {
+        derived.P = {
+          twoDigit: pSrc.slice(-2),
+          threeDigit: pSrc.slice(-3),
+        };
+      }
+    } else if (isEveningTemplateSession(session)) {
       const primary0 = getTierDigits(mainCol, 'primary', 0);
       const dbSplits = extractDbSplits(primary0);
       const g7TwoDigits = [0, 1, 2, 3]
@@ -533,10 +589,14 @@ export function derivePostsFromRegions(
         .map((d) => (d.length >= 3 ? d.slice(-3) : ''))
         .filter(Boolean);
 
-      // F, I, N are strictly excluded on 6:30 PM (EV_1830)
+      // F, I, N, K, P, O, Z are strictly excluded on evening 6:30 / Phía Đông template
       derived.F = { twoDigit: '', threeDigit: '' };
       derived.I = { twoDigit: '', threeDigit: '' };
       derived.N = { twoDigit: '', threeDigit: '' };
+      derived.K = { twoDigit: '', threeDigit: '' };
+      derived.P = { twoDigit: '', threeDigit: '' };
+      derived.O = { twoDigit: '', threeDigit: '' };
+      derived.Z = { twoDigit: '', threeDigit: '' };
 
       // Post A: 4x 2-digit 7th prizes & 3x 3-digit 6th prizes
       derived.A = {
@@ -893,13 +953,17 @@ export function getEffectiveChannelPosts(windowResult: WindowReferenceRecord): C
       );
     }
   }
-  if (windowResult.session === 'EV_1830') {
+  if (!isDaytimeVnSession(windowResult.session)) {
     return {
       ...createEmptyChannelMatrixMap(),
       ...windowResult.posts,
       F: { twoDigit: '', threeDigit: '' },
       I: { twoDigit: '', threeDigit: '' },
       N: { twoDigit: '', threeDigit: '' },
+      K: { twoDigit: '', threeDigit: '' },
+      P: { twoDigit: '', threeDigit: '' },
+      O: { twoDigit: '', threeDigit: '' },
+      Z: { twoDigit: '', threeDigit: '' },
     };
   }
   return {

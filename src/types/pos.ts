@@ -1,17 +1,124 @@
-export type PostId = 'A' | 'B' | 'C' | 'D' | 'F' | 'I' | 'N';
+export type LotteryGameMode = 'VN' | 'KH';
 
-export const ALL_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export type PostId = 'A' | 'B' | 'C' | 'D' | 'F' | 'I' | 'N' | 'K' | 'P' | 'O' | 'Z';
+
+export const ALL_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'];
 export const PM_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const VN_EXTENDED_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'];
+export const PM_CORE_POSTS: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+export const KPOZ_POSTS: PostId[] = ['K', 'P', 'O', 'Z'];
 export const EV_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 export const ABCD_POSTS: PostId[] = ['A', 'B', 'C', 'D'];
 export const FIN_POSTS: PostId[] = ['F', 'I', 'N'];
 
+export type VnSessionId =
+  | 'PM_1630'
+  | 'EV_1830'
+  | 'VN_1030'
+  | 'VN_1130'
+  | 'VN_1314'
+  | 'VN_1430'
+  | 'VN_1915'
+  | 'VN_2030';
+
+export type KhSessionId =
+  | 'KH_OLD_0835'
+  | 'KH_NEW_0845'
+  | 'KH_OLD_1035'
+  | 'KH_NEW_1035'
+  | 'KH_OLD_1300'
+  | 'KH_NEW_1300'
+  | 'KH_OLD_1545'
+  | 'KH_NEW_1545'
+  | 'KH_OLD_1800'
+  | 'KH_NEW_1800'
+  | 'KH_OLD_1945'
+  | 'KH_NEW_1945';
+
+export type SessionId = VnSessionId | KhSessionId;
+
+export const VN_PRIMARY_SESSIONS: VnSessionId[] = ['PM_1630', 'EV_1830'];
+export const VN_EXTRA_SESSIONS: VnSessionId[] = [
+  'VN_1030',
+  'VN_1130',
+  'VN_1314',
+  'VN_1430',
+  'VN_1915',
+  'VN_2030',
+];
+export const VN_ALL_SESSIONS: VnSessionId[] = [
+  'VN_1030',
+  'VN_1130',
+  'VN_1314',
+  'VN_1430',
+  'PM_1630',
+  'EV_1830',
+  'VN_1915',
+  'VN_2030',
+];
+
+export const KH_OLD_SESSIONS: KhSessionId[] = [
+  'KH_OLD_0835',
+  'KH_OLD_1035',
+  'KH_OLD_1300',
+  'KH_OLD_1545',
+  'KH_OLD_1800',
+  'KH_OLD_1945',
+];
+
+export const KH_NEW_SESSIONS: KhSessionId[] = [
+  'KH_NEW_0845',
+  'KH_NEW_1035',
+  'KH_NEW_1300',
+  'KH_NEW_1545',
+  'KH_NEW_1800',
+  'KH_NEW_1945',
+];
+
+export const KH_ALL_SESSIONS: KhSessionId[] = [
+  'KH_OLD_0835',
+  'KH_NEW_0845',
+  'KH_OLD_1035',
+  'KH_NEW_1035',
+  'KH_OLD_1300',
+  'KH_NEW_1300',
+  'KH_OLD_1545',
+  'KH_NEW_1545',
+  'KH_OLD_1800',
+  'KH_NEW_1800',
+  'KH_OLD_1945',
+  'KH_NEW_1945',
+];
+
+export const ALL_SESSIONS: SessionId[] = [...VN_ALL_SESSIONS, ...KH_ALL_SESSIONS];
+
+export function isKhmerSession(session: SessionId): boolean {
+  return session.startsWith('KH_');
+}
+
+export function getSessionGameMode(session: SessionId): LotteryGameMode {
+  return isKhmerSession(session) ? 'KH' : 'VN';
+}
+
+export function isEveningTemplateSession(session: SessionId): boolean {
+  return session === 'EV_1830' || session === 'VN_1915' || session === 'VN_2030';
+}
+
+export function isDaytimeVnSession(session: SessionId): boolean {
+  return !isKhmerSession(session) && !isEveningTemplateSession(session);
+}
+
+export function isLoAllowedInSession(session: SessionId): boolean {
+  return !isKhmerSession(session);
+}
+
 export function getSessionPosts(session: SessionId): PostId[] {
-  return session === 'PM_1630' ? PM_POSTS : EV_POSTS;
+  if (session === 'PM_1630') return PM_POSTS;
+  return isDaytimeVnSession(session) ? VN_EXTENDED_POSTS : EV_POSTS;
 }
 
 export function isPostAllowedInSession(post: PostId, session: SessionId): boolean {
-  if (session === 'PM_1630') return PM_POSTS.includes(post);
+  if (isDaytimeVnSession(session)) return VN_EXTENDED_POSTS.includes(post);
   return EV_POSTS.includes(post);
 }
 
@@ -23,13 +130,17 @@ export const POST_LABELS: Record<PostId, { en: string; km: string; short: string
   F: { en: 'Post F', km: 'ប៉ុស្តិ៍ F', short: 'F' },
   I: { en: 'Post I', km: 'ប៉ុស្តិ៍ I', short: 'I' },
   N: { en: 'Post N', km: 'ប៉ុស្តិ៍ N', short: 'N' },
+  K: { en: 'Post K', km: 'ប៉ុស្តិ៍ K', short: 'K' },
+  P: { en: 'Post P', km: 'ប៉ុស្តិ៍ P', short: 'P' },
+  O: { en: 'Post O', km: 'ប៉ុស្តិ៍ O', short: 'O' },
+  Z: { en: 'Post Z', km: 'ប៉ុស្តិ៍ Z', short: 'Z' },
 };
-
-export type SessionId = 'PM_1630' | 'EV_1830';
 
 export interface SessionConfig {
   id: SessionId;
-  codePrefix: 'PM' | 'EV';
+  gameMode: LotteryGameMode;
+  khVariant?: 'OLD' | 'NEW';
+  codePrefix: string;
   windowTimeLabel: string;
   cutoffTimeLabel: string;
   cutoffHour: number;
@@ -42,6 +153,7 @@ export interface SessionConfig {
 export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
   PM_1630: {
     id: 'PM_1630',
+    gameMode: 'VN',
     codePrefix: 'PM',
     windowTimeLabel: '4:30 PM',
     cutoffTimeLabel: '4:15 PM',
@@ -53,6 +165,7 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
   },
   EV_1830: {
     id: 'EV_1830',
+    gameMode: 'VN',
     codePrefix: 'EV',
     windowTimeLabel: '6:30 PM',
     cutoffTimeLabel: '6:15 PM',
@@ -61,6 +174,234 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     sourceName: 'XSMB · S1 (6:30 PM)',
     enName: 'Evening 6:30 PM (XSMB)',
     kmName: 'វគ្គ ៦:៣០ ល្ងាច (XSMB)',
+  },
+  VN_1030: {
+    id: 'VN_1030',
+    gameMode: 'VN',
+    codePrefix: 'T10',
+    windowTimeLabel: '10:30 AM',
+    cutoffTimeLabel: '10:20 AM',
+    cutoffHour: 10,
+    cutoffMinute: 20,
+    sourceName: 'Thinhnam · 10:30 AM',
+    enName: 'Thinhnam 10:30 AM',
+    kmName: 'Thinhnam ១០:៣០ ព្រឹក',
+  },
+  VN_1130: {
+    id: 'VN_1130',
+    gameMode: 'VN',
+    codePrefix: 'V11',
+    windowTimeLabel: '11:30 AM',
+    cutoffTimeLabel: '11:20 AM',
+    cutoffHour: 11,
+    cutoffMinute: 20,
+    sourceName: 'VN · 11:30 AM',
+    enName: 'VN 11:30 AM',
+    kmName: 'VN ១១:៣០ ថ្ងៃត្រង់',
+  },
+  VN_1314: {
+    id: 'VN_1314',
+    gameMode: 'VN',
+    codePrefix: 'V13',
+    windowTimeLabel: '1:14 PM',
+    cutoffTimeLabel: '1:05 PM',
+    cutoffHour: 13,
+    cutoffMinute: 5,
+    sourceName: 'VN · 1:14 PM',
+    enName: 'VN 1:14 PM',
+    kmName: 'VN ១:១៤ រសៀល',
+  },
+  VN_1430: {
+    id: 'VN_1430',
+    gameMode: 'VN',
+    codePrefix: 'T14',
+    windowTimeLabel: '2:30 PM',
+    cutoffTimeLabel: '2:20 PM',
+    cutoffHour: 14,
+    cutoffMinute: 20,
+    sourceName: 'Thinhnam · 2:30 PM',
+    enName: 'Thinhnam 2:30 PM',
+    kmName: 'Thinhnam ២:៣០ រសៀល',
+  },
+  VN_1915: {
+    id: 'VN_1915',
+    gameMode: 'VN',
+    codePrefix: 'PD7',
+    windowTimeLabel: '7:15 PM',
+    cutoffTimeLabel: '7:05 PM',
+    cutoffHour: 19,
+    cutoffMinute: 5,
+    sourceName: 'Phía Đông · 7:15 PM',
+    enName: 'Phía Đông 7:15 PM',
+    kmName: 'ឆ្នោតម៉ោង ៧:១៥ យប់',
+  },
+  VN_2030: {
+    id: 'VN_2030',
+    gameMode: 'VN',
+    codePrefix: 'PD8',
+    windowTimeLabel: '8:30 PM',
+    cutoffTimeLabel: '8:20 PM',
+    cutoffHour: 20,
+    cutoffMinute: 20,
+    sourceName: 'Phía Đông · 8:30 PM',
+    enName: 'Phía Đông 8:30 PM',
+    kmName: 'ឆ្នោតម៉ោង ៨:៣០ យប់',
+  },
+  KH_OLD_0835: {
+    id: 'KH_OLD_0835',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO1',
+    windowTimeLabel: '8:35 AM',
+    cutoffTimeLabel: '8:30 AM',
+    cutoffHour: 8,
+    cutoffMinute: 30,
+    sourceName: 'Khmer Old · 8:35 AM',
+    enName: 'Khmer Old 8:35 AM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ៨:៣៥',
+  },
+  KH_NEW_0845: {
+    id: 'KH_NEW_0845',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN1',
+    windowTimeLabel: '8:45 AM',
+    cutoffTimeLabel: '8:40 AM',
+    cutoffHour: 8,
+    cutoffMinute: 40,
+    sourceName: 'Khmer New · 8:45 AM',
+    enName: 'Khmer New 8:45 AM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ៨:៤៥',
+  },
+  KH_OLD_1035: {
+    id: 'KH_OLD_1035',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO2',
+    windowTimeLabel: '10:35 AM',
+    cutoffTimeLabel: '10:30 AM',
+    cutoffHour: 10,
+    cutoffMinute: 30,
+    sourceName: 'Khmer Old · 10:35 AM',
+    enName: 'Khmer Old 10:35 AM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ១០:៣៥',
+  },
+  KH_NEW_1035: {
+    id: 'KH_NEW_1035',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN2',
+    windowTimeLabel: '10:35 AM',
+    cutoffTimeLabel: '10:30 AM',
+    cutoffHour: 10,
+    cutoffMinute: 30,
+    sourceName: 'Khmer New · 10:35 AM',
+    enName: 'Khmer New 10:35 AM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ១០:៣៥',
+  },
+  KH_OLD_1300: {
+    id: 'KH_OLD_1300',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO3',
+    windowTimeLabel: '1:00 PM',
+    cutoffTimeLabel: '12:55 PM',
+    cutoffHour: 12,
+    cutoffMinute: 55,
+    sourceName: 'Khmer Old · 1:00 PM',
+    enName: 'Khmer Old 1:00 PM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ១:០០',
+  },
+  KH_NEW_1300: {
+    id: 'KH_NEW_1300',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN3',
+    windowTimeLabel: '1:00 PM',
+    cutoffTimeLabel: '12:55 PM',
+    cutoffHour: 12,
+    cutoffMinute: 55,
+    sourceName: 'Khmer New · 1:00 PM',
+    enName: 'Khmer New 1:00 PM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ១:០០',
+  },
+  KH_OLD_1545: {
+    id: 'KH_OLD_1545',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO4',
+    windowTimeLabel: '3:45 PM',
+    cutoffTimeLabel: '3:40 PM',
+    cutoffHour: 15,
+    cutoffMinute: 40,
+    sourceName: 'Khmer Old · 3:45 PM',
+    enName: 'Khmer Old 3:45 PM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ៣:៤៥',
+  },
+  KH_NEW_1545: {
+    id: 'KH_NEW_1545',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN4',
+    windowTimeLabel: '3:45 PM',
+    cutoffTimeLabel: '3:40 PM',
+    cutoffHour: 15,
+    cutoffMinute: 40,
+    sourceName: 'Khmer New · 3:45 PM',
+    enName: 'Khmer New 3:45 PM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ៣:៤៥',
+  },
+  KH_OLD_1800: {
+    id: 'KH_OLD_1800',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO5',
+    windowTimeLabel: '6:00 PM',
+    cutoffTimeLabel: '5:55 PM',
+    cutoffHour: 17,
+    cutoffMinute: 55,
+    sourceName: 'Khmer Old · 6:00 PM',
+    enName: 'Khmer Old 6:00 PM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ៦:០០',
+  },
+  KH_NEW_1800: {
+    id: 'KH_NEW_1800',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN5',
+    windowTimeLabel: '6:00 PM',
+    cutoffTimeLabel: '5:55 PM',
+    cutoffHour: 17,
+    cutoffMinute: 55,
+    sourceName: 'Khmer New · 6:00 PM',
+    enName: 'Khmer New 6:00 PM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ៦:០០',
+  },
+  KH_OLD_1945: {
+    id: 'KH_OLD_1945',
+    gameMode: 'KH',
+    khVariant: 'OLD',
+    codePrefix: 'KHO6',
+    windowTimeLabel: '7:45 PM',
+    cutoffTimeLabel: '7:40 PM',
+    cutoffHour: 19,
+    cutoffMinute: 40,
+    sourceName: 'Khmer Old · 7:45 PM',
+    enName: 'Khmer Old 7:45 PM',
+    kmName: 'ឆ្នោតខ្មែរចាស់ ៧:៤៥',
+  },
+  KH_NEW_1945: {
+    id: 'KH_NEW_1945',
+    gameMode: 'KH',
+    khVariant: 'NEW',
+    codePrefix: 'KHN6',
+    windowTimeLabel: '7:45 PM',
+    cutoffTimeLabel: '7:40 PM',
+    cutoffHour: 19,
+    cutoffMinute: 40,
+    sourceName: 'Khmer New · 7:45 PM',
+    enName: 'Khmer New 7:45 PM',
+    kmName: 'ឆ្នោតខ្មែរថ្មី ៧:៤៥',
   },
 };
 
@@ -269,7 +610,7 @@ export interface AppSettings {
   liveReelSpeed?: 'slow' | 'normal' | 'off';
   defaultStartModule?: 'settlement' | 'pos';
   loRuleConfig?: LoRuleConfig;
-  loRuleBySession?: Record<SessionId, LoRuleConfig>;
+  loRuleBySession?: Partial<Record<SessionId, LoRuleConfig>>;
 }
 
 export interface ParsedLineResult {

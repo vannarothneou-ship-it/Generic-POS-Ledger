@@ -1112,6 +1112,10 @@ export function createSeedDataset(): {
         F: { twoDigit: pat.pmMatch ? '68' : '07', threeDigit: '407' },
         I: { twoDigit: '29', threeDigit: '529' },
         N: { twoDigit: '84', threeDigit: '384' },
+        K: { twoDigit: '57', threeDigit: '357' },
+        P: { twoDigit: '97', threeDigit: '869' },
+        O: { twoDigit: '51', threeDigit: '951' },
+        Z: { twoDigit: '87', threeDigit: '687' },
       },
     };
 
@@ -1132,6 +1136,10 @@ export function createSeedDataset(): {
         F: { twoDigit: '', threeDigit: '' },
         I: { twoDigit: '', threeDigit: '' },
         N: { twoDigit: '', threeDigit: '' },
+        K: { twoDigit: '', threeDigit: '' },
+        P: { twoDigit: '', threeDigit: '' },
+        O: { twoDigit: '', threeDigit: '' },
+        Z: { twoDigit: '', threeDigit: '' },
       },
     };
   });

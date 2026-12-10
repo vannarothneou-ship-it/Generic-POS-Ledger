@@ -19,13 +19,19 @@ import {
   AllocationMode,
   BuyerProfile,
   FIN_POSTS,
+  isDaytimeVnSession,
+  isKhmerSession,
+  isLoAllowedInSession,
+  KPOZ_POSTS,
   LanguageMode,
   OrderCurrency,
   ParsedLineResult,
   PaymentMode,
+  PM_CORE_POSTS,
   POST_LABELS,
   PostId,
   SessionId,
+  VN_EXTENDED_POSTS,
 } from '../../types/pos';
 import { bi, formatKHR } from '../../utils/formatters';
 import { BuyerSessionStats } from '../../utils/posSelectors';
@@ -815,9 +821,9 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
               onClick={() => onSelectPresetPosts([...ABCD_POSTS])}
               className="apple-btn-press pos-compact-btn h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
             >
-              {selectedSession === 'EV_1830' ? 'ABCD (4)' : 'ABCD'}
+              {!isDaytimeVnSession(selectedSession) ? 'ABCD (4)' : 'ABCD'}
             </button>
-            {selectedSession === 'PM_1630' && (
+            {isDaytimeVnSession(selectedSession) && (
               <>
                 <button
                   type="button"
@@ -828,7 +834,14 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelectPresetPosts([...sessionPosts])}
+                  onClick={() => onSelectPresetPosts([...KPOZ_POSTS])}
+                  className="apple-btn-press pos-compact-btn h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
+                >
+                  KPOZ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPresetPosts([...PM_CORE_POSTS])}
                   className="apple-btn-press pos-compact-btn km-label h-7 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 hover:border-[#0265DC]"
                 >
                   {bi('All (7)', 'ទាំង ៧', lang)}
@@ -838,14 +851,19 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           </div>
         </div>
 
-        {/* 4x2 Post Button Grid */}
+        {/* Post Button Grid (Daytime VN: 11 posts + Lo | Evening VN: ABCD + Lo | Khmer: ABCD only) */}
         <div
           className={`grid gap-2 ${
-            selectedSession === 'PM_1630' ? 'grid-cols-4' : 'grid-cols-5'
+            isKhmerSession(selectedSession)
+              ? 'grid-cols-4'
+              : isDaytimeVnSession(selectedSession)
+                ? 'grid-cols-4'
+                : 'grid-cols-5'
           }`}
         >
-          {sessionPosts.map((post) => {
+          {(isDaytimeVnSession(selectedSession) ? VN_EXTENDED_POSTS : sessionPosts).map((post) => {
             const active = targetMode === 'CHANNEL' && selectedPosts.includes(post);
+            const isExtraPost = KPOZ_POSTS.includes(post);
             return (
               <button
                 key={post}
@@ -856,7 +874,9 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
                 className={`apple-btn-press km-label h-11 rounded-xl border text-base font-bold whitespace-nowrap transition-all ${
                   active
                     ? 'border-[#0265DC] bg-[#0265DC] text-white shadow-xs dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.18)] dark:text-[#d4b170]'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
+                    : isExtraPost
+                      ? 'border-indigo-200/80 bg-indigo-50/40 text-indigo-700 hover:border-indigo-300 dark:border-indigo-800/60 dark:bg-indigo-950/25 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 {POST_LABELS[post].short}
@@ -864,22 +884,24 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
             );
           })}
 
-          <button
-            type="button"
-            onClick={onToggleTargetLo}
-            aria-pressed={targetMode === 'LO'}
-            title={`${bi('Lo', 'ឡូ', lang)} · 2D×${loSlot2D} / 3D×${loSlot3D}`}
-            className={`apple-btn-press h-11 rounded-xl border text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight transition-all ${
-              targetMode === 'LO'
-                ? 'border-[#0265DC] bg-[#0265DC] text-white shadow-xs dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.18)] dark:text-[#d4b170]'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <span>Lo</span>
-            <span className="font-mono-digits text-[10px] leading-none">
-              {loSlot2D}/{loSlot3D}
-            </span>
-          </button>
+          {isLoAllowedInSession(selectedSession) && (
+            <button
+              type="button"
+              onClick={onToggleTargetLo}
+              aria-pressed={targetMode === 'LO'}
+              title={`${bi('Lo', 'ឡូ', lang)} · 2D×${loSlot2D} / 3D×${loSlot3D}`}
+              className={`apple-btn-press h-11 rounded-xl border text-sm font-bold whitespace-nowrap flex flex-col items-center justify-center leading-tight transition-all ${
+                targetMode === 'LO'
+                  ? 'border-[#0265DC] bg-[#0265DC] text-white shadow-xs dark:border-[#d4b170] dark:bg-[rgba(212,177,112,0.18)] dark:text-[#d4b170]'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[var(--border-hairline)] dark:bg-[var(--bg-subtle)] dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <span>Lo</span>
+              <span className="font-mono-digits text-[10px] leading-none">
+                {loSlot2D}/{loSlot3D}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

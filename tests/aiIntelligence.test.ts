@@ -22,6 +22,10 @@ function makeWindow(date: string, a2: string, b2: string, seed = 10): WindowRefe
       F: { twoDigit: pad(seed + 3), threeDigit: '999' },
       I: { twoDigit: pad(seed + 4), threeDigit: '111' },
       N: { twoDigit: pad(seed + 5), threeDigit: '222' },
+      K: { twoDigit: '', threeDigit: '' },
+      P: { twoDigit: '', threeDigit: '' },
+      O: { twoDigit: '', threeDigit: '' },
+      Z: { twoDigit: '', threeDigit: '' },
     },
   };
 }

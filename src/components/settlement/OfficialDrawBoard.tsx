@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Eye, EyeOff } from 'lucide-react';
 import {
   BatchTierKey,
+  isDaytimeVnSession,
   LanguageMode,
   PM_STATION_REGIONS,
   RegionCycleColumn,
@@ -182,7 +183,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
     const shouldRoll = liveReelSpeed !== 'off' && (isLiveWatching || anyBoardHasData);
     if (!shouldRoll) return map;
 
-    if (selectedSession === 'PM_1630') {
+    if (isDaytimeVnSession(selectedSession)) {
       for (const rid of visiblePmStations) {
         if (rid === 'S4' && weekdayStationCount < 4 && !s4HasData) continue;
         const col = regionsForm[rid];
@@ -229,7 +230,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="apple-display km-label text-base font-bold text-[var(--text-primary)]">
-            {selectedSession === 'PM_1630'
+            {isDaytimeVnSession(selectedSession)
               ? bi(
                   'Official XSMN Multi-Province Board (4:30 PM)',
                   'តារាងលទ្ធផលផ្លូវការ XSMN (ម៉ោង ៤:៣០)',
@@ -242,14 +243,14 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                 )}
           </h3>
           <p className="mt-0.5 km-label text-xs text-[var(--text-muted)]">
-            {selectedSession === 'PM_1630'
+            {isDaytimeVnSession(selectedSession)
               ? `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D, F, I, N · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D) · ${bi('Main', 'ប៉ុស្តិ៍មេ', lang)}: ${mainStationLabel}`
               : `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D)`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {selectedSession === 'PM_1630' && (
+          {isDaytimeVnSession(selectedSession) && (
             <button
               type="button"
               onClick={() => setShowS4((v) => !v)}
@@ -303,18 +304,18 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         {/* Top Crimson Banner */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] dark:bg-[#8f181f] px-4 py-2.5 text-white">
           <div className="font-mono-digits text-sm sm:text-base font-extrabold tracking-wide">
-            {selectedSession === 'PM_1630'
+            {isDaytimeVnSession(selectedSession)
               ? `KẾT QUẢ XỔ SỐ MIỀN NAM — ${ddMmYyyy}`
               : `KẾT QUẢ XỔ SỐ MIỀN BẮC — ${ddMmYyyy}`}
           </div>
           <div className="km-label text-xs font-semibold text-white/95">
-            {selectedSession === 'PM_1630'
+            {isDaytimeVnSession(selectedSession)
               ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}`
               : `${viWeekday} · XSMB · 27 ${bi('Draws', 'លេខ', lang)}`}
           </div>
         </div>
 
-        {selectedSession === 'PM_1630' ? (
+        {isDaytimeVnSession(selectedSession) ? (
           <table className="w-full min-w-[540px] border-collapse text-center">
             <thead>
               <tr className="border-b border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#171e2c]">
