@@ -12,6 +12,7 @@ import {
   History,
   MoreHorizontal,
   Receipt,
+  RotateCcw,
   Search,
   Trash2,
   XCircle,
@@ -48,8 +49,10 @@ interface PosOrdersLedgerProps {
   onCancelVoidPrompt: () => void;
   onChangeVoidReason: (reason: string) => void;
   onConfirmVoidOrder: (orderId: string, reason: string) => void;
+  onRestoreVoidedOrder?: (orderId: string) => void;
   onQuickMarkPaid?: (order: BatchOrder) => void;
   onTogglePaymentMode?: (order: BatchOrder) => void;
+  onUnmarkInvoiceClaimed?: (orderId: string) => void;
   editingOrderId?: string | null;
 }
 
@@ -87,8 +90,10 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
   onCancelVoidPrompt,
   onChangeVoidReason,
   onConfirmVoidOrder,
+  onRestoreVoidedOrder,
   onQuickMarkPaid,
   onTogglePaymentMode,
+  onUnmarkInvoiceClaimed,
   editingOrderId,
 }) => {
   const lang = settings.languageMode;
@@ -493,15 +498,27 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                                 />
                               )}
                             </button>
-                            {order.settlementCleared && (
-                              <span
-                                title={bi('Payout claimed / settled', 'បានបើករង្វាន់ / ទូទាត់រួច', lang)}
-                                className="km-label inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:text-blue-300"
-                              >
-                                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                {bi('Claimed', 'បើករង្វាន់រួច', lang)}
-                              </span>
-                            )}
+                            {order.settlementCleared &&
+                              (onUnmarkInvoiceClaimed ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onUnmarkInvoiceClaimed(order.id)}
+                                  title={bi('Click to undo Claimed / Settled', 'ចុចដើម្បីដកការបើករង្វាន់វិញ (Undo)', lang)}
+                                  className="apple-btn-press km-label group inline-flex items-center gap-1 rounded-full border border-blue-200/80 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:text-blue-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                                >
+                                  <BadgeCheck className="h-3 w-3 shrink-0 group-hover:hidden" aria-hidden="true" />
+                                  <RotateCcw className="hidden h-3 w-3 shrink-0 group-hover:inline" aria-hidden="true" />
+                                  <span>{bi('Claimed', 'បើករង្វាន់រួច', lang)}</span>
+                                </button>
+                              ) : (
+                                <span
+                                  title={bi('Payout claimed / settled', 'បានបើករង្វាន់ / ទូទាត់រួច', lang)}
+                                  className="km-label inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:text-blue-300"
+                                >
+                                  <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  {bi('Claimed', 'បើករង្វាន់រួច', lang)}
+                                </span>
+                              ))}
                           </div>
                         )}
                       </td>
@@ -541,6 +558,18 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                           >
                             <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
+
+                          {isVoided && onRestoreVoidedOrder && (
+                            <button
+                              type="button"
+                              onClick={() => onRestoreVoidedOrder(order.id)}
+                              title={bi('Restore voided ticket to Active', 'ស្ដារសំបុត្រដែលបានលុបឡើងវិញ', lang)}
+                              className="apple-btn-press km-label inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80"
+                            >
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              <span>{bi('Restore', 'ស្ដារវិញ', lang)}</span>
+                            </button>
+                          )}
 
                           {!isVoided && !isLocked && (
                             <button
@@ -611,7 +640,19 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                                     </button>
                                   )}
 
-                                  {!isVoided && !isLocked && (
+                                  {isVoided && onRestoreVoidedOrder && (
+                            <button
+                              type="button"
+                              onClick={() => onRestoreVoidedOrder(order.id)}
+                              title={bi('Restore voided ticket to Active', 'ស្ដារសំបុត្រដែលបានលុបឡើងវិញ', lang)}
+                              className="apple-btn-press km-label inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80"
+                            >
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              <span>{bi('Restore', 'ស្ដារវិញ', lang)}</span>
+                            </button>
+                          )}
+
+                          {!isVoided && !isLocked && (
                                     <button
                                       type="button"
                                       role="menuitem"

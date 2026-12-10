@@ -10,6 +10,7 @@ import {
   ImageUp,
   QrCode,
   Receipt,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   X,
@@ -42,6 +43,7 @@ interface QrVerifyModalProps {
   claimWindowHours?: number;
   onOpenOrderInvoice?: (order: BatchOrder) => void;
   onMarkInvoiceClaimed?: (orderId: string) => void;
+  onUnmarkInvoiceClaimed?: (orderId: string) => void;
 }
 
 /**
@@ -113,6 +115,7 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
   claimWindowHours = 72,
   onOpenOrderInvoice,
   onMarkInvoiceClaimed,
+  onUnmarkInvoiceClaimed,
 }) => {
   const lang = languageMode;
   const [inputCode, setInputCode] = useState('');
@@ -658,6 +661,16 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
                           >
                             <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{bi('Mark Claimed / Paid', 'បញ្ជាក់បានបើករង្វាន់រួច', lang)}</span>
+                          </button>
+                        )}
+                        {result.status === 'ALREADY_CLAIMED' && onUnmarkInvoiceClaimed && (
+                          <button
+                            type="button"
+                            onClick={() => onUnmarkInvoiceClaimed(ord.id)}
+                            className="apple-btn-press km-label inline-flex items-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100/80"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{bi('Undo Claimed', 'ដកការបើករង្វាន់វិញ', lang)}</span>
                           </button>
                         )}
                         {onOpenOrderInvoice && (

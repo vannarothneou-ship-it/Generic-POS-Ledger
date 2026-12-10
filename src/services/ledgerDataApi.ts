@@ -229,6 +229,46 @@ export const ledgerDataApi = {
     };
   },
 
+  /**
+   * Restores a voided order back to ACTIVE with a full revision audit trail.
+   */
+  restoreVoidedOrder(
+    state: AppStateSnapshot,
+    orderId: string,
+    nowISO = new Date().toISOString()
+  ): AppStateSnapshot {
+    const existing = state.orders.find((order) => order.id === orderId);
+    if (!existing || existing.status !== 'VOIDED') return state;
+    const nextVersion = existing.version + 1;
+    return {
+      ...state,
+      orders: state.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'ACTIVE',
+              voidReason: undefined,
+              voidedAt: undefined,
+              version: nextVersion,
+              revisions: [
+                ...o.revisions,
+                {
+                  version: nextVersion,
+                  editedAt: nowISO,
+                  reason: 'Restored from voided',
+                  previousGrossKHR: o.grossTotalKHR,
+                  newGrossKHR: o.grossTotalKHR,
+                  previousNetKHR: o.netTotalKHR,
+                  newNetKHR: o.netTotalKHR,
+                },
+              ],
+              updatedAt: nowISO,
+            }
+          : o
+      ),
+    };
+  },
+
   saveWindowResult(state: AppStateSnapshot, record: WindowReferenceRecord): AppStateSnapshot {
     return {
       ...state,
@@ -326,6 +366,35 @@ export const ledgerDataApi = {
             }
           : candidate
       ),
+    };
+  },
+
+  /**
+   * Reverts an accidental Claimed / Settled mark back to unpaid/unclaimed,
+   * and removes the auto-generated `settlement_${orderId}` payout entry if present.
+   */
+  unmarkSettlementCleared(
+    state: AppStateSnapshot,
+    orderId: string,
+    nowISO = new Date().toISOString()
+  ): AppStateSnapshot {
+    const order = state.orders.find((candidate) => candidate.id === orderId);
+    if (!order || !order.settlementCleared) return state;
+
+    return {
+      ...state,
+      orders: state.orders.map((candidate) =>
+        candidate.id === orderId
+          ? {
+              ...candidate,
+              settlementCleared: false,
+              settlementClearedAt: undefined,
+              version: candidate.version + 1,
+              updatedAt: nowISO,
+            }
+          : candidate
+      ),
+      payments: state.payments.filter((payment) => payment.id !== `settlement_${orderId}`),
     };
   },
 

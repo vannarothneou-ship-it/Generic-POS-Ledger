@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Receipt,
+  RotateCcw,
   Search,
   Users,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ interface SettlementComparisonSectionProps {
   matchedOrders: OrderSettlement[];
   activeOrders?: BatchOrder[];
   onMarkSettlementCleared: (orderId: string) => void;
+  onUnmarkSettlementCleared?: (orderId: string) => void;
   onRolloverToEvening: (settlement: OrderSettlement) => void;
   onViewInvoice?: (order: BatchOrder) => void;
 }
@@ -77,6 +79,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
   matchedOrders,
   activeOrders = [],
   onMarkSettlementCleared,
+  onUnmarkSettlementCleared,
   onRolloverToEvening,
   onViewInvoice,
 }) => {
@@ -307,10 +310,24 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                       >
                         <div className="inline-flex items-center justify-end gap-1.5">
                           {os.order.settlementCleared ? (
-                            <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span className="km-label">{bi('Settled', 'បានទូទាត់', lang)}</span>
-                            </span>
+                            onUnmarkSettlementCleared ? (
+                              <button
+                                type="button"
+                                onClick={() => onUnmarkSettlementCleared(os.order.id)}
+                                title={bi('Click to undo Settled', 'ចុចដើម្បីដកការទូទាត់វិញ (Undo)', lang)}
+                                className="apple-btn-press group inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 whitespace-nowrap transition-colors"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 group-hover:hidden" aria-hidden="true" />
+                                <RotateCcw className="hidden h-3.5 w-3.5 shrink-0 group-hover:inline" aria-hidden="true" />
+                                <span className="km-label group-hover:hidden">{bi('Settled', 'បានទូទាត់', lang)}</span>
+                                <span className="km-label hidden group-hover:inline">{bi('Undo', 'ដកវិញ', lang)}</span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span className="km-label">{bi('Settled', 'បានទូទាត់', lang)}</span>
+                              </span>
+                            )
                           ) : (
                             <button
                               type="button"
