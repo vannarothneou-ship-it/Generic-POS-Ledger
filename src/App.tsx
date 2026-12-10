@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   CheckSquare,
+  Cloud,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -16,6 +17,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AccessibleModal } from './components/AccessibleModal';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DashboardSummary } from './components/DashboardSummary';
@@ -117,6 +119,7 @@ export default function App() {
     () => settings.defaultStartModule ?? 'settlement'
   );
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
+  const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
@@ -514,7 +517,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
             aria-hidden="true"
-            className="fixed inset-0 bg-black/65"
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] transition-opacity"
             onClick={() => setMobileNavOpen(false)}
           />
           <aside
@@ -524,7 +527,7 @@ export default function App() {
             aria-modal="true"
             aria-labelledby="mobile-nav-title"
             tabIndex={-1}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--bg-surface)] border-r border-[var(--border-hairline)]"
+            className="drawer-slide-in relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -598,122 +601,162 @@ export default function App() {
                 </div>
               ))}
             </nav>
+            <div className="border-t border-[var(--border-hairline)] p-3 space-y-2">
+              {ledgerAccessUiEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setCloudModalOpen(true);
+                  }}
+                  className="apple-btn-press km-label min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs font-semibold text-[#0265DC] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                >
+                  <span className="flex items-center gap-2">
+                    <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{bi('Cloud Sync & Login', 'គណនី Cloud & សមកាលកម្ម', lang)}</span>
+                  </span>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                </button>
+              )}
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+                <div className="km-label text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  {bi('FX Reference', 'អត្រាប្តូរប្រាក់', lang)}
+                </div>
+                <div className="mt-0.5 font-mono-digits text-[12px] font-semibold text-[var(--text-primary)]">
+                  1 USD = {formatWholeNumber(settings.exchangeRateKHRPerUSD)} KHR
+                </div>
+              </div>
+            </div>
           </aside>
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Unified Single-Row Top Command Bar */}
-        <header className="app-top-bar glass-bar md:sticky md:top-0 z-30 px-4 py-2.5 sm:px-6 no-print">
-          <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-2.5">
-            {/* Left: Menu + Page Title + Inline Date & Session Controls */}
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label={bi('Open navigation menu', 'បើកម៉ឺនុយ', lang)}
-                aria-expanded={mobileNavOpen}
-                aria-controls="mobile-nav-dialog"
-                className="apple-btn-press md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-              >
-                <Menu className="h-[16px] w-[16px]" aria-hidden="true" />
-              </button>
-
-              <div className="min-w-0">
-                <h1 className="apple-display km-label text-[16px] sm:text-[17px] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
-                  {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
-                </h1>
-                {lang === 'BILINGUAL' && activeNav && (
-                  <div className="km-label text-[10px] font-normal text-[var(--text-muted)] leading-tight">
-                    {activeNav.labelKm}
-                  </div>
-                )}
-              </div>
-
-              {activeModule !== 'settings' && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="hidden lg:block h-5 w-px bg-[var(--border-hairline)] mx-0.5"
-                  />
-                  <SessionHeaderBar
-                    embedded
-                    selectedDate={selectedDate}
-                    onChangeDate={setSelectedDate}
-                    selectedSession={selectedSession}
-                    onChangeSession={setSelectedSession}
-                    hostOverrideCutoff={settings.hostOverrideCutoff}
-                    onToggleHostOverride={() =>
-                      updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
-                    }
-                    activeOrderCount={activeSessionOrderCount}
-                    languageMode={lang}
-                  />
-                </>
-              )}
-            </div>
-
-            {/* Right: Calm Utility Cluster (Rapid Mode + Verify QR + Sync + Quick Jump + Display Popover) */}
-            <div className="flex items-center gap-2 shrink-0">
-              {activeModule === 'pos' && (
+        {/* Responsive Auto-Layout Command Bar (Clean 2-row on Mobile/Tablet, Single-row on Desktop xl+) */}
+        <header className="app-top-bar glass-bar sticky top-0 z-30 px-3 py-2 sm:px-5 sm:py-2.5 no-print">
+          <div className="mx-auto max-w-[1440px] flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
+            {/* Row 1: Left [Menu + Title] & Right [Utility Cluster] */}
+            <div className="flex items-center justify-between gap-2 min-w-0 xl:contents">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
-                  aria-pressed={rapidCounterMode}
-                  onClick={() => setRapidCounterMode((prev) => !prev)}
-                  title={bi(
-                    'Rapid Counter Mode (skip invoice popup on save)',
-                    'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រពេលរក្សាទុក)',
-                    lang
-                  )}
-                  className={`apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                    rapidCounterMode
-                      ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                  }`}
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label={bi('Open navigation menu', 'បើកម៉ឺនុយ', lang)}
+                  aria-expanded={mobileNavOpen}
+                  aria-controls="mobile-nav-dialog"
+                  className="apple-btn-press md:hidden min-h-[38px] min-w-[38px] shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 >
-                  <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {bi('Rapid', 'លក់រហ័ស', lang)}: {rapidCounterMode ? 'ON' : 'OFF'}
-                  </span>
+                  <Menu className="h-[17px] w-[17px]" aria-hidden="true" />
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setQrVerifyOpen(true)}
-                title={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
-                aria-label={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
-                className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB] whitespace-nowrap"
-              >
-                <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden md:inline">{bi('Verify QR', 'ផ្ទៀង QR', lang)}</span>
-              </button>
+                <div className="min-w-0">
+                  <h1 className="apple-display km-label truncate text-[15px] sm:text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+                    {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
+                  </h1>
+                  {lang === 'BILINGUAL' && activeNav && (
+                    <div className="km-label truncate text-[10px] font-normal text-[var(--text-muted)] leading-tight">
+                      {activeNav.labelKm}
+                    </div>
+                  )}
+                </div>
+              </div>
 
-              <SaveStatusBadge
-                sync={syncSnapshot}
-                languageMode={lang}
-                onRetry={handleRetrySync}
-              />
+              {/* Right Utility Cluster (Always accessible on Mobile, Tablet & Desktop) */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 xl:order-3">
+                {activeModule === 'pos' && (
+                  <button
+                    type="button"
+                    aria-pressed={rapidCounterMode}
+                    onClick={() => setRapidCounterMode((prev) => !prev)}
+                    title={bi(
+                      'Rapid Counter Mode (skip invoice popup on save)',
+                      'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រពេលរក្សាទុក)',
+                      lang
+                    )}
+                    className={`apple-btn-press km-label h-[34px] inline-flex items-center gap-1 rounded-[9px] border px-2 sm:px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      rapidCounterMode
+                        ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline">
+                      {bi('Rapid', 'លក់រហ័ស', lang)}: {rapidCounterMode ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                )}
 
-              <button
-                type="button"
-                onClick={() => setCommandOpen(true)}
-                title={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
-                aria-label={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
-                className="apple-btn-press hidden sm:inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              >
-                <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
-                  ⌘K
-                </kbd>
-              </button>
+                {ledgerAccessUiEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setCloudModalOpen(true)}
+                    title={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
+                    aria-label={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
+                    className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2.5 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] whitespace-nowrap"
+                  >
+                    <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{bi('Cloud', 'គណនី', lang)}</span>
+                  </button>
+                )}
 
-              <HeaderDisplayPopover
-                settings={settings}
-                onUpdateSettings={updateSettings}
-              />
+                <button
+                  type="button"
+                  onClick={() => setQrVerifyOpen(true)}
+                  title={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
+                  aria-label={bi('Scan & verify invoice QR code', 'ស្កេនផ្ទៀងផ្ទាត់ QR វិក្កយបត្រ', lang)}
+                  className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 sm:px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB] whitespace-nowrap"
+                >
+                  <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden md:inline">{bi('Verify QR', 'ផ្ទៀង QR', lang)}</span>
+                </button>
+
+                <div className="hidden sm:flex">
+                  <SaveStatusBadge
+                    sync={syncSnapshot}
+                    languageMode={lang}
+                    onRetry={handleRetrySync}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(true)}
+                  title={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
+                  aria-label={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
+                  className="apple-btn-press hidden lg:inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
+                    ⌘K
+                  </kbd>
+                </button>
+
+                <HeaderDisplayPopover
+                  settings={settings}
+                  onUpdateSettings={updateSettings}
+                />
+              </div>
             </div>
+
+            {/* Row 2 on Mobile/Tablet (Inline center on xl+ Desktop): Session & Date Controls */}
+            {activeModule !== 'settings' && (
+              <div className="flex items-center border-t border-[var(--border-hairline)]/70 pt-2 xl:border-t-0 xl:pt-0 xl:order-2 min-w-0">
+                <SessionHeaderBar
+                  embedded
+                  selectedDate={selectedDate}
+                  onChangeDate={setSelectedDate}
+                  selectedSession={selectedSession}
+                  onChangeSession={setSelectedSession}
+                  hostOverrideCutoff={settings.hostOverrideCutoff}
+                  onToggleHostOverride={() =>
+                    updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
+                  }
+                  activeOrderCount={activeSessionOrderCount}
+                  languageMode={lang}
+                />
+              </div>
+            )}
           </div>
         </header>
 
@@ -930,6 +973,46 @@ export default function App() {
           updateSettings({ languageMode: next });
         }}
       />
+
+      {/* Cloud Account & Multi-Device Sync Modal (1-tap from Mobile, Tablet, or Desktop) */}
+      {cloudModalOpen && ledgerAccessUiEnabled && (
+        <AccessibleModal
+          isOpen={cloudModalOpen}
+          onClose={() => setCloudModalOpen(false)}
+          labelledBy="cloud-sync-modal-title"
+          maxWidthClass="max-w-xl"
+        >
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <h2
+                id="cloud-sync-modal-title"
+                className="apple-display km-label flex items-center gap-2 text-base font-bold text-[var(--text-primary)]"
+              >
+                <Cloud className="h-4 w-4 text-[#0265DC]" aria-hidden="true" />
+                <span>{bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCloudModalOpen(false)}
+                aria-label={bi('Close', 'បិទ', lang)}
+                className="apple-btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <Suspense fallback={<ModuleSkeleton />}>
+              <LedgerAccessPanel
+                languageMode={lang}
+                buyers={buyers}
+                orders={orders}
+                windowResults={windowResults}
+                payments={payments}
+                onPullCloudUpdates={pullRemoteCloudUpdates}
+              />
+            </Suspense>
+          </div>
+        </AccessibleModal>
+      )}
 
       {/* Anti-Fraud Invoice QR Security Verification Modal */}
       {qrVerifyOpen && (

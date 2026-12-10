@@ -10,6 +10,7 @@ import {
 } from '../../types/pos';
 import { bi, formatDdMmYyyy } from '../../utils/formatters';
 import { triggerPrint } from '../../utils/printEngine';
+import { isTouchMobileOrTablet, shareOrDownloadA4Pdf } from '../../utils/a4PdfGenerator';
 import { PrintPortal } from '../PrintPortal';
 
 interface KhmerLotteryBoardProps {
@@ -182,7 +183,20 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
 
           <button
             type="button"
-            onClick={() => void triggerPrint('slip-4up', 'a4')}
+            onClick={() => {
+              if (isTouchMobileOrTablet()) {
+                void shareOrDownloadA4Pdf({
+                  selectedDate,
+                  selectedSession,
+                  effectivePosts: derivedPosts,
+                  regionsForm: {},
+                  resolvedMainRegionId: 'S1',
+                  slipBottomPosts: ['B', 'C', 'D'],
+                });
+              } else {
+                void triggerPrint('slip-4up', 'a4');
+              }
+            }}
             className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[#0265DC]"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
