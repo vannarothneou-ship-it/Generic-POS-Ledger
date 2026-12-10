@@ -580,6 +580,15 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .app-main-pad {
     padding-left: 12px !important;

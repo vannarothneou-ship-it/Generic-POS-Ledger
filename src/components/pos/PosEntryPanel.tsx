@@ -28,6 +28,7 @@ import {
   ParsedLineResult,
   PaymentMode,
   PM_CORE_POSTS,
+  SESSION_CONFIGS,
   POST_LABELS,
   PostId,
   SessionId,
@@ -204,25 +205,25 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
     : bi('Cash', 'លុយសុទ្ធ', lang);
 
   return (
-    <div className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5 shadow-xs space-y-5">
-      {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-3.5">
-        <h2 className="apple-display km-label text-lg font-bold text-slate-900 dark:text-[var(--text-primary)]">
+    <div className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4">
+      {/* Compact Card Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[var(--border-hairline)] pb-2.5">
+        <h2 className="apple-display km-label text-[15px] sm:text-base font-bold text-slate-900 dark:text-[var(--text-primary)]">
           {editingOrderId
             ? `${bi('Editing Ticket', 'កែប្រែសំបុត្រ', lang)} #${editingOrderId}`
             : bi('Batch Ticket Entry', 'បញ្ចូលកន្ទុយលេខជាបណ្តុំ', lang)}
         </h2>
-        <div className="flex items-center gap-2">
-          <span className="font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
-            {selectedDate} · {selectedSession === 'PM_1630' ? '4:30 PM' : '6:30 PM'}
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono-digits rounded-md bg-slate-100 dark:bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+            {selectedDate} · {SESSION_CONFIGS[selectedSession].windowTimeLabel}
           </span>
           {editingOrderId && (
             <button
               type="button"
               onClick={onCancelEdit}
-              className="apple-btn-press km-label h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="apple-btn-press km-label h-7 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
               <span>{bi('Cancel', 'បោះបង់', lang)}</span>
             </button>
           )}
@@ -230,7 +231,7 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
       </div>
 
       {rolloverSourceId && (
-        <div className="flex items-center justify-between rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 text-xs font-medium text-[var(--status-success-fg)]">
+        <div className="flex items-center justify-between rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1.5 text-xs font-medium text-[var(--status-success-fg)]">
           <span className="km-label">
             {bi('Rolling over balance from', 'បង្វិលសមតុល្យពីវិក្កយបត្រ', lang)} #{rolloverSourceId}
           </span>
@@ -244,18 +245,14 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
         </div>
       )}
 
-      {/* SECTION 1 (Top Priority): Batch Textarea & Add Batch Action */}
+      {/* SECTION 1 (Top Priority): Compact Toolbar & Batch Textarea */}
       <div>
-        {/* Toolbar Row */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor="shorthand-batch-input"
-            className="km-label text-sm font-semibold text-slate-800 dark:text-slate-100"
-          >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+          <label htmlFor="shorthand-batch-input" className="sr-only">
             {bi('Batch Shorthand Entry', 'បញ្ចូលលេខជាបណ្តុំ', lang)}
           </label>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 w-full justify-between">
             {/* Smart Handwritten Slip OCR Scanner */}
             {onOpenSlipOcr && (
               <button

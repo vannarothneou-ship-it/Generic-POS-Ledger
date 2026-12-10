@@ -27,10 +27,16 @@ function formatShortDate(isoDate: string): string {
 }
 
 /**
- * Wraps a JPEG byte buffer into a valid single-page A4 Landscape PDF 1.4
- * (`297mm × 210mm` = `841.89 × 595.28 pt`). Zero external dependencies.
+ * Wraps a JPEG byte buffer into a valid single-page PDF 1.4 of any page size
+ * (default: A4 Landscape `297mm × 210mm` = `841.89 × 595.28 pt`). Zero external dependencies.
  */
-function buildSinglePageA4LandscapePdf(jpegBytes: Uint8Array, imgW: number, imgH: number): Blob {
+export function buildSinglePagePdfFromJpeg(
+  jpegBytes: Uint8Array,
+  imgW: number,
+  imgH: number,
+  pageWpt: number = 841.89,
+  pageHpt: number = 595.28
+): Blob {
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
@@ -60,10 +66,12 @@ function buildSinglePageA4LandscapePdf(jpegBytes: Uint8Array, imgW: number, imgH
   startObj(2);
   pushStr('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
 
-  // 3: Page (A4 Landscape: 841.89 x 595.28 pt)
+  // 3: Page
+  const pw = pageWpt.toFixed(2);
+  const ph = pageHpt.toFixed(2);
   startObj(3);
   pushStr(
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n'
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
   );
 
   // 4: Image XObject (DCTDecode JPEG)
@@ -74,8 +82,8 @@ function buildSinglePageA4LandscapePdf(jpegBytes: Uint8Array, imgW: number, imgH
   pushBytes(jpegBytes);
   pushStr('\nendstream\nendobj\n');
 
-  // 5: Content stream drawing image full-bleed across A4 Landscape page
-  const content = 'q\n841.89 0 0 595.28 0 0 cm\n/Im0 Do\nQ\n';
+  // 5: Content stream drawing image full-bleed across page
+  const content = `q\n${pw} 0 0 ${ph} 0 0 cm\n/Im0 Do\nQ\n`;
   startObj(5);
   pushStr(`<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
 
@@ -96,7 +104,7 @@ function buildSinglePageA4LandscapePdf(jpegBytes: Uint8Array, imgW: number, imgH
   return new Blob([merged], { type: 'application/pdf' });
 }
 
-function base64ToUint8Array(b64: string): Uint8Array {
+export function base64ToUint8Array(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) {
@@ -400,7 +408,7 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
   const b64 = dataUrl.split(',')[1] ?? '';
-  return buildSinglePageA4LandscapePdf(base64ToUint8Array(b64), W, H);
+  return buildSinglePagePdfFromJpeg(base64ToUint8Array(b64), W, H, 841.89, 595.28);
 }
 
 export function isTouchMobileOrTablet(): boolean {

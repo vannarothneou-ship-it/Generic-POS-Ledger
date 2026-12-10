@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ShieldAlert } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, ShieldAlert } from 'lucide-react';
 import {
   getSessionGameMode,
   isKhmerSession,
@@ -45,8 +45,13 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   embedded = false,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [openMenu, setOpenMenu] = useState<'VN_EXTRA' | 'KH_TIME' | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+  });
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -54,22 +59,41 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!openMenu) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
+    const rail = railRef.current;
+    if (!rail) return;
+    const activeBtn = rail.querySelector<HTMLElement>('[data-session-active="true"]');
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [selectedSession]);
+
+  const handleRailMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rail = railRef.current;
+    if (!rail || e.button !== 0) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.pageX - rail.offsetLeft,
+      scrollLeft: rail.scrollLeft,
+      moved: false,
     };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [openMenu]);
+  };
+
+  const handleRailMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rail = railRef.current;
+    const st = dragStateRef.current;
+    if (!rail || !st.active) return;
+    const x = e.pageX - rail.offsetLeft;
+    const walk = x - st.startX;
+    if (Math.abs(walk) > 4) {
+      st.moved = true;
+      e.preventDefault();
+      rail.scrollLeft = st.scrollLeft - walk;
+    }
+  };
+
+  const handleRailMouseUp = () => {
+    dragStateRef.current.active = false;
+  };
 
   const cfg = SESSION_CONFIGS[selectedSession];
   const cutoff = getCutoffStatus(selectedDate, selectedSession, now);
@@ -88,7 +112,8 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   const todayIso = getTodayISO();
   const isToday = selectedDate === todayIso;
   const gameMode = getSessionGameMode(selectedSession);
-  const isExtraVnSelected = VN_EXTRA_SESSIONS.includes(selectedSession as (typeof VN_EXTRA_SESSIONS)[number]);
+  const vnOrderedSessions: SessionId[] = ['PM_1630', 'EV_1830', ...VN_EXTRA_SESSIONS];
+  const visibleSessions: SessionId[] = gameMode === 'VN' ? vnOrderedSessions : KH_NEW_SESSIONS;
 
   const handleSwitchGameMode = (mode: 'VN' | 'KH') => {
     if (mode === gameMode) return;
@@ -96,234 +121,103 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
   };
 
   const renderGameAndSessionControls = () => (
-    <div ref={menuRef} className="flex flex-wrap items-center gap-1.5">
-      {/* 1. Separate VN vs Khmer Lottery Mode Switcher */}
+    <div className="flex items-center gap-1.5 shrink-0">
+      {/* 1. Compact VN vs KH Mode Toggle */}
       <div
         role="group"
         aria-label={bi('Lottery Type', 'ប្រភេទឆ្នោត', languageMode)}
-        className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+        className="inline-flex shrink-0 items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
       >
         <button
           type="button"
-          onClick={() => {
-            setOpenMenu(null);
-            handleSwitchGameMode('VN');
-          }}
+          onClick={() => handleSwitchGameMode('VN')}
           aria-pressed={gameMode === 'VN'}
-          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2 text-[11.5px] font-bold whitespace-nowrap transition-all ${
             gameMode === 'VN'
               ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          {bi('VN', 'ឆ្នោត VN', languageMode)}
+          VN
         </button>
         <button
           type="button"
-          onClick={() => {
-            setOpenMenu(null);
-            handleSwitchGameMode('KH');
-          }}
+          onClick={() => handleSwitchGameMode('KH')}
           aria-pressed={gameMode === 'KH'}
-          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2 text-[11.5px] font-bold whitespace-nowrap transition-all ${
             gameMode === 'KH'
               ? 'bg-[#DC2626] text-white shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          {bi('KH', 'ឆ្នោតខ្មែរ', languageMode)}
+          {bi('KH', 'ខ្មែរ', languageMode)}
         </button>
       </div>
 
-      {/* 2. Session Time Controls (VN vs KH) */}
-      {gameMode === 'VN' ? (
-        <div
-          role="group"
-          aria-label={bi('VN Session Selector', 'ជ្រើសរើសវគ្គឆ្នោត VN', languageMode)}
-          className="relative inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
-        >
-          {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
-            const sCfg = SESSION_CONFIGS[sId];
-            const isSelected = selectedSession === sId;
-            const slotName =
-              languageMode === 'KM'
-                ? sId === 'PM_1630'
-                  ? 'រសៀល'
-                  : 'ល្ងាច'
-                : sId === 'PM_1630'
-                  ? 'PM'
-                  : 'EV';
-            return (
-              <button
-                key={sId}
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null);
-                  onChangeSession(sId);
-                }}
-                aria-pressed={isSelected}
-                className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
-                  isSelected
-                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {sCfg.windowTimeLabel} {slotName}
-              </button>
-            );
-          })}
-
-          <div className="relative">
+      {/* 2. Smooth Horizontal Swipeable Session Time Pills */}
+      <div
+        role="group"
+        aria-label={bi('Session Time Selector', 'ជ្រើសរើសម៉ោងឆ្នោត', languageMode)}
+        className="inline-flex shrink-0 items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+      >
+        {visibleSessions.map((sId) => {
+          const sCfg = SESSION_CONFIGS[sId];
+          const isSelected = selectedSession === sId;
+          const compactTime = sCfg.windowTimeLabel.replace(' AM', 'AM').replace(' PM', 'PM');
+          return (
             <button
+              key={sId}
               type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === 'VN_EXTRA'}
-              onClick={() => setOpenMenu((cur) => (cur === 'VN_EXTRA' ? null : 'VN_EXTRA'))}
-              className={`apple-btn-press km-label inline-flex h-[28px] items-center gap-1 rounded-[7px] px-2.5 text-[11.5px] font-semibold tabular-nums whitespace-nowrap transition-all ${
-                isExtraVnSelected
-                  ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170]'
+              data-session-active={isSelected ? 'true' : undefined}
+              onClick={() => {
+                if (dragStateRef.current.moved) return;
+                onChangeSession(sId);
+              }}
+              aria-pressed={isSelected}
+              title={sCfg.sourceName}
+              className={`apple-btn-press lottery-digits h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
+                isSelected
+                  ? gameMode === 'KH'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <span>
-                {isExtraVnSelected
-                  ? SESSION_CONFIGS[selectedSession].windowTimeLabel
-                  : bi('More VN', 'ម៉ោងផ្សេង', languageMode)}
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${openMenu === 'VN_EXTRA' ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
+              {compactTime}
             </button>
-
-            {openMenu === 'VN_EXTRA' && (
-              <div
-                role="menu"
-                className="popover-in absolute left-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[#161920] p-1.5 shadow-xl"
-              >
-                <div className="km-label px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {bi('Extra VN Draw Sessions', 'ម៉ោងឆ្នោត VN បន្ថែម', languageMode)}
-                </div>
-                {VN_EXTRA_SESSIONS.map((sId) => {
-                  const sCfg = SESSION_CONFIGS[sId];
-                  const active = selectedSession === sId;
-                  const providerShort = sCfg.sourceName.split('·')[0].trim();
-                  return (
-                    <button
-                      key={sId}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onChangeSession(sId);
-                        setOpenMenu(null);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                        active
-                          ? 'bg-blue-50 dark:bg-blue-950/40 text-[#0265DC] dark:text-blue-300 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 font-medium'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 tabular-nums">
-                        <Clock className="h-3.5 w-3.5 opacity-60 shrink-0" aria-hidden="true" />
-                        <span>{sCfg.windowTimeLabel}</span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          · {providerShort}
-                        </span>
-                      </span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#0265DC]" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div
-          role="group"
-          aria-label={bi('Khmer Lottery Session Selector', 'ជ្រើសរើសវគ្គឆ្នោតខ្មែរ', languageMode)}
-          className="relative inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
-        >
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === 'KH_TIME'}
-              onClick={() => setOpenMenu((cur) => (cur === 'KH_TIME' ? null : 'KH_TIME'))}
-              className="apple-btn-press km-label inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-[var(--bg-surface)] px-3 text-[12px] font-bold text-[#0265DC] dark:text-sky-300 tabular-nums ring-1 ring-[var(--border-hairline)] whitespace-nowrap"
-            >
-              <Clock className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
-              <span>{cfg.windowTimeLabel}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${openMenu === 'KH_TIME' ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {openMenu === 'KH_TIME' && (
-              <div
-                role="menu"
-                className="popover-in absolute right-0 sm:left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[#161920] p-1.5 shadow-xl"
-              >
-                <div className="km-label px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {bi('Khmer Lottery Times', 'ម៉ោងឆ្នោតខ្មែរ', languageMode)}
-                </div>
-                {KH_NEW_SESSIONS.map((sId) => {
-                  const sCfg = SESSION_CONFIGS[sId];
-                  const active = selectedSession === sId;
-                  return (
-                    <button
-                      key={sId}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onChangeSession(sId);
-                        setOpenMenu(null);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs tabular-nums transition-colors ${
-                        active
-                          ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 font-medium'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <Clock className="h-3.5 w-3.5 opacity-60 shrink-0" aria-hidden="true" />
-                        <span>{sCfg.windowTimeLabel}</span>
-                      </span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 
   if (embedded) {
     return (
       <div
+        ref={railRef}
+        onMouseDown={handleRailMouseDown}
+        onMouseMove={handleRailMouseMove}
+        onMouseUp={handleRailMouseUp}
+        onMouseLeave={handleRailMouseUp}
         role="region"
         aria-label={bi('Session and Cutoff Controls', 'ការគ្រប់គ្រងវគ្គ និងម៉ោងបិទ', languageMode)}
-        className="flex flex-wrap items-center gap-2"
+        className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto touch-pan-x scroll-smooth select-none cursor-grab active:cursor-grabbing py-0.5"
       >
         {/* Sleek Date Stepper Pill (< | Date | > | Today) */}
-        <div className="inline-flex h-[34px] items-center rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 shadow-2xs transition-colors hover:border-[var(--border-strong)]">
+        <div className="inline-flex h-[34px] shrink-0 items-center rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 shadow-2xs transition-colors hover:border-[var(--border-strong)]">
           <button
             type="button"
             onClick={() => onChangeDate(shiftIsoDate(selectedDate, -1))}
             aria-label={bi('Previous day', 'ថ្ងៃមុន', languageMode)}
             title={bi('Previous day', 'ថ្ងៃមុន', languageMode)}
-            className="apple-btn-press inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            className="apple-btn-press inline-flex h-[26px] w-[24px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          <div className="relative flex items-center px-1">
+          <div className="relative flex items-center px-0.5">
             <Calendar
-              className="pointer-events-none mr-1.5 h-3.5 w-3.5 text-[var(--text-muted)] shrink-0"
+              className="pointer-events-none mr-1 h-3 w-3 text-[var(--text-muted)] shrink-0"
               aria-hidden="true"
             />
             <input
@@ -332,7 +226,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-              className="lottery-digits h-[26px] bg-transparent text-[12px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none cursor-pointer"
+              className="lottery-digits h-[26px] w-[108px] bg-transparent text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none cursor-pointer"
             />
           </div>
 
@@ -341,7 +235,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             onClick={() => onChangeDate(shiftIsoDate(selectedDate, 1))}
             aria-label={bi('Next day', 'ថ្ងៃបន្ទាប់', languageMode)}
             title={bi('Next day', 'ថ្ងៃបន្ទាប់', languageMode)}
-            className="apple-btn-press inline-flex h-[26px] w-[26px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            className="apple-btn-press inline-flex h-[26px] w-[24px] items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -350,7 +244,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             <button
               type="button"
               onClick={() => onChangeDate(todayIso)}
-              className="apple-btn-press km-label ml-0.5 h-[24px] rounded-[6px] bg-[var(--accent-tint)] px-2 text-[10.5px] font-semibold text-[var(--accent-primary)] hover:opacity-90"
+              className="apple-btn-press km-label ml-0.5 h-[24px] rounded-[6px] bg-[var(--accent-tint)] px-1.5 text-[10px] font-semibold text-[var(--accent-primary)] hover:opacity-90 whitespace-nowrap"
             >
               {bi('Today', 'ថ្ងៃនេះ', languageMode)}
             </button>
@@ -359,13 +253,13 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
 
         {renderGameAndSessionControls()}
 
-        {/* Single unified Window Status + Override toggle pill */}
+        {/* Compact Window Status + Override toggle pill */}
         <button
           type="button"
           onClick={onToggleHostOverride}
           aria-pressed={hostOverrideCutoff}
           title={tooltipDetail}
-          className={`apple-btn-press h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+          className={`apple-btn-press h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border px-2 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
             !cutoff.isLocked
               ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
               : hostOverrideCutoff
@@ -384,11 +278,6 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             }`}
           />
           <span className="km-label">{statusText}</span>
-          {showLiveCountdown && (
-            <span className="font-mono-digits text-[10px] opacity-85">
-              · {cutoff.countdownText}
-            </span>
-          )}
         </button>
       </div>
     );
