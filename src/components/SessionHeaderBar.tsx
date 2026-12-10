@@ -154,12 +154,26 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
         </button>
       </div>
 
-      {/* 2. Chronological Swipeable Session Time Pills (Morning -> Night) */}
+      {/* 2. Chronological Swipeable Session Time Pills + 1-Tap Prev/Next Session Steppers */}
       <div
         role="group"
         aria-label={bi('Session Time Selector', 'ជ្រើសរើសម៉ោងឆ្នោត', languageMode)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[3px]"
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[3px]"
       >
+        <button
+          type="button"
+          onClick={() => {
+            const idx = visibleSessions.indexOf(selectedSession);
+            const prevIdx = idx <= 0 ? visibleSessions.length - 1 : idx - 1;
+            onChangeSession(visibleSessions[prevIdx]);
+          }}
+          aria-label={bi('Previous session', 'ម៉ោងមុន', languageMode)}
+          title={bi('Previous session', 'ម៉ោងមុន', languageMode)}
+          className="apple-btn-press inline-flex h-[28px] w-[24px] shrink-0 items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+
         {visibleSessions.map((sId) => {
           const sCfg = SESSION_CONFIGS[sId];
           const isSelected = selectedSession === sId;
@@ -176,11 +190,11 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               }}
               aria-pressed={isSelected}
               title={sCfg.sourceName}
-              className={`apple-btn-press lottery-digits h-[28px] inline-flex items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-bold tabular-nums whitespace-nowrap shrink-0 transition-all ${
+              className={`apple-btn-press lottery-digits h-[28px] inline-flex items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-bold tabular-nums whitespace-nowrap shrink-0 transition-all duration-200 ${
                 isSelected
                   ? gameMode === 'KH'
-                    ? 'bg-[#DC2626] text-white shadow-sm'
-                    : 'bg-[#0265DC] text-white shadow-sm dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                    ? 'bg-[#DC2626] text-white shadow-sm scale-[1.02]'
+                    : 'bg-[#0265DC] text-white shadow-sm scale-[1.02] dark:bg-[#d4b170] dark:text-[#0b0e14]'
                   : isPrimaryDraw
                     ? 'bg-[var(--bg-surface)]/80 text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/60 hover:text-[var(--text-primary)]'
@@ -193,6 +207,20 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => {
+            const idx = visibleSessions.indexOf(selectedSession);
+            const nextIdx = idx < 0 || idx >= visibleSessions.length - 1 ? 0 : idx + 1;
+            onChangeSession(visibleSessions[nextIdx]);
+          }}
+          aria-label={bi('Next session', 'ម៉ោងបន្ទាប់', languageMode)}
+          title={bi('Next session', 'ម៉ោងបន្ទាប់', languageMode)}
+          className="apple-btn-press inline-flex h-[28px] w-[24px] shrink-0 items-center justify-center rounded-[7px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+        >
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
       </div>
     </div>
   );
