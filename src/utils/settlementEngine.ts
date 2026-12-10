@@ -5,6 +5,7 @@ import {
   isEveningTemplateSession,
   isKhmerSession,
   PM_STATION_REGIONS,
+  SESSION_CONFIGS,
 } from '../types/pos.ts';
 import type {
   BatchOrder,
@@ -321,8 +322,15 @@ export function getDefaultRegionIds(session: SessionId): RegionId[] {
 }
 
 export function getDefaultRegionNames(session: SessionId): Record<RegionId, string> {
+  const cfg = SESSION_CONFIGS[session];
+  const s1Name =
+    session === 'PM_1630'
+      ? 'XSMN · S1 (Main)'
+      : session === 'EV_1830'
+        ? 'XSMB · S1 (6:30 PM)'
+        : `${cfg.sourceName} · S1`;
   return {
-    S1: session === 'PM_1630' ? 'XSMN · S1 (Main)' : 'XSMB · S1 (6:30 PM)',
+    S1: s1Name,
     S2: 'XSMN · S2',
     S3: 'XSMN · S3',
     S4: 'XSMN · S4',

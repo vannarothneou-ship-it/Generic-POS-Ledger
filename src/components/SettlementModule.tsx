@@ -579,8 +579,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         const nextMainRegion = res.record.activeMainRegionId ?? 'S1';
         setRegionsForm(nextRegions);
         setActiveMainRegionId(nextMainRegion);
-        setPostOverrides({});
-        setLegacyPostsFallback(null);
+        setPostOverrides(res.record.postOverrides ?? {});
+        setLegacyPostsFallback(res.record.regions ? null : (res.record.posts ?? null));
         setSourceMeta(res.record.officialSourceMeta);
         setFetchErrorWarning(res.warning ?? null);
         if (typeof res.parsedCount === 'number' && typeof res.totalSlots === 'number') {

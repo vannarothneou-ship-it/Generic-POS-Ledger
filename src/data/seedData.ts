@@ -4,12 +4,16 @@ import {
   AppSettings,
   BatchOrder,
   BuyerProfile,
+  KH_NEW_SESSIONS,
+  KH_OLD_SESSIONS,
   LedgerPayment,
   OrderLine,
   OrderRevision,
   PaymentMode,
   PostId,
+  SESSION_CONFIGS,
   SessionId,
+  VN_EXTRA_SESSIONS,
   WindowReferenceRecord,
 } from '../types/pos';
 import { getTodayISO, offsetDateISO } from '../utils/formatters';
@@ -1142,6 +1146,231 @@ export function createSeedDataset(): {
         Z: { twoDigit: '', threeDigit: '' },
       },
     };
+  });
+
+  // ================= EXPANDED MULTI-SESSION DATA (DEC 2026 & JAN 2027) =================
+  // Deterministic PRNG helper so every (date, session, post) has distinct, reproducible numbers
+  // and Khmer Old vs Khmer New NEVER share identical numbers.
+  const hashSeed = (input: string): number => {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+  const pickDigits = (seedKey: string, len: number): string => {
+    const mod = len === 2 ? 100 : 1000;
+    return String(hashSeed(seedKey) % mod).padStart(len, '0');
+  };
+
+  // All 62 dates across Dec 2026 and Jan 2027 (including today)
+  const decJanAllDates: string[] = [];
+  for (let d = 1; d <= 31; d++) {
+    decJanAllDates.push(`2026-12-${String(d).padStart(2, '0')}`);
+  }
+  for (let d = 1; d <= 31; d++) {
+    decJanAllDates.push(`2027-01-${String(d).padStart(2, '0')}`);
+  }
+  if (!decJanAllDates.includes(today)) {
+    decJanAllDates.push(today);
+  }
+
+  const extraBuyers = [
+    byId.b_sokha,
+    byId.b_dara,
+    byId.b_vanna,
+    byId.b_bopha,
+    byId.b_chanthy,
+    byId.b_kosal,
+    byId.b_visal,
+    byId.b_mony,
+    byId.b_walkin,
+  ];
+
+  // Real verified reference overrides from official draws
+  const REAL_KH_OLD_1035_DEC10 = {
+    A: { twoDigit: '14', threeDigit: '831' },
+    B: { twoDigit: '20', threeDigit: '262' },
+    C: { twoDigit: '31', threeDigit: '146' },
+    D: { twoDigit: '18', threeDigit: '663' },
+  };
+  const REAL_KH_NEW_1035_DEC10 = {
+    A: { twoDigit: '85', threeDigit: '097' },
+    B: { twoDigit: '67', threeDigit: '252' },
+    C: { twoDigit: '51', threeDigit: '752' },
+    D: { twoDigit: '31', threeDigit: '840' },
+  };
+
+  decJanAllDates.forEach((dateISO, dateIdx) => {
+    const tag = dateISO.replace(/-/g, '').slice(2);
+    const isPastDate = dateISO < today;
+    const isTodayDate = dateISO === today;
+    const ordersPerSession = isTodayDate || dateISO === offsetDateISO(today, -1) ? 2 : 1;
+
+    // 1. Extra VN Sessions (Thinhnam 10:30, VN 11:30, VN 1:14, Thinhnam 2:30, Phía Đông 7:15, 8:30)
+    VN_EXTRA_SESSIONS.forEach((sess, sIdx) => {
+      const cfg = SESSION_CONFIGS[sess];
+      const baseKey = `${dateISO}|${sess}`;
+      const pA2 = pickDigits(`${baseKey}|A2`, 2);
+      const pA3 = pickDigits(`${baseKey}|A3`, 3);
+      const pB2 = pickDigits(`${baseKey}|B2`, 2);
+      const pB3 = pickDigits(`${baseKey}|B3`, 3);
+      const pC2 = pickDigits(`${baseKey}|C2`, 2);
+      const pC3 = pickDigits(`${baseKey}|C3`, 3);
+      const pD2 = pickDigits(`${baseKey}|D2`, 2);
+      const pD3 = pickDigits(`${baseKey}|D3`, 3);
+      const pF2 = pickDigits(`${baseKey}|F2`, 2);
+      const pF3 = pickDigits(`${baseKey}|F3`, 3);
+      const pI2 = pickDigits(`${baseKey}|I2`, 2);
+      const pI3 = pickDigits(`${baseKey}|I3`, 3);
+      const pN2 = pickDigits(`${baseKey}|N2`, 2);
+      const pN3 = pickDigits(`${baseKey}|N3`, 3);
+      const pK2 = pickDigits(`${baseKey}|K2`, 2);
+      const pK3 = pickDigits(`${baseKey}|K3`, 3);
+      const pP2 = pickDigits(`${baseKey}|P2`, 2);
+      const pP3 = pickDigits(`${baseKey}|P3`, 3);
+      const pO2 = pA3.slice(-2);
+      const pO3 = pA3;
+      const pZ2 = pickDigits(`${baseKey}|Z2`, 2);
+      const pZ3 = pickDigits(`${baseKey}|Z3`, 3);
+
+      // Leave today's VN extra windowResult open so live bkhlottery.cc auto-fetch runs cleanly
+      if (!isTodayDate) {
+        const postsMap = {
+          A: { twoDigit: pA2, threeDigit: pA3 },
+          B: { twoDigit: pB2, threeDigit: pB3 },
+          C: { twoDigit: pC2, threeDigit: pC3 },
+          D: { twoDigit: pD2, threeDigit: pD3 },
+          F: { twoDigit: pF2, threeDigit: pF3 },
+          I: { twoDigit: pI2, threeDigit: pI3 },
+          N: { twoDigit: pN2, threeDigit: pN3 },
+          K: { twoDigit: pK2, threeDigit: pK3 },
+          P: { twoDigit: pP2, threeDigit: pP3 },
+          O: { twoDigit: pO2, threeDigit: pO3 },
+          Z: { twoDigit: pZ2, threeDigit: pZ3 },
+        };
+        windowResults[getWindowKey(dateISO, sess)] = {
+          key: getWindowKey(dateISO, sess),
+          date: dateISO,
+          session: sess,
+          status: 'CONFIRMED',
+          sourceLabel: isPastDate
+            ? `Settled Archive · ${cfg.sourceName}`
+            : `Sample Schedule · ${cfg.sourceName}`,
+          confirmedAt: `${dateISO}T12:00:00.000Z`,
+          posts: postsMap,
+          postOverrides: postsMap,
+        };
+      }
+
+      for (let oi = 0; oi < ordersPerSession; oi++) {
+        const buyer = extraBuyers[(dateIdx + sIdx * 2 + oi) % extraBuyers.length];
+        const stake2d = (1 + ((dateIdx + sIdx + oi) % 4)) * 2000;
+        const stake3d = (1 + ((dateIdx + oi) % 3)) * 500;
+        const n1 = oi === 0 && (dateIdx + sIdx) % 3 === 0 ? pA2 : pickDigits(`${baseKey}|O${oi}|N1`, 2);
+        const n2 = pickDigits(`${baseKey}|O${oi}|N2`, 2);
+        const n3 = pickDigits(`${baseKey}|O${oi}|N3`, 3);
+        orders.push(
+          buildOrder({
+            id: `${sess.replace('VN_', 'VN')}-${tag}-${oi + 1}`,
+            date: dateISO,
+            session: sess,
+            buyer,
+            paymentMode: (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
+            createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
+            entries: [
+              { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
+              { raw: `${n2} ${stake2d}`, posts: ['A', 'B', 'C', 'D', 'F', 'I', 'N'] },
+              { raw: `${n3}x ${stake3d}`, posts: ['A', 'B', 'K', 'P'] },
+            ],
+          })
+        );
+      }
+    });
+
+    // 2. Khmer Old (ឆ្នោតខ្មែរចាស់) & Khmer New (ឆ្នោតខ្មែរថ្មី) — strictly distinct numbers!
+    const allKhmerSessions: SessionId[] = [...KH_OLD_SESSIONS, ...KH_NEW_SESSIONS];
+    allKhmerSessions.forEach((sess, kIdx) => {
+      const cfg = SESSION_CONFIGS[sess];
+      const isOld = sess.startsWith('KH_OLD_');
+      const salt = isOld ? 'KHMER_OLD_V1' : 'KHMER_NEW_V2';
+      const baseKey = `${salt}|${dateISO}|${sess}`;
+
+      let khA = { twoDigit: pickDigits(`${baseKey}|A2`, 2), threeDigit: pickDigits(`${baseKey}|A3`, 3) };
+      let khB = { twoDigit: pickDigits(`${baseKey}|B2`, 2), threeDigit: pickDigits(`${baseKey}|B3`, 3) };
+      let khC = { twoDigit: pickDigits(`${baseKey}|C2`, 2), threeDigit: pickDigits(`${baseKey}|C3`, 3) };
+      let khD = { twoDigit: pickDigits(`${baseKey}|D2`, 2), threeDigit: pickDigits(`${baseKey}|D3`, 3) };
+
+      if (dateISO === '2026-12-10' && sess === 'KH_OLD_1035') {
+        khA = REAL_KH_OLD_1035_DEC10.A;
+        khB = REAL_KH_OLD_1035_DEC10.B;
+        khC = REAL_KH_OLD_1035_DEC10.C;
+        khD = REAL_KH_OLD_1035_DEC10.D;
+      } else if (dateISO === '2026-12-10' && sess === 'KH_NEW_1035') {
+        khA = REAL_KH_NEW_1035_DEC10.A;
+        khB = REAL_KH_NEW_1035_DEC10.B;
+        khC = REAL_KH_NEW_1035_DEC10.C;
+        khD = REAL_KH_NEW_1035_DEC10.D;
+      }
+
+      // Seed Khmer Old even for today (no live web API), and Khmer New for all non-today dates
+      // (so today's Khmer New auto-fetches live from khmerlottery.cc / bkhlottery.cc)
+      if (isOld || !isTodayDate) {
+        const emptySlot = { twoDigit: '', threeDigit: '' };
+        windowResults[getWindowKey(dateISO, sess)] = {
+          key: getWindowKey(dateISO, sess),
+          date: dateISO,
+          session: sess,
+          status: isTodayDate ? 'DRAFT' : 'CONFIRMED',
+          sourceLabel: isOld
+            ? `Khmer Old · ${cfg.windowTimeLabel}`
+            : isPastDate
+              ? `Settled Archive · ${cfg.sourceName}`
+              : `Sample Schedule · ${cfg.sourceName}`,
+          confirmedAt: isTodayDate ? undefined : `${dateISO}T12:00:00.000Z`,
+          posts: {
+            A: khA,
+            B: khB,
+            C: khC,
+            D: khD,
+            F: emptySlot,
+            I: emptySlot,
+            N: emptySlot,
+            K: emptySlot,
+            P: emptySlot,
+            O: emptySlot,
+            Z: emptySlot,
+          },
+          postOverrides: { A: khA, B: khB, C: khC, D: khD },
+        };
+      }
+
+      for (let oi = 0; oi < ordersPerSession; oi++) {
+        const buyer = extraBuyers[(dateIdx + kIdx + oi) % extraBuyers.length];
+        const stake2d = (1 + ((dateIdx + kIdx + oi) % 4)) * 1000;
+        const stake3d = (1 + ((dateIdx + oi) % 2)) * 500;
+        const n1 = oi === 0 && (dateIdx + kIdx) % 3 === 0 ? khA.twoDigit : pickDigits(`${baseKey}|T${oi}|N1`, 2);
+        const n2 = pickDigits(`${baseKey}|T${oi}|N2`, 2);
+        const n3 = pickDigits(`${baseKey}|T${oi}|N3`, 3);
+        const shortCode = sess.replace('KH_OLD_', 'KO').replace('KH_NEW_', 'KN');
+        orders.push(
+          buildOrder({
+            id: `${shortCode}-${tag}-${oi + 1}`,
+            date: dateISO,
+            session: sess,
+            buyer,
+            paymentMode: (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
+            createdAtOffsetMin: 18 + kIdx * 6 + oi * 5,
+            entries: [
+              { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
+              { raw: `${n2} ${stake2d}`, posts: ['A', 'B'] },
+              { raw: `${n3}x ${stake3d}`, posts: ['C', 'D'] },
+            ],
+          })
+        );
+      }
+    });
   });
 
   const payments: LedgerPayment[] = [

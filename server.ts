@@ -78,7 +78,7 @@ async function startServer() {
 
       // Local dev fallback: if local ISP/DNS blocks Vietnamese lottery domains,
       // proxy the live cloud deployment's /api/results and re-derive posts with latest local rules.
-      if (payload.status === 'UNAVAILABLE') {
+      if (payload.status === 'UNAVAILABLE' && !rawSession.startsWith('KH_OLD_')) {
         const upstreamBase = (
           process.env.RESULTS_UPSTREAM_URL || 'https://hobby-2123-psi.vercel.app'
         ).replace(/\/+$/, '');

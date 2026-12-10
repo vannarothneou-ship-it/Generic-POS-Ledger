@@ -7,6 +7,7 @@ import {
   PM_STATION_REGIONS,
   RegionCycleColumn,
   RegionId,
+  SESSION_CONFIGS,
   SessionId,
 } from '../../types/pos';
 import { bi, formatDdMmYyyy } from '../../utils/formatters';
@@ -230,27 +231,35 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="apple-display km-label text-base font-bold text-[var(--text-primary)]">
-            {isDaytimeVnSession(selectedSession)
+            {selectedSession === 'PM_1630'
               ? bi(
                   'Official XSMN Multi-Province Board (4:30 PM)',
                   'តារាងលទ្ធផលផ្លូវការ XSMN (ម៉ោង ៤:៣០)',
                   lang
                 )
-              : bi(
-                  'Official XSMB Draw Board (6:30 PM)',
-                  'តារាងលទ្ធផលផ្លូវការ XSMB (ម៉ោង ៦:៣០)',
-                  lang
-                )}
+              : selectedSession === 'EV_1830'
+                ? bi(
+                    'Official XSMB Draw Board (6:30 PM)',
+                    'តារាងលទ្ធផលផ្លូវការ XSMB (ម៉ោង ៦:៣០)',
+                    lang
+                  )
+                : bi(
+                    `Official Draw Board · ${SESSION_CONFIGS[selectedSession].sourceName}`,
+                    `តារាងលទ្ធផលផ្លូវការ · ${SESSION_CONFIGS[selectedSession].kmName}`,
+                    lang
+                  )}
           </h3>
           <p className="mt-0.5 km-label text-xs text-[var(--text-muted)]">
-            {isDaytimeVnSession(selectedSession)
-              ? `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D, F, I, N · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D) · ${bi('Main', 'ប៉ុស្តិ៍មេ', lang)}: ${mainStationLabel}`
-              : `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D)`}
+            {selectedSession === 'PM_1630'
+              ? `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D, F, I, N, K, P, O, Z · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D) · ${bi('Main', 'ប៉ុស្តិ៍មេ', lang)}: ${mainStationLabel}`
+              : isDaytimeVnSession(selectedSession)
+                ? `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D, F, I, N, K, P, O, Z · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D)`
+                : `${bi('Posts', 'ប៉ុស្តិ៍', lang)} A, B, C, D · ${bi('Lo', 'ឡូ', lang)} (${loSlot2D}× 2D / ${loSlot3D}× 3D)`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {isDaytimeVnSession(selectedSession) && (
+          {selectedSession === 'PM_1630' && (
             <button
               type="button"
               onClick={() => setShowS4((v) => !v)}
@@ -304,14 +313,18 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         {/* Top Crimson Banner */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] dark:bg-[#8f181f] px-4 py-2.5 text-white">
           <div className="font-mono-digits text-sm sm:text-base font-extrabold tracking-wide">
-            {isDaytimeVnSession(selectedSession)
+            {selectedSession === 'PM_1630'
               ? `KẾT QUẢ XỔ SỐ MIỀN NAM — ${ddMmYyyy}`
-              : `KẾT QUẢ XỔ SỐ MIỀN BẮC — ${ddMmYyyy}`}
+              : selectedSession === 'EV_1830'
+                ? `KẾT QUẢ XỔ SỐ MIỀN BẮC — ${ddMmYyyy}`
+                : `${SESSION_CONFIGS[selectedSession].sourceName.toUpperCase()} — ${ddMmYyyy}`}
           </div>
           <div className="km-label text-xs font-semibold text-white/95">
-            {isDaytimeVnSession(selectedSession)
+            {selectedSession === 'PM_1630'
               ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}`
-              : `${viWeekday} · XSMB · 27 ${bi('Draws', 'លេខ', lang)}`}
+              : isDaytimeVnSession(selectedSession)
+                ? `${viWeekday} · ${SESSION_CONFIGS[selectedSession].windowTimeLabel}`
+                : `${viWeekday} · XSMB · 27 ${bi('Draws', 'លេខ', lang)}`}
           </div>
         </div>
 
