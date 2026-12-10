@@ -22,6 +22,10 @@ const POST_INDEX: Record<PostId, number> = {
   F: 4,
   I: 5,
   N: 6,
+  K: 7,
+  P: 8,
+  O: 9,
+  Z: 10,
 };
 
 export interface ExtendedNumberExposureEntry extends NumberExposureEntry {

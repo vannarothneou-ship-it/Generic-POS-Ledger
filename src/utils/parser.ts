@@ -4,14 +4,19 @@ import {
   ALL_REGIONS,
   AllocationMode,
   getSessionPosts,
+  isDaytimeVnSession,
+  isLoAllowedInSession,
+  KPOZ_POSTS,
   OrderCurrency,
   OrderLine,
   ParsedLineResult,
+  PM_CORE_POSTS,
   PM_STATION_REGIONS,
   PostId,
   RegionId,
   SessionId,
   SkuTier,
+  VN_EXTENDED_POSTS,
 } from '../types/pos';
 import { calculateDiscountKHR, calculateLineGrossKHR, convertToKHR, sumKHR } from './money';
 import { getLoDrawSlotCount, getSessionLoRuleConfig, type LoRuleInput } from './settlementEngine';
@@ -64,17 +69,23 @@ export function parsePostTokens(
     .toUpperCase();
   if (!cleaned) return null;
 
+  if (cleaned === 'ALL11' || cleaned === 'ALL 11') {
+    return isDaytimeVnSession(session) ? [...VN_EXTENDED_POSTS] : [...sessionPosts];
+  }
   if (cleaned === 'ALL' || cleaned === 'ALL7' || cleaned === 'ALL 7' || cleaned === 'ALL5' || cleaned === 'ALL 5') {
-    return [...sessionPosts];
+    return isDaytimeVnSession(session) ? [...PM_CORE_POSTS] : [...sessionPosts];
   }
   if (cleaned === 'HOABCD' || cleaned === 'ABCDFIN') {
-    return session === 'EV_1830' ? null : [...sessionPosts];
+    return isDaytimeVnSession(session) ? [...PM_CORE_POSTS] : null;
   }
   if (cleaned === 'ABCD') {
     return [...ABCD_POSTS];
   }
   if (cleaned === 'FIN' || cleaned === 'HO') {
-    return session === 'EV_1830' ? null : ['F', 'I', 'N'];
+    return isDaytimeVnSession(session) ? ['F', 'I', 'N'] : null;
+  }
+  if (cleaned === 'KPOZ') {
+    return isDaytimeVnSession(session) ? [...KPOZ_POSTS] : null;
   }
 
   // Must not look like a multi-digit code
@@ -87,21 +98,22 @@ export function parsePostTokens(
 
   for (const tok of tokens) {
     if (tok === 'HO') {
-      if (session === 'EV_1830') return null;
+      if (!isDaytimeVnSession(session)) return null;
       for (const fp of ['F', 'I', 'N'] as const) {
         if (!found.includes(fp)) found.push(fp);
       }
-    } else if (/^(?:HO|[ABCDFIN])+$/.test(tok)) {
-      const parts = tok.match(/HO|[ABCDFIN]/g) ?? [];
+    } else if (/^(?:HO|[ABCDFIN KPOZ])+$/i.test(tok.replace(/\s+/g, '')) && /^(?:HO|[ABCDFINKPOZ])+$/.test(tok)) {
+      const parts = tok.match(/HO|[ABCDFINKPOZ]/g) ?? [];
       for (const part of parts) {
         if (part === 'HO') {
-          if (session === 'EV_1830') return null;
+          if (!isDaytimeVnSession(session)) return null;
           for (const fp of ['F', 'I', 'N'] as const) {
             if (!found.includes(fp)) found.push(fp);
           }
         } else {
           const p = part as PostId;
-          if (!sessionPosts.includes(p)) return null;
+          const allowedPosts = isDaytimeVnSession(session) ? VN_EXTENDED_POSTS : sessionPosts;
+          if (!allowedPosts.includes(p)) return null;
           if (!found.includes(p)) found.push(p);
         }
       }
@@ -111,7 +123,8 @@ export function parsePostTokens(
   }
 
   if (found.length === 0) return null;
-  return sessionPosts.filter((p) => found.includes(p));
+  const canonicalOrder = isDaytimeVnSession(session) ? VN_EXTENDED_POSTS : sessionPosts;
+  return canonicalOrder.filter((p) => found.includes(p));
 }
 
 function isLoChannelToken(tok: string): boolean {
@@ -138,7 +151,7 @@ export function parsePostHeader(
   if (!trimmed) return null;
   const stripped = trimmed.replace(/[:=]/g, '').trim();
   if (isLoChannelToken(stripped)) {
-    return { mode: 'LO' };
+    return isLoAllowedInSession(session) ? { mode: 'LO' } : null;
   }
   if (/\d{2,}/.test(trimmed) && !/ALL\s*[57]/i.test(trimmed)) {
     return null;
@@ -168,11 +181,11 @@ const RE_STRIP_CURRENCY = /[$៛\s]|usd|khr/g;
 const RE_VALID_AMOUNT = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?k?$/;
 const RE_CODE_SINGLE = /^(\d{2,3})([xX*+])?$/;
 const RE_CODE_SEQ = /^(\d{2,3})[~-](\d{2,3})([xX*+])?$/;
-const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcdfin])+)$/i;
-const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
-const RE_VARIANT_ATTACHED = /^(\d{2,3})([xX*+])[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
-const RE_PLUS_ATTACHED = /^(\d{2,3})\+(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
-const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfin])*)$/i;
+const RE_AMT_CHANNEL = /^(\$?[\d,]+(?:\.\d+)?(?:[kK])?[$៛]?)((?:ho|ហូ|lo|ឡូ|[abcdfinpoz])+)$/i;
+const RE_SEQ_ATTACHED = /^(\d{2,3})~(\d{2,3})([+xX*]?)[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfinpoz])*)$/i;
+const RE_VARIANT_ATTACHED = /^(\d{2,3})([xX*+])[xX*\-](\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfinpoz])*)$/i;
+const RE_PLUS_ATTACHED = /^(\d{2,3})\+(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfinpoz])*)$/i;
+const RE_DELIM_ATTACHED = /^(\d{2,3})([xX*\-])(\$?[\d,]+(?:\.\d+)?[kK]?[$៛]?(?:ho|ហូ|lo|ឡូ|[abcdfinpoz])*)$/i;
 const RE_PURE_DIGITS = /^\d+$/;
 
 export function parseInlineAmount(

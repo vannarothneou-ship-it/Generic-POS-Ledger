@@ -16,6 +16,7 @@ import {
   ChannelMatrixMap,
   ChannelReferenceCodes,
   getSessionPosts,
+  isKhmerSession,
   LoRuleConfig,
   OfficialSourceMeta,
   OrderSettlement,
@@ -49,6 +50,7 @@ import {
   settleSession,
 } from '../utils/settlementEngine';
 import { ExtractedResultSlip, LiveProgressMeta } from './settlement/ExtractedResultSlip';
+import { KhmerLotteryBoard } from './settlement/KhmerLotteryBoard';
 import { OfficialDrawBoard } from './settlement/OfficialDrawBoard';
 import {
   ComparisonRow,
@@ -1006,6 +1008,46 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         </div>
       </section>
 
+      {isKhmerSession(selectedSession) ? (
+        <div className="space-y-4">
+          <KhmerLotteryBoard
+            selectedDate={selectedDate}
+            selectedSession={selectedSession}
+            derivedPosts={effectivePosts}
+            isConfirmed={isConfirmed}
+            lang={lang}
+            onChangePostDigit={handlePostOverrideChange}
+            onConfirmAndSettle={handleConfirmAndSettle}
+            onResetBoard={() => setShowResetConfirm(true)}
+          />
+
+          <SettlementComparisonSection
+            lang={lang}
+            rate={rate}
+            selectedSession={selectedSession}
+            mobileVisible={true}
+            isConfirmed={isConfirmed}
+            hasAnyDigitsEntered={hasAnyDigitsEntered}
+            activeOrderCount={activeOrders.length}
+            compareSearch={compareSearch}
+            onChangeCompareSearch={setCompareSearch}
+            comparisonRows={comparisonRows}
+            customerPreviews={customerPreviews}
+            matchedOrders={settlementSummary.matchedOrders}
+            activeOrders={activeOrders}
+            onMarkSettlementCleared={(orderId) => {
+              if (!isConfirmed && hasAnyDigitsEntered) {
+                handleConfirmAndSettle();
+              }
+              onMarkSettlementCleared(orderId);
+            }}
+            onUnmarkSettlementCleared={onUnmarkSettlementCleared}
+            onRolloverToEvening={onRolloverToEvening}
+            onViewInvoice={onViewInvoice}
+          />
+        </div>
+      ) : (
+        <>
       {/* Official Multi-Province Draw Board (តារាងលទ្ធផលផ្លូវការ) */}
       <div className={mobileTab === 'GRID' ? 'block' : 'hidden md:block'}>
         <OfficialDrawBoard
@@ -1091,6 +1133,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           />
         </div>
       </div>
+        </>
+      )}
 
       {showResetConfirm && (
         <div

@@ -4,6 +4,8 @@ import {
   BatchTierKey,
   ChannelMatrixMap,
   ChannelReferenceCodes,
+  isDaytimeVnSession,
+  isEveningTemplateSession,
   LanguageMode,
   PM_STATION_REGIONS,
   POST_LABELS,
@@ -11,6 +13,7 @@ import {
   RegionCycleColumn,
   RegionId,
   SessionId,
+  SESSION_CONFIGS,
 } from '../../types/pos';
 import { bi, formatDdMmYyyy, formatTimeShort } from '../../utils/formatters';
 import { EV_SEQUENCE_SLOTS, getPostDerivationHint } from '../../utils/settlementEngine';
@@ -85,8 +88,17 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   liveProgress,
   recentlyRevealedKeys,
 }) => {
-  const slipBottomPosts: PostId[] =
-    selectedSession === 'PM_1630' ? ['B', 'C', 'D', 'F', 'I', 'N'] : ['B', 'C', 'D'];
+  const isDaytimeVn = isDaytimeVnSession(selectedSession);
+  const [showKpoz, setShowKpoz] = React.useState<boolean>(() => selectedSession !== 'PM_1630');
+  React.useEffect(() => {
+    setShowKpoz(selectedSession !== 'PM_1630');
+  }, [selectedSession]);
+  const slipBottomPosts: PostId[] = isDaytimeVn
+    ? showKpoz
+      ? ['B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z']
+      : ['B', 'C', 'D', 'F', 'I', 'N']
+    : ['B', 'C', 'D'];
+  const sessionTimeCompact = SESSION_CONFIGS[selectedSession].windowTimeLabel.replace(/\s+/g, '');
 
   const isRevealed = (key: string) => Boolean(recentlyRevealedKeys?.has(key));
 
@@ -190,11 +202,11 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    * 100% on 1 single A4 Landscape page with zero clipping.
    */
   const renderPrintSlipColumn = () =>
-    selectedSession === 'PM_1630' ? (
+    isDaytimeVn ? (
       <div
         className="slip-4up-col overflow-hidden rounded-[8px] border-[1.5px] border-[#475569] bg-white text-[#0f172a]"
         style={{
-          gridTemplateRows: '1.15fr 2.25fr 2fr 2fr 7fr 2fr 1fr 1fr repeat(6, 1.18fr)',
+          gridTemplateRows: `1.15fr 2.25fr 2fr 2fr 7fr 2fr 1fr 1fr repeat(${slipBottomPosts.length}, 1.12fr)`,
         }}
       >
         {/* Header Row: 4:30PM | Bến Tre · 08/12/2026 */}
@@ -203,7 +215,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           style={{ backgroundColor: '#f8fafc' }}
         >
           <span className="lottery-digits text-[15px] font-bold tracking-wide text-[#0f172a]">
-            4:30PM
+            {sessionTimeCompact}
           </span>
           <span className="lottery-digits text-[11px] font-semibold text-[#475569]">
             {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
@@ -379,12 +391,12 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
 
     return (
       <div className="overflow-hidden rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
-        {selectedSession === 'PM_1630' ? (
+        {isDaytimeVn ? (
           <>
             <div
               className={`flex items-center justify-between border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] ${headerPad}`}
             >
-              <span className="font-mono-digits font-bold tracking-wider">4:30PM</span>
+              <span className="font-mono-digits font-bold tracking-wider">{sessionTimeCompact}</span>
               <span className="font-mono-digits text-[11px] font-medium text-[var(--text-muted)]">
                 {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
               </span>
@@ -676,7 +688,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {bi('Extracted Result Slip', 'ក្រដាសលទ្ធផលដកស្រង់ពីផ្លូវការ', lang)}
           </h3>
           <p className="km-label mt-0.5 text-[11px] text-[var(--text-muted)]">
-            {selectedSession === 'PM_1630'
+            {isDaytimeVn
               ? bi(
                   `Posts A–D, F, I, N · Main: ${mainStationLabel}`,
                   `ប៉ុស្តិ៍ A–D, F, I, N · មេ៖ ${mainStationLabel}`,
@@ -690,6 +702,21 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {isDaytimeVn && (
+            <button
+              type="button"
+              onClick={() => setShowKpoz((v) => !v)}
+              aria-pressed={showKpoz}
+              title={bi('Show/Hide K, P, O, Z extra posts', 'បង្ហាញ/លាក់ប៉ុស្តិ៍ K, P, O, Z', lang)}
+              className={`apple-btn-press inline-flex h-8 items-center gap-1 rounded-[8px] border px-2.5 text-xs font-semibold ${
+                showKpoz
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span>KPOZ</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onPrintSlip3Up}
@@ -763,8 +790,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
         </div>
       )}
 
-      {/* Compact Main Station Switcher for 4:30 PM (S1..S4) */}
-      {selectedSession === 'PM_1630' && (
+      {/* Compact Main Station Switcher for Daytime VN (S1..S4) */}
+      {isDaytimeVn && (
         <div
           role="group"
           aria-label={bi('Select Main Province Station (A–D)', 'ជ្រើសរើសខេត្តមេ (A–D)', lang)}
@@ -830,7 +857,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
       {/* Collapsible Manual Post Overrides + S4 Direct Entry */}
       {(showPostOverrides || Object.keys(postOverrides).length > 0) && (
         <div className="mt-3 space-y-2 border-t border-[var(--border-hairline)] pt-3">
-          {selectedSession === 'PM_1630' && (
+          {isDaytimeVn && (
             <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="km-label text-[11px] font-semibold text-[var(--text-primary)]">
@@ -879,7 +906,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             const isOverridden = Boolean(postOverrides[post]);
             const isPostActive = activePostHighlight === post;
             const nums = effectivePosts[post];
-            const isMultiPostA = selectedSession === 'EV_1830' && post === 'A';
+            const isMultiPostA = isEveningTemplateSession(selectedSession) && post === 'A';
             const display2D =
               postOverrides[post]?.twoDigit ??
               (isMultiPostA && nums.twoDigits?.length ? nums.twoDigits.join(' ') : nums.twoDigit);

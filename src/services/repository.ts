@@ -105,7 +105,7 @@ function deduplicateOrderIds(orders: BatchOrder[]): BatchOrder[] {
   });
 
   const usedIds = new Set(orders.map((o) => o.id));
-  const maxNumByPrefix: Record<'PM' | 'EV', number> = { PM: 0, EV: 0 };
+  const maxNumByPrefix: Record<string, number> = { PM: 0, EV: 0 };
   for (const order of orders) {
     const m = order.id.match(/^(PM|EV)-(\d+)$/);
     if (m) {
@@ -120,7 +120,7 @@ function deduplicateOrderIds(orders: BatchOrder[]): BatchOrder[] {
       return order;
     }
     const prefix = SESSION_CONFIGS[order.session]?.codePrefix ?? 'PM';
-    let nextNum = maxNumByPrefix[prefix] + 1;
+    let nextNum = (maxNumByPrefix[prefix] ?? 0) + 1;
     let nextId = `${prefix}-${String(nextNum).padStart(4, '0')}`;
     while (usedIds.has(nextId)) {
       nextNum += 1;
@@ -182,6 +182,10 @@ function migrateWindowResults(
       F: rawPosts.F ?? legacyHo,
       I: rawPosts.I ?? { twoDigit: '', threeDigit: '' },
       N: rawPosts.N ?? { twoDigit: '', threeDigit: '' },
+      K: rawPosts.K ?? { twoDigit: '', threeDigit: '' },
+      P: rawPosts.P ?? { twoDigit: '', threeDigit: '' },
+      O: rawPosts.O ?? { twoDigit: '', threeDigit: '' },
+      Z: rawPosts.Z ?? { twoDigit: '', threeDigit: '' },
     };
     let migratedRegions: Partial<Record<RegionId, RegionCycleColumn>> | undefined;
     if (rec.regions) {

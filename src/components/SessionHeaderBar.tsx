@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Clock, ShieldAlert } from 'lucide-react';
-import { LanguageMode, SessionId, SESSION_CONFIGS } from '../types/pos';
+import {
+  getSessionGameMode,
+  isKhmerSession,
+  KH_NEW_SESSIONS,
+  KH_OLD_SESSIONS,
+  LanguageMode,
+  SessionId,
+  SESSION_CONFIGS,
+  VN_EXTRA_SESSIONS,
+} from '../types/pos';
 import { bi, getCutoffStatus, getTodayISO } from '../utils/formatters';
 
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
@@ -59,6 +68,163 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
 
   const todayIso = getTodayISO();
   const isToday = selectedDate === todayIso;
+  const gameMode = getSessionGameMode(selectedSession);
+  const isExtraVnSelected = VN_EXTRA_SESSIONS.includes(selectedSession as (typeof VN_EXTRA_SESSIONS)[number]);
+  const khVariant: 'OLD' | 'NEW' = cfg.khVariant ?? 'OLD';
+  const khSlotIndex = Math.max(
+    0,
+    (khVariant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS).indexOf(
+      selectedSession as (typeof KH_OLD_SESSIONS)[number]
+    )
+  );
+
+  const handleSwitchGameMode = (mode: 'VN' | 'KH') => {
+    if (mode === gameMode) return;
+    onChangeSession(mode === 'VN' ? 'PM_1630' : 'KH_OLD_0835');
+  };
+
+  const handleSwitchKhVariant = (variant: 'OLD' | 'NEW') => {
+    const list = variant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS;
+    onChangeSession(list[khSlotIndex] ?? list[0]);
+  };
+
+  const renderGameAndSessionControls = () => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {/* 1. Separate VN vs Khmer Lottery Mode Switcher */}
+      <div
+        role="group"
+        aria-label={bi('Lottery Type', 'ប្រភេទឆ្នោត', languageMode)}
+        className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+      >
+        <button
+          type="button"
+          onClick={() => handleSwitchGameMode('VN')}
+          aria-pressed={gameMode === 'VN'}
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+            gameMode === 'VN'
+              ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {bi('VN', 'ឆ្នោត VN', languageMode)}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSwitchGameMode('KH')}
+          aria-pressed={gameMode === 'KH'}
+          className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+            gameMode === 'KH'
+              ? 'bg-[#DC2626] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {bi('KH', 'ឆ្នោតខ្មែរ', languageMode)}
+        </button>
+      </div>
+
+      {/* 2. Session Time Controls (VN vs KH) */}
+      {gameMode === 'VN' ? (
+        <div
+          role="group"
+          aria-label={bi('VN Session Selector', 'ជ្រើសរើសវគ្គឆ្នោត VN', languageMode)}
+          className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+        >
+          {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
+            const sCfg = SESSION_CONFIGS[sId];
+            const isSelected = selectedSession === sId;
+            const slotName =
+              languageMode === 'KM'
+                ? sId === 'PM_1630'
+                  ? 'រសៀល'
+                  : 'ល្ងាច'
+                : sId === 'PM_1630'
+                  ? 'PM'
+                  : 'EV';
+            return (
+              <button
+                key={sId}
+                type="button"
+                onClick={() => onChangeSession(sId)}
+                aria-pressed={isSelected}
+                className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
+                  isSelected
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {sCfg.windowTimeLabel} {slotName}
+              </button>
+            );
+          })}
+
+          <select
+            aria-label={bi('Extra VN Draw Times', 'ម៉ោងផ្សេងទៀត (VN)', languageMode)}
+            value={isExtraVnSelected ? selectedSession : ''}
+            onChange={(e) => {
+              if (e.target.value) onChangeSession(e.target.value as SessionId);
+            }}
+            className={`km-label h-[28px] rounded-[7px] px-2 text-[11.5px] font-semibold tabular-nums cursor-pointer focus:outline-none ${
+              isExtraVnSelected
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170]'
+                : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <option value="" disabled>
+              {bi('More VN ▾', 'ម៉ោងផ្សេង ▾', languageMode)}
+            </option>
+            {VN_EXTRA_SESSIONS.map((sId) => (
+              <option key={sId} value={sId}>
+                {SESSION_CONFIGS[sId].windowTimeLabel} · {SESSION_CONFIGS[sId].sourceName.split('·')[0].trim()}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <div
+          role="group"
+          aria-label={bi('Khmer Lottery Session Selector', 'ជ្រើសរើសវគ្គឆ្នោតខ្មែរ', languageMode)}
+          className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
+        >
+          <button
+            type="button"
+            onClick={() => handleSwitchKhVariant('OLD')}
+            aria-pressed={khVariant === 'OLD'}
+            className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-all ${
+              khVariant === 'OLD'
+                ? 'bg-rose-600 text-white shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {bi('Old KH', 'ខ្មែរចាស់', languageMode)}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchKhVariant('NEW')}
+            aria-pressed={khVariant === 'NEW'}
+            className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-all ${
+              khVariant === 'NEW'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {bi('New KH', 'ខ្មែរថ្មី', languageMode)}
+          </button>
+          <select
+            aria-label={bi('Khmer Draw Time', 'ម៉ោងចេញឆ្នោតខ្មែរ', languageMode)}
+            value={isKhmerSession(selectedSession) ? selectedSession : KH_OLD_SESSIONS[0]}
+            onChange={(e) => onChangeSession(e.target.value as SessionId)}
+            className="km-label h-[28px] rounded-[7px] bg-[var(--bg-surface)] px-2 text-[12px] font-bold text-[var(--text-primary)] tabular-nums ring-1 ring-[var(--border-hairline)] cursor-pointer focus:outline-none"
+          >
+            {(khVariant === 'OLD' ? KH_OLD_SESSIONS : KH_NEW_SESSIONS).map((sId) => (
+              <option key={sId} value={sId}>
+                {SESSION_CONFIGS[sId].windowTimeLabel}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  );
 
   if (embedded) {
     return (
@@ -115,39 +281,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           )}
         </div>
 
-        <div
-          role="group"
-          aria-label={bi('Window Session Selector', 'ជ្រើសរើសវគ្គចេញលទ្ធផល', languageMode)}
-          className="inline-flex items-center gap-[2px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-[2px]"
-        >
-          {(['PM_1630', 'EV_1830'] as SessionId[]).map((sId) => {
-            const sCfg = SESSION_CONFIGS[sId];
-            const isSelected = selectedSession === sId;
-            const slotName =
-              languageMode === 'KM'
-                ? sId === 'PM_1630'
-                  ? 'រសៀល'
-                  : 'ល្ងាច'
-                : sId === 'PM_1630'
-                  ? 'PM'
-                  : 'EV';
-            return (
-              <button
-                key={sId}
-                type="button"
-                onClick={() => onChangeSession(sId)}
-                aria-pressed={isSelected}
-                className={`apple-btn-press km-label h-[28px] rounded-[7px] px-2.5 text-[12px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-all ${
-                  isSelected
-                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)] dark:bg-[rgba(212,177,112,0.16)] dark:text-[#d4b170] dark:ring-[#d4b170]/40'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {sCfg.windowTimeLabel} {slotName}
-              </button>
-            );
-          })}
-        </div>
+        {renderGameAndSessionControls()}
 
         {/* Single unified Window Status + Override toggle pill */}
         <button

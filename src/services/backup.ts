@@ -160,6 +160,9 @@ function isWindowResult(value: unknown, key: string): value is WindowReferenceRe
   const posts = value.posts as Record<string, unknown>;
   const validPosts = expectedPosts.every((post) => {
     const codes = posts[post];
+    if (codes === undefined && (post === 'K' || post === 'P' || post === 'O' || post === 'Z')) {
+      return true;
+    }
     return (
       isRecord(codes) &&
       typeof codes.twoDigit === 'string' &&
