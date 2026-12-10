@@ -983,32 +983,42 @@ export function createSeedDataset(): {
           { raw: `58x ${pmScale}`, posts: ['A', 'B', 'F', 'I'] },
           { raw: `79 ${Math.round((pmScale * 0.7) / 100) * 100}`, posts: ALL_POSTS },
         ],
-      }),
-      buildOrder({
-        id: `PM-${tag}-3`,
-        date: dateISO,
-        session: 'PM_1630',
-        buyer: b3,
-        paymentMode: 'CASH',
-        createdAtOffsetMin: 48,
-        entries: [
-          { raw: `88x ${Math.round((pmScale * 0.65) / 100) * 100}`, posts: ALL_POSTS },
-          { raw: `42 ${Math.max(1000, Math.round((pmScale / 7) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
-        ],
-      }),
-      buildOrder({
-        id: `PM-${tag}-4`,
-        date: dateISO,
-        session: 'PM_1630',
-        buyer: b4,
-        paymentMode: pat.creditMix >= 1 && isAgingCreditDate ? 'CREDIT' : 'CASH',
-        createdAtOffsetMin: 24,
-        entries: [
-          { raw: `50~59 ${pmRange}`, posts: ['A', 'B', 'C', 'D'] },
-          { raw: `24x ${Math.max(5, Math.round(pmScale / 2500))}$`, posts: ['A', 'B', 'N'] },
-        ],
       })
     );
+
+    const daysAgoFromToday = Math.round(
+      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000
+    );
+    const includeDetailedDayBatches = Math.abs(daysAgoFromToday) <= 7 || isAgingCreditDate;
+
+    if (includeDetailedDayBatches) {
+      orders.push(
+        buildOrder({
+          id: `PM-${tag}-3`,
+          date: dateISO,
+          session: 'PM_1630',
+          buyer: b3,
+          paymentMode: 'CASH',
+          createdAtOffsetMin: 48,
+          entries: [
+            { raw: `88x ${Math.round((pmScale * 0.65) / 100) * 100}`, posts: ALL_POSTS },
+            { raw: `42 ${Math.max(1000, Math.round((pmScale / 7) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
+          ],
+        }),
+        buildOrder({
+          id: `PM-${tag}-4`,
+          date: dateISO,
+          session: 'PM_1630',
+          buyer: b4,
+          paymentMode: pat.creditMix >= 1 && isAgingCreditDate ? 'CREDIT' : 'CASH',
+          createdAtOffsetMin: 24,
+          entries: [
+            { raw: `50~59 ${pmRange}`, posts: ['A', 'B', 'C', 'D'] },
+            { raw: `24x ${Math.max(5, Math.round(pmScale / 2500))}$`, posts: ['A', 'B', 'N'] },
+          ],
+        })
+      );
+    }
 
     // 6:30 PM Evening batch (~550k - 1.45M KHR — strictly ABCD / Lo, never F/I/N)
     orders.push(
@@ -1036,40 +1046,39 @@ export function createSeedDataset(): {
           { raw: `40~49 ${evRange}`, posts: ABCD_POSTS },
           { raw: `16x ${evScale}`, posts: ['A', 'B', 'C'] },
         ],
-      }),
-      buildOrder({
-        id: `EV-${tag}-3`,
-        date: dateISO,
-        session: 'EV_1830',
-        buyer: e3,
-        paymentMode: pat.creditMix === 1 && !isPastDate ? 'CREDIT' : 'CASH',
-        createdAtOffsetMin: 28,
-        entries: [
-          { raw: `52x ${Math.round((evScale * 0.75) / 100) * 100}`, posts: ABCD_POSTS },
-          { raw: `35 ${Math.max(800, Math.round((evScale / 8) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
-        ],
-      }),
-      buildOrder({
-        id: `EV-${tag}-4`,
-        date: dateISO,
-        session: 'EV_1830',
-        buyer: e4,
-        paymentMode: 'CASH',
-        createdAtOffsetMin: 12,
-        entries: [
-          { raw: `91x ${Math.round((evScale * 0.55) / 100) * 100}`, posts: ['A', 'B'] },
-          { raw: `64x ${Math.round((evScale * 0.45) / 100) * 100}`, posts: ['C', 'D'] },
-        ],
       })
     );
 
-    // For the 3 most recent trailing days (e.g. yesterday, -2d, -3d), expand to ~34 tickets/day
-    // with realistic 25–48 number batches so testing recent history matches live counter volume.
-    const daysAgoFromToday = Math.round(
-      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000
-    );
-    if (daysAgoFromToday >= 1 && daysAgoFromToday <= 3) {
-      for (let extraIdx = 10; extraIdx <= 23; extraIdx++) {
+    if (includeDetailedDayBatches) {
+      orders.push(
+        buildOrder({
+          id: `EV-${tag}-3`,
+          date: dateISO,
+          session: 'EV_1830',
+          buyer: e3,
+          paymentMode: pat.creditMix === 1 && !isPastDate ? 'CREDIT' : 'CASH',
+          createdAtOffsetMin: 28,
+          entries: [
+            { raw: `52x ${Math.round((evScale * 0.75) / 100) * 100}`, posts: ABCD_POSTS },
+            { raw: `35 ${Math.max(800, Math.round((evScale / 8) / 100) * 100)} lo`, posts: ABCD_POSTS, allocationMode: 'LO' },
+          ],
+        }),
+        buildOrder({
+          id: `EV-${tag}-4`,
+          date: dateISO,
+          session: 'EV_1830',
+          buyer: e4,
+          paymentMode: 'CASH',
+          createdAtOffsetMin: 12,
+          entries: [
+            { raw: `91x ${Math.round((evScale * 0.55) / 100) * 100}`, posts: ['A', 'B'] },
+            { raw: `64x ${Math.round((evScale * 0.45) / 100) * 100}`, posts: ['C', 'D'] },
+          ],
+        })
+      );
+    }
+    if (daysAgoFromToday === 1) {
+      for (let extraIdx = 10; extraIdx <= 14; extraIdx++) {
         const bPm = todayExpandedBuyers[(idx + extraIdx) % todayExpandedBuyers.length];
         orders.push(
           buildOrder({
@@ -1083,7 +1092,7 @@ export function createSeedDataset(): {
           })
         );
       }
-      for (let extraIdx = 10; extraIdx <= 21; extraIdx++) {
+      for (let extraIdx = 10; extraIdx <= 13; extraIdx++) {
         const bEv = todayExpandedBuyers[(idx + extraIdx + 2) % todayExpandedBuyers.length];
         orders.push(
           buildOrder({
@@ -1201,7 +1210,15 @@ export function createSeedDataset(): {
     const tag = dateISO.replace(/-/g, '').slice(2);
     const isPastDate = dateISO < today;
     const isTodayDate = dateISO === today;
-    const ordersPerSession = isTodayDate || dateISO === offsetDateISO(today, -1) ? 2 : 1;
+    const isYesterdayDate = dateISO === offsetDateISO(today, -1);
+    const daysDelta = Math.abs(
+      Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000)
+    );
+    // Keep total localStorage well under iOS Safari's 5MB UTF-16 limit (~1.2MB JSON)
+    const shouldSeedExtraResults = !isTodayDate && (daysDelta <= 3 || dateIdx % 4 === 0);
+    const shouldSeedExtraOrders = isTodayDate || isYesterdayDate || dateIdx % 7 === 0;
+    if (!shouldSeedExtraResults && !shouldSeedExtraOrders) return;
+    const ordersPerSession = 1;
 
     // 1. Extra VN Sessions (9:30, 10:30, 11:30, 12:30, 1:15, 2:30, 5:30, 7:15, 8:30)
     VN_EXTRA_SESSIONS.forEach((sess, sIdx) => {
@@ -1235,7 +1252,7 @@ export function createSeedDataset(): {
       const pZ3 = pickDigits(`${baseKey}|Z3`, 3);
 
       // Leave today's VN extra windowResult open so live bkhlottery.cc auto-fetch runs cleanly
-      if (!isTodayDate) {
+      if (shouldSeedExtraResults) {
         const postsMap = isEvStyle
           ? {
               A: {
@@ -1278,40 +1295,41 @@ export function createSeedDataset(): {
             : `Sample Schedule · ${cfg.sourceName}`,
           confirmedAt: `${dateISO}T12:00:00.000Z`,
           posts: postsMap,
-          postOverrides: postsMap,
         };
       }
 
-      for (let oi = 0; oi < ordersPerSession; oi++) {
-        const buyer = extraBuyers[(dateIdx + sIdx * 2 + oi) % extraBuyers.length];
-        const stake2d = (1 + ((dateIdx + sIdx + oi) % 4)) * 2000;
-        const stake3d = (1 + ((dateIdx + oi) % 3)) * 500;
-        const n1 = oi === 0 && (dateIdx + sIdx) % 3 === 0 ? pA2 : pickDigits(`${baseKey}|O${oi}|N1`, 2);
-        const n2 = pickDigits(`${baseKey}|O${oi}|N2`, 2);
-        const n3 = pickDigits(`${baseKey}|O${oi}|N3`, 3);
-        const secondPosts: PostId[] = isEvStyle
-          ? ABCD_POSTS
-          : ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
-        const thirdPosts: PostId[] = isEvStyle
-          ? ['A', 'B']
-          : hasPoz
-            ? ['A', 'B', 'K', 'P']
-            : ['A', 'B', 'K'];
-        orders.push(
-          buildOrder({
-            id: `${sess.replace('VN_', 'VN')}-${tag}-${oi + 1}`,
-            date: dateISO,
-            session: sess,
-            buyer,
-            paymentMode: (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
-            createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
-            entries: [
-              { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
-              { raw: `${n2} ${stake2d}`, posts: secondPosts },
-              { raw: `${n3}x ${stake3d}`, posts: thirdPosts },
-            ],
-          })
-        );
+      if (shouldSeedExtraOrders) {
+        for (let oi = 0; oi < ordersPerSession; oi++) {
+          const buyer = extraBuyers[(dateIdx + sIdx * 2 + oi) % extraBuyers.length];
+          const stake2d = (1 + ((dateIdx + sIdx + oi) % 4)) * 2000;
+          const stake3d = (1 + ((dateIdx + oi) % 3)) * 500;
+          const n1 = oi === 0 && (dateIdx + sIdx) % 3 === 0 ? pA2 : pickDigits(`${baseKey}|O${oi}|N1`, 2);
+          const n2 = pickDigits(`${baseKey}|O${oi}|N2`, 2);
+          const n3 = pickDigits(`${baseKey}|O${oi}|N3`, 3);
+          const secondPosts: PostId[] = isEvStyle
+            ? ABCD_POSTS
+            : ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
+          const thirdPosts: PostId[] = isEvStyle
+            ? ['A', 'B']
+            : hasPoz
+              ? ['A', 'B', 'K', 'P']
+              : ['A', 'B', 'K'];
+          orders.push(
+            buildOrder({
+              id: `${sess.replace('VN_', 'VN')}-${tag}-${oi + 1}`,
+              date: dateISO,
+              session: sess,
+              buyer,
+              paymentMode: (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
+              createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
+              entries: [
+                { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
+                { raw: `${n2} ${stake2d}`, posts: secondPosts },
+                { raw: `${n3}x ${stake3d}`, posts: thirdPosts },
+              ],
+            })
+          );
+        }
       }
     });
 
@@ -1332,7 +1350,7 @@ export function createSeedDataset(): {
         khD = REAL_KH_NEW_1035_DEC10.D;
       }
 
-      if (!isTodayDate) {
+      if (shouldSeedExtraResults) {
         const emptySlot = { twoDigit: '', threeDigit: '' };
         windowResults[getWindowKey(dateISO, sess)] = {
           key: getWindowKey(dateISO, sess),
@@ -1356,33 +1374,34 @@ export function createSeedDataset(): {
             O: emptySlot,
             Z: emptySlot,
           },
-          postOverrides: { A: khA, B: khB, C: khC, D: khD },
         };
       }
 
-      for (let oi = 0; oi < ordersPerSession; oi++) {
-        const buyer = extraBuyers[(dateIdx + kIdx + oi) % extraBuyers.length];
-        const stake2d = (1 + ((dateIdx + kIdx + oi) % 4)) * 1000;
-        const stake3d = (1 + ((dateIdx + oi) % 2)) * 500;
-        const n1 = oi === 0 && (dateIdx + kIdx) % 3 === 0 ? khA.twoDigit : pickDigits(`${baseKey}|T${oi}|N1`, 2);
-        const n2 = pickDigits(`${baseKey}|T${oi}|N2`, 2);
-        const n3 = pickDigits(`${baseKey}|T${oi}|N3`, 3);
-        const shortCode = sess.replace('KH_NEW_', 'KH');
-        orders.push(
-          buildOrder({
-            id: `${shortCode}-${tag}-${oi + 1}`,
-            date: dateISO,
-            session: sess,
-            buyer,
-            paymentMode: (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
-            createdAtOffsetMin: 18 + kIdx * 6 + oi * 5,
-            entries: [
-              { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
-              { raw: `${n2} ${stake2d}`, posts: ['A', 'B'] },
-              { raw: `${n3}x ${stake3d}`, posts: ['C', 'D'] },
-            ],
-          })
-        );
+      if (shouldSeedExtraOrders) {
+        for (let oi = 0; oi < ordersPerSession; oi++) {
+          const buyer = extraBuyers[(dateIdx + kIdx + oi) % extraBuyers.length];
+          const stake2d = (1 + ((dateIdx + kIdx + oi) % 4)) * 1000;
+          const stake3d = (1 + ((dateIdx + oi) % 2)) * 500;
+          const n1 = oi === 0 && (dateIdx + kIdx) % 3 === 0 ? khA.twoDigit : pickDigits(`${baseKey}|T${oi}|N1`, 2);
+          const n2 = pickDigits(`${baseKey}|T${oi}|N2`, 2);
+          const n3 = pickDigits(`${baseKey}|T${oi}|N3`, 3);
+          const shortCode = sess.replace('KH_NEW_', 'KH');
+          orders.push(
+            buildOrder({
+              id: `${shortCode}-${tag}-${oi + 1}`,
+              date: dateISO,
+              session: sess,
+              buyer,
+              paymentMode: (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
+              createdAtOffsetMin: 18 + kIdx * 6 + oi * 5,
+              entries: [
+                { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
+                { raw: `${n2} ${stake2d}`, posts: ['A', 'B'] },
+                { raw: `${n3}x ${stake3d}`, posts: ['C', 'D'] },
+              ],
+            })
+          );
+        }
       }
     });
   });

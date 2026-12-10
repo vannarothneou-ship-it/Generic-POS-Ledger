@@ -245,11 +245,15 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    * 100% on 1 single A4 Landscape page with zero clipping.
    */
   const renderPrintSlipColumn = () => {
-    const evSourceShort = SESSION_CONFIGS[selectedSession].sourceName.split('·')[0].trim();
     const isDenseBottom = slipBottomPosts.length > 6;
     const prizeFontSize = isDenseBottom ? '18px' : '21px';
     const postFontSize = isDenseBottom ? '18px' : '22px';
     const postLabelFontSize = isDenseBottom ? '17px' : '20px';
+    const dateParts = selectedDate.split('-');
+    const shortDateLabel =
+      dateParts.length === 3
+        ? `${dateParts[2]}-${dateParts[1]}-${dateParts[0].slice(-2)}`
+        : formatDdMmYyyy(selectedDate);
 
     return isDaytimeVn ? (
       <div className="slip-4up-col bg-white text-[#0f172a]">
@@ -259,15 +263,15 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <col style={{ width: '75%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '24px' }}>
+            {/* Header Row: 10-12-26 4:30PM — crisp, bold, never truncated */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '26px' }}>
               <td colSpan={2} style={{ padding: '0 6px' }}>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                    {shortDateLabel}
+                  </span>
                   <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {sessionTimeCompact}
-                  </span>
-                  <span className="lottery-digits truncate text-[10.5px] font-semibold leading-none text-[#334155]">
-                    {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
                   </span>
                 </div>
               </td>
@@ -364,15 +368,15 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <col style={{ width: '38%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '24px' }}>
+            {/* Header Row: 10-12-26 6:30PM — crisp, bold, never truncated */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '26px' }}>
               <td colSpan={3} style={{ padding: '0 6px' }}>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                    {shortDateLabel}
+                  </span>
                   <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {sessionTimeCompact}
-                  </span>
-                  <span className="lottery-digits truncate text-[10.5px] font-semibold leading-none text-[#334155]">
-                    {evSourceShort} · {formatDdMmYyyy(selectedDate)}
                   </span>
                 </div>
               </td>

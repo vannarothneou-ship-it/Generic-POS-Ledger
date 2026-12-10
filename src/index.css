@@ -457,7 +457,7 @@ html.dark.high-contrast textarea {
     page: slipLandscape;
     display: block !important;
     position: static !important;
-    width: 289mm !important;
+    width: 100% !important;
     max-width: 100% !important;
     height: 201mm !important;
     max-height: 201mm !important;
@@ -470,6 +470,15 @@ html.dark.high-contrast textarea {
     color: #000000 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  @media print and (orientation: portrait) {
+    body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
+    body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
+      width: 100% !important;
+      height: 278mm !important;
+      max-height: 278mm !important;
+    }
   }
 
   body[data-print-target="slip-4up"] #printable-slip-4up,
