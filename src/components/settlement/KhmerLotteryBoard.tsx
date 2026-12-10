@@ -66,40 +66,48 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
   };
 
   const renderPrintColumn = (copyIdx: number) => (
-    <div
-      key={copyIdx}
-      className="flex flex-col border border-black bg-white text-black"
-      style={{ height: '100%' }}
-    >
-      <div className="border-b-2 border-black px-2 py-2 text-center">
-        <div
-          className="font-bold leading-tight"
-          style={{ fontSize: '15px', color: isOld ? '#b91c1c' : '#0369a1' }}
-        >
-          {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
-        </div>
-        <div className="lottery-digits mt-1 text-[14px] font-bold">
-          {cfg.windowTimeLabel} · {dateLabel}
-        </div>
-      </div>
-
-      <table className="w-full flex-1 border-collapse text-center">
+    <div key={copyIdx} className="slip-4up-col bg-white text-black" style={{ height: '100%' }}>
+      <table className="slip-4up-table">
+        <colgroup>
+          <col style={{ width: '22%' }} />
+          <col style={{ width: '36%' }} />
+          <col style={{ width: '42%' }} />
+        </colgroup>
         <tbody>
+          <tr style={{ backgroundColor: '#f8fafc', height: '54px' }}>
+            <td colSpan={3} style={{ padding: '4px 6px' }}>
+              <div
+                className="font-bold leading-tight"
+                style={{ fontSize: '15px', color: isOld ? '#b91c1c' : '#0369a1' }}
+              >
+                {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
+              </div>
+              <div className="lottery-digits mt-1 text-[13px] font-bold leading-none text-[#0f172a]">
+                {cfg.windowTimeLabel} · {dateLabel}
+              </div>
+            </td>
+          </tr>
           {ABCD_POSTS.map((post) => {
             const c = derivedPosts[post];
             return (
-              <tr key={post} className="border-b border-black last:border-b-0">
+              <tr key={post}>
                 <td
-                  className="w-12 border-r border-black font-extrabold text-[22px]"
-                  style={{ color: isOld ? '#b91c1c' : '#0369a1' }}
+                  className="font-extrabold"
+                  style={{ fontSize: '24px', color: isOld ? '#b91c1c' : '#0369a1' }}
                 >
                   {post}
                 </td>
-                <td className="lottery-digits border-r border-black text-[28px] font-bold tracking-wider">
-                  {c.twoDigit || '—'}
+                <td
+                  className="lottery-digits font-bold tracking-wider text-[#0f172a]"
+                  style={{ fontSize: '30px' }}
+                >
+                  {c.twoDigit || '••'}
                 </td>
-                <td className="lottery-digits text-[28px] font-bold tracking-wider">
-                  {c.threeDigit || '—'}
+                <td
+                  className="lottery-digits font-bold tracking-wider text-[#0f172a]"
+                  style={{ fontSize: '30px' }}
+                >
+                  {c.threeDigit || '•••'}
                 </td>
               </tr>
             );

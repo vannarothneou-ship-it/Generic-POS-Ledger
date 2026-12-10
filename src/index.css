@@ -486,12 +486,35 @@ html.dark.high-contrast textarea {
 
   body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-col,
   body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-col {
-    display: grid !important;
+    display: flex !important;
+    flex-direction: column !important;
     height: 100% !important;
     min-height: 0 !important;
     box-sizing: border-box !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-table,
+  body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-table {
+    width: 100% !important;
+    height: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    border: 1.5px solid #1e293b !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-table th,
+  body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-table td,
+  body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-table th,
+  body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-table td {
+    border: 1px solid #334155 !important;
+    vertical-align: middle !important;
+    text-align: center !important;
+    padding: 0 2px !important;
+    line-height: 1 !important;
   }
 
   #print-sheet-root.print-preset--thermal80 {

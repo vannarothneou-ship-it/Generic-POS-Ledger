@@ -14,6 +14,8 @@ export const FIN_POSTS: PostId[] = ['F', 'I', 'N'];
 export type VnSessionId =
   | 'PM_1630'
   | 'EV_1830'
+  | 'VN_0830'
+  | 'VN_0930'
   | 'VN_1030'
   | 'VN_1130'
   | 'VN_1314'
@@ -39,6 +41,8 @@ export type SessionId = VnSessionId | KhSessionId;
 
 export const VN_PRIMARY_SESSIONS: VnSessionId[] = ['PM_1630', 'EV_1830'];
 export const VN_EXTRA_SESSIONS: VnSessionId[] = [
+  'VN_0830',
+  'VN_0930',
   'VN_1030',
   'VN_1130',
   'VN_1314',
@@ -47,6 +51,8 @@ export const VN_EXTRA_SESSIONS: VnSessionId[] = [
   'VN_2030',
 ];
 export const VN_ALL_SESSIONS: VnSessionId[] = [
+  'VN_0830',
+  'VN_0930',
   'VN_1030',
   'VN_1130',
   'VN_1314',
@@ -174,6 +180,30 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     sourceName: 'XSMB · S1 (6:30 PM)',
     enName: 'Evening 6:30 PM (XSMB)',
     kmName: 'វគ្គ ៦:៣០ ល្ងាច (XSMB)',
+  },
+  VN_0830: {
+    id: 'VN_0830',
+    gameMode: 'VN',
+    codePrefix: 'T08',
+    windowTimeLabel: '8:30 AM',
+    cutoffTimeLabel: '8:20 AM',
+    cutoffHour: 8,
+    cutoffMinute: 20,
+    sourceName: 'Thinhnam · 8:30 AM',
+    enName: 'Thinhnam 8:30 AM',
+    kmName: 'Thinhnam ៨:៣០ ព្រឹក',
+  },
+  VN_0930: {
+    id: 'VN_0930',
+    gameMode: 'VN',
+    codePrefix: 'T09',
+    windowTimeLabel: '9:30 AM',
+    cutoffTimeLabel: '9:20 AM',
+    cutoffHour: 9,
+    cutoffMinute: 20,
+    sourceName: 'Thinhnam · 9:30 AM',
+    enName: 'Thinhnam 9:30 AM',
+    kmName: 'Thinhnam ៩:៣០ ព្រឹក',
   },
   VN_1030: {
     id: 'VN_1030',

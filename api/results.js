@@ -6,6 +6,8 @@ var PM_POSTS = ["A", "B", "C", "D", "F", "I", "N"];
 var VN_EXTENDED_POSTS = ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"];
 var EV_POSTS = ["A", "B", "C", "D"];
 var VN_ALL_SESSIONS = [
+  "VN_0830",
+  "VN_0930",
   "VN_1030",
   "VN_1130",
   "VN_1314",
@@ -67,6 +69,30 @@ var SESSION_CONFIGS = {
     sourceName: "XSMB \xB7 S1 (6:30 PM)",
     enName: "Evening 6:30 PM (XSMB)",
     kmName: "\u179C\u1782\u17D2\u1782 \u17E6:\u17E3\u17E0 \u179B\u17D2\u1784\u17B6\u1785 (XSMB)"
+  },
+  VN_0830: {
+    id: "VN_0830",
+    gameMode: "VN",
+    codePrefix: "T08",
+    windowTimeLabel: "8:30 AM",
+    cutoffTimeLabel: "8:20 AM",
+    cutoffHour: 8,
+    cutoffMinute: 20,
+    sourceName: "Thinhnam \xB7 8:30 AM",
+    enName: "Thinhnam 8:30 AM",
+    kmName: "Thinhnam \u17E8:\u17E3\u17E0 \u1796\u17D2\u179A\u17B9\u1780"
+  },
+  VN_0930: {
+    id: "VN_0930",
+    gameMode: "VN",
+    codePrefix: "T09",
+    windowTimeLabel: "9:30 AM",
+    cutoffTimeLabel: "9:20 AM",
+    cutoffHour: 9,
+    cutoffMinute: 20,
+    sourceName: "Thinhnam \xB7 9:30 AM",
+    enName: "Thinhnam 9:30 AM",
+    kmName: "Thinhnam \u17E9:\u17E3\u17E0 \u1796\u17D2\u179A\u17B9\u1780"
   },
   VN_1030: {
     id: "VN_1030",
@@ -1186,6 +1212,14 @@ var KH_NEW_SESSION_TIME_MATCH = {
   KH_NEW_1945: "07:45 PM"
 };
 var BKHLOTTERY_VN_CANDIDATES = {
+  VN_0830: [
+    { code: "tc", slot: "08:30 AM", label: "Thinhnam 8:30 AM (bkhlottery.cc)" },
+    { code: "mn", slot: "08:30 AM", label: "MN Lottery 8:30 AM (bkhlottery.cc)" }
+  ],
+  VN_0930: [
+    { code: "tc", slot: "09:30 AM", label: "Thinhnam 9:30 AM (bkhlottery.cc)" },
+    { code: "mn", slot: "09:30 AM", label: "MN Lottery 9:30 AM (bkhlottery.cc)" }
+  ],
   VN_1030: [
     { code: "tc", slot: "10:30 AM", label: "Thinhnam 10:30 AM (bkhlottery.cc)" },
     { code: "mn", slot: "10:30 AM", label: "MN Lottery 10:30 AM (bkhlottery.cc)" }
@@ -1358,6 +1392,18 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
     }
   }
   if (parsedCount === 0) return null;
+  if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
+    posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
+    postOverrides.O = { ...posts.O };
+  }
+  if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
+    posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
+    postOverrides.Z = { ...posts.Z };
+  }
+  if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
+    posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
+    postOverrides.P = { ...posts.P };
+  }
   const primaryDigits = posts.B.threeDigit && posts.B.twoDigit ? `0${posts.B.threeDigit}${posts.B.twoDigit}`.slice(-6) : "";
   const regions = {
     S1: {

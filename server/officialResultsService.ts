@@ -53,6 +53,14 @@ interface BkhlotteryCandidate {
 }
 
 const BKHLOTTERY_VN_CANDIDATES: Partial<Record<SessionId, BkhlotteryCandidate[]>> = {
+  VN_0830: [
+    { code: 'tc', slot: '08:30 AM', label: 'Thinhnam 8:30 AM (bkhlottery.cc)' },
+    { code: 'mn', slot: '08:30 AM', label: 'MN Lottery 8:30 AM (bkhlottery.cc)' },
+  ],
+  VN_0930: [
+    { code: 'tc', slot: '09:30 AM', label: 'Thinhnam 9:30 AM (bkhlottery.cc)' },
+    { code: 'mn', slot: '09:30 AM', label: 'MN Lottery 9:30 AM (bkhlottery.cc)' },
+  ],
   VN_1030: [
     { code: 'tc', slot: '10:30 AM', label: 'Thinhnam 10:30 AM (bkhlottery.cc)' },
     { code: 'mn', slot: '10:30 AM', label: 'MN Lottery 10:30 AM (bkhlottery.cc)' },
@@ -255,6 +263,23 @@ function parseBkhlotteryJson(
     }
   }
   if (parsedCount === 0) return null;
+
+  // Ensure O, Z, and P are populated when a feed omits them (e.g. Thinhnam 10:30 AM omits P):
+  // - O = last 2D / full 3D of Post A 3D
+  // - Z = last 2D / last 3D of Lo 1
+  // - P = last 2D / last 3D of Lo 15 (Giải 1)
+  if (!posts.O.twoDigit && !posts.O.threeDigit && posts.A.threeDigit.length === 3) {
+    posts.O = { twoDigit: posts.A.threeDigit.slice(-2), threeDigit: posts.A.threeDigit };
+    postOverrides.O = { ...posts.O };
+  }
+  if (!posts.Z.twoDigit && !posts.Z.threeDigit && loList[0] && loList[0].length >= 3) {
+    posts.Z = { twoDigit: loList[0].slice(-2), threeDigit: loList[0].slice(-3) };
+    postOverrides.Z = { ...posts.Z };
+  }
+  if (!posts.P.twoDigit && !posts.P.threeDigit && loList[14] && loList[14].length >= 3) {
+    posts.P = { twoDigit: loList[14].slice(-2), threeDigit: loList[14].slice(-3) };
+    postOverrides.P = { ...posts.P };
+  }
 
   // Populate S1 tiers so the Official Draw Board table renders all Lo + A/B prizes cleanly
   const primaryDigits = posts.B.threeDigit && posts.B.twoDigit
