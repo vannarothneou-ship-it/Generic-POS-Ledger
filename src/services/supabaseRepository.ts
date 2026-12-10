@@ -170,7 +170,7 @@ export class SupabasePosRepository {
     }
   }
 
-  async fetchEntityOrders(entityId: string, limit = 500): Promise<BatchOrder[]> {
+  async fetchEntityOrders(entityId: string, limit = 1000): Promise<BatchOrder[]> {
     const { data, error } = await this.client
       .from('batch_orders')
       .select('*, batch_order_lines(*), order_revisions(*)')
@@ -180,10 +180,132 @@ export class SupabasePosRepository {
     if (error) {
       throw new Error(`Unable to fetch remote orders: ${error.message}`);
     }
-    return (data ?? []) as unknown as BatchOrder[];
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const rawLines = Array.isArray(row.batch_order_lines)
+        ? (row.batch_order_lines as Array<Record<string, unknown>>)
+        : [];
+      rawLines.sort((a, b) => Number(a.line_index ?? 0) - Number(b.line_index ?? 0));
+      const rawRevisions = Array.isArray(row.order_revisions)
+        ? (row.order_revisions as Array<Record<string, unknown>>)
+        : [];
+      return {
+        id: String(row.id),
+        date: String(row.window_date),
+        session: String(row.session) as SessionId,
+        buyerId: String(row.buyer_id),
+        buyerName: String(row.buyer_name),
+        discountPercent: Number(row.discount_percent ?? 0),
+        rateFactorT2: Number(row.rate_factor_t2 ?? 80),
+        rateFactorT3: Number(row.rate_factor_t3 ?? 700),
+        paymentMode: String(row.payment_mode) as PaymentMode,
+        totalExpandedEntries: Number(row.total_expanded_entries ?? 0),
+        grossTotalKHR: Number(row.gross_total_khr ?? 0),
+        discountAmountKHR: Number(row.discount_amount_khr ?? 0),
+        netTotalKHR: Number(row.net_total_khr ?? 0),
+        paidAmountKHR: Number(row.paid_amount_khr ?? 0),
+        status: String(row.status ?? 'ACTIVE') as BatchOrder['status'],
+        version: Number(row.version ?? 1),
+        voidReason: typeof row.void_reason === 'string' ? row.void_reason : undefined,
+        voidedAt: typeof row.voided_at === 'string' ? row.voided_at : undefined,
+        rolloverFromOrderId:
+          typeof row.rollover_from_order_id === 'string' ? row.rollover_from_order_id : undefined,
+        settlementCleared: Boolean(row.settlement_cleared),
+        settlementClearedAt:
+          typeof row.settlement_cleared_at === 'string' ? row.settlement_cleared_at : undefined,
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+        updatedAt: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
+        lines: rawLines.map((l) => ({
+          id: String(l.id),
+          rawInput: String(l.raw_input ?? ''),
+          normalizedCode: String(l.normalized_code ?? ''),
+          skuTier: String(l.sku_tier ?? 'TIER_2') as OrderLine['skuTier'],
+          allocationMode: String(l.allocation_mode ?? 'CHANNEL') as OrderLine['allocationMode'],
+          isVariantSet: String(l.normalized_code ?? '').includes('x'),
+          isSequence: String(l.normalized_code ?? '').includes('~'),
+          expandedNumbers: Array.isArray(l.expanded_numbers)
+            ? (l.expanded_numbers as string[])
+            : [],
+          currency: String(l.currency ?? 'KHR') as OrderLine['currency'],
+          originalAmount: Number(l.original_amount ?? l.unit_rate_khr ?? 0),
+          exchangeRateKHRPerUSD:
+            typeof l.exchange_rate_khr_per_usd === 'number'
+              ? l.exchange_rate_khr_per_usd
+              : undefined,
+          unitRateKHR: Number(l.unit_rate_khr ?? 0),
+          posts: Array.isArray(l.posts) ? (l.posts as OrderLine['posts']) : [],
+          loSlotCount: typeof l.lo_slot_count === 'number' ? l.lo_slot_count : undefined,
+          lineGrossKHR: Number(l.line_gross_khr ?? 0),
+        })),
+        revisions: rawRevisions.map((rev) => ({
+          version: Number(rev.version ?? 1),
+          editedAt: String(rev.edited_at ?? new Date().toISOString()),
+          reason: String(rev.reason ?? ''),
+          previousGrossKHR: Number(rev.previous_gross_khr ?? 0),
+          newGrossKHR: Number(rev.new_gross_khr ?? 0),
+          previousNetKHR: Number(rev.previous_net_khr ?? 0),
+          newNetKHR: Number(rev.new_net_khr ?? 0),
+        })),
+      };
+    });
   }
 
-  async fetchEntityPayments(entityId: string, limit = 500): Promise<LedgerPayment[]> {
+  async fetchEntityBuyers(entityId: string): Promise<BuyerProfile[]> {
+    const { data, error } = await this.client
+      .from('buyers')
+      .select('*')
+      .eq('entity_id', entityId)
+      .order('created_at', { ascending: true });
+    if (error) {
+      throw new Error(`Unable to fetch remote customers: ${error.message}`);
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      phone: typeof row.phone === 'string' ? row.phone : undefined,
+      role: String(row.role ?? 'AGENT') as BuyerProfile['role'],
+      discountPercent: Number(row.discount_percent ?? 0),
+      rateFactorT2: Number(row.rate_factor_t2 ?? 80),
+      rateFactorT3: Number(row.rate_factor_t3 ?? 700),
+      defaultPaymentMode: String(row.default_payment_mode ?? 'CASH') as PaymentMode,
+      allowCreditOverflow: Boolean(row.allow_credit_overflow ?? true),
+      sessionBudgetLimitKHR:
+        typeof row.session_budget_limit_khr === 'number' ? row.session_budget_limit_khr : null,
+      notes: typeof row.notes === 'string' ? row.notes : undefined,
+      createdAt: String(row.created_at ?? new Date().toISOString()),
+    }));
+  }
+
+  async fetchEntityWindowResults(entityId: string): Promise<Record<string, WindowReferenceRecord>> {
+    const { data, error } = await this.client
+      .from('window_results')
+      .select('*')
+      .eq('entity_id', entityId);
+    if (error) {
+      throw new Error(`Unable to fetch remote draw results: ${error.message}`);
+    }
+    const result: Record<string, WindowReferenceRecord> = {};
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const date = String(row.window_date);
+      const session = String(row.session) as SessionId;
+      const key = `${date}_${session}`;
+      result[key] = {
+        key,
+        date,
+        session,
+        status: String(row.status ?? 'DRAFT') as WindowReferenceRecord['status'],
+        activeMainRegionId: (row.active_main_region_id as WindowReferenceRecord['activeMainRegionId']) ?? 'S1',
+        posts: (row.posts_json ?? {}) as WindowReferenceRecord['posts'],
+        regions: (row.regions_json ?? undefined) as WindowReferenceRecord['regions'],
+        postOverrides: (row.post_overrides_json ?? undefined) as WindowReferenceRecord['postOverrides'],
+        sourceLabel: typeof row.source_label === 'string' ? row.source_label : undefined,
+        fetchedAt: typeof row.fetched_at === 'string' ? row.fetched_at : undefined,
+        confirmedAt: typeof row.confirmed_at === 'string' ? row.confirmed_at : undefined,
+      };
+    }
+    return result;
+  }
+
+  async fetchEntityPayments(entityId: string, limit = 1000): Promise<LedgerPayment[]> {
     const { data, error } = await this.client
       .from('ledger_payments')
       .select('*, payment_allocations(*)')
@@ -193,6 +315,51 @@ export class SupabasePosRepository {
     if (error) {
       throw new Error(`Unable to fetch remote payments: ${error.message}`);
     }
-    return (data ?? []) as unknown as LedgerPayment[];
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const rawAllocs = Array.isArray(row.payment_allocations)
+        ? (row.payment_allocations as Array<Record<string, unknown>>)
+        : [];
+      return {
+        id: String(row.id),
+        date: String(row.payment_date),
+        buyerId: String(row.buyer_id),
+        buyerName: String(row.buyer_name),
+        amountKHR: Number(row.amount_khr ?? 0),
+        direction: String(row.direction) as LedgerPayment['direction'],
+        reversalOfPaymentId:
+          typeof row.reversal_of_payment_id === 'string' ? row.reversal_of_payment_id : undefined,
+        reversalReason:
+          typeof row.reversal_reason === 'string' ? row.reversal_reason : undefined,
+        allocations:
+          rawAllocs.length > 0
+            ? rawAllocs.map((a) => ({
+                orderId: String(a.order_id),
+                amountKHR: Number(a.amount_khr ?? 0),
+              }))
+            : undefined,
+        note: String(row.note ?? ''),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+      };
+    });
+  }
+
+  async getEntityCloudCounts(entityId: string): Promise<{
+    orders: number;
+    buyers: number;
+    payments: number;
+    windowResults: number;
+  }> {
+    const [ordersRes, buyersRes, paymentsRes, resultsRes] = await Promise.all([
+      this.client.from('batch_orders').select('id', { count: 'exact', head: true }).eq('entity_id', entityId),
+      this.client.from('buyers').select('id', { count: 'exact', head: true }).eq('entity_id', entityId),
+      this.client.from('ledger_payments').select('id', { count: 'exact', head: true }).eq('entity_id', entityId),
+      this.client.from('window_results').select('window_date', { count: 'exact', head: true }).eq('entity_id', entityId),
+    ]);
+    return {
+      orders: ordersRes.count ?? 0,
+      buyers: buyersRes.count ?? 0,
+      payments: paymentsRes.count ?? 0,
+      windowResults: resultsRes.count ?? 0,
+    };
   }
 }

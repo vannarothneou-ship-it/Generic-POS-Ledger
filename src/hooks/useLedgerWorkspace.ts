@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
-import { indexedDbStore } from '../services/indexedDbStore';
+import {
+  getActiveCloudEntityId,
+  subscribeActiveCloudEntity,
+} from '../services/cloudSyncBridge';
+import { createOutboxMutation, indexedDbStore } from '../services/indexedDbStore';
 import { ledgerDataApi, type PosDraftPrefill, type SaveOrderParams } from '../services/ledgerDataApi';
+import {
+  drainPersistentOutbox,
+  mergeOrdersDeterministic,
+  subscribeToEntityRealtime,
+} from '../services/realtimeSync';
 import {
   RepositoryStorageError,
   STORAGE_KEY,
   type AppStateSnapshot,
 } from '../services/repository';
+import { supabaseBrowserRuntime } from '../services/supabaseBrowser';
+import { SupabasePosRepository } from '../services/supabaseRepository';
 import { SyncQueueController, type SyncQueueSnapshot } from '../services/syncQueue';
 import type {
   AppSettings,
@@ -50,13 +61,108 @@ export function useLedgerWorkspace() {
   if (queueRef.current === null) queueRef.current = new SyncQueueController();
   const queue = queueRef.current;
   const [syncSnapshot, setSyncSnapshot] = useState<SyncQueueSnapshot>(queue.getSnapshot());
+  const [activeCloudEntityId, setActiveCloudEntityIdState] = useState<string | null>(() =>
+    getActiveCloudEntityId()
+  );
   const skipFirstSave = useRef(true);
+  const isPullingRemoteRef = useRef(false);
 
   /** Apply a new snapshot synchronously so handlers can chain safely. */
   const commit = useCallback((next: AppStateSnapshot) => {
     appStateRef.current = next;
     setAppStateRaw(next);
   }, []);
+
+  useEffect(() => subscribeActiveCloudEntity(setActiveCloudEntityIdState), []);
+
+  const flushCloudOutbox = useCallback(async () => {
+    if (!supabaseBrowserRuntime.configured || !supabaseBrowserRuntime.client) return;
+    if (!activeCloudEntityId) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const client = supabaseBrowserRuntime.client;
+    await queue.enqueue('cloud-outbox', 'Sync changes to Cloud', async () => {
+      await drainPersistentOutbox(client);
+    });
+  }, [activeCloudEntityId, queue]);
+
+  const enqueueCloudMutation = useCallback(
+    (
+      operation:
+        | 'SAVE_ORDER'
+        | 'VOID_ORDER'
+        | 'RECORD_COLLECTION'
+        | 'UPSERT_BUYER'
+        | 'MARK_CLAIMED'
+        | 'SAVE_WINDOW_RESULT',
+      payload: Record<string, unknown>
+    ) => {
+      if (!supabaseBrowserRuntime.configured || !activeCloudEntityId) return;
+      const mutation = createOutboxMutation(activeCloudEntityId, operation, payload);
+      void indexedDbStore
+        .enqueueMutation(mutation)
+        .then(() => flushCloudOutbox())
+        .catch(() => {});
+    },
+    [activeCloudEntityId, flushCloudOutbox]
+  );
+
+  const pullRemoteCloudUpdates = useCallback(async () => {
+    if (!supabaseBrowserRuntime.configured || !supabaseBrowserRuntime.client) return;
+    if (!activeCloudEntityId || isPullingRemoteRef.current) return;
+    isPullingRemoteRef.current = true;
+    try {
+      const repo = new SupabasePosRepository(supabaseBrowserRuntime.client);
+      const [remoteOrders, remoteBuyers, remoteResults] = await Promise.all([
+        repo.fetchEntityOrders(activeCloudEntityId, 1000),
+        repo.fetchEntityBuyers(activeCloudEntityId),
+        repo.fetchEntityWindowResults(activeCloudEntityId),
+      ]);
+      const current = appStateRef.current;
+      const mergedOrders = mergeOrdersDeterministic(current.orders, remoteOrders);
+
+      const buyerMap = new Map(current.buyers.map((b) => [b.id, b]));
+      for (const rb of remoteBuyers) {
+        buyerMap.set(rb.id, rb);
+      }
+      const mergedBuyers = Array.from(buyerMap.values());
+
+      const mergedResults = { ...current.windowResults, ...remoteResults };
+
+      commit({
+        ...current,
+        buyers: mergedBuyers,
+        orders: mergedOrders,
+        windowResults: mergedResults,
+      });
+    } catch {
+      // Non-fatal; local offline state remains intact
+    } finally {
+      isPullingRemoteRef.current = false;
+    }
+  }, [activeCloudEntityId, commit]);
+
+  // Subscribe to Supabase Realtime when signed in with an active cloud entity.
+  useEffect(() => {
+    if (!supabaseBrowserRuntime.configured || !supabaseBrowserRuntime.client) return;
+    if (!activeCloudEntityId) return;
+    const client = supabaseBrowserRuntime.client;
+    let debounceTimer: number | null = null;
+    const unsubscribe = subscribeToEntityRealtime(
+      client,
+      activeCloudEntityId,
+      () => {
+        if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+        debounceTimer = window.setTimeout(() => {
+          void pullRemoteCloudUpdates();
+        }, 450);
+      }
+    );
+    void flushCloudOutbox();
+    return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      unsubscribe();
+    };
+  }, [activeCloudEntityId, flushCloudOutbox, pullRemoteCloudUpdates]);
 
   useEffect(() => queue.subscribe(setSyncSnapshot), [queue]);
 
@@ -65,6 +171,7 @@ export function useLedgerWorkspace() {
     const goOnline = () => {
       queue.setOnline(true);
       emitAppToast('Back online — syncing pending changes', 'success');
+      void flushCloudOutbox();
     };
     const goOffline = () => {
       queue.setOnline(false);
@@ -76,6 +183,7 @@ export function useLedgerWorkspace() {
       queue.setOnline(nowOnline);
       if (nowOnline) {
         void queue.flush();
+        void flushCloudOutbox();
       }
     };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) queue.setOnline(false);
@@ -89,7 +197,7 @@ export function useLedgerWorkspace() {
       window.removeEventListener('focus', handleResume);
       document.removeEventListener('visibilitychange', handleResume);
     };
-  }, [queue]);
+  }, [flushCloudOutbox, queue]);
 
   // Persist every change through the queue (coalesced: latest snapshot wins).
   useEffect(() => {
@@ -227,30 +335,65 @@ export function useLedgerWorkspace() {
 
   const handleSaveOrder = useCallback(
     (params: SaveOrderParams): BatchOrder => {
+      const prev = appStateRef.current;
+      const existingOrder = params.editingOrderId
+        ? prev.orders.find((o) => o.id === params.editingOrderId)
+        : undefined;
       const { nextState, savedOrder } = ledgerDataApi.saveOrder(
-        appStateRef.current,
+        prev,
         selectedDate,
         selectedSession,
         params
       );
       commit(nextState);
+      if (activeCloudEntityId) {
+        const buyer = nextState.buyers.find((b) => b.id === savedOrder.buyerId);
+        if (buyer) {
+          enqueueCloudMutation('UPSERT_BUYER', buyer as unknown as Record<string, unknown>);
+        }
+        enqueueCloudMutation('SAVE_ORDER', {
+          entityId: activeCloudEntityId,
+          orderId: savedOrder.id,
+          windowDate: savedOrder.date,
+          session: savedOrder.session,
+          buyerId: savedOrder.buyerId,
+          paymentMode: savedOrder.paymentMode,
+          lines: savedOrder.lines,
+          idempotencyKey: `save_${savedOrder.id}_v${savedOrder.version}_${Date.now()}`,
+          expectedVersion: existingOrder ? existingOrder.version : null,
+          editReason: params.editReason ?? null,
+          rolloverFromOrderId: savedOrder.rolloverFromOrderId ?? null,
+        });
+      }
       return savedOrder;
     },
-    [commit, selectedDate, selectedSession]
+    [activeCloudEntityId, commit, enqueueCloudMutation, selectedDate, selectedSession]
   );
 
   const handleVoidOrder = useCallback(
     (orderId: string, reason: string) => {
+      const existing = appStateRef.current.orders.find((o) => o.id === orderId);
       commit(ledgerDataApi.voidOrder(appStateRef.current, orderId, reason));
+      if (activeCloudEntityId && existing) {
+        enqueueCloudMutation('VOID_ORDER', {
+          entityId: activeCloudEntityId,
+          orderId,
+          reason,
+          expectedVersion: existing.version,
+        });
+      }
     },
-    [commit]
+    [activeCloudEntityId, commit, enqueueCloudMutation]
   );
 
   const handleSaveWindowResult = useCallback(
     (record: WindowReferenceRecord) => {
       commit(ledgerDataApi.saveWindowResult(appStateRef.current, record));
+      if (activeCloudEntityId) {
+        enqueueCloudMutation('SAVE_WINDOW_RESULT', record as unknown as Record<string, unknown>);
+      }
     },
-    [commit]
+    [activeCloudEntityId, commit, enqueueCloudMutation]
   );
 
   const handleMarkSettlementCleared = useCallback(
@@ -261,17 +404,35 @@ export function useLedgerWorkspace() {
       const updated = next.orders.find((o) => o.id === orderId);
       if (updated?.settlementCleared) {
         emitAppToast(`#${orderId} marked as Settled`, 'success');
+        if (activeCloudEntityId) {
+          enqueueCloudMutation('MARK_CLAIMED', {
+            entityId: activeCloudEntityId,
+            orderId,
+            paymentDate: selectedDate,
+            payoutKHR: 0,
+            idempotencyKey: `settle_${orderId}`,
+          });
+        }
       }
     },
-    [commit, selectedDate]
+    [activeCloudEntityId, commit, enqueueCloudMutation, selectedDate]
   );
 
   const handleMarkInvoiceClaimed = useCallback(
     (orderId: string) => {
       commit(ledgerDataApi.markInvoiceClaimed(appStateRef.current, orderId, selectedDate));
       emitAppToast(`#${orderId} marked as Claimed / Paid`, 'success');
+      if (activeCloudEntityId) {
+        enqueueCloudMutation('MARK_CLAIMED', {
+          entityId: activeCloudEntityId,
+          orderId,
+          paymentDate: selectedDate,
+          payoutKHR: 0,
+          idempotencyKey: `claim_${orderId}`,
+        });
+      }
     },
-    [commit, selectedDate]
+    [activeCloudEntityId, commit, enqueueCloudMutation, selectedDate]
   );
 
   const handleRolloverToEvening = useCallback((os: OrderSettlement) => {
@@ -288,20 +449,33 @@ export function useLedgerWorkspace() {
       targetOrderId?: string
     ) => {
       // Throws synchronously so CashflowModule can show allocator errors inline.
-      commit(
-        ledgerDataApi.recordPayment(
-          appStateRef.current,
-          selectedDate,
-          buyer,
-          amountKHR,
-          direction,
-          note,
-          new Date().toISOString(),
-          targetOrderId
-        )
+      const next = ledgerDataApi.recordPayment(
+        appStateRef.current,
+        selectedDate,
+        buyer,
+        amountKHR,
+        direction,
+        note,
+        new Date().toISOString(),
+        targetOrderId
       );
+      commit(next);
+      const newestPayment = next.payments[0];
+      if (activeCloudEntityId && direction === 'COLLECT_CREDIT' && newestPayment) {
+        enqueueCloudMutation('UPSERT_BUYER', buyer as unknown as Record<string, unknown>);
+        enqueueCloudMutation('RECORD_COLLECTION', {
+          entityId: activeCloudEntityId,
+          paymentId: newestPayment.id,
+          paymentDate: selectedDate,
+          buyerId: buyer.id,
+          amountKHR,
+          note,
+          idempotencyKey: `pay_${newestPayment.id}`,
+          targetOrderId: targetOrderId ?? null,
+        });
+      }
     },
-    [commit, selectedDate]
+    [activeCloudEntityId, commit, enqueueCloudMutation, selectedDate]
   );
 
   const handleReversePayment = useCallback(
@@ -314,8 +488,11 @@ export function useLedgerWorkspace() {
   const handleSaveBuyer = useCallback(
     (buyer: BuyerProfile) => {
       commit(ledgerDataApi.saveBuyer(appStateRef.current, buyer));
+      if (activeCloudEntityId) {
+        enqueueCloudMutation('UPSERT_BUYER', buyer as unknown as Record<string, unknown>);
+      }
     },
-    [commit]
+    [activeCloudEntityId, commit, enqueueCloudMutation]
   );
 
   return {
@@ -352,5 +529,7 @@ export function useLedgerWorkspace() {
     handleRecordPayment,
     handleReversePayment,
     handleSaveBuyer,
+    activeCloudEntityId,
+    pullRemoteCloudUpdates,
   };
 }
