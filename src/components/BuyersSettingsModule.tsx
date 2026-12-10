@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Database, Download, Moon, RotateCcw, Sun, Upload, UserPlus } from 'lucide-react';
+import {
+  CheckCircle2,
+  Database,
+  Download,
+  Moon,
+  RotateCcw,
+  Share,
+  Smartphone,
+  Sun,
+  Upload,
+  UserPlus,
+} from 'lucide-react';
 import {
   AppSettings,
   BuyerProfile,
@@ -41,6 +52,44 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   const [exchangeRateDraft, setExchangeRateDraft] = useState<string>(
     String(settings.exchangeRateKHRPerUSD)
   );
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<
+    (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }) | null
+  >(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsStandaloneApp(standalone);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(
+        e as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
+      );
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredInstallPrompt) return;
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setDeferredInstallPrompt(null);
+    }
+  };
 
   useEffect(() => {
     setExchangeRateDraft(String(settings.exchangeRateKHRPerUSD));
@@ -429,6 +478,79 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               {bi('Tab opened automatically when refreshing the app.', 'ទំព័រដែលបើកដោយស្វ័យប្រវត្តិពេលផ្ទុកកម្មវិធីឡើងវិញ។', lang)}
             </p>
           </div>
+        </div>
+
+        {/* Install as Full-Screen App (iPhone / iPad / Android Home Screen) */}
+        <div className="mt-4 rounded-xl border border-blue-200/80 dark:border-blue-800/60 bg-blue-50/40 dark:bg-blue-950/20 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0265DC] text-white">
+                <Smartphone className="h-4.5 w-4.5" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="km-label text-xs font-bold text-[#111827] dark:text-[#F3F4F6]">
+                    {bi('Install as Full-Screen App (iPhone, iPad & Android)', 'ដំឡើងជាកម្មវិធីពេញអេក្រង់លើទូរស័ព្ទ / iPad', lang)}
+                  </span>
+                  {isStandaloneApp && (
+                    <span className="km-label inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      {bi('App Mode Active', 'កំពុងប្រើក្នុងរបៀបកម្មវិធី', lang)}
+                    </span>
+                  )}
+                </div>
+                <p className="km-label mt-0.5 text-[11px] text-[#505056] dark:text-[#9CA3AF]">
+                  {bi(
+                    'Opens full-screen from your Home Screen with no Safari/Chrome address bar and works offline.',
+                    'បើកពេញអេក្រង់ពីអេក្រង់ដើមដូចកម្មវិធីពិត គ្មានរបារ Safari/Chrome និងដំណើរការបានទោះគ្មានអ៊ីនធឺណិត។',
+                    lang
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {!isStandaloneApp && deferredInstallPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Install App', 'ដំឡើងកម្មវិធី', lang)}</span>
+              </button>
+            )}
+          </div>
+
+          {!isStandaloneApp && !deferredInstallPrompt && (
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
+              <div className="rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 py-2">
+                <div className="km-label font-bold text-[#111827] dark:text-[#F3F4F6] flex items-center gap-1.5">
+                  <Share className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
+                  <span>iPhone / iPad (Safari)</span>
+                </div>
+                <p className="km-label mt-0.5 text-[#505056] dark:text-[#9CA3AF]">
+                  {bi(
+                    'Tap Share → "Add to Home Screen" → Add.',
+                    '១. ចុចប៊ូតុង Share ⬆️ → ២. ចុច "Add to Home Screen" → Add។',
+                    lang
+                  )}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] px-3 py-2">
+                <div className="km-label font-bold text-[#111827] dark:text-[#F3F4F6] flex items-center gap-1.5">
+                  <Download className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
+                  <span>Android (Chrome)</span>
+                </div>
+                <p className="km-label mt-0.5 text-[#505056] dark:text-[#9CA3AF]">
+                  {bi(
+                    'Tap ⋮ Menu → "Install app" or "Add to Home screen".',
+                    '១. ចុចម៉ឺនុយ ⋮ → ២. ចុច "Install app" ឬ "Add to Home screen"។',
+                    lang
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

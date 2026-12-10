@@ -536,6 +536,22 @@ html.dark.high-contrast aside > div button:focus-visible {
 }
 
 /* Respect reduced-motion preferences */
+/* Standalone App Mode (iPhone / iPad / Android Home Screen — zero browser chrome) */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -905,6 +921,22 @@ html.dark .tab-bar__fab {
 /* Inputs: iOS grouped-field feel */
 .pos-workspace :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
   border-radius: var(--radius-control);
+}
+
+/* Standalone App Mode (iPhone / iPad / Android Home Screen — zero browser chrome) */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
