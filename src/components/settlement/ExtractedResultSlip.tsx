@@ -201,120 +201,141 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    * with larger bold centered numerals and explicit CSS Grid row tracks so all 4 slips fit
    * 100% on 1 single A4 Landscape page with zero clipping.
    */
-  const renderPrintSlipColumn = () =>
-    isDaytimeVn ? (
-      <div
-        className="slip-4up-col overflow-hidden rounded-[8px] border-[1.5px] border-[#475569] bg-white text-[#0f172a]"
-        style={{
-          gridTemplateRows: `1.15fr 2.25fr 2fr 2fr 7fr 2fr 1fr 1fr repeat(${slipBottomPosts.length}, 1.12fr)`,
-        }}
-      >
-        {/* Header Row: 4:30PM | Bến Tre · 08/12/2026 */}
-        <div
-          className="flex min-h-0 items-center justify-between border-b border-[#64748b] px-2.5"
-          style={{ backgroundColor: '#f8fafc' }}
-        >
-          <span className="lottery-digits text-[15px] font-bold tracking-wide text-[#0f172a]">
-            {sessionTimeCompact}
-          </span>
-          <span className="lottery-digits text-[11px] font-semibold text-[#475569]">
-            {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
-          </span>
-        </div>
+  const renderPrintSlipColumn = () => {
+    const evSourceShort = SESSION_CONFIGS[selectedSession].sourceName.split('·')[0].trim();
+    const isDenseBottom = slipBottomPosts.length > 6;
+    const prizeFontSize = isDenseBottom ? '18px' : '21px';
+    const postFontSize = isDenseBottom ? '18px' : '22px';
+    const postLabelFontSize = isDenseBottom ? '17px' : '20px';
 
-        {/* Post A */}
-        <div className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-          <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[28px] font-bold leading-[1.05] text-[#0f172a]">
-            A
-          </div>
-          <div className="col-span-9 grid h-full min-h-0 grid-rows-2 divide-y divide-[#cbd5e1] lottery-digits text-[26px] font-bold leading-[1.05] text-[#0f172a]">
-            <div className="flex h-full w-full items-center justify-center">
-              {effectivePosts.A.twoDigit || '••'}
-            </div>
-            <div className="flex h-full w-full items-center justify-center">
-              {effectivePosts.A.threeDigit || '•••'}
-            </div>
-          </div>
-        </div>
-
-        {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
-        {pmGroupedRows.map((row) => (
-          <div key={row.label} className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-            <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] px-1 lottery-digits text-[12px] font-semibold leading-[1.05] text-[#475569]">
-              {row.label}
-            </div>
-            <div
-              className="col-span-9 grid h-full min-h-0 divide-y divide-[#cbd5e1]"
-              style={{ gridTemplateRows: `repeat(${row.items.length}, 1fr)` }}
-            >
-              {row.items.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex h-full min-h-0 w-full items-center justify-center lottery-digits text-[22px] font-bold leading-[1.05] tracking-[0.04em] text-[#0f172a]"
-                >
-                  {item.val || row.placeholder}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-
-        {/* Bottom Derived Slip Rows: B, C, D, F, I, N */}
-        {slipBottomPosts.map((post, idx) => {
-          const code = effectivePosts[post];
-          const isFin = post === 'F' || post === 'I' || post === 'N';
-          const sourceStationLabel = getSlipPostSourceLabel(post);
-          return (
-            <div
-              key={post}
-              className={`grid min-h-0 grid-cols-12 ${
-                idx < slipBottomPosts.length - 1 ? 'border-b border-[#64748b]' : ''
-              }`}
-              style={isFin ? { backgroundColor: '#f8fafc' } : undefined}
-            >
-              <div className="col-span-3 flex h-full w-full flex-col items-center justify-center border-r border-[#64748b] px-0.5 leading-[1.05]">
-                <span className="lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
-                  {POST_LABELS[post].short}
-                </span>
-                {sourceStationLabel && (
-                  <span className="mt-0.5 max-w-full truncate text-[8.5px] font-medium leading-[1.05] text-[#64748b]">
-                    {sourceStationLabel}
+    return isDaytimeVn ? (
+      <div className="slip-4up-col bg-white text-[#0f172a]">
+        <table className="slip-4up-table">
+          <colgroup>
+            <col style={{ width: '25%' }} />
+            <col style={{ width: '75%' }} />
+          </colgroup>
+          <tbody>
+            {/* Header Row */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '24px' }}>
+              <td colSpan={2} style={{ padding: '0 6px' }}>
+                <div className="flex items-center justify-between">
+                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                    {sessionTimeCompact}
                   </span>
-                )}
-              </div>
-              <div className="col-span-9 flex h-full w-full items-center justify-center lottery-digits text-[23px] font-bold leading-[1.05] tracking-[0.03em] text-[#0f172a]">
-                {code.twoDigit || '••'} - {code.threeDigit || '•••'}
-              </div>
-            </div>
-          );
-        })}
+                  <span className="lottery-digits truncate text-[10.5px] font-semibold leading-none text-[#334155]">
+                    {mainStationLabel} · {formatDdMmYyyy(selectedDate)}
+                  </span>
+                </div>
+              </td>
+            </tr>
+
+            {/* Post A (2D & 3D with crisp middle divider and centered A label) */}
+            <tr>
+              <td
+                rowSpan={2}
+                className="lottery-digits font-bold text-[#0f172a]"
+                style={{ fontSize: '26px' }}
+              >
+                A
+              </td>
+              <td
+                className="lottery-digits font-bold text-[#0f172a]"
+                style={{ fontSize: isDenseBottom ? '21px' : '24px' }}
+              >
+                {effectivePosts.A.twoDigit || '••'}
+              </td>
+            </tr>
+            <tr>
+              <td
+                className="lottery-digits font-bold text-[#0f172a]"
+                style={{ fontSize: isDenseBottom ? '21px' : '24px' }}
+              >
+                {effectivePosts.A.threeDigit || '•••'}
+              </td>
+            </tr>
+
+            {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr — every prize line has explicit borders & vertical middle centering */}
+            {pmGroupedRows.map((row) =>
+              row.items.map((item, itemIdx) => (
+                <tr key={item.key}>
+                  {itemIdx === 0 && (
+                    <td
+                      rowSpan={row.items.length}
+                      className="lottery-digits font-semibold text-[#334155]"
+                      style={{ fontSize: '11.5px' }}
+                    >
+                      {row.label}
+                    </td>
+                  )}
+                  <td
+                    className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
+                    style={{ fontSize: prizeFontSize }}
+                  >
+                    {item.val || row.placeholder}
+                  </td>
+                </tr>
+              ))
+            )}
+
+            {/* Bottom Derived Slip Rows: B, C, D, F, I, N (+ K, P, O, Z) */}
+            {slipBottomPosts.map((post) => {
+              const code = effectivePosts[post];
+              const isFin = post === 'F' || post === 'I' || post === 'N';
+              const sourceStationLabel = getSlipPostSourceLabel(post);
+              return (
+                <tr key={post} style={isFin ? { backgroundColor: '#f8fafc' } : undefined}>
+                  <td>
+                    <div className="flex flex-col items-center justify-center leading-none">
+                      <span
+                        className="lottery-digits font-bold text-[#0f172a]"
+                        style={{ fontSize: postLabelFontSize }}
+                      >
+                        {POST_LABELS[post].short}
+                      </span>
+                      {sourceStationLabel && (
+                        <span className="mt-0.5 max-w-full truncate text-[8px] font-medium leading-none text-[#475569]">
+                          {sourceStationLabel}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td
+                    className="lottery-digits font-bold tracking-[0.03em] text-[#0f172a]"
+                    style={{ fontSize: postFontSize }}
+                  >
+                    {code.twoDigit || '••'} - {code.threeDigit || '•••'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     ) : (
-      <div
-        className="slip-4up-col overflow-hidden rounded-[8px] border-[1.5px] border-[#475569] bg-white text-[#0f172a]"
-        style={{
-          gridTemplateRows: '1.15fr 3.6fr repeat(3, 1.18fr) repeat(19, 1fr)',
-        }}
-      >
-        {/* Header Row: 6:30PM | XSMB · 08/12/2026 */}
-        <div
-          className="flex min-h-0 items-center justify-between border-b border-[#64748b] px-2.5"
-          style={{ backgroundColor: '#f8fafc' }}
-        >
-          <span className="lottery-digits text-[15px] font-bold tracking-wide text-[#0f172a]">
-            6:30PM
-          </span>
-          <span className="lottery-digits text-[11px] font-semibold text-[#475569]">
-            XSMB · {formatDdMmYyyy(selectedDate)}
-          </span>
-        </div>
+      <div className="slip-4up-col bg-white text-[#0f172a]">
+        <table className="slip-4up-table">
+          <colgroup>
+            <col style={{ width: '24%' }} />
+            <col style={{ width: '38%' }} />
+            <col style={{ width: '38%' }} />
+          </colgroup>
+          <tbody>
+            {/* Header Row */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '24px' }}>
+              <td colSpan={3} style={{ padding: '0 6px' }}>
+                <div className="flex items-center justify-between">
+                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                    {sessionTimeCompact}
+                  </span>
+                  <span className="lottery-digits truncate text-[10.5px] font-semibold leading-none text-[#334155]">
+                    {evSourceShort} · {formatDdMmYyyy(selectedDate)}
+                  </span>
+                </div>
+              </td>
+            </tr>
 
-        {/* Post A (4x 2D G.7 | 3x 3D G.6) */}
-        <div className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-          <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[26px] font-bold leading-[1.05] text-[#0f172a]">
-            A
-          </div>
-          <div className="col-span-9 grid h-full min-h-0 grid-rows-4 divide-y divide-[#cbd5e1]">
+            {/* Post A (4x 2D G.7 | 3x 3D G.6) */}
             {[0, 1, 2, 3].map((rowIdx) => {
               const val2 =
                 effectivePosts.A.twoDigits?.[rowIdx] ??
@@ -327,60 +348,87 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     ''
                   : '';
               return (
-                <div
-                  key={rowIdx}
-                  className="grid h-full min-h-0 grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[20px] font-bold leading-[1.05] text-[#0f172a]"
-                >
-                  <div className="flex h-full w-full items-center justify-center">{val2 || '••'}</div>
-                  <div className="flex h-full w-full items-center justify-center">
+                <tr key={`ev-a-${rowIdx}`}>
+                  {rowIdx === 0 && (
+                    <td
+                      rowSpan={4}
+                      className="lottery-digits font-bold text-[#0f172a]"
+                      style={{ fontSize: '24px' }}
+                    >
+                      A
+                    </td>
+                  )}
+                  <td
+                    className="lottery-digits font-bold text-[#0f172a]"
+                    style={{ fontSize: '19px' }}
+                  >
+                    {val2 || '••'}
+                  </td>
+                  <td
+                    className="lottery-digits font-bold text-[#0f172a]"
+                    style={{ fontSize: '19px' }}
+                  >
                     {rowIdx < 3 ? val3 || '•••' : ''}
-                  </div>
-                </div>
+                  </td>
+                </tr>
               );
             })}
-          </div>
-        </div>
 
-        {/* B, C, D */}
-        {slipBottomPosts.map((post) => {
-          const code = effectivePosts[post];
-          return (
-            <div key={post} className="grid min-h-0 grid-cols-12 border-b border-[#64748b]">
-              <div className="col-span-3 flex h-full w-full items-center justify-center border-r border-[#64748b] lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
-                {post}
-              </div>
-              <div className="col-span-9 grid h-full min-h-0 grid-cols-2 divide-x divide-[#cbd5e1] lottery-digits text-[21px] font-bold leading-[1.05] text-[#0f172a]">
-                <span className="flex h-full w-full items-center justify-center">{code.twoDigit || '••'}</span>
-                <span className="flex h-full w-full items-center justify-center">{code.threeDigit || '•••'}</span>
-              </div>
-            </div>
-          );
-        })}
+            {/* B, C, D */}
+            {slipBottomPosts.map((post) => {
+              const code = effectivePosts[post];
+              return (
+                <tr key={post}>
+                  <td
+                    className="lottery-digits font-bold text-[#0f172a]"
+                    style={{ fontSize: '20px' }}
+                  >
+                    {post}
+                  </td>
+                  <td
+                    className="lottery-digits font-bold text-[#0f172a]"
+                    style={{ fontSize: '20px' }}
+                  >
+                    {code.twoDigit || '••'}
+                  </td>
+                  <td
+                    className="lottery-digits font-bold text-[#0f172a]"
+                    style={{ fontSize: '20px' }}
+                  >
+                    {code.threeDigit || '•••'}
+                  </td>
+                </tr>
+              );
+            })}
 
-        {/* 19 -> 1 Sequence Prizes */}
-        {EV_SEQUENCE_SLOTS.map((slot, idx) => {
-          const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
-          return (
-            <div
-              key={slot.sequenceNumber}
-              className={`grid min-h-0 grid-cols-12 ${
-                idx < EV_SEQUENCE_SLOTS.length - 1 ? 'border-b border-[#cbd5e1]' : ''
-              }`}
-            >
-              <div className="col-span-3 flex h-full w-full items-center justify-between border-r border-[#64748b] px-1.5 text-[10px] leading-[1.05] text-[#475569]">
-                <span>{slot.tierLabel}</span>
-                <span className="lottery-digits font-semibold text-[#0f172a]">
-                  {slot.sequenceNumber}
-                </span>
-              </div>
-              <div className="col-span-9 flex h-full w-full items-center justify-center lottery-digits text-[20px] font-bold leading-[1.05] tracking-[0.04em] text-[#0f172a]">
-                {val || '•'.repeat(slot.digits)}
-              </div>
-            </div>
-          );
-        })}
+            {/* 19 -> 1 Sequence Prizes */}
+            {EV_SEQUENCE_SLOTS.map((slot) => {
+              const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
+              return (
+                <tr key={slot.sequenceNumber}>
+                  <td style={{ padding: '0 4px' }}>
+                    <div className="flex items-center justify-between text-[9.5px] leading-none text-[#475569]">
+                      <span>{slot.tierLabel}</span>
+                      <span className="lottery-digits font-semibold text-[#0f172a]">
+                        {slot.sequenceNumber}
+                      </span>
+                    </div>
+                  </td>
+                  <td
+                    colSpan={2}
+                    className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
+                    style={{ fontSize: '18.5px' }}
+                  >
+                    {val || '•'.repeat(slot.digits)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     );
+  };
 
   /** Interactive On-Screen Result Slip (previous clean app-themed style) */
   const renderExtractedSlipBody = () => {
