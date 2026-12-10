@@ -472,15 +472,6 @@ html.dark.high-contrast textarea {
     print-color-adjust: exact !important;
   }
 
-  @media print and (orientation: portrait) {
-    body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
-    body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
-      width: 100% !important;
-      height: 278mm !important;
-      max-height: 278mm !important;
-    }
-  }
-
   body[data-print-target="slip-4up"] #printable-slip-4up,
   body[data-print-target="slip-3up"] #printable-slip-4up {
     display: grid !important;
@@ -549,6 +540,15 @@ html.dark.high-contrast textarea {
 
   .no-print {
     display: none !important;
+  }
+}
+
+@media print and (orientation: portrait) {
+  body[data-print-target="slip-4up"] #print-sheet-root[data-print-portal-target="slip-4up"],
+  body[data-print-target="slip-3up"] #print-sheet-root[data-print-portal-target="slip-4up"] {
+    width: 100% !important;
+    height: 278mm !important;
+    max-height: 278mm !important;
   }
 }
 
