@@ -5,6 +5,7 @@ import {
   ChevronUp,
   HelpCircle,
   MoveHorizontal,
+  Printer,
   Receipt,
   X,
   XCircle,
@@ -53,6 +54,7 @@ interface PosBreakdownPanelProps {
   hasInvalidEmptyPostsLine: boolean;
   hasInvalidBatchInput: boolean;
   onSaveAndIssue: () => void;
+  onSaveAndPrint?: () => void;
   onSaveAndClose?: () => void;
   onCancelEdit?: () => void;
   saveError?: string;
@@ -84,6 +86,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
   hasInvalidEmptyPostsLine,
   hasInvalidBatchInput,
   onSaveAndIssue,
+  onSaveAndPrint,
   onSaveAndClose,
   onCancelEdit,
   saveError,
@@ -853,27 +856,48 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={
-              isLocked ||
-              isSubmitting ||
-              activeLines.length === 0 ||
-              hasInvalidEmptyPostsLine ||
-              hasInvalidBatchInput ||
-              !selectedBuyer
-            }
-            onClick={onSaveAndIssue}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            className="km-label h-12 w-full rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-5 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
-          >
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {isSubmitting
-                ? bi('Ticket saved', 'បានរក្សាទុកសំបុត្រ', lang)
-                : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
-            </span>
-          </button>
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              disabled={
+                isLocked ||
+                isSubmitting ||
+                activeLines.length === 0 ||
+                hasInvalidEmptyPostsLine ||
+                hasInvalidBatchInput ||
+                !selectedBuyer
+              }
+              onClick={onSaveAndIssue}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="km-label h-12 flex-1 rounded-xl bg-[#0265DC] hover:bg-[#0052B4] text-white font-semibold text-sm sm:text-base shadow-sm active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 px-4 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-[#262B36] disabled:text-slate-600 dark:disabled:text-[var(--text-muted)]"
+            >
+              <Receipt className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {isSubmitting
+                  ? bi('Ticket saved', 'បានរក្សាទុកសំបុត្រ', lang)
+                  : bi('Save & Issue Invoice', 'រក្សាទុក និងចេញវិក្កយបត្រ', lang)}
+              </span>
+            </button>
+            {onSaveAndPrint && (
+              <button
+                type="button"
+                disabled={
+                  isLocked ||
+                  isSubmitting ||
+                  activeLines.length === 0 ||
+                  hasInvalidEmptyPostsLine ||
+                  hasInvalidBatchInput ||
+                  !selectedBuyer
+                }
+                onClick={onSaveAndPrint}
+                title={bi('Save & Print immediately', 'រក្សាទុក និងបោះពុម្ពភ្លាមៗ', lang)}
+                className="apple-btn-press km-label h-12 shrink-0 rounded-xl border border-[#0265DC] bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-950/70 text-[#0265DC] dark:text-blue-300 font-bold text-sm inline-flex items-center justify-center gap-1.5 px-4 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{bi('Print', 'ព្រីនភ្លាម', lang)}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

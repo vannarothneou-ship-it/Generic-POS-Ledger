@@ -81,6 +81,7 @@ interface PosModuleProps {
   onUnmarkInvoiceClaimed?: (orderId: string) => void;
   onQuickMarkPaid?: (order: BatchOrder) => string | null | void;
   onViewInvoice: (order: BatchOrder) => void;
+  onSaveAndPrint?: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
   rapidCounterMode?: boolean;
   windowResult?: WindowReferenceRecord;
@@ -146,6 +147,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onUnmarkInvoiceClaimed,
   onQuickMarkPaid,
   onViewInvoice,
+  onSaveAndPrint,
   onSaveBuyer,
   rapidCounterMode: rapidCounterModeProp,
   windowResult,
@@ -580,6 +582,28 @@ export const PosModule: React.FC<PosModuleProps> = ({
     if (e.key === '/' || e.key === '*') {
       e.preventDefault();
       insertTokenAtCursor('x');
+      return;
+    }
+    // External numpad + key inserts '000' for instant thousands entry (e.g. 68-5+ -> 68-5000)
+    if (e.key === '+' || e.code === 'NumpadAdd') {
+      e.preventDefault();
+      insertTokenAtCursor('000');
+      return;
+    }
+    // Press Enter on an empty trailing line (Double-Enter) to instantly issue/print ticket without touching mouse
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      rawText.endsWith('\n') &&
+      rawText.trim().length > 0 &&
+      activeLines.length > 0 &&
+      !hasInvalidBatchInput &&
+      !hasInvalidEmptyPostsLine
+    ) {
+      e.preventDefault();
+      handleSaveAndIssue();
     }
   };
 
@@ -757,7 +781,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   // Do not issue a partial order when one or more raw input lines failed parsing.
   const hasInvalidBatchInput = !manualLinesOverride && parsedBatch.errors.length > 0;
 
-  const saveOrderWithMode = (suppressInvoice: boolean) => {
+  const saveOrderWithMode = (mode: 'issue' | 'print' | 'close') => {
     if (!submissionGateRef.current.tryAcquire()) return;
     if (
       !selectedBuyer ||
@@ -812,7 +836,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setRawText('');
     setUndoStack([]);
     unlockSubmission();
-    if (suppressInvoice || (rapidCounterMode && !editingOrderId)) {
+    if (mode === 'close') {
       setLastSavedToastOrder(saved);
       if (savedToastTimerRef.current !== null) {
         window.clearTimeout(savedToastTimerRef.current);
@@ -821,13 +845,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
         setLastSavedToastOrder(null);
       }, 5000);
       focusEntryTextarea();
+    } else if (mode === 'print' && onSaveAndPrint) {
+      onSaveAndPrint(saved);
     } else {
       onViewInvoice(saved);
     }
   };
 
-  const handleSaveAndIssue = () => saveOrderWithMode(false);
-  const handleSaveAndClose = () => saveOrderWithMode(true);
+  const handleSaveAndIssue = () => saveOrderWithMode('issue');
+  const handleSaveAndPrintNow = () => saveOrderWithMode('print');
+  const handleSaveAndClose = () => saveOrderWithMode('close');
 
   const handleStartEditOrder = (order: BatchOrder) => {
     pushUndoSnapshot();
@@ -1149,6 +1176,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             hasInvalidEmptyPostsLine={hasInvalidEmptyPostsLine}
             hasInvalidBatchInput={hasInvalidBatchInput}
             onSaveAndIssue={handleSaveAndIssue}
+            onSaveAndPrint={onSaveAndPrint ? handleSaveAndPrintNow : undefined}
             onSaveAndClose={handleSaveAndClose}
             onCancelEdit={handleCancelEdit}
             saveError={draftNotice}
