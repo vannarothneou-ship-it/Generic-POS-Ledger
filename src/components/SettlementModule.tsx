@@ -38,6 +38,7 @@ import {
   getTodayISO,
 } from '../utils/formatters';
 import { triggerPrint } from '../utils/printEngine';
+import { isTouchMobileOrTablet, shareOrDownloadA4Pdf } from '../utils/a4PdfGenerator';
 import { hasRegionReferenceData, resolveEffectivePosts } from '../utils/settlementSelectors';
 import {
   computeCustomerSettlementPreviews,
@@ -843,6 +844,17 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const isLiveWatching = liveWatchManual || liveStatus.phase === 'live' || liveStatus.phase === 'waiting';
 
   const handlePrintSlip3Up = () => {
+    if (isTouchMobileOrTablet()) {
+      void shareOrDownloadA4Pdf({
+        selectedDate,
+        selectedSession,
+        effectivePosts,
+        regionsForm,
+        resolvedMainRegionId,
+        slipBottomPosts: sessionPosts.filter((p) => p !== 'A'),
+      });
+      return;
+    }
     void triggerPrint('slip-4up', 'a4');
   };
 
