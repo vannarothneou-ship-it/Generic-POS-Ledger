@@ -6,10 +6,12 @@ import {
   Moon,
   RotateCcw,
   Share,
+  Sliders,
   Smartphone,
   Sun,
   Upload,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -42,6 +44,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   onImportBackup,
 }) => {
   const lang = settings.languageMode;
+  const [settingsCategory, setSettingsCategory] = useState<'customers' | 'display' | 'data'>('customers');
 
   const [buyerModalOpen, setBuyerModalOpen] = useState(false);
   const [editingBuyer, setEditingBuyer] = useState<BuyerProfile | null>(null);
@@ -109,8 +112,59 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Clean 3-Category Segmented Settings Bar */}
+      <div
+        role="tablist"
+        aria-label={bi('Settings categories', 'ប្រភេទការកំណត់', lang)}
+        className="ledger-card flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
+      >
+        {(
+          [
+            {
+              id: 'customers',
+              labelEn: `Customers (${buyers.length})`,
+              labelKm: `អតិថិជន & ភ្នាក់ងារ (${buyers.length})`,
+              icon: Users,
+            },
+            {
+              id: 'display',
+              labelEn: 'Display & Rules',
+              labelKm: 'អេក្រង់ & ច្បាប់គណនា',
+              icon: Sliders,
+            },
+            {
+              id: 'data',
+              labelEn: 'Backup & Data',
+              labelKm: 'ទិន្នន័យ & បម្រុងទុក',
+              icon: Database,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = settingsCategory === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSettingsCategory(tab.id)}
+              className={`apple-btn-press km-label flex-1 min-w-[120px] min-h-[40px] inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-[13px] font-semibold transition-all ${
+                active
+                  ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{bi(tab.labelEn, tab.labelKm, lang)}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Display, Accessibility & Currency Preferences */}
-      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+      {settingsCategory === 'display' && (
+      <section className="ledger-card motion-view-enter rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <h2 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
             {bi('Display Accessibility & Operator Settings', 'ការកំណត់អេក្រង់ និងប្រព័ន្ធប្រតិបត្តិករ', lang)}
@@ -553,9 +607,11 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           )}
         </div>
       </section>
+      )}
 
       {/* Customer & Partner Profiles */}
-      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+      {settingsCategory === 'customers' && (
+      <section className="ledger-card motion-view-enter rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] dark:border-[#262B36] pb-3.5">
           <div>
             <h3 className="apple-display km-label text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
@@ -653,9 +709,11 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           </table>
         </div>
       </section>
+      )}
 
       {/* Supabase-Ready Schema & Demo Data Reset */}
-      <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
+      {settingsCategory === 'data' && (
+      <section className="ledger-card motion-view-enter rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-[#0066cc] dark:text-[#C9A86A]" />
@@ -819,6 +877,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           </pre>
         )}
       </section>
+      )}
 
       <BuyerEditorModal
         isOpen={buyerModalOpen}

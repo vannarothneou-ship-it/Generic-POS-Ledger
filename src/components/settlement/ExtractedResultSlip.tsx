@@ -528,53 +528,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               </div>
             </div>
 
-            {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
-            {(
-              [
-                {
-                  label: '200N',
-                  items: [
-                    { key: 'tier:tier6:0', val: mainTiers?.tier6?.[0] ?? '' },
-                    { key: 'tier:tier6:1', val: mainTiers?.tier6?.[1] ?? '' },
-                  ],
-                  placeholder: '••••',
-                },
-                {
-                  label: '500N',
-                  items: [
-                    { key: 'tier:tier6:2', val: mainTiers?.tier6?.[2] ?? '' },
-                    { key: 'tier:tier5:0', val: mainTiers?.tier5?.[0] ?? '' },
-                  ],
-                  placeholder: '••••',
-                },
-                {
-                  label: '1,5Tr',
-                  items: Array.from({ length: 7 }, (_, i) => ({
-                    key: `tier:tier4:${i}`,
-                    val: mainTiers?.tier4?.[i] ?? '',
-                  })),
-                  placeholder: '•••••',
-                },
-                {
-                  label: '5Tr',
-                  items: [
-                    { key: 'tier:tier3:0', val: mainTiers?.tier3?.[0] ?? '' },
-                    { key: 'tier:tier3:1', val: mainTiers?.tier3?.[1] ?? '' },
-                  ],
-                  placeholder: '•••••',
-                },
-                {
-                  label: '8Tr',
-                  items: [{ key: 'tier:tier2:0', val: mainTiers?.tier2?.[0] ?? '' }],
-                  placeholder: '•••••',
-                },
-                {
-                  label: '12Tr',
-                  items: [{ key: 'tier:tier1:0', val: mainTiers?.tier1?.[0] ?? '' }],
-                  placeholder: '•••••',
-                },
-              ] as const
-            ).map((row) => (
+            {/* Prize Rows: 200N, 500N, 1,5Tr, 5Tr (+ 8Tr, 12Tr for 15-Lo sessions; 12-Lo for 1:15 PM) */}
+            {pmGroupedRows.map((row) => (
               <div
                 key={row.label}
                 className="grid grid-cols-12 border-b border-[var(--border-strong)]"

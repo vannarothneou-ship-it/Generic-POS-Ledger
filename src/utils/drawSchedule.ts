@@ -1,4 +1,10 @@
-import type { SessionId } from '../types/pos';
+import {
+  KH_NEW_SESSIONS,
+  SESSION_CONFIGS,
+  VN_ALL_SESSIONS,
+  type LotteryGameMode,
+  type SessionId,
+} from '../types/pos';
 
 /** Cambodia / Vietnam share UTC+7 with no daylight saving. */
 const OFFSET_MINUTES = 7 * 60;
@@ -45,6 +51,55 @@ export function isLiveDrawWindow(
   const w = LIVE_WINDOWS[session];
   if (!w) return false;
   return clock.minutes >= w.start && clock.minutes <= w.end;
+}
+
+/**
+ * Returns the session currently ON AIR, or the very next upcoming session for today
+ * based on Cambodia (UTC+7) local time. E.g. at 8:47 AM -> VN_0930 (9:30 AM); at 10:00 AM -> VN_1030.
+ */
+export function getCurrentOrNextSession(
+  gameMode: LotteryGameMode = 'VN',
+  now: Date = new Date()
+): SessionId {
+  const { minutes } = getPhnomPenhClock(now);
+  const list: SessionId[] = gameMode === 'KH' ? KH_NEW_SESSIONS : VN_ALL_SESSIONS;
+
+  // 1. If any session is actively broadcasting right now, pick it
+  for (const sId of list) {
+    const w = LIVE_WINDOWS[sId];
+    if (w && minutes >= w.start && minutes <= w.end) {
+      return sId;
+    }
+  }
+
+  // 2. Otherwise pick the first upcoming session whose draw window hasn't ended yet
+  for (const sId of list) {
+    const w = LIVE_WINDOWS[sId];
+    const cutoffMin = SESSION_CONFIGS[sId].cutoffHour * 60 + SESSION_CONFIGS[sId].cutoffMinute;
+    const endMin = w ? w.end : cutoffMin + 25;
+    if (minutes <= endMin) {
+      return sId;
+    }
+  }
+
+  // 3. Past last draw of the day -> return the last draw
+  return list[list.length - 1] ?? (gameMode === 'KH' ? 'KH_NEW_1945' : 'PM_1630');
+}
+
+/** Returns the session currently ON AIR right now (if any). */
+export function getOnAirSession(
+  gameMode: LotteryGameMode = 'VN',
+  now: Date = new Date()
+): SessionId | null {
+  const { minutes } = getPhnomPenhClock(now);
+  const list: SessionId[] = gameMode === 'KH' ? KH_NEW_SESSIONS : VN_ALL_SESSIONS;
+  for (const sId of list) {
+    const w = LIVE_WINDOWS[sId];
+    if (w && minutes >= w.start && minutes <= w.end) {
+      return sId;
+    }
+  }
+  return null;
 }
 
 /** Minutes until the next draw window opens today, or null if none remain. */

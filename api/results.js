@@ -1386,6 +1386,30 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
       }
     }
   };
+  if (session === "PM_1630") {
+    if (posts.F.twoDigit || posts.F.threeDigit || posts.N.twoDigit || posts.N.threeDigit) {
+      const s2Primary = posts.N.threeDigit && posts.N.twoDigit ? `0${posts.N.threeDigit}${posts.N.twoDigit}`.slice(-6) : "";
+      regions.S2 = {
+        id: "S2",
+        name: "XSMN \xB7 S2",
+        tiers: {
+          tier8: [posts.F.twoDigit],
+          tier7: [posts.F.threeDigit],
+          primary: s2Primary ? [s2Primary] : []
+        }
+      };
+    }
+    if (posts.I.twoDigit || posts.I.threeDigit) {
+      regions.S3 = {
+        id: "S3",
+        name: "XSMN \xB7 S3",
+        tiers: {
+          tier8: [posts.I.twoDigit],
+          tier7: [posts.I.threeDigit]
+        }
+      };
+    }
+  }
   return {
     parsedCount,
     record: {

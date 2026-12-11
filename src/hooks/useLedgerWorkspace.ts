@@ -28,6 +28,7 @@ import type {
   WindowReferenceRecord,
 } from '../types/pos';
 import { getCutoffStatus, getDisplayScalePx, getTodayISO } from '../utils/formatters';
+import { getCurrentOrNextSession } from '../utils/drawSchedule';
 import { getWindowKey } from '../utils/settlementEngine';
 import { emitAppToast } from '../components/ToastHost';
 
@@ -53,7 +54,9 @@ export function useLedgerWorkspace() {
   const appStateRef = useRef<AppStateSnapshot>(initialLoad.snapshot);
   const [loadError, setLoadError] = useState<Error | null>(initialLoad.error);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
-  const [selectedSession, setSelectedSession] = useState<SessionId>('PM_1630');
+  const [selectedSession, setSelectedSession] = useState<SessionId>(() =>
+    getCurrentOrNextSession('VN')
+  );
   const [invoiceOrder, setInvoiceOrder] = useState<BatchOrder | null>(null);
   const [prefillDraft, setPrefillDraft] = useState<PosDraftPrefill | null>(null);
 

@@ -841,148 +841,167 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     void triggerPrint('slip-4up', 'a4');
   };
 
+  // Listen for Pull-to-Refresh force refresh event from App shell
+  const handleFetchRef = useRef(handleFetchOfficialResults);
+  handleFetchRef.current = handleFetchOfficialResults;
+  useEffect(() => {
+    const onForceRefresh = () => {
+      void handleFetchRef.current(true);
+    };
+    window.addEventListener('pos:force-refresh-results', onForceRefresh);
+    return () => window.removeEventListener('pos:force-refresh-results', onForceRefresh);
+  }, []);
+
+  const mergedStatusActionContent = (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span
+            className={`status-badge ${
+              isConfirmed
+                ? 'status-badge--success'
+                : isDraft || hasAnyDigitsEntered
+                  ? 'status-badge--warning'
+                  : ''
+            }`}
+          >
+            {isConfirmed
+              ? bi('Verified', 'បានបញ្ជាក់', lang)
+              : isDraft || hasAnyDigitsEntered
+                ? bi('Live / Draft', 'កំពុងផ្ទៀង', lang)
+                : bi('Waiting', 'កំពុងរង់ចាំ', lang)}
+          </span>
+          <span className="lottery-digits text-xs font-semibold text-[var(--text-primary)]">
+            {selectedDate} · {cfg.windowTimeLabel}
+          </span>
+          <span className="hidden sm:inline km-label text-xs text-[var(--text-muted)]">
+            · {feedBadgeLabel}
+            {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
+          </span>
+          {isFetchingOfficial && (
+            <span className="km-label inline-flex items-center gap-1 text-[11px] font-medium text-[#0265DC]">
+              <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
+              {bi('Updating…', 'កំពុងទាញ…', lang)}
+            </span>
+          )}
+        </div>
+
+        {/* Crisp Single-Row Action Cluster */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setLiveWatchManual((v) => !v)}
+            aria-pressed={isLiveWatching}
+            aria-label={bi('Live Watch', 'តាមដានផ្ទាល់', lang)}
+            title={bi(
+              'Auto-check live draw feed every 4 seconds',
+              'តាមដានផ្សាយផ្ទាល់រៀងរាល់ ៤ វិនាទី',
+              lang
+            )}
+            className={`apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+              isLiveWatching
+                ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Radio
+              className={`h-3.5 w-3.5 shrink-0 ${isLiveWatching ? 'animate-pulse' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="hidden xs:inline sm:inline">
+              {isLiveWatching ? bi('Live ON', 'ផ្ទាល់ (4s)', lang) : bi('Live', 'តាមដាន', lang)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isFetchingOfficial}
+            onClick={() => void handleFetchOfficialResults(true)}
+            title={bi('Refresh live official results', 'ទាញលទ្ធផលផ្លូវការថ្មី', lang)}
+            className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2.5 sm:px-3 text-xs font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 shrink-0 ${isFetchingOfficial ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{bi('Refresh', 'ទាញលទ្ធផល', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasAnyDigitsEntered}
+            onClick={handleConfirmAndSettle}
+            className="apple-btn-primary km-label h-9 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:bg-[var(--surface-inset)] disabled:text-[var(--text-muted)]"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {isConfirmed
+                ? bi('Update', 'ធ្វើបច្ចុប្បន្នភាព', lang)
+                : bi('Confirm', 'បញ្ជាក់ និងទូទាត់', lang)}
+            </span>
+          </button>
+
+          {(isConfirmed || isDraft || hasAnyDigitsEntered) && (
+            <button
+              type="button"
+              onClick={() => setShowResetConfirm(true)}
+              title={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
+              aria-label={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
+              className="apple-btn-press h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-rose-600"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {fetchErrorWarning && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-[8px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-fg)]"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="km-label">{fetchErrorWarning}</span>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      {/* Compact Single-Strip Settlement Action Bar (No duplicate title box) */}
-      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 sm:px-4 sm:py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span
-              className={`status-badge ${
-                isConfirmed
-                  ? 'status-badge--success'
-                  : isDraft || hasAnyDigitsEntered
-                    ? 'status-badge--warning'
-                    : ''
-              }`}
-            >
-              {isConfirmed
-                ? bi('Verified', 'បានបញ្ជាក់', lang)
-                : isDraft || hasAnyDigitsEntered
-                  ? bi('Live / Draft', 'កំពុងផ្ទៀង', lang)
-                  : bi('Waiting', 'កំពុងរង់ចាំ', lang)}
-            </span>
-            <span className="lottery-digits text-xs font-semibold text-[var(--text-primary)]">
-              {selectedDate} · {cfg.windowTimeLabel}
-            </span>
-            <span className="hidden sm:inline km-label text-xs text-[var(--text-muted)]">
-              · {feedBadgeLabel}
-              {windowResult?.fetchedAt ? ` · ${formatTimeShort(windowResult.fetchedAt, lang)}` : ''}
-            </span>
-            {isFetchingOfficial && (
-              <span className="km-label inline-flex items-center gap-1 text-[11px] font-medium text-[#0265DC]">
-                <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
-                {bi('Updating…', 'កំពុងទាញ…', lang)}
-              </span>
-            )}
-          </div>
-
-          {/* Crisp Single-Row Action Cluster (Zero Orphaned Buttons) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setLiveWatchManual((v) => !v)}
-              aria-pressed={isLiveWatching}
-              aria-label={bi('Live Watch', 'តាមដានផ្ទាល់', lang)}
-              title={bi(
-                'Auto-check live draw feed every 4 seconds',
-                'តាមដានផ្សាយផ្ទាល់រៀងរាល់ ៤ វិនាទី',
-                lang
-              )}
-              className={`apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
-                isLiveWatching
-                  ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Radio
-                className={`h-3.5 w-3.5 shrink-0 ${isLiveWatching ? 'animate-pulse' : ''}`}
-                aria-hidden="true"
-              />
-              <span className="hidden xs:inline sm:inline">
-                {isLiveWatching ? bi('Live ON', 'ផ្ទាល់ (4s)', lang) : bi('Live', 'តាមដាន', lang)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isFetchingOfficial}
-              onClick={() => void handleFetchOfficialResults(true)}
-              title={bi('Refresh live official results', 'ទាញលទ្ធផលផ្លូវការថ្មី', lang)}
-              className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2.5 sm:px-3 text-xs font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 shrink-0 ${isFetchingOfficial ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>{bi('Refresh', 'ទាញលទ្ធផល', lang)}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!hasAnyDigitsEntered}
-              onClick={handleConfirmAndSettle}
-              className="apple-btn-primary km-label h-9 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:bg-[var(--surface-inset)] disabled:text-[var(--text-muted)]"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {isConfirmed
-                  ? bi('Update', 'ធ្វើបច្ចុប្បន្នភាព', lang)
-                  : bi('Confirm', 'បញ្ជាក់ និងទូទាត់', lang)}
-              </span>
-            </button>
-
-            {(isConfirmed || isDraft || hasAnyDigitsEntered) && (
+      {/* Mobile Tab Switcher (< md): Official Board | Result Slip | Winners & Settle */}
+      {!isKhmerSession(selectedSession) && (
+        <div className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 md:hidden">
+          <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-1">
+            {(
+              [
+                { id: 'GRID', label: bi('Official Board', 'តារាងផ្លូវការ', lang) },
+                { id: 'POSTS', label: bi('Result Slip', 'ក្រដាសលទ្ធផល', lang) },
+                { id: 'SETTLE', label: bi('Settle', 'ទូទាត់', lang) },
+              ] as const
+            ).map((tab) => (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setShowResetConfirm(true)}
-                title={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
-                aria-label={bi('Clear results', 'សម្អាតលទ្ធផល', lang)}
-                className="apple-btn-press h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-rose-600"
+                onClick={() => setMobileTab(tab.id)}
+                className={`km-label min-h-[38px] rounded-[7px] px-2 text-xs font-semibold transition-colors ${
+                  mobileTab === tab.id
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs'
+                    : 'text-[var(--text-secondary)]'
+                }`}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {tab.label}
               </button>
-            )}
+            ))}
           </div>
         </div>
-
-        {fetchErrorWarning && (
-          <div
-            role="status"
-            className="mt-3 flex items-start gap-2 rounded-[8px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-fg)]"
-          >
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="km-label">{fetchErrorWarning}</span>
-          </div>
-        )}
-
-        {/* Mobile Tab Switcher (< md): Official Board | Result Slip | Winners & Settle */}
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-1 md:hidden">
-          {(
-            [
-              { id: 'GRID', label: bi('Official Board', 'តារាងផ្លូវការ', lang) },
-              { id: 'POSTS', label: bi('Result Slip', 'ក្រដាសលទ្ធផល', lang) },
-              { id: 'SETTLE', label: bi('Settle', 'ទូទាត់', lang) },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMobileTab(tab.id)}
-              className={`km-label min-h-[38px] rounded-[7px] px-2 text-xs font-semibold transition-colors ${
-                mobileTab === tab.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      )}
 
       {isKhmerSession(selectedSession) ? (
         <div className="space-y-4">
+          <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 sm:px-4 sm:py-3">
+            {mergedStatusActionContent}
+          </section>
           <KhmerLotteryBoard
             selectedDate={selectedDate}
             selectedSession={selectedSession}
@@ -1023,7 +1042,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         </div>
       ) : (
         <>
-      {/* Official Multi-Province Draw Board (តារាងលទ្ធផលផ្លូវការ) */}
+      {/* Official Multi-Province Draw Board (តារាងលទ្ធផលផ្លូវការ) with Merged Status & Action Bar */}
       <div className={mobileTab === 'GRID' ? 'block' : 'hidden md:block'}>
         <OfficialDrawBoard
           lang={lang}
@@ -1042,6 +1061,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           recentlyRevealedKeys={recentlyRevealedKeys}
           isLiveWatching={isLiveWatching}
           liveReelSpeed={settings.liveReelSpeed ?? 'normal'}
+          onPrintSlip4Up={handlePrintSlip3Up}
+          topStatusBar={mergedStatusActionContent}
         />
       </div>
 

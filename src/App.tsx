@@ -1,6 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   BarChart3,
   CheckSquare,
   Cloud,
@@ -10,9 +9,8 @@ import {
   Plus,
   QrCode,
   Receipt,
-  Search,
+  RefreshCw,
   Settings,
-  ShieldAlert,
   Sparkles,
   X,
   Zap,
@@ -25,10 +23,11 @@ import { HeaderDisplayPopover } from './components/HeaderDisplayPopover';
 import { ModuleSkeleton } from './components/ModuleSkeleton';
 import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
-import { ToastHost } from './components/ToastHost';
+import { emitAppToast, ToastHost } from './components/ToastHost';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
-import { BatchOrder, LanguageMode } from './types/pos';
-import { bi, formatWholeNumber } from './utils/formatters';
+import { BatchOrder, getSessionGameMode, LanguageMode, SESSION_CONFIGS } from './types/pos';
+import { getCurrentOrNextSession } from './utils/drawSchedule';
+import { bi, formatWholeNumber, getTodayISO } from './utils/formatters';
 
 const InvoiceModal = lazy(() =>
   import('./components/InvoiceModal').then((module) => ({ default: module.InvoiceModal }))
@@ -39,17 +38,9 @@ const QrVerifyModal = lazy(() =>
 const PosModule = lazy(() =>
   import('./components/PosModule').then((module) => ({ default: module.PosModule }))
 );
-const ExposureModule = lazy(() =>
-  import('./components/ExposureModule').then((module) => ({ default: module.ExposureModule }))
-);
-const RiskSimulatorModule = lazy(() =>
-  import('./components/RiskSimulatorModule').then((module) => ({
-    default: module.RiskSimulatorModule,
-  }))
-);
-const AiIntelligenceModule = lazy(() =>
-  import('./components/AiIntelligenceModule').then((module) => ({
-    default: module.AiIntelligenceModule,
+const AnalyticsHubModule = lazy(() =>
+  import('./components/AnalyticsHubModule').then((module) => ({
+    default: module.AnalyticsHubModule,
   }))
 );
 const SettlementModule = lazy(() =>
@@ -118,8 +109,15 @@ export default function App() {
   const [activeModule, setActiveModuleRaw] = useState<NavModule>(
     () => settings.defaultStartModule ?? 'settlement'
   );
+  const [analyticsInitialTab, setAnalyticsInitialTab] = useState<'ai' | 'exposure' | 'simulator'>('ai');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+
+  // Pull-to-refresh state (drag down at top of viewport to snap to live/current session & refresh)
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshingPull, setIsRefreshingPull] = useState(false);
+  const pullStartYRef = useRef<number | null>(null);
+  const pullActiveRef = useRef(false);
   const [rapidCounterMode, setRapidCounterMode] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.localStorage.getItem('pos_rapid_counter_mode_v1') === '1';
@@ -136,6 +134,16 @@ export default function App() {
     }
   }, [rapidCounterMode]);
   const setActiveModule = useCallback((next: NavModule) => {
+    let resolved: NavModule = next;
+    if (next === 'exposure') {
+      setAnalyticsInitialTab('exposure');
+      resolved = 'intelligence';
+    } else if (next === 'simulator') {
+      setAnalyticsInitialTab('simulator');
+      resolved = 'intelligence';
+    } else if (next === 'intelligence') {
+      setAnalyticsInitialTab('ai');
+    }
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => void;
     };
@@ -143,11 +151,80 @@ export default function App() {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!reduced && typeof doc.startViewTransition === 'function') {
-      doc.startViewTransition(() => setActiveModuleRaw(next));
+      doc.startViewTransition(() => setActiveModuleRaw(resolved));
     } else {
-      setActiveModuleRaw(next);
+      setActiveModuleRaw(resolved);
     }
   }, []);
+
+  const triggerLiveSessionRefresh = useCallback(() => {
+    const gameMode = getSessionGameMode(selectedSession);
+    const today = getTodayISO();
+    const targetSession = getCurrentOrNextSession(gameMode);
+    setSelectedDate(today);
+    setSelectedSession(targetSession);
+    void pullRemoteCloudUpdates();
+    window.dispatchEvent(new CustomEvent('pos:force-refresh-results'));
+    const cfg = SESSION_CONFIGS[targetSession];
+    emitAppToast(
+      bi(
+        `Refreshed to current session: ${cfg.windowTimeLabel}`,
+        `បានធ្វើបច្ចុប្បន្នភាពទៅម៉ោងបច្ចុប្បន្ន៖ ${cfg.windowTimeLabel}`,
+        settings.languageMode
+      ),
+      'success'
+    );
+  }, [
+    pullRemoteCloudUpdates,
+    selectedSession,
+    setSelectedDate,
+    setSelectedSession,
+    settings.languageMode,
+  ]);
+
+  const handleMainTouchStart = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    if (typeof window === 'undefined' || window.scrollY > 4 || isRefreshingPull) {
+      pullStartYRef.current = null;
+      pullActiveRef.current = false;
+      return;
+    }
+    pullStartYRef.current = e.touches[0]?.clientY ?? null;
+    pullActiveRef.current = true;
+  }, [isRefreshingPull]);
+
+  const handleMainTouchMove = useCallback((e: React.TouchEvent<HTMLElement>) => {
+    if (!pullActiveRef.current || pullStartYRef.current === null) return;
+    if (window.scrollY > 4) {
+      pullActiveRef.current = false;
+      setPullDistance(0);
+      return;
+    }
+    const currentY = e.touches[0]?.clientY ?? pullStartYRef.current;
+    const delta = currentY - pullStartYRef.current;
+    if (delta > 8) {
+      const damped = Math.min(92, Math.round((delta - 8) * 0.55));
+      setPullDistance(damped);
+    } else {
+      setPullDistance(0);
+    }
+  }, []);
+
+  const handleMainTouchEnd = useCallback(() => {
+    if (!pullActiveRef.current) return;
+    pullActiveRef.current = false;
+    pullStartYRef.current = null;
+    if (pullDistance >= 58) {
+      setIsRefreshingPull(true);
+      setPullDistance(44);
+      triggerLiveSessionRefresh();
+      window.setTimeout(() => {
+        setIsRefreshingPull(false);
+        setPullDistance(0);
+      }, 650);
+    } else {
+      setPullDistance(0);
+    }
+  }, [pullDistance, triggerLiveSessionRefresh]);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [commandOpen, setCommandOpen] = useState<boolean>(false);
   const mobileNavPanelRef = useRef<HTMLElement | null>(null);
@@ -302,23 +379,16 @@ export default function App() {
     },
     {
       key: 'ledger',
-      headingEn: 'Risk & Ledger',
-      headingKm: 'ហានិភ័យ និងហិរញ្ញវត្ថុ',
+      headingEn: 'Analytics & Ledger',
+      headingKm: 'វិភាគ និងហិរញ្ញវត្ថុ',
       items: [
         {
           id: 'intelligence',
-          labelEn: 'AI Intelligence',
-          labelKm: 'មជ្ឈមណ្ឌលវិភាគ AI',
+          labelEn: 'AI & Risk Hub',
+          labelKm: 'វិភាគ AI & ហានិភ័យ',
           icon: Sparkles,
         },
         { id: 'cashflow', labelEn: 'Cashflow & Ledger', labelKm: 'ហិរញ្ញវត្ថុ និងជំពាក់', icon: BarChart3 },
-        { id: 'exposure', labelEn: 'Limits & Split', labelKm: 'ដែនកំណត់ & បែងចែក', icon: ShieldAlert },
-        {
-          id: 'simulator',
-          labelEn: 'Margin Simulator',
-          labelKm: 'វិភាគប្រាក់ចំណេញ',
-          icon: Activity,
-        },
       ],
     },
     {
@@ -488,26 +558,105 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="border-t border-[var(--border-hairline)] p-2.5">
+        <div className="border-t border-[var(--border-hairline)] p-2.5 space-y-2">
           {sidebarCollapsed ? (
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              aria-label={bi('Expand sidebar', 'ពង្រីកម៉ឺនុយ', lang)}
-              title={bi('Expand sidebar', 'ពង្រីកម៉ឺនុយ', lang)}
-              className="apple-btn-press min-h-[40px] w-full inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--accent-primary)] hover:border-[var(--border-strong)]"
-            >
-              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
-              <div className="km-label text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                {bi('FX Reference', 'អត្រាប្តូរប្រាក់', lang)}
-              </div>
-              <div className="mt-0.5 font-mono-digits text-[12.5px] font-semibold text-[var(--text-primary)]">
-                1 USD = {formatWholeNumber(settings.exchangeRateKHRPerUSD)} KHR
-              </div>
+            <div className="flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={rapidCounterMode}
+                onClick={() => setRapidCounterMode((prev) => !prev)}
+                aria-label={bi('Rapid Counter Mode', 'របៀបលក់រហ័ស', lang)}
+                title={bi(
+                  'Rapid Counter Mode (skip invoice popup on save)',
+                  'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រពេលរក្សាទុក)',
+                  lang
+                )}
+                className={`apple-btn-press min-h-[38px] w-full inline-flex items-center justify-center rounded-xl border transition-colors ${
+                  rapidCounterMode
+                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Zap className="h-4 w-4" aria-hidden="true" />
+              </button>
+              {ledgerAccessUiEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setCloudModalOpen(true)}
+                  aria-label={bi('Cloud Account & Sync', 'គណនី Cloud & សមកាលកម្ម', lang)}
+                  title={bi('Cloud Account & Sync', 'គណនី Cloud & សមកាលកម្ម', lang)}
+                  className="apple-btn-press min-h-[38px] w-full inline-flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50/70 text-[#0265DC] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                >
+                  <Cloud className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label={bi('Expand sidebar', 'ពង្រីកម៉ឺនុយ', lang)}
+                title={bi('Expand sidebar', 'ពង្រីកម៉ឺនុយ', lang)}
+                className="apple-btn-press min-h-[38px] w-full inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--accent-primary)] hover:border-[var(--border-strong)]"
+              >
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-pressed={rapidCounterMode}
+                onClick={() => setRapidCounterMode((prev) => !prev)}
+                title={bi(
+                  'Skip opening the invoice popup after saving a ticket for faster counter entry',
+                  'រក្សាទុកសំបុត្រដោយមិនបើកផ្ទាំងវិក្កយបត្រ ដើម្បីវាយបញ្ចូលបានលឿន',
+                  lang
+                )}
+                className={`apple-btn-press km-label min-h-[38px] w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-[11.5px] font-semibold transition-colors ${
+                  rapidCounterMode
+                    ? 'border-[#0D9488] bg-teal-50/90 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{bi('Rapid Mode', 'លក់រហ័ស', lang)}</span>
+                </span>
+                <span className="lottery-digits text-[10px] font-bold">
+                  {rapidCounterMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              {ledgerAccessUiEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setCloudModalOpen(true)}
+                  className="apple-btn-press km-label min-h-[38px] w-full flex items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/60 px-3 py-2 text-left text-[11.5px] font-semibold text-[#0265DC] hover:border-[#0265DC] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{bi('Cloud Sync', 'គណនី Cloud', lang)}</span>
+                  </span>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+
+              <div className="flex items-center justify-between gap-1.5">
+                <SaveStatusBadge
+                  sync={syncSnapshot}
+                  languageMode={lang}
+                  onRetry={handleRetrySync}
+                />
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+                <div className="km-label text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  {bi('FX Reference', 'អត្រាប្តូរប្រាក់', lang)}
+                </div>
+                <div className="mt-0.5 font-mono-digits text-[12px] font-semibold text-[var(--text-primary)]">
+                  1 USD = {formatWholeNumber(settings.exchangeRateKHRPerUSD)} KHR
+                </div>
+              </div>
+            </>
           )}
         </div>
       </aside>
@@ -602,6 +751,24 @@ export default function App() {
               ))}
             </nav>
             <div className="border-t border-[var(--border-hairline)] p-3 space-y-2">
+              <button
+                type="button"
+                aria-pressed={rapidCounterMode}
+                onClick={() => setRapidCounterMode((prev) => !prev)}
+                className={`apple-btn-press km-label min-h-[42px] w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  rapidCounterMode
+                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{bi('Rapid Counter Mode', 'លក់រហ័ស (មិនបើកវិក្កយបត្រ)', lang)}</span>
+                </span>
+                <span className="lottery-digits text-[11px] font-bold">
+                  {rapidCounterMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
               {ledgerAccessUiEnabled && (
                 <button
                   type="button"
@@ -609,7 +776,7 @@ export default function App() {
                     setMobileNavOpen(false);
                     setCloudModalOpen(true);
                   }}
-                  className="apple-btn-press km-label min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs font-semibold text-[#0265DC] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                  className="apple-btn-press km-label min-h-[42px] w-full flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs font-semibold text-[#0265DC] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
                 >
                   <span className="flex items-center gap-2">
                     <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -618,6 +785,13 @@ export default function App() {
                   <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
                 </button>
               )}
+              <div className="flex items-center justify-between gap-2">
+                <SaveStatusBadge
+                  sync={syncSnapshot}
+                  languageMode={lang}
+                  onRetry={handleRetrySync}
+                />
+              </div>
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
                 <div className="km-label text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
                   {bi('FX Reference', 'អត្រាប្តូរប្រាក់', lang)}
@@ -633,73 +807,53 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Unclipped 2-Row Command Bar across Mobile, Tablet & Desktop */}
+        {/* Simplified Clean 2-Row Command Bar: Row 1 [Menu + Title + Date & VN/KH | QR + Display], Row 2 [Session Time Bar] */}
         <header className="app-top-bar glass-bar sticky top-0 z-30 px-3 py-2 sm:px-5 sm:py-2.5 no-print">
           <div className="mx-auto max-w-[1440px] flex flex-col gap-2">
-            {/* Row 1: Left [Menu + Unclipped Title] & Right [Utility Cluster] */}
+            {/* Row 1: Left [Menu + Title + Merged Date & VN/KH] | Right [QR + Display] */}
             <div className="flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
                   aria-label={bi('Open navigation menu', 'បើកម៉ឺនុយ', lang)}
                   aria-expanded={mobileNavOpen}
                   aria-controls="mobile-nav-dialog"
-                  className="apple-btn-press md:hidden min-h-[38px] min-w-[38px] shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                  className="apple-btn-press md:hidden min-h-[36px] min-w-[36px] shrink-0 inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 >
                   <Menu className="h-[17px] w-[17px]" aria-hidden="true" />
                 </button>
 
-                <div className="min-w-0">
-                  <h1 className="apple-display km-label truncate text-[15px] sm:text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+                <div className="min-w-0 hidden lg:block shrink-0 pr-1">
+                  <h1 className="apple-display km-label truncate text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
                     {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
                   </h1>
-                  {lang === 'BILINGUAL' && activeNav && (
-                    <div className="km-label truncate text-[10px] font-normal text-[var(--text-muted)] leading-tight">
-                      {activeNav.labelKm}
-                    </div>
-                  )}
                 </div>
+
+                {activeModule !== 'settings' ? (
+                  <SessionHeaderBar
+                    embedded
+                    part="date-mode"
+                    selectedDate={selectedDate}
+                    onChangeDate={setSelectedDate}
+                    selectedSession={selectedSession}
+                    onChangeSession={setSelectedSession}
+                    hostOverrideCutoff={settings.hostOverrideCutoff}
+                    onToggleHostOverride={() =>
+                      updateSettings({ hostOverrideCutoff: !settings.hostOverrideCutoff })
+                    }
+                    activeOrderCount={activeSessionOrderCount}
+                    languageMode={lang}
+                  />
+                ) : (
+                  <h1 className="apple-display km-label lg:hidden truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+                    {lang === 'KM' ? activeNav?.labelKm : activeNav?.labelEn}
+                  </h1>
+                )}
               </div>
 
-              {/* Right Utility Cluster (Always accessible on Mobile, Tablet & Desktop) */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {activeModule === 'pos' && (
-                  <button
-                    type="button"
-                    aria-pressed={rapidCounterMode}
-                    onClick={() => setRapidCounterMode((prev) => !prev)}
-                    title={bi(
-                      'Rapid Counter Mode (skip invoice popup on save)',
-                      'របៀបលក់រហ័ស (មិនបើកវិក្កយបត្រពេលរក្សាទុក)',
-                      lang
-                    )}
-                    className={`apple-btn-press km-label h-[34px] inline-flex items-center gap-1 rounded-[9px] border px-2 sm:px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                      rapidCounterMode
-                        ? 'border-[#0D9488] bg-teal-50 text-[#0D9488] dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">
-                      {bi('Rapid', 'លក់រហ័ស', lang)}: {rapidCounterMode ? 'ON' : 'OFF'}
-                    </span>
-                  </button>
-                )}
-
-                {ledgerAccessUiEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => setCloudModalOpen(true)}
-                    title={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
-                    aria-label={bi('Cloud Account & Multi-Device Sync', 'គណនី Cloud និងសមកាលកម្មឧបករណ៍', lang)}
-                    className="apple-btn-press km-label h-[34px] inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-2 sm:px-2.5 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] whitespace-nowrap"
-                  >
-                    <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">{bi('Cloud', 'គណនី', lang)}</span>
-                  </button>
-                )}
-
+              {/* Clean Right Utility Cluster (QR + Display only) */}
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setQrVerifyOpen(true)}
@@ -708,28 +862,7 @@ export default function App() {
                   className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 sm:px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB] whitespace-nowrap"
                 >
                   <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="hidden md:inline">{bi('Verify QR', 'ផ្ទៀង QR', lang)}</span>
-                </button>
-
-                <div className="hidden sm:flex">
-                  <SaveStatusBadge
-                    sync={syncSnapshot}
-                    languageMode={lang}
-                    onRetry={handleRetrySync}
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setCommandOpen(true)}
-                  title={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
-                  aria-label={bi('Quick jump (Ctrl+K)', 'ស្វែងរករហ័ស (Ctrl+K)', lang)}
-                  className="apple-btn-press hidden lg:inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                >
-                  <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                  <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
-                    ⌘K
-                  </kbd>
+                  <span className="hidden sm:inline">{bi('QR', 'ផ្ទៀង QR', lang)}</span>
                 </button>
 
                 <HeaderDisplayPopover
@@ -739,11 +872,12 @@ export default function App() {
               </div>
             </div>
 
-            {/* Row 2: Dedicated Full-Width Chronological Session & Date Bar (Zero Clipping) */}
+            {/* Row 2: Dedicated Full-Width Chronological Session Time Selector with ON-AIR Indicator */}
             {activeModule !== 'settings' && (
-              <div className="flex items-center border-t border-[var(--border-hairline)]/70 pt-2 min-w-0">
+              <div className="flex items-center border-t border-[var(--border-hairline)]/60 pt-1.5 min-w-0">
                 <SessionHeaderBar
                   embedded
+                  part="times"
                   selectedDate={selectedDate}
                   onChangeDate={setSelectedDate}
                   selectedSession={selectedSession}
@@ -760,8 +894,37 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Viewport */}
-        <main className="app-main-pad mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
+        {/* Main Viewport with Pull-to-Refresh (snaps to today + current/next session) */}
+        <main
+          onTouchStart={handleMainTouchStart}
+          onTouchMove={handleMainTouchMove}
+          onTouchEnd={handleMainTouchEnd}
+          className="app-main-pad relative mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-4 pt-4 sm:px-6 sm:pt-5"
+        >
+          {(pullDistance > 0 || isRefreshingPull) && (
+            <div
+              aria-live="polite"
+              style={{
+                transform: `translateY(${Math.max(0, pullDistance - 36)}px)`,
+                opacity: Math.min(1, pullDistance / 42),
+              }}
+              className="pointer-events-none flex items-center justify-center pb-1 transition-transform duration-150"
+            >
+              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[11px] font-semibold text-[#0265DC] shadow-sm">
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefreshingPull ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="km-label">
+                  {isRefreshingPull
+                    ? bi('Refreshing to live session...', 'កំពុងផ្ទុកម៉ោងបច្ចុប្បន្ន...', lang)
+                    : pullDistance >= 58
+                      ? bi('Release to refresh live session', 'លែងដើម្បីផ្ទុកម៉ោងបច្ចុប្បន្ន', lang)
+                      : bi('Pull down to refresh', 'ទាញចុះដើម្បីធ្វើបច្ចុប្បន្នភាព', lang)}
+                </span>
+              </div>
+            </div>
+          )}
           <AppErrorBoundary key={activeModule}>
             <div key={activeModule} className="motion-view-enter space-y-4">
             <Suspense fallback={<ModuleSkeleton />}>
@@ -795,30 +958,11 @@ export default function App() {
                 </>
               )}
 
-              {activeModule === 'exposure' && (
-                <ExposureModule
-                  selectedSession={selectedSession}
-                  sessionOrders={sessionOrders}
-                  settings={settings}
-                  onUpdateThreshold={(thresholdKHR) =>
-                    updateSettings({ riskAlertThresholdKHR: thresholdKHR })
-                  }
-                />
-              )}
-
-              {activeModule === 'simulator' && (
-                <RiskSimulatorModule
-                  selectedSession={selectedSession}
-                  sessionOrders={sessionOrders}
-                  settings={settings}
-                  onUpdateMaxLoss={(maxLossKHR) =>
-                    updateSettings({ maxAcceptableSessionLossKHR: maxLossKHR })
-                  }
-                />
-              )}
-
-              {activeModule === 'intelligence' && (
-                <AiIntelligenceModule
+              {(activeModule === 'intelligence' ||
+                activeModule === 'exposure' ||
+                activeModule === 'simulator') && (
+                <AnalyticsHubModule
+                  initialTab={analyticsInitialTab}
                   selectedDate={selectedDate}
                   selectedSession={selectedSession}
                   orders={orders}
@@ -827,6 +971,12 @@ export default function App() {
                   payments={payments}
                   buyers={buyers}
                   settings={settings}
+                  onUpdateThreshold={(thresholdKHR) =>
+                    updateSettings({ riskAlertThresholdKHR: thresholdKHR })
+                  }
+                  onUpdateMaxLoss={(maxLossKHR) =>
+                    updateSettings({ maxAcceptableSessionLossKHR: maxLossKHR })
+                  }
                 />
               )}
 
@@ -936,12 +1086,12 @@ export default function App() {
 
           <button
             type="button"
-            aria-current={activeModule === 'exposure' ? 'page' : undefined}
-            aria-label={bi('Limits & Split', 'ដែនកំណត់ & បែងចែក', lang)}
-            onClick={() => setActiveModule('exposure')}
+            aria-current={activeModule === 'intelligence' ? 'page' : undefined}
+            aria-label={bi('AI & Risk Hub', 'វិភាគ AI & ហានិភ័យ', lang)}
+            onClick={() => setActiveModule('intelligence')}
             className="mobile-dock__btn"
           >
-            <ShieldAlert className="h-[22px] w-[22px]" aria-hidden="true" />
+            <Sparkles className="h-[22px] w-[22px]" aria-hidden="true" />
           </button>
 
           <button

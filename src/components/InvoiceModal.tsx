@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BadgeCheck, Check, Clock, Copy, Printer, RotateCcw, Share2, ShieldCheck, X } from 'lucide-react';
+import { BadgeCheck, Check, Clock, Copy, Printer, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BatchOrder, CurrencyDisplay, LanguageMode, SESSION_CONFIGS } from '../types/pos';
 import {
@@ -121,25 +121,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     } finally {
       setIsCapturing(false);
     }
-  };
-
-  const canWebShare =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
-  const handleShareReceipt = async () => {
-    const receiptText = buildGroupedPlainTextReceipt(order, hostName, exchangeRate);
-    if (canWebShare) {
-      try {
-        await navigator.share({
-          title: `Invoice #${order.id}`,
-          text: receiptText,
-        });
-        return;
-      } catch {
-        // User cancelled or share unavailable; fall back to screenshot copy
-      }
-    }
-    await handleCopyScreenshot();
   };
 
   const handlePrint = async () => {
@@ -360,117 +341,109 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons + Print Format Preset */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3 rounded-b-[6px]">
-        <div
-          role="group"
-          aria-label={bi('PDF / Print format preset', 'ទម្រង់បោះពុម្ព PDF', languageMode)}
-          className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold"
-        >
-          <button
-            type="button"
-            aria-pressed={printPreset === 'thermal80'}
-            onClick={() => setPrintPreset('thermal80')}
-            className={`min-h-[34px] rounded-md px-2.5 ${
-              printPreset === 'thermal80'
-                ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
-                : 'text-[var(--text-secondary)]'
-            }`}
+      {/* Clean 2-Row Action Footer (Share removed; balanced primary buttons) */}
+      <div className="no-print border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3 sm:px-5 rounded-b-[6px] space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label={bi('PDF / Print format preset', 'ទម្រង់បោះពុម្ព PDF', languageMode)}
+            className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold"
           >
-            80mm
-          </button>
-          <button
-            type="button"
-            aria-pressed={printPreset === 'a4'}
-            onClick={() => setPrintPreset('a4')}
-            className={`min-h-[34px] rounded-md px-2.5 ${
-              printPreset === 'a4'
-                ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            A4
-          </button>
+            <button
+              type="button"
+              aria-pressed={printPreset === 'thermal80'}
+              onClick={() => setPrintPreset('thermal80')}
+              className={`min-h-[32px] rounded-md px-2.5 transition-colors ${
+                printPreset === 'thermal80'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              80mm
+            </button>
+            <button
+              type="button"
+              aria-pressed={printPreset === 'a4'}
+              onClick={() => setPrintPreset('a4')}
+              className={`min-h-[32px] rounded-md px-2.5 transition-colors ${
+                printPreset === 'a4'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              A4
+            </button>
+          </div>
+
+          {onMarkInvoiceClaimed &&
+            order.status === 'ACTIVE' &&
+            !order.settlementCleared &&
+            !isExpiredUnclaimed && (
+              <button
+                type="button"
+                onClick={() => onMarkInvoiceClaimed(order.id)}
+                className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] px-3 text-xs font-semibold text-white whitespace-nowrap"
+              >
+                <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Mark Claimed', 'បញ្ជាក់បើករង្វាន់រួច', languageMode)}</span>
+              </button>
+            )}
+          {onUnmarkInvoiceClaimed &&
+            order.status === 'ACTIVE' &&
+            order.settlementCleared && (
+              <button
+                type="button"
+                onClick={() => onUnmarkInvoiceClaimed(order.id)}
+                className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Undo Claimed', 'ដកការបើករង្វាន់វិញ', languageMode)}</span>
+              </button>
+            )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
-        {onMarkInvoiceClaimed &&
-          order.status === 'ACTIVE' &&
-          !order.settlementCleared &&
-          !isExpiredUnclaimed && (
-            <button
-              type="button"
-              onClick={() => onMarkInvoiceClaimed(order.id)}
-              className="apple-btn-press km-label min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] px-3.5 text-xs font-semibold text-white whitespace-nowrap"
-            >
-              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Mark Claimed', 'បញ្ជាក់បើករង្វាន់រួច', languageMode)}</span>
-            </button>
-          )}
-        {onUnmarkInvoiceClaimed &&
-          order.status === 'ACTIVE' &&
-          order.settlementCleared && (
-            <button
-              type="button"
-              onClick={() => onUnmarkInvoiceClaimed(order.id)}
-              className="apple-btn-press km-label min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 whitespace-nowrap"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Undo Claimed', 'ដកការបើករង្វាន់វិញ', languageMode)}</span>
-            </button>
-          )}
-        {canWebShare && (
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={handleShareReceipt}
-            className="apple-btn-secondary-pill km-label min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap"
+            disabled={isCapturing}
+            onClick={() => void handleCopyScreenshot()}
+            className="apple-btn-secondary-pill km-label min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
           >
-            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{bi('Share', 'ចែករំលែក', languageMode)}</span>
+            {copiedMode !== 'idle' ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[var(--status-success-fg)] shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {copiedMode === 'copied'
+                    ? bi('Copied!', 'បានចម្លងរូប!', languageMode)
+                    : bi('Saved PNG', 'បានទាញយក PNG', languageMode)}
+                </span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {isCapturing
+                    ? bi('Capturing…', 'កំពុងថត…', languageMode)
+                    : bi('Copy Image', 'ចម្លងរូបវិក្កយបត្រ', languageMode)}
+                </span>
+              </>
+            )}
           </button>
-        )}
 
-        <button
-          type="button"
-          disabled={isCapturing}
-          onClick={() => void handleCopyScreenshot()}
-          className="apple-btn-secondary-pill km-label min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap disabled:opacity-60"
-        >
-          {copiedMode !== 'idle' ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-[var(--status-success-fg)]" aria-hidden="true" />
-              <span>
-                {copiedMode === 'copied'
-                  ? bi('Copied Image · Paste in Chat!', 'បានចម្លងរូប · Paste ក្នុង Telegram!', languageMode)
-                  : bi('Saved PNG Image', 'បានទាញយករូប PNG', languageMode)}
-              </span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {isCapturing
-                  ? bi('Capturing…', 'កំពុងថតរូប…', languageMode)
-                  : bi('Copy Invoice Image', 'ចម្លងរូបវិក្កយបត្រ (Telegram)', languageMode)}
-              </span>
-            </>
-          )}
-        </button>
-
-        <button
-          type="button"
-          data-autofocus="true"
-          disabled={isPrinting}
-          onClick={() => void handlePrint()}
-          className="apple-btn-primary km-label min-h-[44px] inline-flex items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
-        >
-          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            {isPrinting
-              ? bi('Preparing PDF…', 'កំពុងរៀបចំ PDF…', languageMode)
-              : bi('Print / Save PDF', 'បោះពុម្ព / រក្សាទុក PDF', languageMode)}
-          </span>
-        </button>
+          <button
+            type="button"
+            data-autofocus="true"
+            disabled={isPrinting}
+            onClick={() => void handlePrint()}
+            className="apple-btn-primary km-label min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+          >
+            <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {isPrinting
+                ? bi('Preparing…', 'កំពុងរៀបចំ…', languageMode)
+                : bi('Print / PDF', 'បោះពុម្ព / PDF', languageMode)}
+            </span>
+          </button>
         </div>
       </div>
 
