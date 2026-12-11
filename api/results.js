@@ -116,7 +116,7 @@ var SESSION_CONFIGS = {
     cutoffMinute: 20,
     sourceName: "VN \xB7 11:30 AM",
     enName: "VN 11:30 AM",
-    kmName: "VN \u17E1\u17E1:\u17E3\u17E0 \u1790\u17D2\u1784\u17C3\u178F\u17D2\u179A\u1784\u17CB"
+    kmName: "\u1799\u17BD\u1793 \u17E1\u17E1:\u17E3\u17E0 \u1790\u17D2\u1784\u17C3\u178F\u17D2\u179A\u1784\u17CB"
   },
   VN_1230: {
     id: "VN_1230",
@@ -140,7 +140,7 @@ var SESSION_CONFIGS = {
     cutoffMinute: 20,
     sourceName: "VN \xB7 1:30 PM",
     enName: "VN 1:30 PM",
-    kmName: "VN \u17E1:\u17E3\u17E0 \u179A\u179F\u17C0\u179B"
+    kmName: "\u1799\u17BD\u1793 \u17E1:\u17E3\u17E0 \u179A\u179F\u17C0\u179B"
   },
   VN_1430: {
     id: "VN_1430",

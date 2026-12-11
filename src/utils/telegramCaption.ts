@@ -38,7 +38,7 @@ export const DEFAULT_KH_CAPTION_TEMPLATE =
 export const CAPTION_PLACEHOLDERS = [
   { token: '{date}', en: 'Date (DD-MM-YYYY)', km: 'ថ្ងៃខែឆ្នាំ' },
   { token: '{time}', en: 'Session Time', km: 'ម៉ោងវគ្គ' },
-  { token: '{market}', en: 'VN / Khmer', km: 'VN / ខ្មែរ' },
+  { token: '{market}', en: 'VN / Khmer', km: 'យួន / ខ្មែរ' },
   { token: '{session}', en: 'Session Title', km: 'ឈ្មោះវគ្គ' },
   { token: '{A}', en: 'Post A', km: 'ប៉ុស្តិ៍ A' },
   { token: '{B}', en: 'Post B', km: 'ប៉ុស្តិ៍ B' },
@@ -64,7 +64,7 @@ export function formatTelegramCaption(params: {
   const isKh = isKhmerSession(params.session);
   const parts = params.dateISO.split('-');
   const dmy = parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : params.dateISO;
-  const market = isKh ? 'ខ្មែរ' : 'VN';
+  const market = isKh ? 'ខ្មែរ' : 'យួន';
   const time = cfg?.windowTimeLabel ?? params.session;
   const sessionTitle = cfg?.kmName ?? time;
 

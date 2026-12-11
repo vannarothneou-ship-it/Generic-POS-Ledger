@@ -132,7 +132,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
             <p className="km-label mt-0.5 text-xs text-[var(--text-muted)]">
               {bi(
                 'Automatically posts crisp 1-table Arial results for all 17 VN & KH sessions to your Telegram channel with your editable caption.',
-                'ផ្សាយរូបភាពតារាងលទ្ធផលធំច្បាស់ ១ តារាង (Arial) ដោយស្វ័យប្រវត្តិគ្រប់ ១៧ វគ្គ VN & ខ្មែរ ទៅកាន់ Channel Telegram ជាមួយអត្ថបទដែលអ្នកអាចកែបាន។',
+                'ផ្សាយរូបភាពតារាងលទ្ធផលធំច្បាស់ (Arial) ដោយស្វ័យប្រវត្តិគ្រប់ ១៨ វគ្គ យួន & ខ្មែរ ទៅកាន់ Channel Telegram ជាមួយអត្ថបទដែលអ្នកអាចកែបាន។',
                 lang
               )}
             </p>
@@ -236,7 +236,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
                 }`}
               >
                 {tab === 'VN'
-                  ? bi('VN Caption Template', 'គំរូអត្ថបទ VN', lang)
+                  ? bi('VN Caption Template', 'គំរូអត្ថបទ យួន', lang)
                   : bi('KH Caption Template', 'គំរូអត្ថបទ ខ្មែរ', lang)}
               </button>
             ))}
