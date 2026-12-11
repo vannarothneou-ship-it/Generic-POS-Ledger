@@ -8,8 +8,10 @@ import {
   Printer,
   Receipt,
   Search,
+  Send,
   Trophy,
 } from 'lucide-react';
+import { emitAppToast } from './ToastHost';
 import {
   AppSettings,
   BatchOrder,
@@ -109,6 +111,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [printActive, setPrintActive] = useState(false);
+  const [sendingTelegram, setSendingTelegram] = useState(false);
 
   // Sync top-bar VN/KH mode changes smoothly when the user switches market in the top bar
   const topBarMode = selectedSession ? getSessionGameMode(selectedSession) : null;
@@ -380,15 +383,81 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={scopedOrders.length === 0}
-            onClick={() => void handlePrintArchiveA4()}
-            className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-          >
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{bi('Print A4 Report', 'ព្រីនរបាយការណ៍ A4', lang)}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={scopedOrders.length === 0 || sendingTelegram}
+              onClick={async () => {
+                setSendingTelegram(true);
+                try {
+                  const dateLabel =
+                    dateBounds.from === dateBounds.to
+                      ? dateBounds.from
+                      : `${dateBounds.from} → ${dateBounds.to}`;
+                  const sessionLabel =
+                    sessionFilter === 'ALL'
+                      ? gameFilter === 'ALL'
+                        ? 'VN + ខ្មែរ'
+                        : gameFilter
+                      : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
+                  const resp = await fetch('/api/telegram-closing', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      date: dateLabel,
+                      sessionLabel,
+                      grossKHR: archiveStats.grandGrossKHR,
+                      netKHR: archiveStats.grandNetSalesKHR,
+                      payoutKHR: archiveStats.grandPayoutKHR,
+                      profitKHR: archiveStats.grandProfitKHR,
+                      ticketCount: scopedOrders.length,
+                      winnerCount: archiveStats.winners.length,
+                      rateKHRPerUSD: settings.exchangeRateKHRPerUSD,
+                    }),
+                  });
+                  if (resp.ok) {
+                    emitAppToast(
+                      bi('Closing summary sent to Telegram!', 'បានផ្ញើរបាយការណ៍ទៅ Telegram ជោគជ័យ!', lang),
+                      'success'
+                    );
+                  } else {
+                    const errJson = (await resp.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+                    emitAppToast(
+                      errJson?.error?.code === 'TELEGRAM_NOT_CONFIGURED'
+                        ? bi(
+                            'Configure TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in Vercel env to enable Telegram push.',
+                            'សូមកំណត់ TELEGRAM_BOT_TOKEN និង TELEGRAM_CHAT_ID ក្នុង Vercel ដើម្បីប្រើ Telegram។',
+                            lang
+                          )
+                        : errJson?.error?.message ?? bi('Telegram push failed.', 'មិនអាចផ្ញើទៅ Telegram បានទេ។', lang),
+                      'error'
+                    );
+                  }
+                } catch {
+                  emitAppToast(
+                    bi('Unable to reach Telegram endpoint.', 'មិនអាចភ្ជាប់ទៅ Telegram បានទេ។', lang),
+                    'error'
+                  );
+                } finally {
+                  setSendingTelegram(false);
+                }
+              }}
+              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{sendingTelegram ? '…' : bi('Telegram', 'ផ្ញើ Telegram', lang)}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={scopedOrders.length === 0}
+              onClick={() => void handlePrintArchiveA4()}
+              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Print A4 Report', 'ព្រីនរបាយការណ៍ A4', lang)}</span>
+            </button>
+          </div>
         </div>
 
         {/* Filter Row: VN/KH Toggle + Date Range Pills + Session Selector */}

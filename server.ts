@@ -13,6 +13,7 @@ import {
 import aiSummaryHandler from './server/aiSummaryHandler.ts';
 import invoiceSealHandler from './server/invoiceSealHandler.ts';
 import fxRateHandler from './server/fxRateHandler.ts';
+import telegramClosingHandler from './server/telegramClosingHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -57,6 +58,10 @@ async function startServer() {
 
   app.get('/api/fx-rate', async (req, res) => {
     await fxRateHandler(req, res);
+  });
+
+  app.post('/api/telegram-closing', async (req, res) => {
+    await telegramClosingHandler(req, res);
   });
 
   app.get('/api/results', async (req, res) => {

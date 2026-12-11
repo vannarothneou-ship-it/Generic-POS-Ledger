@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currencyDisplay: 'BOTH',
   languageMode: 'KM',
   hostOverrideCutoff: true,
+  soundFeedbackEnabled: false,
   loRuleConfig: DEFAULT_PM_LO_RULE_CONFIG,
   loRuleBySession: DEFAULT_LO_RULE_BY_SESSION,
 };

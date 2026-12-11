@@ -27,6 +27,11 @@ import {
   createFxRateHandler,
 } from '../server/fxRateHandler.ts';
 import {
+  clearTelegramRateLimits,
+  createTelegramClosingHandler,
+  formatTelegramClosingMessage,
+} from '../server/telegramClosingHandler.ts';
+import {
   decryptBackupWithPassphrase,
   encryptBackupWithPassphrase,
   serializeVerifiedBackup,
@@ -308,4 +313,76 @@ test('2A: fxRateHandler fetches NBC rate and falls back safely on invalid/offlin
   assert.equal(fbMock.res.statusCode, 200);
   assert.equal(fbMock.getJson().source, 'fallback');
   assert.equal(fbMock.getJson().rateKHRPerUSD, 4050);
+});
+
+test('2H: telegramClosingHandler formats closing summary and validates config/payload', async () => {
+  clearTelegramRateLimits();
+  // Unconfigured returns 503 cleanly
+  const unconfigured = createTelegramClosingHandler({ getConfig: () => ({}) });
+  const unconfMock = makeMockRes();
+  await unconfigured(
+    {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.20' },
+      body: {
+        date: '2026-12-11',
+        sessionLabel: 'VN + ខ្មែរ',
+        grossKHR: 1_000_000,
+        netKHR: 850_000,
+        payoutKHR: 200_000,
+        profitKHR: 650_000,
+        ticketCount: 15,
+        winnerCount: 2,
+        rateKHRPerUSD: 4050,
+      },
+    } as unknown as IncomingMessage & { body?: unknown },
+    unconfMock.res
+  );
+  assert.equal(unconfMock.res.statusCode, 503);
+
+  // Configured sends formatted Khmer/English summary
+  let capturedBody = '';
+  const configured = createTelegramClosingHandler({
+    getConfig: () => ({ token: 'bot-token-test', chatId: '-100123456' }),
+    fetchImpl: (async (_url, init) => {
+      capturedBody = String(init?.body ?? '');
+      return { ok: true, status: 200 } as Response;
+    }) as typeof fetch,
+  });
+  const okMock = makeMockRes();
+  await configured(
+    {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.21' },
+      body: {
+        date: '2026-12-11',
+        sessionLabel: 'VN + ខ្មែរ',
+        grossKHR: 1_000_000,
+        netKHR: 850_000,
+        payoutKHR: 200_000,
+        profitKHR: 650_000,
+        ticketCount: 15,
+        winnerCount: 2,
+        rateKHRPerUSD: 4050,
+      },
+    } as unknown as IncomingMessage & { body?: unknown },
+    okMock.res
+  );
+  assert.equal(okMock.res.statusCode, 200);
+  assert.equal(okMock.getJson().sent, true);
+  assert.match(capturedBody, /Daily Closing/);
+  assert.match(capturedBody, /650,000/);
+
+  const formatted = formatTelegramClosingMessage({
+    date: '2026-12-11',
+    sessionLabel: '4:30 PM',
+    grossKHR: 500_000,
+    netKHR: 400_000,
+    payoutKHR: 500_000,
+    profitKHR: -100_000,
+    ticketCount: 5,
+    rateKHRPerUSD: 4000,
+  });
+  assert.match(formatted, /🔴/);
+  assert.match(formatted, /-100,000 ៛/);
 });

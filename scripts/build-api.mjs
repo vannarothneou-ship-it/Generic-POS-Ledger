@@ -19,6 +19,10 @@ const targets = [
     entry: 'server/fxRateHandler.ts',
     out: 'api/fx-rate.js',
   },
+  {
+    entry: 'server/telegramClosingHandler.ts',
+    out: 'api/telegram-closing.js',
+  },
 ];
 
 for (const target of targets) {
