@@ -9,7 +9,7 @@ crons = ["* * * * *"]
 
 [vars]
 # Set to your deployed API endpoint (no query string).
-BOT_ENDPOINT_URL = "https://your-deployment.vercel.app/api/telegram-result-bot"
+BOT_ENDPOINT_URL = "https://v4n8m2b9c7x1z5l3k6j8h4g2f9d1.vercel.app/api/telegram-result-bot"
 # Number of ticks per minute during active draw windows (4 = every 15s: 0s, 15s, 30s, 45s).
 ACTIVE_TICKS_PER_MINUTE = "4"
 

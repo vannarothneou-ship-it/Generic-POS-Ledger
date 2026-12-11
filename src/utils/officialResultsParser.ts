@@ -45,6 +45,8 @@ export interface OfficialResultsApiResponse {
   record?: WindowReferenceRecord;
   /** Per-source outcome, newest attempt last. Helps diagnose a failing deployment. */
   sourcesTried?: Array<{ provider: string; outcome: string }>;
+  /** Server-side Telegram auto-post state when a live complete draw is detected. */
+  telegramAutoStatus?: 'observing' | 'posted' | 'already_posted' | 'outside_window' | 'disabled' | 'failed';
 }
 
 /**

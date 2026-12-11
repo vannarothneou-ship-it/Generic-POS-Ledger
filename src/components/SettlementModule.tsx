@@ -358,8 +358,20 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     let cancelled = false;
     let timer: number | undefined;
 
-    const countFilled = (regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined): number =>
-      Object.values(regions ?? {}).reduce(
+    const countPostsFilled = (posts: ChannelMatrixMap | undefined): number =>
+      Object.values(posts ?? {}).reduce(
+        (sum, entry) =>
+          sum +
+          (entry?.twoDigit?.trim() ? 1 : 0) +
+          (entry?.threeDigit?.trim() ? 1 : 0),
+        0
+      );
+
+    const countFilled = (
+      regions: Partial<Record<RegionId, RegionCycleColumn>> | undefined,
+      posts?: ChannelMatrixMap
+    ): number => {
+      const regionCount = Object.values(regions ?? {}).reduce(
         (sum, col) =>
           sum +
           Object.values(col?.tiers ?? {}).reduce(
@@ -368,6 +380,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           ),
         0
       );
+      return regionCount > 0 ? regionCount : countPostsFilled(posts);
+    };
 
     const tick = async (): Promise<void> => {
       if (cancelled) return;
@@ -383,9 +397,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
       const now = new Date().toISOString();
 
       if (res.record && res.status !== 'UNAVAILABLE') {
-        const filled = countFilled(res.record.regions);
+        const filled = countFilled(res.record.regions, res.record.posts);
         const total = res.totalSlots ?? filled;
-        if (filled > countFilled(regionsFormRef.current)) {
+        const currentFilled = countFilled(regionsFormRef.current, liveCtxRef.current.windowResult?.posts);
+        if (filled > currentFilled) {
           const ctx = liveCtxRef.current;
           ctx.onSaveWindowResult({
             ...res.record,
@@ -403,6 +418,20 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             updatedAt: now,
           }));
           setLiveWatchManual(false);
+          window.dispatchEvent(
+            new CustomEvent('pos:official-result-complete', {
+              detail: { date: selectedDate, session: selectedSession },
+            })
+          );
+          // If server recorded Poll #1 (observing), schedule one quiet confirmation fetch 11.5s later
+          // so Poll #2 verifies stability and auto-posts to Telegram even without Admin sign-in on this device.
+          if (res.telegramAutoStatus === 'observing') {
+            timer = window.setTimeout(() => {
+              if (!cancelled) {
+                void fetchOfficialDrawResults(selectedDate, selectedSession);
+              }
+            }, 11_500);
+          }
           return;
         }
         setLiveStatus((prev) => ({
@@ -634,6 +663,18 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           status: windowResult?.status === 'CONFIRMED' ? 'CONFIRMED' : 'DRAFT',
           confirmedAt: windowResult?.confirmedAt,
         });
+        if (res.complete) {
+          window.dispatchEvent(
+            new CustomEvent('pos:official-result-complete', {
+              detail: { date: reqDate, session: reqSession },
+            })
+          );
+          if (res.telegramAutoStatus === 'observing') {
+            window.setTimeout(() => {
+              void fetchOfficialDrawResults(reqDate, reqSession);
+            }, 11_500);
+          }
+        }
       } else {
         const unavailableMeta: OfficialSourceMeta = {
           provider: res.provider,

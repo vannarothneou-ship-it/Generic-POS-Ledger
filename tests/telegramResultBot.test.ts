@@ -11,6 +11,7 @@ import {
   clearTelegramBotRateLimits,
   createTelegramResultBotHandler,
   MAX_SEND_ATTEMPTS,
+  maybeAutoPostCompletedResult,
 } from '../server/telegramResultBotHandler.ts';
 import { LIVE_WINDOWS } from '../src/utils/drawSchedule.ts';
 import {
@@ -1523,6 +1524,112 @@ test('12. Admin auto-tick runs 18-session deduped auto-push and save-config upse
   );
   assert.equal(rTick3.res.statusCode, 200);
   assert.deepEqual(rTick3.getJson().posted, []);
+  assert.equal(mock.telegramCalls.length, 1);
+});
+
+test('13. Table-driven maybeAutoPostCompletedResult posts once after 2-poll fresh stability check and stays fail-closed when unconfigured', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '19:46:00'));
+  const kh1945 = makeCompleteKhRecord('2026-12-11', 'KH_NEW_1945');
+  const livePayload: OfficialResultsApiResponse = {
+    status: 'LIVE',
+    drawDate: '2026-12-11',
+    session: 'KH_NEW_1945',
+    fetchedAt: mock.now.toISOString(),
+    sourceLabel: 'Khmer Lottery · 7:45 PM',
+    provider: 'mock',
+    cached: false,
+    complete: true,
+    record: kh1945,
+  };
+
+  // 13a. Fails closed with zero network calls when service role key is missing
+  const sDisabled = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1945',
+    payload: livePayload,
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: { ...mock.env, SUPABASE_SERVICE_ROLE_KEY: '' },
+  });
+  assert.equal(sDisabled, 'disabled');
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // 13b. Historical dates are ignored (outside_window)
+  const sPast = await maybeAutoPostCompletedResult({
+    date: '2026-12-10',
+    session: 'KH_NEW_1945',
+    payload: { ...livePayload, drawDate: '2026-12-10' },
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(sPast, 'outside_window');
+  assert.equal(mock.telegramCalls.length, 0);
+
+  let freshFetchCount = 0;
+  const mockGetResults = async ({ date, session, refresh }: GetResultsOptions) => {
+    assert.equal(refresh, true, 'Poll #2 must bypass cache with refresh=true');
+    freshFetchCount += 1;
+    return { ...livePayload, drawDate: date, session };
+  };
+
+  // 13c. Poll #1 (result just appeared on the table) -> observing
+  const s1 = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1945',
+    payload: livePayload,
+    fetchImpl: mock.createFetch(),
+    getResults: mockGetResults,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(s1, 'observing');
+  assert.equal(mock.telegramCalls.length, 0);
+  assert.equal(freshFetchCount, 0);
+
+  // 13d. Poll before stabilityMs (5s < 10s) -> still observing
+  mock.advanceSeconds(5);
+  const sEarly = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1945',
+    payload: livePayload,
+    fetchImpl: mock.createFetch(),
+    getResults: mockGetResults,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(sEarly, 'observing');
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // 13e. Poll #2 after stabilityMs (+7s => 12s >= 10s) -> verifies fresh upstream & posts ONCE!
+  mock.advanceSeconds(7);
+  const s2 = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1945',
+    payload: livePayload,
+    fetchImpl: mock.createFetch(),
+    getResults: mockGetResults,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(s2, 'posted');
+  assert.equal(freshFetchCount, 1);
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].chatId, '@vnresult168');
+
+  // 13f. Poll #3 -> already_posted (never posts twice!)
+  mock.advanceSeconds(15);
+  const s3 = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1945',
+    payload: livePayload,
+    fetchImpl: mock.createFetch(),
+    getResults: mockGetResults,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(s3, 'already_posted');
   assert.equal(mock.telegramCalls.length, 1);
 });
 

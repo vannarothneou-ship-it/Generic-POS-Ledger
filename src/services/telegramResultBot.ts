@@ -276,19 +276,24 @@ export interface TelegramAutoTickResult {
   error?: string;
 }
 
-export async function triggerTelegramAutoPushTick(): Promise<TelegramAutoTickResult> {
+export async function triggerTelegramAutoPushTick(
+  session?: SessionId
+): Promise<TelegramAutoTickResult> {
   const auth = await getAuthBearer();
   if (!auth) {
     return { ok: false, error: 'Admin sign-in is required to trigger auto-push.' };
   }
   try {
-    const resp = await fetch('/api/telegram-result-bot', {
+    const resp = await fetch('/api/telegram-result-bot?action=auto-tick', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: auth,
       },
-      body: JSON.stringify({ action: 'auto-tick' }),
+      body: JSON.stringify({
+        action: 'auto-tick',
+        ...(session ? { session } : {}),
+      }),
     });
     const json = (await resp.json().catch(() => ({}))) as TelegramAutoTickResult;
     if (!resp.ok || !json.ok) {

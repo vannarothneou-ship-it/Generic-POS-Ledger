@@ -21,8 +21,17 @@ jobs:
             echo "TELEGRAM_CRON_SECRET is not configured in GitHub Actions secrets." >&2
             exit 1
           fi
-          curl -sS --fail-with-body \
+          RESP1=$(curl -sS --fail-with-body \
             -X POST \
             -H "x-cron-secret: ${CRON_SECRET}" \
-            "${ENDPOINT_URL}?action=cron"
-          echo ""
+            "${ENDPOINT_URL}?action=cron")
+          echo "Poll 1: ${RESP1}"
+          if echo "${RESP1}" | grep -Eq '"observing":\["'; then
+            echo "Complete result observed on Poll 1 — waiting 12s to confirm stability and post..."
+            sleep 12
+            RESP2=$(curl -sS --fail-with-body \
+              -X POST \
+              -H "x-cron-secret: ${CRON_SECRET}" \
+              "${ENDPOINT_URL}?action=cron")
+            echo "Poll 2: ${RESP2}"
+          fi

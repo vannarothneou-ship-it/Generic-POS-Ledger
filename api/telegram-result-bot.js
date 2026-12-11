@@ -2172,12 +2172,16 @@ var MAX_TEMPLATE_CHARS = 900;
 var CHANNEL_ID_REGEX = /^(@[A-Za-z0-9_]{5,64}|-100\d{5,20})$/;
 var ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 var RATE_LIMIT_WINDOW_MS = 6e4;
-var RATE_LIMIT_CRON_MAX = 24;
-var RATE_LIMIT_ADMIN_MAX = 15;
+var RATE_LIMIT_CRON_MAX = 30;
+var RATE_LIMIT_ADMIN_MAX = 30;
+var RATE_LIMIT_AUTO_TICK_MAX = 60;
 var MAX_RATE_BUCKETS = 1e3;
 var rateBuckets = /* @__PURE__ */ new Map();
+var terminalAutoPostCache = /* @__PURE__ */ new Map();
+var TERMINAL_CACHE_TTL_MS = 10 * 6e4;
 function clearTelegramBotRateLimits() {
   rateBuckets.clear();
+  terminalAutoPostCache.clear();
 }
 function getClientIp(req) {
   const fwd = req.headers["x-forwarded-for"];
@@ -2700,7 +2704,7 @@ function createTelegramResultBotHandler(deps = {}) {
     const lookbackMinutes = deps.lookbackMinutes ?? LOOKBACK_MINUTES;
     const maxPostsPerRun = deps.maxPostsPerRun ?? MAX_POSTS_PER_RUN;
     const partialAlertAfterMinutes = deps.partialAlertAfterMinutes ?? PARTIAL_ALERT_AFTER_MINUTES;
-    const executeAutoPushTick = async (sb2) => {
+    const executeAutoPushTick = async (sb2, prioritySession) => {
       try {
         const config = await fetchBotConfigStrict(sb2, fetchImpl, env);
         const clock = getPhnomPenhClock(now);
@@ -2749,7 +2753,8 @@ function createTelegramResultBotHandler(deps = {}) {
         const skippedLate = [];
         const partialAlerted = [];
         const failed = [];
-        for (const session of CHRONOLOGICAL_SESSIONS) {
+        const orderedSessions = prioritySession ? [prioritySession, ...CHRONOLOGICAL_SESSIONS.filter((s) => s !== prioritySession)] : CHRONOLOGICAL_SESSIONS;
+        for (const session of orderedSessions) {
           const win = LIVE_WINDOWS[session];
           if (!win) continue;
           if (clock.minutes < win.start) continue;
@@ -3107,7 +3112,12 @@ function createTelegramResultBotHandler(deps = {}) {
       await executeAutoPushTick(sb2);
       return;
     }
-    const adminRate = checkRateLimit(`admin:${clientIp}`, RATE_LIMIT_ADMIN_MAX, nowMs);
+    const isLikelyAutoTick = req.method === "POST" && queryAction === "auto-tick";
+    const adminRate = checkRateLimit(
+      isLikelyAutoTick ? `auto-tick:${clientIp}` : `admin:${clientIp}`,
+      isLikelyAutoTick ? RATE_LIMIT_AUTO_TICK_MAX : RATE_LIMIT_ADMIN_MAX,
+      nowMs
+    );
     if (!adminRate.allowed) {
       sendJson(
         res,
@@ -3317,7 +3327,9 @@ function createTelegramResultBotHandler(deps = {}) {
         });
         return;
       }
-      await executeAutoPushTick(sb);
+      const rawSession = typeof body.session === "string" ? body.session.trim() : "";
+      const prioritySession = rawSession && rawSession in SESSION_CONFIGS ? rawSession : void 0;
+      await executeAutoPushTick(sb, prioritySession);
       return;
     }
     if (action === "save-config") {
@@ -3604,6 +3616,249 @@ function createTelegramResultBotHandler(deps = {}) {
     sendJson(res, 400, { ok: false, error: `Unknown action: ${action}` });
   };
 }
+async function maybeAutoPostCompletedResult(opts) {
+  const env = opts.env ?? process.env;
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const sb = getSupabaseServiceConfig(env);
+  if (!botToken || !sb) return "disabled";
+  if (opts.payload.status !== "LIVE" || opts.payload.complete !== true || !opts.payload.record || !isSessionRecordComplete(opts.payload.record, opts.date, opts.session)) {
+    return "outside_window";
+  }
+  const getNow = opts.now ?? (() => /* @__PURE__ */ new Date());
+  const now = getNow();
+  const nowMs = now.getTime();
+  const clock = getPhnomPenhClock(now);
+  const lookbackMinutes = opts.lookbackMinutes ?? LOOKBACK_MINUTES;
+  const win = LIVE_WINDOWS[opts.session];
+  if (!win || opts.date !== clock.dateISO || clock.minutes < win.start || clock.minutes > win.end + lookbackMinutes) {
+    return "outside_window";
+  }
+  const cacheKey = `${opts.date}_${opts.session}`;
+  const cachedUntil = terminalAutoPostCache.get(cacheKey);
+  if (cachedUntil && cachedUntil > nowMs) {
+    return "already_posted";
+  }
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const getResults = opts.getResults ?? getOfficialResults;
+  const parsedEnvStability = Number(env.TELEGRAM_STABILITY_MS);
+  const stabilityMs = opts.stabilityMs ?? (Number.isFinite(parsedEnvStability) && parsedEnvStability >= 0 ? parsedEnvStability : DEFAULT_STABILITY_MS);
+  try {
+    const config = await fetchBotConfigStrict(sb, fetchImpl, env);
+    if (!config.enabled) return "disabled";
+    const existingRows = await fetchDrawsForDateStrict(sb, fetchImpl, opts.date, config.channel_id);
+    const existing = existingRows.find((r) => r.session_id === opts.session);
+    const existingStatus = existing?.status;
+    if (existingStatus === "posted" || existingStatus === "skipped_late") {
+      terminalAutoPostCache.set(cacheKey, nowMs + TERMINAL_CACHE_TTL_MS);
+      return "already_posted";
+    }
+    if (existingStatus === "claiming") {
+      const updatedMs = existing?.updated_at ? Date.parse(existing.updated_at) : 0;
+      if (Number.isFinite(updatedMs) && nowMs - updatedMs < STALE_CLAIM_MS) {
+        return "observing";
+      }
+    }
+    if (existingStatus === "failed") {
+      const attempts = existing?.attempts ?? 0;
+      if (attempts >= MAX_SEND_ATTEMPTS) return "failed";
+      const retryAtMs = existing?.next_retry_at ? Date.parse(existing.next_retry_at) : 0;
+      if (Number.isFinite(retryAtMs) && retryAtMs > nowMs) return "failed";
+    }
+    let recordToUse = opts.payload.record;
+    let payloadHash = computeResultPayloadHash(recordToUse, opts.session);
+    let claimedRow = null;
+    let detectedAtIso = existing?.result_detected_at || now.toISOString();
+    await patchBotConfigStrict(sb, fetchImpl, {
+      last_cron_at: now.toISOString()
+    }).catch(() => void 0);
+    if (!existing || existingStatus === "partial_alerted") {
+      const iso = now.toISOString();
+      if (!existing) {
+        await insertDrawIfAbsentStrict(sb, fetchImpl, {
+          draw_date: opts.date,
+          session_id: opts.session,
+          channel_id: config.channel_id,
+          status: "observing",
+          attempts: 0,
+          payload_hash: payloadHash,
+          result_detected_at: iso,
+          updated_at: iso
+        });
+      } else {
+        await conditionalPatchDrawStrict(
+          sb,
+          fetchImpl,
+          {
+            draw_date: `eq.${opts.date}`,
+            session_id: `eq.${opts.session}`,
+            channel_id: `eq.${config.channel_id}`,
+            status: `eq.${existing.status}`
+          },
+          {
+            status: "observing",
+            payload_hash: payloadHash,
+            result_detected_at: iso,
+            updated_at: iso
+          }
+        );
+      }
+      return "observing";
+    }
+    if (existingStatus === "observing") {
+      const detectedMs = existing.result_detected_at ? Date.parse(existing.result_detected_at) : nowMs;
+      const elapsedMs = nowMs - detectedMs;
+      if (!Number.isFinite(elapsedMs) || elapsedMs < stabilityMs) {
+        return "observing";
+      }
+      const fresh = await getResults({
+        date: opts.date,
+        session: opts.session,
+        refresh: true,
+        now
+      });
+      if (!fresh.record || fresh.status === "UNAVAILABLE" || fresh.complete !== true || !isSessionRecordComplete(fresh.record, opts.date, opts.session)) {
+        return "observing";
+      }
+      recordToUse = fresh.record;
+      payloadHash = computeResultPayloadHash(recordToUse, opts.session);
+      if (existing.payload_hash !== payloadHash) {
+        const iso = now.toISOString();
+        await conditionalPatchDrawStrict(
+          sb,
+          fetchImpl,
+          {
+            draw_date: `eq.${opts.date}`,
+            session_id: `eq.${opts.session}`,
+            channel_id: `eq.${config.channel_id}`,
+            status: "eq.observing"
+          },
+          {
+            payload_hash: payloadHash,
+            result_detected_at: iso,
+            updated_at: iso
+          }
+        );
+        return "observing";
+      }
+      detectedAtIso = existing.result_detected_at || now.toISOString();
+      claimedRow = await conditionalPatchDrawStrict(
+        sb,
+        fetchImpl,
+        {
+          draw_date: `eq.${opts.date}`,
+          session_id: `eq.${opts.session}`,
+          channel_id: `eq.${config.channel_id}`,
+          status: "eq.observing",
+          payload_hash: `eq.${payloadHash}`
+        },
+        {
+          status: "claiming",
+          attempts: (existing.attempts ?? 0) + 1,
+          updated_at: now.toISOString()
+        }
+      );
+    } else if (existingStatus === "failed") {
+      detectedAtIso = existing.result_detected_at || now.toISOString();
+      claimedRow = await conditionalPatchDrawStrict(
+        sb,
+        fetchImpl,
+        {
+          draw_date: `eq.${opts.date}`,
+          session_id: `eq.${opts.session}`,
+          channel_id: `eq.${config.channel_id}`,
+          status: "eq.failed",
+          attempts: `eq.${existing.attempts ?? 0}`
+        },
+        {
+          status: "claiming",
+          attempts: (existing.attempts ?? 0) + 1,
+          payload_hash: payloadHash,
+          updated_at: now.toISOString()
+        }
+      );
+    } else if (existingStatus === "claiming") {
+      detectedAtIso = existing.result_detected_at || now.toISOString();
+      const staleFilters = {
+        draw_date: `eq.${opts.date}`,
+        session_id: `eq.${opts.session}`,
+        channel_id: `eq.${config.channel_id}`,
+        status: "eq.claiming"
+      };
+      if (existing.updated_at) {
+        staleFilters.updated_at = `eq.${existing.updated_at}`;
+      }
+      claimedRow = await conditionalPatchDrawStrict(sb, fetchImpl, staleFilters, {
+        attempts: (existing.attempts ?? 0) + 1,
+        updated_at: now.toISOString()
+      });
+    }
+    if (!claimedRow) {
+      return "already_posted";
+    }
+    const template = isKhmerSession(opts.session) ? config.kh_caption_template : config.vn_caption_template;
+    const caption = formatTelegramCaption({
+      template,
+      dateISO: opts.date,
+      session: opts.session,
+      posts: recordToUse.posts
+    });
+    const fullText = buildTelegramFullResultText(recordToUse, opts.session, caption);
+    const sent = await sendTelegramMessage(fetchImpl, {
+      botToken,
+      channelId: config.channel_id,
+      text: fullText
+    });
+    const finishNow = getNow();
+    if (sent.ok) {
+      const latencyMs = Math.max(0, finishNow.getTime() - Date.parse(detectedAtIso));
+      await conditionalPatchDrawStrict(
+        sb,
+        fetchImpl,
+        {
+          draw_date: `eq.${opts.date}`,
+          session_id: `eq.${opts.session}`,
+          channel_id: `eq.${config.channel_id}`,
+          status: "eq.claiming"
+        },
+        {
+          status: "posted",
+          telegram_message_id: sent.messageId,
+          caption_used: fullText,
+          posted_at: finishNow.toISOString(),
+          latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
+          last_error: null,
+          next_retry_at: null,
+          updated_at: finishNow.toISOString()
+        }
+      );
+      terminalAutoPostCache.set(cacheKey, finishNow.getTime() + TERMINAL_CACHE_TTL_MS);
+      return "posted";
+    }
+    const attemptsNow = claimedRow.attempts ?? 1;
+    const nextAttempts = sent.retryable ? attemptsNow : MAX_SEND_ATTEMPTS;
+    const nextRetryAt = sent.retryable && attemptsNow < MAX_SEND_ATTEMPTS ? computeNextRetryAt(finishNow, attemptsNow, sent.retryAfterSec) : null;
+    await conditionalPatchDrawStrict(
+      sb,
+      fetchImpl,
+      {
+        draw_date: `eq.${opts.date}`,
+        session_id: `eq.${opts.session}`,
+        channel_id: `eq.${config.channel_id}`,
+        status: "eq.claiming"
+      },
+      {
+        status: "failed",
+        attempts: nextAttempts,
+        next_retry_at: nextRetryAt,
+        last_error: sent.error || "Telegram send failed",
+        updated_at: finishNow.toISOString()
+      }
+    );
+    return "failed";
+  } catch {
+    return "failed";
+  }
+}
 var telegramResultBotHandler_default = createTelegramResultBotHandler();
 export {
   DEFAULT_STABILITY_MS,
@@ -3620,5 +3875,6 @@ export {
   computeResultPayloadHash,
   constantTimeEqual,
   createTelegramResultBotHandler,
-  telegramResultBotHandler_default as default
+  telegramResultBotHandler_default as default,
+  maybeAutoPostCompletedResult
 };

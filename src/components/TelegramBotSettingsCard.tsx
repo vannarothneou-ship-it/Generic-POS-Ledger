@@ -209,11 +209,34 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       } else if (res.observing && res.observing.length > 0) {
         emitAppToast(
           bi(
-            `Verifying complete result for ${res.observing.join(', ')} — will auto-post after 2nd check (~15s).`,
-            `កំពុងផ្ទៀងផ្ទាត់លទ្ធផល ${res.observing.join(', ')} — នឹងផ្សាយស្វ័យប្រវត្តិក្នុង ~១៥ វិនាទីទៀត។`,
+            `Verified Poll #1 for ${res.observing.join(', ')} — confirming stability in 11s & posting automatically…`,
+            `បានផ្ទៀងផ្ទាត់លើកទី១ (${res.observing.join(', ')}) — កំពុងរង់ចាំ ១១ វិនាទីដើម្បីផ្សាយស្វ័យប្រវត្តិ…`,
             lang
           ),
           'info'
+        );
+        await refreshStatus(true);
+        await new Promise((resolve) => window.setTimeout(resolve, 11_000));
+        const res2 = await triggerTelegramAutoPushTick();
+        if (res2.ok && res2.posted && res2.posted.length > 0) {
+          emitAppToast(
+            bi(
+              `Auto-posted ${res2.posted.join(', ')} to ${res2.channelId ?? '@vnresult168'}!`,
+              `បានផ្សាយស្វ័យប្រវត្តិ ${res2.posted.join(', ')} ទៅ ${res2.channelId ?? '@vnresult168'} រួចរាល់!`,
+              lang
+            ),
+            'success'
+          );
+        } else if (res2.failed && res2.failed.length > 0) {
+          emitAppToast(
+            `${res2.failed[0].session}: ${res2.failed[0].error}`,
+            'error'
+          );
+        }
+      } else if (res.failed && res.failed.length > 0) {
+        emitAppToast(
+          `${res.failed[0].session}: ${res.failed[0].error}`,
+          'error'
         );
       } else {
         emitAppToast(
@@ -236,6 +259,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
     try {
       const res = await claimTelegramBotAdmin();
       if (res.ok) {
+        window.dispatchEvent(new CustomEvent('pos:telegram-config-updated'));
         emitAppToast(
           bi(
             'Admin access claimed for this account.',
@@ -364,6 +388,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       if (res.ok) {
         setConfig(res.config);
         setIsDirty(false);
+        window.dispatchEvent(new CustomEvent('pos:telegram-config-updated'));
         emitAppToast(
           bi(
             'Saved Telegram bot caption & settings to server (synced across all devices).',
@@ -937,6 +962,11 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
                           {badge.text}
                           {item.attempts && item.attempts > 1 ? ` ×${item.attempts}` : ''}
                         </span>
+                        {item.last_error && (
+                          <div className="mt-0.5 max-w-[200px] truncate text-[10px] font-sans text-rose-600 dark:text-rose-400">
+                            {item.last_error}
+                          </div>
+                        )}
                       </td>
                       <td className="px-2.5 py-1.5 text-[var(--text-secondary)]">
                         {formatPhnomPenhTime(item.result_detected_at)}

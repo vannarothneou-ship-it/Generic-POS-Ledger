@@ -14,7 +14,9 @@ import aiSummaryHandler from './server/aiSummaryHandler.ts';
 import invoiceSealHandler from './server/invoiceSealHandler.ts';
 import fxRateHandler from './server/fxRateHandler.ts';
 import telegramClosingHandler from './server/telegramClosingHandler.ts';
-import telegramResultBotHandler from './server/telegramResultBotHandler.ts';
+import telegramResultBotHandler, {
+  maybeAutoPostCompletedResult,
+} from './server/telegramResultBotHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -143,7 +145,23 @@ async function startServer() {
         }
       }
 
-      res.setHeader('Cache-Control', computeResultsCacheControl(payload, rawDate));
+      let cacheControl = computeResultsCacheControl(payload, rawDate);
+      if (payload.status === 'LIVE' && payload.complete === true && payload.record) {
+        const autoStatus = await Promise.race([
+          maybeAutoPostCompletedResult({
+            date: rawDate,
+            session: rawSession as SessionId,
+            payload,
+          }),
+          new Promise<'failed'>((resolve) => setTimeout(() => resolve('failed'), 3_500)),
+        ]);
+        payload.telegramAutoStatus = autoStatus;
+        if (autoStatus === 'observing') {
+          cacheControl = 'no-store';
+        }
+      }
+
+      res.setHeader('Cache-Control', cacheControl);
       res.json(payload);
     } catch (error) {
       res.setHeader('Cache-Control', 'no-store');

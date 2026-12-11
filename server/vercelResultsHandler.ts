@@ -7,6 +7,7 @@ import {
   isDateInAllowedRange,
   todayPhnomPenh,
 } from './officialResultsService.ts';
+import { maybeAutoPostCompletedResult } from './telegramResultBotHandler.ts';
 
 /**
  * Vercel serverless entry for GET /api/results.
@@ -71,7 +72,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   try {
     const payload = await getOfficialResults({ date, session: session as SessionId, refresh });
-    sendJson(res, 200, payload, computeResultsCacheControl(payload, date));
+    let cacheControl = computeResultsCacheControl(payload, date);
+    if (payload.status === 'LIVE' && payload.complete === true && payload.record) {
+      const autoStatus = await Promise.race([
+        maybeAutoPostCompletedResult({ date, session: session as SessionId, payload }),
+        new Promise<'failed'>((resolve) => setTimeout(() => resolve('failed'), 3_500)),
+      ]);
+      payload.telegramAutoStatus = autoStatus;
+      if (autoStatus === 'observing') {
+        cacheControl = 'no-store';
+      }
+    }
+    sendJson(res, 200, payload, cacheControl);
   } catch (error) {
     sendJson(
       res,
