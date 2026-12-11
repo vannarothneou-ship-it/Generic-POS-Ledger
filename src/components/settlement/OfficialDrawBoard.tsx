@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Printer } from 'lucide-react';
 import {
   BatchTierKey,
   isDaytimeVnSession,
@@ -10,7 +10,7 @@ import {
   SESSION_CONFIGS,
   SessionId,
 } from '../../types/pos';
-import { bi, formatDdMmYyyy } from '../../utils/formatters';
+import { bi, formatDdMmYyyy, getTodayISO } from '../../utils/formatters';
 import { getCycleTierSchema } from '../../utils/settlementEngine';
 
 interface OfficialDrawBoardProps {
@@ -36,6 +36,8 @@ interface OfficialDrawBoardProps {
   recentlyRevealedKeys?: Set<string>;
   isLiveWatching?: boolean;
   liveReelSpeed?: 'slow' | 'normal' | 'off';
+  onPrintSlip4Up?: () => void;
+  topStatusBar?: React.ReactNode;
 }
 
 const REEL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -145,8 +147,10 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   recentlyRevealedKeys,
   isLiveWatching = false,
   liveReelSpeed = 'normal',
+  onPrintSlip4Up,
+  topStatusBar,
 }) => {
-  const [editMode, setEditMode] = useState(false);
+  const [editMode] = useState(false);
   const s4HasData = useMemo(() => hasAnyStationDigits(regionsForm.S4), [regionsForm.S4]);
   const [showS4, setShowS4] = useState<boolean>(
     () => weekdayStationCount >= 4 || s4HasData
@@ -177,11 +181,11 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   const isCellRevealed = (rid: RegionId, tierKey: BatchTierKey, idx: number): boolean =>
     Boolean(recentlyRevealedKeys?.has(`region:${rid}:${tierKey}:${idx}`));
 
-  // Determine the next-to-drop active rolling slot per station while live / in-progress
+  // Determine the next-to-drop active rolling slot per station ONLY during live watch on today's date
   const activeRollingSlotByRegion = useMemo(() => {
     const map = new Map<RegionId, string>();
-    const anyBoardHasData = Object.values(regionsForm).some((col) => hasAnyStationDigits(col));
-    const shouldRoll = liveReelSpeed !== 'off' && (isLiveWatching || anyBoardHasData);
+    const isToday = selectedDate === getTodayISO();
+    const shouldRoll = liveReelSpeed !== 'off' && isLiveWatching && isToday;
     if (!shouldRoll) return map;
 
     if (isDaytimeVnSession(selectedSession)) {
@@ -223,10 +227,17 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
       }
     }
     return map;
-  }, [regionsForm, isLiveWatching, liveReelSpeed, selectedSession, visiblePmStations, weekdayStationCount, s4HasData, schema]);
+  }, [regionsForm, isLiveWatching, liveReelSpeed, selectedDate, selectedSession, visiblePmStations, weekdayStationCount, s4HasData, schema]);
 
   return (
     <section className="ledger-card rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+      {/* Merged Live Status & Action Bar */}
+      {topStatusBar && (
+        <div className="mb-3.5 border-b border-[var(--border-hairline)] pb-3">
+          {topStatusBar}
+        </div>
+      )}
+
       {/* Board Section Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
         <div>
@@ -283,28 +294,17 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
               )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setEditMode((v) => !v)}
-            aria-pressed={editMode}
-            className={`apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-semibold transition-colors ${
-              editMode
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {editMode ? (
-              <>
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{bi('Done Editing', 'បញ្ចប់ការកែ', lang)}</span>
-              </>
-            ) : (
-              <>
-                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{bi('Edit Board', 'កែលេខតារាង', lang)}</span>
-              </>
-            )}
-          </button>
+          {onPrintSlip4Up && (
+            <button
+              type="button"
+              onClick={onPrintSlip4Up}
+              aria-label={bi('Print Official Sheet', 'ព្រីន ៤/A4', lang)}
+              className="apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[8px] border border-[#0265DC]/30 bg-blue-50/80 dark:bg-blue-950/40 px-2.5 text-xs font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] transition-colors"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Print A4', 'ព្រីន ៤/A4', lang)}</span>
+            </button>
+          )}
         </div>
       </div>
 

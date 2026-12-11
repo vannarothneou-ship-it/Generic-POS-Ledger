@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import type { AppSettings, BatchOrder, SessionId, WindowReferenceRecord } from '../types/pos';
 import { bi, formatKHR, formatUSD } from '../utils/formatters';
-import { computeSessionMetrics, getWindowKey } from '../utils/settlementEngine';
+import { computeSessionMetrics, getWindowKey, settleSession } from '../utils/settlementEngine';
 
 interface DashboardSummaryProps {
   orders: BatchOrder[];
@@ -36,28 +36,74 @@ export function DashboardSummary({
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
 
+  const windowRecord = windowResults[getWindowKey(selectedDate, selectedSession)];
+
   const metrics = useMemo(() => {
     try {
       return computeSessionMetrics(
         selectedDate,
         selectedSession,
         orders,
-        windowResults[getWindowKey(selectedDate, selectedSession)],
+        windowRecord,
         settings.loRuleBySession ?? settings.loRuleConfig
       );
     } catch {
       return null; // malformed data is surfaced by the owning module; never crash the shell
     }
-  }, [orders, windowResults, selectedDate, selectedSession, settings.loRuleBySession, settings.loRuleConfig]);
+  }, [orders, windowRecord, selectedDate, selectedSession, settings.loRuleBySession, settings.loRuleConfig]);
+
+  // Live preview settlement when draft/live draw digits exist before final confirmation
+  const livePreview = useMemo(() => {
+    if (!metrics || metrics.isSettled || !windowRecord) return null;
+    const hasPostDigits = Object.values(windowRecord.posts ?? {}).some(
+      (p) => Boolean(p?.twoDigit?.trim()) || Boolean(p?.threeDigit?.trim())
+    );
+    const hasRegionDigits = Object.values(windowRecord.regions ?? {}).some((col) =>
+      Object.values(col?.tiers ?? {}).some((arr) =>
+        (arr ?? []).some((v) => v && v.replace(/\D/g, '').length > 0)
+      )
+    );
+    if (!hasPostDigits && !hasRegionDigits) return null;
+    try {
+      const sessionOrders = orders.filter(
+        (o) => o.date === selectedDate && o.session === selectedSession
+      );
+      const summary = settleSession(
+        sessionOrders,
+        windowRecord,
+        settings.loRuleBySession ?? settings.loRuleConfig
+      );
+      return {
+        totalSettlementKHR: summary.totalSettlementKHR,
+        netProfitKHR: metrics.netCollectedKHR - summary.totalSettlementKHR,
+      };
+    } catch {
+      return null;
+    }
+  }, [metrics, windowRecord, orders, selectedDate, selectedSession, settings.loRuleBySession, settings.loRuleConfig]);
 
   if (!metrics) return null;
 
   const settled = metrics.isSettled;
+  const hasSettlementNumbers = settled || livePreview !== null;
+  const displaySettlementKHR = settled
+    ? metrics.totalSettlementKHR
+    : (livePreview?.totalSettlementKHR ?? 0);
+  const displayProfitKHR = settled
+    ? metrics.netProfitKHR
+    : (livePreview?.netProfitKHR ?? 0);
   const netBase = Math.max(1, metrics.netCollectedKHR);
   const cashPct = metrics.netCollectedKHR > 0 ? Math.round((metrics.cashCollectedKHR / netBase) * 100) : 0;
   const creditPct = metrics.netCollectedKHR > 0 ? Math.max(0, 100 - cashPct) : 0;
-  const settlePct = settled && metrics.netCollectedKHR > 0 ? Math.min(100, Math.round((metrics.totalSettlementKHR / netBase) * 100)) : 0;
-  const marginPct = settled && metrics.netCollectedKHR > 0 ? Math.min(100, Math.max(0, Math.round((Math.abs(metrics.netProfitKHR) / netBase) * 100))) : 0;
+  const settlePct =
+    hasSettlementNumbers && metrics.netCollectedKHR > 0
+      ? Math.min(100, Math.round((displaySettlementKHR / netBase) * 100))
+      : 0;
+  const marginPct =
+    hasSettlementNumbers && metrics.netCollectedKHR > 0
+      ? Math.min(100, Math.max(0, Math.round((Math.abs(displayProfitKHR) / netBase) * 100)))
+      : 0;
+  const previewSuffix = !settled && livePreview ? ` · ${bi('Live', 'បណ្ដោះអាសន្ន', lang)}` : '';
 
   const kpis: Kpi[] = [
     {
@@ -86,23 +132,23 @@ export function DashboardSummary({
     {
       id: 'settle',
       label: bi('Prize settlement', 'ទូទាត់រង្វាន់', lang),
-      value: settled ? formatKHR(metrics.totalSettlementKHR) : bi('Pending', 'រង់ចាំ', lang),
-      sub: settled
-        ? `${formatUSD(metrics.totalSettlementKHR, rate)} · ${settlePct}%`
-        : bi('Results not confirmed', 'លទ្ធផលមិនទាន់បញ្ជាក់', lang),
-      barPct: settled ? settlePct : 0,
+      value: hasSettlementNumbers ? formatKHR(displaySettlementKHR) : bi('Pending', 'រង់ចាំ', lang),
+      sub: hasSettlementNumbers
+        ? `${formatUSD(displaySettlementKHR, rate)} · ${settlePct}%${previewSuffix}`
+        : bi('Waiting for draw results', 'កំពុងរង់ចាំលទ្ធផល', lang),
+      barPct: hasSettlementNumbers ? settlePct : 0,
       barTone: 'warning',
     },
     {
       id: 'margin',
       label: bi('Net margin', 'ចំណេញសុទ្ធ', lang),
-      value: settled ? formatKHR(metrics.netProfitKHR) : '—',
-      sub: settled
-        ? `${formatUSD(metrics.netProfitKHR, rate)} · ${marginPct}%`
+      value: hasSettlementNumbers ? formatKHR(displayProfitKHR) : '—',
+      sub: hasSettlementNumbers
+        ? `${formatUSD(displayProfitKHR, rate)} · ${marginPct}%${previewSuffix}`
         : bi('After results', 'បន្ទាប់ពីលទ្ធផល', lang),
-      tone: settled ? (metrics.netProfitKHR >= 0 ? 'positive' : 'negative') : undefined,
-      barPct: settled ? marginPct : 0,
-      barTone: settled && metrics.netProfitKHR < 0 ? 'danger' : 'success',
+      tone: hasSettlementNumbers ? (displayProfitKHR >= 0 ? 'positive' : 'negative') : undefined,
+      barPct: hasSettlementNumbers ? marginPct : 0,
+      barTone: hasSettlementNumbers && displayProfitKHR < 0 ? 'danger' : 'success',
     },
   ];
 

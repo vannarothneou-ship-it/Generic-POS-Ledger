@@ -293,7 +293,7 @@ function parseBkhlotteryJson(
     }
   }
 
-  // Populate S1 tiers so the Official Draw Board table renders all Lo + A/B prizes cleanly
+  // Populate S1 tiers (and S2/S3 for PM_1630 from F/I/N posts) so the Official Draw Board renders cleanly
   const primaryDigits = posts.B.threeDigit && posts.B.twoDigit
     ? `0${posts.B.threeDigit}${posts.B.twoDigit}`.slice(-6)
     : '';
@@ -322,6 +322,34 @@ function parseBkhlotteryJson(
       },
     },
   };
+
+  if (session === 'PM_1630') {
+    if (posts.F.twoDigit || posts.F.threeDigit || posts.N.twoDigit || posts.N.threeDigit) {
+      const s2Primary =
+        posts.N.threeDigit && posts.N.twoDigit
+          ? `0${posts.N.threeDigit}${posts.N.twoDigit}`.slice(-6)
+          : '';
+      regions.S2 = {
+        id: 'S2',
+        name: 'XSMN · S2',
+        tiers: {
+          tier8: [posts.F.twoDigit],
+          tier7: [posts.F.threeDigit],
+          primary: s2Primary ? [s2Primary] : [],
+        },
+      };
+    }
+    if (posts.I.twoDigit || posts.I.threeDigit) {
+      regions.S3 = {
+        id: 'S3',
+        name: 'XSMN · S3',
+        tiers: {
+          tier8: [posts.I.twoDigit],
+          tier7: [posts.I.threeDigit],
+        },
+      };
+    }
+  }
 
   return {
     parsedCount,
