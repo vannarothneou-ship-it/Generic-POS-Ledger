@@ -287,7 +287,11 @@ export function useLedgerWorkspace() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--ui-scale-px', getDisplayScalePx(settings.displayScale));
+    const validScale = ['75', '100', '150', '200'].includes(String(settings.displayScale))
+      ? settings.displayScale
+      : '100';
+    root.setAttribute('data-display-scale', validScale);
+    root.style.setProperty('--ui-scale-px', '16px');
     root.style.setProperty('--lottery-digit-weight', String(settings.lotteryDigitWeight ?? 500));
     root.classList.toggle('high-contrast', Boolean(settings.highContrast));
     const isDark = settings.themeMode === 'dark';
@@ -299,7 +303,11 @@ export function useLedgerWorkspace() {
     try {
       window.localStorage.setItem(
         'pos_theme_v1',
-        JSON.stringify({ mode: settings.themeMode, highContrast: Boolean(settings.highContrast) })
+        JSON.stringify({
+          mode: settings.themeMode,
+          highContrast: Boolean(settings.highContrast),
+          displayScale: validScale,
+        })
       );
     } catch {
       // Ignore storage quota / private-browsing errors

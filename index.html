@@ -19,6 +19,9 @@
           var root = document.documentElement;
           root.classList.toggle('dark', isDark);
           if (t && t.highContrast) root.classList.add('high-contrast');
+          if (t && (t.displayScale === '75' || t.displayScale === '100' || t.displayScale === '150' || t.displayScale === '200')) {
+            root.setAttribute('data-display-scale', t.displayScale);
+          }
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', isDark ? '#0b0e14' : '#f8fafc');
         } catch (e) {}

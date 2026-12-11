@@ -3,6 +3,7 @@
 
 :root {
   --ui-scale-px: 16px;
+  --ui-zoom: 1;
   --lottery-digit-weight: 500;
   --font-sans: "Inter", "Kantumruy Pro", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Inter", "Kantumruy Pro", "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -86,13 +87,52 @@ html.dark {
 }
 
 html {
-  font-size: var(--ui-scale-px);
+  font-size: 16px;
+  zoom: var(--ui-zoom, 1);
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   transition: background-color 220ms var(--ease-ios), color 220ms var(--ease-ios);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Proportional, viewport-adaptive display scale (scales px, rem, numbers, icons & tables uniformly without layout distortion) */
+html[data-display-scale="75"] {
+  --ui-zoom: 0.82;
+}
+html[data-display-scale="100"] {
+  --ui-zoom: 1;
+}
+html[data-display-scale="150"] {
+  --ui-zoom: 1.22;
+}
+html[data-display-scale="200"] {
+  --ui-zoom: 1.42;
+}
+
+@media (max-width: 1023px) {
+  html[data-display-scale="75"] {
+    --ui-zoom: 0.86;
+  }
+  html[data-display-scale="150"] {
+    --ui-zoom: 1.15;
+  }
+  html[data-display-scale="200"] {
+    --ui-zoom: 1.28;
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-display-scale="75"] {
+    --ui-zoom: 0.88;
+  }
+  html[data-display-scale="150"] {
+    --ui-zoom: 1.1;
+  }
+  html[data-display-scale="200"] {
+    --ui-zoom: 1.2;
+  }
 }
 
 /* Prevent iOS Safari / WebKit auto-zoom when focusing inputs smaller than 16px */
@@ -433,6 +473,7 @@ html.dark.high-contrast textarea {
     --text-secondary: #1e293b !important;
     --text-muted: #475569 !important;
     font-size: 13px !important;
+    zoom: 1 !important;
     background: #ffffff !important;
     color: #000000 !important;
     -webkit-print-color-adjust: exact !important;
