@@ -232,7 +232,8 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
         onMouseLeave={handleRailMouseUp}
         role="group"
         aria-label={bi('Session Time Selector', 'ជ្រើសរើសម៉ោងឆ្នោត', languageMode)}
-        className="no-scrollbar flex flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto touch-pan-x scroll-smooth snap-x snap-mandatory select-none cursor-grab active:cursor-grabbing py-0.5"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="no-scrollbar flex flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
       >
         {visibleSessions.map((sId) => {
           const sCfg = SESSION_CONFIGS[sId];
@@ -252,7 +253,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               }}
               aria-pressed={isSelected}
               title={sCfg.sourceName}
-              className={`apple-btn-press snap-center h-[34px] inline-flex items-center gap-1.5 rounded-[10px] border px-3 text-[12px] font-bold tabular-nums whitespace-nowrap shrink-0 transition-all duration-200 ${
+              className={`apple-btn-press pos-compact-btn h-[32px] inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 text-[12px] font-bold tabular-nums whitespace-nowrap shrink-0 transition-colors duration-150 ${
                 isSelected
                   ? gameMode === 'KH'
                     ? 'border-[#DC2626] bg-[#DC2626] text-white shadow-sm'

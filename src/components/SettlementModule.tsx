@@ -35,6 +35,7 @@ import {
   formatPostBadge,
   formatTimeShort,
   formatUSD,
+  getTodayISO,
 } from '../utils/formatters';
 import { triggerPrint } from '../utils/printEngine';
 import { hasRegionReferenceData, resolveEffectivePosts } from '../utils/settlementSelectors';
@@ -190,7 +191,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   );
   const [isFetchingOfficial, setIsFetchingOfficial] = useState(false);
   const [fetchErrorWarning, setFetchErrorWarning] = useState<string | null>(null);
-  const [liveWatchManual, setLiveWatchManual] = useState(false);
+  const [liveWatchManual, setLiveWatchManual] = useState<boolean>(
+    () => selectedDate === getTodayISO() && windowResult?.status !== 'CONFIRMED'
+  );
   const [liveStatus, setLiveStatus] = useState<LiveProgressMeta>({
     phase: 'idle',
     filled: 0,
@@ -223,11 +226,11 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     setSelectedPost(null);
   }, [windowResult, selectedDate, selectedSession]);
 
-  // Reset reveal tracking when switching date or session
+  // Reset reveal tracking when switching date or session; auto-enable Live Watch on today's unconfirmed session
   useEffect(() => {
     prevSlipSnapshotRef.current = new Map();
     setRecentlyRevealedKeys(new Set());
-    setLiveWatchManual(false);
+    setLiveWatchManual(selectedDate === getTodayISO() && windowResult?.status !== 'CONFIRMED');
   }, [selectedDate, selectedSession]);
 
   const activePmStationIds: RegionId[] = useMemo(() => {

@@ -11,13 +11,14 @@ import {
   Edit3,
   History,
   MoreHorizontal,
+  Printer,
   Receipt,
   RotateCcw,
   Search,
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { AppSettings, BatchOrder, SessionId } from '../../types/pos';
+import { AppSettings, BatchOrder, SessionId, WindowReferenceRecord } from '../../types/pos';
 import { buildOrdersCsv, downloadCsvFile } from '../../utils/csvExport';
 import {
   bi,
@@ -26,6 +27,7 @@ import {
   formatTimeShort,
   formatUSD,
 } from '../../utils/formatters';
+import { AllTicketsA4PrintModal } from './AllTicketsA4PrintModal';
 
 interface PosOrdersLedgerProps {
   settings: AppSettings;
@@ -54,6 +56,7 @@ interface PosOrdersLedgerProps {
   onTogglePaymentMode?: (order: BatchOrder) => void;
   onUnmarkInvoiceClaimed?: (orderId: string) => void;
   editingOrderId?: string | null;
+  windowResult?: WindowReferenceRecord;
 }
 
 function cleanCustomerName(rawName: string): string {
@@ -95,12 +98,14 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
   onTogglePaymentMode,
   onUnmarkInvoiceClaimed,
   editingOrderId,
+  windowResult,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
 
   const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
   const [showAllOrders, setShowAllOrders] = useState(false);
+  const [allTicketsPrintOpen, setAllTicketsPrintOpen] = useState(false);
   const [openMenuOrderId, setOpenMenuOrderId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -229,6 +234,17 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            disabled={rollups.activeCount === 0}
+            onClick={() => setAllTicketsPrintOpen(true)}
+            title={bi('Print all active tickets on A4 with grand total & win marks', 'ព្រីនបញ្ជីសំបុត្រទាំងអស់លើក្រដាស A4 មានសរុបរួម និងគូសចំណាំលេខត្រូវ', lang)}
+            className="apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0265DC]/30 bg-blue-50/80 dark:bg-blue-950/40 px-2.5 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] disabled:opacity-40 whitespace-nowrap"
+          >
+            <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{bi('Print All A4', 'ព្រីន A4 ទាំងអស់', lang)}</span>
+          </button>
 
           <button
             type="button"
@@ -761,6 +777,15 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
           </button>
         </div>
       )}
+      <AllTicketsA4PrintModal
+        isOpen={allTicketsPrintOpen}
+        onClose={() => setAllTicketsPrintOpen(false)}
+        selectedDate={selectedDate}
+        selectedSession={selectedSession}
+        orders={sessionOrders}
+        windowResult={windowResult}
+        settings={settings}
+      />
     </section>
   );
 };

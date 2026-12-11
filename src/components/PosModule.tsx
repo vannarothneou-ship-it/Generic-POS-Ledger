@@ -24,6 +24,7 @@ import {
   PaymentMode,
   PostId,
   SessionId,
+  WindowReferenceRecord,
 } from '../types/pos';
 import { bi, formatKHR } from '../utils/formatters';
 import { detectDraftAnomalies } from '../utils/entryAnomalyGuard';
@@ -81,6 +82,7 @@ interface PosModuleProps {
   onViewInvoice: (order: BatchOrder) => void;
   onSaveBuyer: (buyer: BuyerProfile) => void;
   rapidCounterMode?: boolean;
+  windowResult?: WindowReferenceRecord;
 }
 
 const DEFAULT_SAMPLE_INPUT = `213x100B
@@ -145,6 +147,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onViewInvoice,
   onSaveBuyer,
   rapidCounterMode: rapidCounterModeProp,
+  windowResult,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -1163,6 +1166,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         onChangeOrderSearch={setOrderSearch}
         loSlot2D={loSlot2D}
         loSlot3D={loSlot3D}
+        windowResult={windowResult}
         onViewInvoice={onViewInvoice}
         onViewHistory={setHistoryModalOrder}
         onStartEditOrder={handleStartEditOrder}

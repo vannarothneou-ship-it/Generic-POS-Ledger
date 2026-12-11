@@ -583,9 +583,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }}
                                 aria-pressed={isActive}
                                 title={`${bi(POST_LABELS[p].en, POST_LABELS[p].km, lang)} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
-                                className={`apple-btn-press pos-compact-btn km-label min-h-[36px] min-w-[36px] px-1 inline-flex items-center justify-center rounded-lg text-sm transition-colors ${
+                                className={`apple-btn-press pos-compact-btn km-label h-[32px] min-w-[32px] px-1.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
                                   isActive
-                                    ? 'bg-[#0265DC] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
+                                    ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
                                     : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
                                 }`}
                               >
@@ -609,7 +609,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
                               lang
                             )}
-                            className={`apple-btn-press pos-compact-btn min-h-[36px] px-2 inline-flex items-center justify-center gap-1 rounded-lg text-xs transition-colors ${
+                            className={`apple-btn-press pos-compact-btn h-[32px] px-2 inline-flex items-center justify-center gap-1 rounded-lg text-xs transition-colors ${
                               isLo
                                 ? 'bg-[#0F766E] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
                                 : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
@@ -642,7 +642,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             'ចុចអូសឆ្វេង/ស្តាំ ដើម្បីបន្ថយ ឬបន្ថែមទឹកប្រាក់ · ចុចដើម្បីវាយលេខ',
                             lang
                           )}
-                          className={`inline-flex h-9 items-center gap-0.5 rounded-lg border bg-white dark:bg-[var(--bg-subtle)] px-1 touch-pan-y select-none cursor-ew-resize transition-colors focus-within:border-[#0265DC] focus-within:ring-2 focus-within:ring-blue-500/15 ${
+                          className={`inline-flex h-9 items-center gap-1 overflow-hidden rounded-lg border bg-white dark:bg-[var(--bg-subtle)] px-1.5 touch-pan-y select-none cursor-ew-resize transition-colors focus-within:border-[#0265DC] focus-within:ring-2 focus-within:ring-blue-500/15 ${
                             isScrubbing
                               ? 'border-[#0265DC] bg-[#0265DC]/5 ring-2 ring-[#0265DC]/20'
                               : 'border-slate-200 dark:border-[var(--border-hairline)] hover:border-slate-300'
@@ -670,7 +670,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 onStepLineRate(line.id, -1);
                               }
                             }}
-                            className="lottery-digits h-7 w-16 sm:w-[4.5rem] bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            className="lottery-digits h-7 w-14 sm:w-16 bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
@@ -678,7 +678,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             onClick={() => onToggleLineCurrency(line.id)}
                             aria-label={bi(`Switch currency for ${line.normalizedCode}`, `ប្តូររូបិយប័ណ្ណសម្រាប់ ${line.normalizedCode}`, lang)}
                             title={bi('Switch currency KHR / USD', 'ប្តូររូបិយប័ណ្ណ រៀល / ដុល្លារ', lang)}
-                            className={`apple-btn-press pos-compact-btn h-6 min-w-[26px] rounded-md border px-1 font-mono text-xs font-bold transition-colors ${
+                            className={`apple-btn-press pos-compact-btn h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border font-mono text-xs font-bold leading-none transition-colors ${
                               line.currency === 'USD'
                                 ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-300'
                                 : 'border-[#0265DC]/30 bg-[#0265DC]/10 text-[#0265DC] dark:border-[#d4b170]/45 dark:bg-[rgba(212,177,112,0.18)] dark:text-[#f6d58e]'

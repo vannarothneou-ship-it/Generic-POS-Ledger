@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Cloud,
   Database,
   Download,
   Moon,
@@ -32,6 +33,7 @@ interface BuyersSettingsModuleProps {
   onResetDemoData: () => void;
   onExportBackup: () => void;
   onImportBackup: (raw: string) => Promise<void>;
+  cloudAccessPanel?: React.ReactNode;
 }
 
 export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
@@ -42,9 +44,10 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   onResetDemoData,
   onExportBackup,
   onImportBackup,
+  cloudAccessPanel,
 }) => {
   const lang = settings.languageMode;
-  const [settingsCategory, setSettingsCategory] = useState<'customers' | 'display' | 'data'>('customers');
+  const [settingsCategory, setSettingsCategory] = useState<'customers' | 'display' | 'data' | 'cloud'>('customers');
 
   const [buyerModalOpen, setBuyerModalOpen] = useState(false);
   const [editingBuyer, setEditingBuyer] = useState<BuyerProfile | null>(null);
@@ -138,6 +141,16 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               labelKm: 'ទិន្នន័យ & បម្រុងទុក',
               icon: Database,
             },
+            ...(cloudAccessPanel
+              ? [
+                  {
+                    id: 'cloud' as const,
+                    labelEn: 'Ledger Account',
+                    labelKm: 'គណនីសៀវភៅបញ្ជី',
+                    icon: Cloud,
+                  },
+                ]
+              : []),
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -161,6 +174,11 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
           );
         })}
       </div>
+
+      {/* Merged Cloud Ledger Account Tab */}
+      {settingsCategory === 'cloud' && cloudAccessPanel && (
+        <div className="motion-view-enter">{cloudAccessPanel}</div>
+      )}
 
       {/* Display, Accessibility & Currency Preferences */}
       {settingsCategory === 'display' && (

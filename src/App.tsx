@@ -6,7 +6,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   QrCode,
   Receipt,
   RefreshCw,
@@ -106,9 +105,24 @@ export default function App() {
     pullRemoteCloudUpdates,
   } = useLedgerWorkspace();
 
-  const [activeModule, setActiveModuleRaw] = useState<NavModule>(
-    () => settings.defaultStartModule ?? 'settlement'
-  );
+  const [activeModule, setActiveModuleRaw] = useState<NavModule>(() => {
+    try {
+      const saved =
+        typeof window !== 'undefined' ? window.localStorage.getItem('pos_active_module_v1') : null;
+      if (
+        saved === 'settlement' ||
+        saved === 'pos' ||
+        saved === 'intelligence' ||
+        saved === 'cashflow' ||
+        saved === 'settings'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return settings.defaultStartModule ?? 'settlement';
+  });
   const [analyticsInitialTab, setAnalyticsInitialTab] = useState<'ai' | 'exposure' | 'simulator'>('ai');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
@@ -143,6 +157,13 @@ export default function App() {
       resolved = 'intelligence';
     } else if (next === 'intelligence') {
       setAnalyticsInitialTab('ai');
+    }
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('pos_active_module_v1', resolved);
+      }
+    } catch {
+      // ignore storage errors
     }
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => void;
@@ -947,6 +968,7 @@ export default function App() {
                     onViewInvoice={setInvoiceOrder}
                     onSaveBuyer={handleSaveBuyer}
                     rapidCounterMode={rapidCounterMode}
+                    windowResult={currentWindowResult}
                   />
                   <DashboardSummary
                     orders={orders}
@@ -1023,87 +1045,32 @@ export default function App() {
               )}
 
               {activeModule === 'settings' && (
-                <>
-                  {ledgerAccessUiEnabled && (
-                    <LedgerAccessPanel
-                      languageMode={lang}
-                      buyers={buyers}
-                      orders={orders}
-                      windowResults={windowResults}
-                      payments={payments}
-                      onPullCloudUpdates={pullRemoteCloudUpdates}
-                    />
-                  )}
-                  <BuyersSettingsModule
-                    buyers={buyers}
-                    settings={settings}
-                    onSaveBuyer={handleSaveBuyer}
-                    onUpdateSettings={updateSettings}
-                    onResetDemoData={handleResetDemoData}
-                    onExportBackup={handleExportBackup}
-                    onImportBackup={handleImportBackup}
-                  />
-                </>
+                <BuyersSettingsModule
+                  buyers={buyers}
+                  settings={settings}
+                  onSaveBuyer={handleSaveBuyer}
+                  onUpdateSettings={updateSettings}
+                  onResetDemoData={handleResetDemoData}
+                  onExportBackup={handleExportBackup}
+                  onImportBackup={handleImportBackup}
+                  cloudAccessPanel={
+                    ledgerAccessUiEnabled ? (
+                      <LedgerAccessPanel
+                        languageMode={lang}
+                        buyers={buyers}
+                        orders={orders}
+                        windowResults={windowResults}
+                        payments={payments}
+                        onPullCloudUpdates={pullRemoteCloudUpdates}
+                      />
+                    ) : undefined
+                  }
+                />
               )}
             </Suspense>
             </div>
           </AppErrorBoundary>
         </main>
-
-        {/* Docked Edge-to-Edge Icon-Only Mobile Bottom Bar (No floating gap, no text, smooth spring indicator) */}
-        <nav
-          aria-label={bi('Quick navigation', 'ម៉ឺនុយរហ័ស', lang)}
-          className="mobile-dock md:hidden no-print"
-        >
-          <button
-            type="button"
-            aria-current={activeModule === 'settlement' ? 'page' : undefined}
-            aria-label={bi('Results & Settle', 'លទ្ធផល និងទូទាត់', lang)}
-            onClick={() => setActiveModule('settlement')}
-            className="mobile-dock__btn"
-          >
-            <CheckSquare className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            aria-current={activeModule === 'pos' ? 'page' : undefined}
-            aria-label={bi('POS & Orders', 'ការលក់ និងវិក្កយបត្រ', lang)}
-            onClick={() => setActiveModule('pos')}
-            className="mobile-dock__btn"
-          >
-            <Receipt className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleJumpToNewTicket}
-            aria-label={bi('New ticket entry', 'បញ្ចូលសំបុត្រថ្មី', lang)}
-            className="mobile-dock__add"
-          >
-            <Plus className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            aria-current={activeModule === 'intelligence' ? 'page' : undefined}
-            aria-label={bi('AI & Risk Hub', 'វិភាគ AI & ហានិភ័យ', lang)}
-            onClick={() => setActiveModule('intelligence')}
-            className="mobile-dock__btn"
-          >
-            <Sparkles className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            aria-current={activeModule === 'cashflow' ? 'page' : undefined}
-            aria-label={bi('Cashflow & Ledger', 'ហិរញ្ញវត្ថុ និងជំពាក់', lang)}
-            onClick={() => setActiveModule('cashflow')}
-            className="mobile-dock__btn"
-          >
-            <BarChart3 className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-        </nav>
       </div>
 
       {/* Quick Command Palette Modal (Cmd+K / Ctrl+K) */}

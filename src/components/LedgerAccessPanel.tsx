@@ -88,6 +88,7 @@ export function LedgerAccessPanel({
   const [loadingCounts, setLoadingCounts] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showCreateEntity, setShowCreateEntity] = useState(false);
 
   useEffect(() => {
     if (!authController) return;
@@ -172,11 +173,14 @@ export function LedgerAccessPanel({
       );
       await refreshCloudCounts(selectedEntityId);
       const msg = bi(
-        `Cloud sync complete: ${summary.ordersSynced} tickets uploaded (${summary.skippedOrders} already in cloud), ${summary.buyersSynced} customers, ${summary.resultsSynced} draw results.`,
-        `បញ្ជូនទៅ Cloud រួចរាល់៖ សំបុត្រថ្មី ${summary.ordersSynced} (មានស្រាប់ ${summary.skippedOrders}) · អតិថិជន ${summary.buyersSynced} · លទ្ធផល ${summary.resultsSynced}។`,
+        `Cloud sync complete: ${summary.ordersSynced} uploaded (${summary.skippedOrders} already in cloud${summary.failedOrders ? `, ${summary.failedOrders} skipped/error` : ''}), ${summary.buyersSynced} customers, ${summary.resultsSynced} results.`,
+        `បញ្ជូនទៅ Cloud រួចរាល់៖ សំបុត្រថ្មី ${summary.ordersSynced} (មានស្រាប់ ${summary.skippedOrders}${summary.failedOrders ? `, មិនអាចផ្ញើ ${summary.failedOrders}` : ''}) · អតិថិជន ${summary.buyersSynced} · លទ្ធផល ${summary.resultsSynced}។`,
         languageMode
       );
       setMessage(msg);
+      if (summary.failedOrders > 0 && summary.lastError) {
+        setError(summary.lastError);
+      }
       emitAppToast(bi('Synced all data to Cloud', 'បានបញ្ជូនទិន្នន័យទាំងអស់ទៅ Cloud', languageMode), 'success');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sync local data to cloud.');
@@ -353,52 +357,58 @@ export function LedgerAccessPanel({
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1fr)]">
-            <label className="grid gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-              {bi('Ledger entity', 'អង្គភាព Ledger', languageMode)}
-              <select
-                value={selectedEntityId}
-                onChange={(event) => setSelectedEntityId(event.target.value)}
-                disabled={loadingEntities || entities.length === 0}
-                className="min-h-[40px] rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
-              >
-                {entities.length === 0 ? (
-                  <option value="">{bi('No ledger entities yet', 'មិនទាន់មានអង្គភាព Ledger នៅឡើយទេ', languageMode)}</option>
-                ) : (
-                  entities.map((entity) => (
-                    <option key={entity.id} value={entity.id}>{entity.name} · {entity.memberRole}</option>
-                  ))
-                )}
-              </select>
-              <span className="km-label text-[11px] font-normal text-[#6b7280] dark:text-[#7D8590]">
-                {selectedEntityId
-                  ? bi('Selection is checked against your current RLS-visible membership list.', 'ការជ្រើសត្រូវបានផ្ទៀងផ្ទាត់ជាមួយបញ្ជីសមាជិកភាព RLS របស់អ្នក។', languageMode)
-                  : bi('Create an entity or ask its owner to invite you.', 'បង្កើតអង្គភាពថ្មី ឬសុំម្ចាស់អញ្ជើញអ្នក។', languageMode)}
-              </span>
-            </label>
-
-            <form onSubmit={handleCreateEntity} className="grid gap-1">
-              <label htmlFor="ledger-new-entity" className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
-                {bi('Create ledger entity', 'បង្កើតអង្គភាព Ledger', languageMode)}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <label className="grid flex-1 min-w-[200px] gap-1 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                {bi('Ledger entity', 'អង្គភាព Ledger', languageMode)}
+                <select
+                  value={selectedEntityId}
+                  onChange={(event) => setSelectedEntityId(event.target.value)}
+                  disabled={loadingEntities || entities.length === 0}
+                  className="min-h-[40px] rounded-[8px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm font-semibold text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
+                >
+                  {entities.length === 0 ? (
+                    <option value="">{bi('No ledger entities yet', 'មិនទាន់មានអង្គភាព Ledger នៅឡើយទេ', languageMode)}</option>
+                  ) : (
+                    entities.map((entity) => (
+                      <option key={entity.id} value={entity.id}>{entity.name} · {entity.memberRole}</option>
+                    ))
+                  )}
+                </select>
               </label>
-              <div className="flex gap-2">
-                <input
-                  id="ledger-new-entity"
-                  required
-                  maxLength={160}
-                  value={entityName}
-                  onChange={(event) => setEntityName(event.target.value)}
-                  placeholder={bi('Business or organization name', 'ឈ្មោះអាជីវកម្ម ឬអង្គភាព', languageMode)}
-                  className="min-h-[40px] min-w-0 flex-1 rounded-[6px] border border-[#dce1e8] bg-[#fafbfc] px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#1E232D] dark:text-[#F3F4F6]"
-                />
-                <button type="submit" disabled={busy || entityName.trim().length === 0} className="apple-btn-primary km-label min-h-[40px] rounded-[6px] px-3 text-xs font-semibold disabled:opacity-50">
-                  {bi('Create', 'បង្កើត', languageMode)}
-                </button>
-              </div>
-              <span className="km-label text-[11px] text-[#6b7280] dark:text-[#7D8590]">
-                {bi('New entities use KHR as their functional currency.', 'អង្គភាពថ្មីប្រើប្រាស់ប្រាក់រៀល (KHR) ជារូបិយប័ណ្ណគោល។', languageMode)}
-              </span>
-            </form>
+
+              <button
+                type="button"
+                onClick={() => setShowCreateEntity((v) => !v)}
+                className="apple-btn-press km-label min-h-[40px] rounded-[8px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] hover:border-[#0265DC] hover:text-[#0265DC] whitespace-nowrap"
+              >
+                {showCreateEntity
+                  ? bi('Close', 'បិទ', languageMode)
+                  : bi('+ New Entity', '+ បង្កើតអង្គភាពថ្មី', languageMode)}
+              </button>
+            </div>
+
+            {(showCreateEntity || entities.length === 0) && (
+              <form onSubmit={handleCreateEntity} className="rounded-xl border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] p-3 grid gap-2">
+                <label htmlFor="ledger-new-entity" className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                  {bi('Create ledger entity', 'បង្កើតអង្គភាព Ledger ថ្មី', languageMode)}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="ledger-new-entity"
+                    required
+                    maxLength={160}
+                    value={entityName}
+                    onChange={(event) => setEntityName(event.target.value)}
+                    placeholder={bi('Business or organization name', 'ឈ្មោះអាជីវកម្ម ឬអង្គភាព', languageMode)}
+                    className="min-h-[40px] min-w-0 flex-1 rounded-[8px] border border-[#dce1e8] bg-white px-3 text-sm text-[#111827] dark:border-[#262B36] dark:bg-[#161920] dark:text-[#F3F4F6]"
+                  />
+                  <button type="submit" disabled={busy || entityName.trim().length === 0} className="apple-btn-primary km-label min-h-[40px] rounded-[8px] px-4 text-xs font-semibold disabled:opacity-50">
+                    {bi('Create', 'បង្កើត', languageMode)}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
           {selectedEntityId && (
             <section
