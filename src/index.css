@@ -226,10 +226,18 @@ html.dark .apple-btn-secondary-pill:hover:not(:disabled) {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Official lottery, A4 print, invoice & POS entry numerals: crisp Arial with configurable weight (400 / 500 / 600) */
+/* Official lottery, A4 print, invoice & POS entry numerals: crisp Arial with configurable weight */
 .lottery-digits {
   font-family: Arial, 'Helvetica Neue', 'Liberation Sans', sans-serif;
   font-weight: var(--lottery-digit-weight, 500);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+/* Strict Arial weight 500 tabular numerals for financial KPIs, charts & ledger columns */
+.numeric-arial-500 {
+  font-family: Arial, 'Helvetica Neue', 'Liberation Sans', sans-serif;
+  font-weight: 500 !important;
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
 }

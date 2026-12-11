@@ -12,6 +12,7 @@ import { DailyClosingPrintModal } from './DailyClosingPrintModal';
 import { CashflowCustomerLedger } from './cashflow/CashflowCustomerLedger';
 import { SettlementPaymentModal } from './cashflow/SettlementPaymentModal';
 import { MoneyFlowSankey } from './charts/MoneyFlowSankey';
+import { WeeklyRhythmChart } from './charts/WeeklyRhythmChart';
 import {
   ALL_POSTS,
   AppSettings,
@@ -257,39 +258,51 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       dateList = uniqueDates;
     }
 
-    const ordersByWindow = new Map<string, BatchOrder[]>();
-    for (const order of orders) {
-      const key = getWindowKey(order.date, order.session);
-      const bucket = ordersByWindow.get(key);
+    const ordersByDateSession = new Map<string, Map<SessionId, BatchOrder[]>>();
+    for (const order of safeOrders) {
+      if (!(order.session in SESSION_CONFIGS)) continue;
+      let bySess = ordersByDateSession.get(order.date);
+      if (!bySess) {
+        bySess = new Map();
+        ordersByDateSession.set(order.date, bySess);
+      }
+      const bucket = bySess.get(order.session);
       if (bucket) bucket.push(order);
-      else ordersByWindow.set(key, [order]);
+      else bySess.set(order.session, [order]);
     }
 
     return dateList.map((dISO) => {
-      const pmKey = getWindowKey(dISO, 'PM_1630');
-      const evKey = getWindowKey(dISO, 'EV_1830');
-      const pm = computeSessionMetrics(
-        dISO,
-        'PM_1630',
-        ordersByWindow.get(pmKey) ?? [],
-        windowResults[pmKey],
-        loRuleInput
-      );
-      const ev = computeSessionMetrics(
-        dISO,
-        'EV_1830',
-        ordersByWindow.get(evKey) ?? [],
-        windowResults[evKey],
-        loRuleInput
-      );
+      const bySess = ordersByDateSession.get(dISO);
+      let pmNet = 0;
+      let evAndOtherNet = 0;
+      let totalSettlement = 0;
+      if (bySess) {
+        for (const [sId, sessOrders] of bySess.entries()) {
+          try {
+            const m = computeSessionMetrics(
+              dISO,
+              sId,
+              sessOrders,
+              windowResults[getWindowKey(dISO, sId)],
+              loRuleInput
+            );
+            if (sId === 'PM_1630') pmNet += m.netCollectedKHR;
+            else evAndOtherNet += m.netCollectedKHR;
+            totalSettlement += m.totalSettlementKHR;
+          } catch {
+            // isolate any malformed window
+          }
+        }
+      }
+      const totalNet = pmNet + evAndOtherNet;
       return {
         date: dISO,
         shortDate: dISO.slice(5),
-        pmNet: pm.netCollectedKHR,
-        evNet: ev.netCollectedKHR,
-        totalNet: pm.netCollectedKHR + ev.netCollectedKHR,
-        totalSettlement: pm.totalSettlementKHR + ev.totalSettlementKHR,
-        netProfit: pm.netProfitKHR + ev.netProfitKHR,
+        pmNet,
+        evNet: evAndOtherNet,
+        totalNet,
+        totalSettlement,
+        netProfit: totalNet - totalSettlement,
       };
     });
   }, [dateRange, selectedDate, orders, windowResults, loRuleInput]);
@@ -845,12 +858,12 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Date Range Selector: 7D | 30D | MTD | YTD | ALL */}
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
+              {/* Date Range Selector: Horizontally Scrollable on Mobile, 40px+ Touch Targets */}
               <div
                 role="group"
                 aria-label={bi('Analytics date range', 'ជ្រើសរើសរយៈពេលវិភាគ', lang)}
-                className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1"
+                className="no-scrollbar inline-flex max-w-full overflow-x-auto items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1"
               >
                 {(
                   [
@@ -871,7 +884,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                       setDateRange(preset.id);
                       setHoveredIdx(null);
                     }}
-                    className={`apple-btn-press min-h-[28px] rounded-lg px-2.5 font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    className={`apple-btn-press numeric-arial-500 min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 text-[11.5px] transition-colors whitespace-nowrap ${
                       dateRange === preset.id
                         ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
                         : 'text-slate-600 dark:text-[var(--text-secondary)] hover:text-slate-900'
@@ -1010,6 +1023,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             );
           })()}
 
+          <div className="min-h-[372px]">
           {chartViewMode === 'CHART' ? (
             <div className="mt-3 space-y-2.5">
               {/* Interactive Cursor Inspection Bar */}
@@ -1082,8 +1096,17 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   >
                     <svg
                       viewBox={`0 0 ${chartW} ${dualChartH}`}
-                      className="h-[296px] w-full min-w-[540px]"
+                      className="h-[296px] w-full min-w-[540px] touch-pan-y"
                       onMouseLeave={() => setHoveredIdx(null)}
+                      onPointerMove={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        if (rect.width <= 0 || historySeries.length === 0) return;
+                        const relX = ((e.clientX - rect.left) / rect.width) * chartW;
+                        const idx = Math.floor((relX - padL) / step);
+                        if (idx >= 0 && idx < historySeries.length) {
+                          setHoveredIdx(idx);
+                        }
+                      }}
                     >
                       {/* TOP PANE: Horizontal Gridlines */}
                       {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
@@ -1326,7 +1349,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#60A5FA]" />
-                        {bi('6:30 Sales', 'លក់ 6:30', lang)}
+                        {bi('6:30 & Other', 'លក់ 6:30 & ផ្សេងៗ', lang)}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#F59E0B]" />
@@ -1344,6 +1367,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
                   </div>
                 );
               })()}
+              <WeeklyRhythmChart series={historySeries} languageMode={lang} />
             </div>
           ) : (
             /* Raw Period Data Table View */
@@ -1389,6 +1413,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
               </table>
             </div>
           )}
+          </div>
         </section>
 
         {/* Right Col (4 Cols): Aging Receivables + Needs Attention + Channel Breakdown */}
