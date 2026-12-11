@@ -1,6 +1,6 @@
 import React from 'react';
 import { Camera, Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { copyResultSlipScreenshot } from '../../utils/resultScreenshot';
+import { copyPngBlobForTelegram } from '../../utils/resultScreenshot';
 import { emitAppToast } from '../ToastHost';
 import {
   BatchTierKey,
@@ -22,7 +22,11 @@ import {
 } from '../../types/pos';
 import { bi, formatDdMmYyyy, formatTimeShort } from '../../utils/formatters';
 import { EV_SEQUENCE_SLOTS, getPostDerivationHint } from '../../utils/settlementEngine';
-import { isTouchMobileOrTablet, shareOrDownloadA4Pdf } from '../../utils/a4PdfGenerator';
+import {
+  isTouchMobileOrTablet,
+  renderSingleSlipPngBlob,
+  shareOrDownloadA4Pdf,
+} from '../../utils/a4PdfGenerator';
 import { PrintPortal } from '../PrintPortal';
 
 export interface LiveProgressMeta {
@@ -774,15 +778,21 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             type="button"
             onClick={async () => {
               try {
-                const outcome = await copyResultSlipScreenshot({
+                const blob = await renderSingleSlipPngBlob({
                   selectedDate,
                   selectedSession,
-                  sessionPosts,
                   effectivePosts,
+                  regionsForm,
+                  resolvedMainRegionId,
+                  slipBottomPosts,
                 });
+                const outcome = await copyPngBlobForTelegram(
+                  blob,
+                  `result-slip-${selectedDate}-${selectedSession}.png`
+                );
                 emitAppToast(
                   outcome === 'copied'
-                    ? bi('Result slip screenshot copied! Paste into Telegram.', 'បានចម្លងរូបភាពក្រដាសលទ្ធផល! អាច Paste ចូល Telegram បានភ្លាម។', lang)
+                    ? bi('Result slip copied! Paste into Telegram.', 'បានចម្លងរូបភាពក្រដាសលទ្ធផល (4/A4)! អាច Paste ចូល Telegram បានភ្លាម។', lang)
                     : outcome === 'shared'
                       ? bi('Shared result slip image.', 'បានចែករំលែករូបភាពក្រដាសលទ្ធផល។', lang)
                       : bi('Downloaded result slip PNG.', 'បានទាញយករូបភាព PNG ក្រដាសលទ្ធផល។', lang),

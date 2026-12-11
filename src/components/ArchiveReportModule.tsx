@@ -349,21 +349,6 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
     setHardCopyTarget({ date, session, orders: sessionList });
   };
 
-  const openCurrentScopedHardCopyA4 = () => {
-    if (scopedOrders.length === 0) return;
-    const targetSession =
-      sessionFilter !== 'ALL'
-        ? sessionFilter
-        : selectedSession ?? scopedOrders[0].session;
-    const targetDate =
-      dateBounds.from === dateBounds.to ? dateBounds.from : scopedOrders[0].date;
-    setHardCopyTarget({
-      date: targetDate,
-      session: targetSession,
-      orders: scopedOrders,
-    });
-  };
-
   const rangeLabelMap: Record<RangePreset, { en: string; km: string }> = {
     '1D': { en: '1D', km: 'ថ្ងៃនេះ' },
     '7D': { en: '7D', km: '7D' },
@@ -660,17 +645,6 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 </div>
               </>
             )}
-
-            <button
-              type="button"
-              disabled={scopedOrders.length === 0}
-              onClick={openCurrentScopedHardCopyA4}
-              title={bi('Print All Tickets A4 (Hard Copy)', 'ព្រីនបញ្ជីសំបុត្រសរុប A4 (Hard Copy)', lang)}
-              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
-            >
-              <Printer className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
-              <span>{bi('Print Tickets A4', 'ព្រីនសំបុត្រ A4', lang)}</span>
-            </button>
           </div>
         </div>
 

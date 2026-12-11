@@ -1071,6 +1071,8 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           isLiveWatching={isLiveWatching}
           liveReelSpeed={settings.liveReelSpeed ?? 'normal'}
           onPrintSlip4Up={handlePrintSlip3Up}
+          effectivePosts={effectivePosts}
+          sessionPosts={sessionPosts}
           topStatusBar={mergedStatusActionContent}
         />
       </div>

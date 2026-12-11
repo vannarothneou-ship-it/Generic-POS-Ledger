@@ -1,6 +1,6 @@
 import React from 'react';
 import { Camera, CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
-import { copyResultSlipScreenshot } from '../../utils/resultScreenshot';
+import { copyPngBlobForTelegram } from '../../utils/resultScreenshot';
 import { emitAppToast } from '../ToastHost';
 import {
   ABCD_POSTS,
@@ -12,7 +12,11 @@ import {
 } from '../../types/pos';
 import { bi, formatDdMmYyyy } from '../../utils/formatters';
 import { triggerPrint } from '../../utils/printEngine';
-import { isTouchMobileOrTablet, shareOrDownloadA4Pdf } from '../../utils/a4PdfGenerator';
+import {
+  isTouchMobileOrTablet,
+  renderSingleSlipPngBlob,
+  shareOrDownloadA4Pdf,
+} from '../../utils/a4PdfGenerator';
 import { PrintPortal } from '../PrintPortal';
 
 interface KhmerLotteryBoardProps {
@@ -163,12 +167,18 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
             type="button"
             onClick={async () => {
               try {
-                const outcome = await copyResultSlipScreenshot({
+                const blob = await renderSingleSlipPngBlob({
                   selectedDate,
                   selectedSession,
-                  sessionPosts: [...ABCD_POSTS],
                   effectivePosts: derivedPosts,
+                  regionsForm: {},
+                  resolvedMainRegionId: 'S1',
+                  slipBottomPosts: [...ABCD_POSTS],
                 });
+                const outcome = await copyPngBlobForTelegram(
+                  blob,
+                  `khmer-result-${selectedDate}-${selectedSession}.png`
+                );
                 emitAppToast(
                   outcome === 'copied'
                     ? bi('Khmer result image copied! Paste into Telegram.', 'បានចម្លងរូបភាពលទ្ធផលខ្មែរ! អាច Paste ចូល Telegram បានភ្លាម។', lang)

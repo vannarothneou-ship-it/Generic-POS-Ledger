@@ -149,29 +149,14 @@ function drawCell(
   ctx.strokeRect(x, y, w, h);
 }
 
-/**
- * Renders a razor-sharp 200-DPI A4 Landscape 4-Up Result Sheet onto an HTML5 Canvas
- * and wraps it into a native A4 Landscape PDF (`297mm × 210mm`) so iPhone, iPad,
- * Android, and Desktop always produce identical desktop-grade landscape A4 output.
- */
-export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
-  const W = 2338; // 297mm @ 200 DPI
-  const H = 1654; // 210mm @ 200 DPI
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context unavailable');
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, W, H);
-
-  const marginX = 44;
-  const marginY = 40;
-  const gap = 22;
-  const colW = (W - marginX * 2 - gap * 3) / 4;
-  const colH = H - marginY * 2;
-
+function drawSingleSlipColumn(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  colW: number,
+  colH: number,
+  opts: A4SlipPdfOptions
+) {
   const shortDate = formatShortDate(opts.selectedDate);
   const timeCompact = SESSION_CONFIGS[opts.selectedSession].windowTimeLabel.replace(/\s+/g, '');
   const headerText = `${shortDate}  ${timeCompact}`;
@@ -180,11 +165,7 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
   const is12Lo = isSession12Lo(opts.selectedSession);
   const mainTiers = opts.regionsForm[opts.resolvedMainRegionId]?.tiers;
 
-  for (let copy = 0; copy < 4; copy++) {
-    const x0 = marginX + copy * (colW + gap);
-    const y0 = marginY;
-
-    if (isKhmer) {
+  if (isKhmer) {
       const headerH = 148;
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
       drawCenteredText(
@@ -400,10 +381,67 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
       }
     }
 
-    // Outer thick column border
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x0, y0, colW, colH);
+  // Outer thick column border
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x0, y0, colW, colH);
+}
+
+/**
+ * Renders a single high-DPI vertical result slip PNG using the exact same layout as 4/A4,
+ * ready to copy/paste directly into Telegram or any chat app.
+ */
+export function renderSingleSlipPngBlob(opts: A4SlipPdfOptions): Promise<Blob> {
+  const colW = 546;
+  const colH = 1574;
+  const padX = 32;
+  const padY = 32;
+  const W = colW + padX * 2;
+  const H = colH + padY * 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.reject(new Error('Canvas 2D context unavailable'));
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  drawSingleSlipColumn(ctx, padX, padY, colW, colH, opts);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('Failed to encode result slip PNG'));
+    }, 'image/png');
+  });
+}
+
+/**
+ * Renders a razor-sharp 200-DPI A4 Landscape 4-Up Result Sheet onto an HTML5 Canvas
+ * and wraps it into a native A4 Landscape PDF (`297mm × 210mm`) so iPhone, iPad,
+ * Android, and Desktop always produce identical desktop-grade landscape A4 output.
+ */
+export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
+  const W = 2338; // 297mm @ 200 DPI
+  const H = 1654; // 210mm @ 200 DPI
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  const marginX = 44;
+  const marginY = 40;
+  const gap = 22;
+  const colW = (W - marginX * 2 - gap * 3) / 4;
+  const colH = H - marginY * 2;
+
+  for (let copy = 0; copy < 4; copy++) {
+    const x0 = marginX + copy * (colW + gap);
+    drawSingleSlipColumn(ctx, x0, marginY, colW, colH, opts);
   }
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
