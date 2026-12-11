@@ -144,6 +144,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   const formattedCustomer = order.buyerName.split('·')[0]?.trim() || order.buyerName;
+  const formattedDateDMY = (() => {
+    const m = order.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : order.date;
+  })();
+  const isWalkInCustomer = /^walk-?in/i.test(formattedCustomer);
+  const dateTimeLine = `${formattedDateDMY} · ${formatTimeShort(order.createdAt, languageMode)}`;
+  const headerSubline = isWalkInCustomer ? dateTimeLine : `${formattedCustomer} · ${dateTimeLine}`;
   const invoiceAgeHours = computeInvoiceAgeHours(order);
   const isExpiredUnclaimed =
     order.status === 'ACTIVE' &&
@@ -193,9 +200,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-[var(--text-muted)] km-label">
-                {formattedCustomer} · {formatDateFriendly(order.date, languageMode)},{' '}
-                {formatTimeShort(order.createdAt, languageMode)}
+              <p className="mt-0.5 apple-display lottery-digits text-base font-semibold tracking-tight text-[var(--text-primary)] km-label">
+                {headerSubline}
               </p>
               {order.rolloverFromOrderId && (
                 <p className="mt-1 km-label text-xs font-medium text-[var(--status-success-fg)]">
@@ -456,9 +462,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               {order.version > 1 ? ` · v${order.version}` : ''}
               {order.status === 'VOIDED' ? ' [VOIDED]' : ''}
             </div>
-            <div className="km-label text-xs text-slate-700">
-              {formattedCustomer} · {formatDateFriendly(order.date, languageMode)},{' '}
-              {formatTimeShort(order.createdAt, languageMode)}
+            <div className="lottery-digits text-sm font-bold text-black">
+              {headerSubline}
             </div>
           </header>
 
