@@ -23,6 +23,7 @@ const LIVE_WINDOWS: Partial<Record<SessionId, { start: number; end: number }>> =
   VN_1230: { start: 12 * 60 + 15, end: 12 * 60 + 50 },
   VN_1314: { start: 13 * 60 + 15, end: 13 * 60 + 50 },
   VN_1430: { start: 14 * 60 + 15, end: 14 * 60 + 50 },
+  VN_1530: { start: 15 * 60 + 15, end: 15 * 60 + 50 },
   VN_1730: { start: 17 * 60 + 15, end: 17 * 60 + 50 },
   VN_1915: { start: 19 * 60 + 15, end: 19 * 60 + 50 },
   VN_2030: { start: 20 * 60 + 15, end: 20 * 60 + 50 },

@@ -21,6 +21,7 @@ export type VnSessionId =
   | 'VN_1230'
   | 'VN_1314'
   | 'VN_1430'
+  | 'VN_1530'
   | 'VN_1730'
   | 'VN_1915'
   | 'VN_2030';
@@ -43,6 +44,7 @@ export const VN_EXTRA_SESSIONS: VnSessionId[] = [
   'VN_1230',
   'VN_1314',
   'VN_1430',
+  'VN_1530',
   'VN_1730',
   'VN_1915',
   'VN_2030',
@@ -54,6 +56,7 @@ export const VN_ALL_SESSIONS: VnSessionId[] = [
   'VN_1230',
   'VN_1314',
   'VN_1430',
+  'VN_1530',
   'PM_1630',
   'VN_1730',
   'EV_1830',
@@ -90,9 +93,14 @@ export function isDaytimeVnSession(session: SessionId): boolean {
   return !isKhmerSession(session) && !isEveningTemplateSession(session);
 }
 
-/** Sessions that publish full K, P, O, Z posts (9:30 AM, 12:30 PM, 5:30 PM). */
+/** Sessions that publish full K, P, O, Z posts (9:30 AM, 12:30 PM, 3:30 PM, 5:30 PM). */
 export function sessionHasPozPosts(session: SessionId): boolean {
-  return session === 'VN_0930' || session === 'VN_1230' || session === 'VN_1730';
+  return (
+    session === 'VN_0930' ||
+    session === 'VN_1230' ||
+    session === 'VN_1530' ||
+    session === 'VN_1730'
+  );
 }
 
 /** Sessions that publish A–N + K only (NO P, O, Z): 10:30 AM, 11:30 AM, 1:15 PM, 2:30 PM. */
@@ -250,6 +258,18 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     sourceName: 'Thinhnam · 2:30 PM',
     enName: 'Thinhnam 2:30 PM',
     kmName: 'Thinhnam ២:៣០ រសៀល',
+  },
+  VN_1530: {
+    id: 'VN_1530',
+    gameMode: 'VN',
+    codePrefix: 'T15',
+    windowTimeLabel: '3:30 PM',
+    cutoffTimeLabel: '3:20 PM',
+    cutoffHour: 15,
+    cutoffMinute: 20,
+    sourceName: 'Thinhnam · 3:30 PM',
+    enName: 'Thinhnam 3:30 PM',
+    kmName: 'Thinhnam ៣:៣០ រសៀល',
   },
   VN_1730: {
     id: 'VN_1730',
