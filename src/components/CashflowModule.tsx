@@ -104,16 +104,45 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
+  const safeOrders = useMemo(() => {
+    return orders
+      .filter((o) => o && typeof o.id === 'string' && Array.isArray(o.lines))
+      .map((o) => {
+        const gross = Math.max(0, Math.round(Number(o.grossTotalKHR) || 0));
+        const disc = Math.min(gross, Math.max(0, Math.round(Number(o.discountAmountKHR) || 0)));
+        const net = Math.max(0, gross - disc);
+        const paid =
+          o.paymentMode === 'CASH'
+            ? net
+            : Math.min(net, Math.max(0, Math.round(Number(o.paidAmountKHR) || 0)));
+        if (
+          gross === o.grossTotalKHR &&
+          disc === o.discountAmountKHR &&
+          net === o.netTotalKHR &&
+          paid === o.paidAmountKHR
+        ) {
+          return o;
+        }
+        return {
+          ...o,
+          grossTotalKHR: gross,
+          discountAmountKHR: disc,
+          netTotalKHR: net,
+          paidAmountKHR: paid,
+        };
+      });
+  }, [orders]);
+
   const { pmMetrics, evMetrics, activeMetrics } = useMemo(
     () =>
       selectCashflowSummary(
-        orders,
+        safeOrders,
         windowResults,
         selectedDate,
         scope,
         loRuleInput
       ),
-    [orders, windowResults, selectedDate, scope, loRuleInput]
+    [safeOrders, windowResults, selectedDate, scope, loRuleInput]
   );
 
   // Build period dates dynamically for 7D | 30D | MTD | YTD | ALL
@@ -315,17 +344,19 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
     [orders, selectedDate, scope]
   );
 
-  const buyerSummaries = useMemo(
-    () =>
-      computeCustomerLedgerSummaries(
+  const buyerSummaries = useMemo(() => {
+    try {
+      return computeCustomerLedgerSummaries(
         buyers,
-        orders,
+        safeOrders,
         windowResults,
         payments,
         loRuleInput
-      ),
-    [buyers, orders, windowResults, payments, loRuleInput]
-  );
+      );
+    } catch {
+      return [];
+    }
+  }, [buyers, safeOrders, windowResults, payments, loRuleInput]);
 
   const visibleBuyerSummaries = useMemo(() => {
     if (buyerFilter === 'OPEN_BALANCE') {

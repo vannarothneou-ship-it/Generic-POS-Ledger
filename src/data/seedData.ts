@@ -1187,15 +1187,20 @@ export function createSeedDataset(): {
   }
 
   const extraBuyers = [
+    byId.b_walkin,
+    byId.b_walkin,
+    byId.b_walkin,
     byId.b_sokha,
+    byId.b_walkin,
     byId.b_dara,
+    byId.b_walkin,
     byId.b_vanna,
     byId.b_bopha,
+    byId.b_walkin,
     byId.b_chanthy,
     byId.b_kosal,
     byId.b_visal,
     byId.b_mony,
-    byId.b_walkin,
   ];
 
   // Real verified reference overrides from official draws
@@ -1214,11 +1219,11 @@ export function createSeedDataset(): {
     const daysDelta = Math.abs(
       Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000)
     );
-    // Keep total localStorage well under iOS Safari's 5MB UTF-16 limit (~1.2MB JSON)
+    // Keep total localStorage well under iOS Safari's 5MB UTF-16 limit (~1.5MB JSON)
     const shouldSeedExtraResults = !isTodayDate && (daysDelta <= 3 || dateIdx % 4 === 0);
-    const shouldSeedExtraOrders = isTodayDate || isYesterdayDate || dateIdx % 7 === 0;
+    const shouldSeedExtraOrders = isTodayDate || isYesterdayDate || dateIdx % 10 === 0;
     if (!shouldSeedExtraResults && !shouldSeedExtraOrders) return;
-    const ordersPerSession = 1;
+    const ordersPerSession = isTodayDate ? 4 : isYesterdayDate ? 3 : 1;
 
     // 1. Extra VN Sessions (9:30, 10:30, 11:30, 12:30, 1:15, 2:30, 5:30, 7:15, 8:30)
     VN_EXTRA_SESSIONS.forEach((sess, sIdx) => {
@@ -1301,11 +1306,16 @@ export function createSeedDataset(): {
       if (shouldSeedExtraOrders) {
         for (let oi = 0; oi < ordersPerSession; oi++) {
           const buyer = extraBuyers[(dateIdx + sIdx * 2 + oi) % extraBuyers.length];
-          const stake2d = (1 + ((dateIdx + sIdx + oi) % 4)) * 2000;
-          const stake3d = (1 + ((dateIdx + oi) % 3)) * 500;
+          const stake2d = (1 + ((dateIdx + sIdx + oi) % 4)) * 1000;
+          const stake3d = (1 + ((dateIdx + oi) % 2)) * 500;
           const n1 = oi === 0 && (dateIdx + sIdx) % 3 === 0 ? pA2 : pickDigits(`${baseKey}|O${oi}|N1`, 2);
+          const seqStart = ((dateIdx + sIdx * 3 + oi * 2) % 9) * 10;
+          const seqEnd = seqStart + 9;
+          const seqRange = `${String(seqStart).padStart(2, '0')}~${String(seqEnd).padStart(2, '0')}`;
           const n2 = pickDigits(`${baseKey}|O${oi}|N2`, 2);
           const n3 = pickDigits(`${baseKey}|O${oi}|N3`, 3);
+          const n4 = pickDigits(`${baseKey}|O${oi}|N4`, 3);
+          const n5 = pickDigits(`${baseKey}|O${oi}|N5`, 2);
           const secondPosts: PostId[] = isEvStyle
             ? ABCD_POSTS
             : ['A', 'B', 'C', 'D', 'F', 'I', 'N'];
@@ -1320,12 +1330,14 @@ export function createSeedDataset(): {
               date: dateISO,
               session: sess,
               buyer,
-              paymentMode: (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
+              paymentMode: buyer.id === 'b_walkin' ? 'CASH' : (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
               createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
               entries: [
-                { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
-                { raw: `${n2} ${stake2d}`, posts: secondPosts },
-                { raw: `${n3}x ${stake3d}`, posts: thirdPosts },
+                { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                { raw: `${n1}x-${stake2d}`, posts: secondPosts },
+                { raw: `${n3}x-${stake3d}`, posts: thirdPosts },
+                { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
+                { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
               ],
             })
           );
@@ -1382,9 +1394,14 @@ export function createSeedDataset(): {
           const buyer = extraBuyers[(dateIdx + kIdx + oi) % extraBuyers.length];
           const stake2d = (1 + ((dateIdx + kIdx + oi) % 4)) * 1000;
           const stake3d = (1 + ((dateIdx + oi) % 2)) * 500;
+          const seqStart = ((dateIdx + kIdx * 2 + oi * 3) % 9) * 10;
+          const seqEnd = seqStart + 9;
+          const seqRange = `${String(seqStart).padStart(2, '0')}~${String(seqEnd).padStart(2, '0')}`;
           const n1 = oi === 0 && (dateIdx + kIdx) % 3 === 0 ? khA.twoDigit : pickDigits(`${baseKey}|T${oi}|N1`, 2);
           const n2 = pickDigits(`${baseKey}|T${oi}|N2`, 2);
           const n3 = pickDigits(`${baseKey}|T${oi}|N3`, 3);
+          const n4 = pickDigits(`${baseKey}|T${oi}|N4`, 3);
+          const n5 = pickDigits(`${baseKey}|T${oi}|N5`, 2);
           const shortCode = sess.replace('KH_NEW_', 'KH');
           orders.push(
             buildOrder({
@@ -1392,12 +1409,14 @@ export function createSeedDataset(): {
               date: dateISO,
               session: sess,
               buyer,
-              paymentMode: (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
+              paymentMode: buyer.id === 'b_walkin' ? 'CASH' : (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
               createdAtOffsetMin: 18 + kIdx * 6 + oi * 5,
               entries: [
-                { raw: `${n1}x ${stake2d}`, posts: ABCD_POSTS },
-                { raw: `${n2} ${stake2d}`, posts: ['A', 'B'] },
-                { raw: `${n3}x ${stake3d}`, posts: ['C', 'D'] },
+                { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                { raw: `${n1}x-${stake2d}`, posts: ABCD_POSTS },
+                { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
+                { raw: `${n3}x-${stake3d}`, posts: ['C', 'D'] },
+                { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
               ],
             })
           );

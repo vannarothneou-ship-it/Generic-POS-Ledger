@@ -19,13 +19,14 @@ import {
 import { supabaseBrowserRuntime } from '../services/supabaseBrowser';
 import { SupabasePosRepository } from '../services/supabaseRepository';
 import { SyncQueueController, type SyncQueueSnapshot } from '../services/syncQueue';
-import type {
-  AppSettings,
-  BatchOrder,
-  BuyerProfile,
-  OrderSettlement,
-  SessionId,
-  WindowReferenceRecord,
+import {
+  getSessionGameMode,
+  type AppSettings,
+  type BatchOrder,
+  type BuyerProfile,
+  type OrderSettlement,
+  type SessionId,
+  type WindowReferenceRecord,
 } from '../types/pos';
 import { getCutoffStatus, getDisplayScalePx, getTodayISO } from '../utils/formatters';
 import { getCurrentOrNextSession } from '../utils/drawSchedule';
@@ -54,9 +55,25 @@ export function useLedgerWorkspace() {
   const appStateRef = useRef<AppStateSnapshot>(initialLoad.snapshot);
   const [loadError, setLoadError] = useState<Error | null>(initialLoad.error);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
-  const [selectedSession, setSelectedSession] = useState<SessionId>(() =>
-    getCurrentOrNextSession('VN')
-  );
+  const [selectedSession, setSelectedSessionRaw] = useState<SessionId>(() => {
+    try {
+      const savedMode =
+        typeof window !== 'undefined' ? window.localStorage.getItem('pos_game_mode_v1') : null;
+      return getCurrentOrNextSession(savedMode === 'KH' ? 'KH' : 'VN');
+    } catch {
+      return getCurrentOrNextSession('VN');
+    }
+  });
+  const setSelectedSession = useCallback((next: SessionId) => {
+    setSelectedSessionRaw(next);
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('pos_game_mode_v1', getSessionGameMode(next));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [invoiceOrder, setInvoiceOrder] = useState<BatchOrder | null>(null);
   const [prefillDraft, setPrefillDraft] = useState<PosDraftPrefill | null>(null);
 

@@ -999,7 +999,11 @@ html.dark .tab-bar__fab {
   box-shadow: 0 6px 16px rgba(212, 177, 112, 0.3);
 }
 .app-main-pad {
-  padding-bottom: calc(5.75rem + var(--safe-bottom));
+  padding-bottom: calc(1.5rem + var(--safe-bottom));
+}
+.pos-compact-btn {
+  min-height: 0 !important;
+  min-width: 0 !important;
 }
 @media (min-width: 768px) {
   .tab-bar {

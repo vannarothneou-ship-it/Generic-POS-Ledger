@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { SESSION_CONFIGS } from '../types/pos';
 import type { AppStateSnapshot } from './repository';
 import { SupabasePosRepository } from './supabaseRepository';
 
@@ -53,11 +54,15 @@ export interface BulkCloudSyncSummary {
   ordersSynced: number;
   paymentsSynced: number;
   skippedOrders: number;
+  failedOrders: number;
+  lastError?: string;
 }
 
 /**
  * Uploads the local workspace snapshot (buyers, draw results, active/voided orders,
  * and credit collections) to the selected Supabase entity idempotently.
+ * Uses paginated existing-ID lookup and per-item fault isolation so one bad/legacy
+ * record never aborts the entire sync.
  */
 export async function pushLocalWorkspaceToCloud(
   client: SupabaseClient,
@@ -66,54 +71,74 @@ export async function pushLocalWorkspaceToCloud(
   onProgress?: (progress: BulkCloudSyncProgress) => void
 ): Promise<BulkCloudSyncSummary> {
   const repo = new SupabasePosRepository(client);
-  const windowResultList = Object.values(snapshot.windowResults);
+  const windowResultList = Object.values(snapshot.windowResults).filter(
+    (r) => r && r.session in SESSION_CONFIGS
+  );
+  const validOrders = snapshot.orders.filter((o) => o && o.session in SESSION_CONFIGS);
   const total =
-    snapshot.buyers.length + windowResultList.length + snapshot.orders.length;
+    snapshot.buyers.length + windowResultList.length + validOrders.length;
   let completed = 0;
+  let lastError: string | undefined;
 
   // 1. Upsert all buyers in parallel chunks so foreign keys exist for orders
   const BUYER_BATCH = 10;
+  let buyersSynced = 0;
   for (let i = 0; i < snapshot.buyers.length; i += BUYER_BATCH) {
     const chunk = snapshot.buyers.slice(i, i + BUYER_BATCH);
-    await Promise.all(chunk.map((b) => repo.upsertBuyer(entityId, b)));
+    const settled = await Promise.allSettled(chunk.map((b) => repo.upsertBuyer(entityId, b)));
+    for (const s of settled) {
+      if (s.status === 'fulfilled') buyersSynced += 1;
+      else lastError = s.reason instanceof Error ? s.reason.message : String(s.reason);
+    }
     completed += chunk.length;
     onProgress?.({ phase: 'buyers', completed, total });
   }
 
   // 2. Upsert all window results in parallel chunks
-  const RESULT_BATCH = 8;
+  const RESULT_BATCH = 10;
+  let resultsSynced = 0;
   for (let i = 0; i < windowResultList.length; i += RESULT_BATCH) {
     const chunk = windowResultList.slice(i, i + RESULT_BATCH);
-    await Promise.all(chunk.map((r) => repo.upsertWindowResult(entityId, r)));
+    const settled = await Promise.allSettled(chunk.map((r) => repo.upsertWindowResult(entityId, r)));
+    for (const s of settled) {
+      if (s.status === 'fulfilled') resultsSynced += 1;
+      else lastError = s.reason instanceof Error ? s.reason.message : String(s.reason);
+    }
     completed += chunk.length;
     onProgress?.({ phase: 'results', completed, total });
   }
 
-  // 3. Save all orders via idempotent pos_save_order RPC (skipping already-present IDs)
-  const existingOrdersRes = await client
-    .from('batch_orders')
-    .select('id, status, settlement_cleared')
-    .eq('entity_id', entityId);
+  // 3. Paginate existing remote order IDs (Supabase returns max 1,000 rows per request)
   const existingMap = new Map<string, { status: string; settlementCleared: boolean }>();
-  for (const row of (existingOrdersRes.data ?? []) as Array<Record<string, unknown>>) {
-    existingMap.set(String(row.id), {
-      status: String(row.status ?? 'ACTIVE'),
-      settlementCleared: Boolean(row.settlement_cleared),
-    });
+  const PAGE_SIZE = 1000;
+  for (let offset = 0; offset < 10000; offset += PAGE_SIZE) {
+    const pageRes = await client
+      .from('batch_orders')
+      .select('id, status, settlement_cleared')
+      .eq('entity_id', entityId)
+      .range(offset, offset + PAGE_SIZE - 1);
+    const rows = (pageRes.data ?? []) as Array<Record<string, unknown>>;
+    for (const row of rows) {
+      existingMap.set(String(row.id), {
+        status: String(row.status ?? 'ACTIVE'),
+        settlementCleared: Boolean(row.settlement_cleared),
+      });
+    }
+    if (rows.length < PAGE_SIZE) break;
   }
 
   let ordersSynced = 0;
   let skippedOrders = 0;
+  let failedOrders = 0;
   const ORDER_BATCH = 10;
-  for (let i = 0; i < snapshot.orders.length; i += ORDER_BATCH) {
-    const chunk = snapshot.orders.slice(i, i + ORDER_BATCH);
-    await Promise.all(
+  for (let i = 0; i < validOrders.length; i += ORDER_BATCH) {
+    const chunk = validOrders.slice(i, i + ORDER_BATCH);
+    const settled = await Promise.allSettled(
       chunk.map(async (order) => {
         const existing = existingMap.get(order.id);
         if (!existing) {
           if (order.lines.length === 0) {
-            skippedOrders += 1;
-            return;
+            return 'skipped' as const;
           }
           await repo.saveOrder({
             entityId,
@@ -142,7 +167,7 @@ export async function pushLocalWorkspaceToCloud(
               idempotencyKey: `sync_claim_${order.id}`,
             });
           }
-          ordersSynced += 1;
+          return 'synced' as const;
         } else {
           if (order.settlementCleared && !existing.settlementCleared && existing.status === 'ACTIVE') {
             await repo.markInvoiceClaimed({
@@ -152,23 +177,33 @@ export async function pushLocalWorkspaceToCloud(
               payoutKHR: 0,
               idempotencyKey: `sync_claim_${order.id}`,
             });
-            ordersSynced += 1;
-          } else {
-            skippedOrders += 1;
+            return 'synced' as const;
           }
+          return 'skipped' as const;
         }
       })
     );
+    for (const s of settled) {
+      if (s.status === 'fulfilled') {
+        if (s.value === 'synced') ordersSynced += 1;
+        else skippedOrders += 1;
+      } else {
+        failedOrders += 1;
+        lastError = s.reason instanceof Error ? s.reason.message : String(s.reason);
+      }
+    }
     completed += chunk.length;
     onProgress?.({ phase: 'orders', completed, total });
   }
 
   onProgress?.({ phase: 'done', completed: total, total });
   return {
-    buyersSynced: snapshot.buyers.length,
-    resultsSynced: windowResultList.length,
+    buyersSynced,
+    resultsSynced,
     ordersSynced,
     paymentsSynced: 0,
     skippedOrders,
+    failedOrders,
+    lastError,
   };
 }

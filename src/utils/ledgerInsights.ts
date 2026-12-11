@@ -120,13 +120,41 @@ export function computeRollingLedgerInsights(
     },
   ];
 
-  const customerSummaries = computeCustomerLedgerSummaries(
-    buyers,
-    orders,
-    windowResults,
-    payments,
-    loRuleInput
-  );
+  let customerSummaries: ReturnType<typeof computeCustomerLedgerSummaries> = [];
+  try {
+    customerSummaries = computeCustomerLedgerSummaries(
+      buyers,
+      orders,
+      windowResults,
+      payments,
+      loRuleInput
+    );
+  } catch {
+    // Isolate any malformed/legacy order so AI Intelligence never crashes
+    const sanitized = orders
+      .filter((o) => o && typeof o.id === 'string' && Array.isArray(o.lines))
+      .map((o) => {
+        const gross = Math.max(0, Math.round(Number(o.grossTotalKHR) || 0));
+        const disc = Math.min(gross, Math.max(0, Math.round(Number(o.discountAmountKHR) || 0)));
+        const net = Math.max(0, gross - disc);
+        const paid =
+          o.paymentMode === 'CASH'
+            ? net
+            : Math.min(net, Math.max(0, Math.round(Number(o.paidAmountKHR) || 0)));
+        return { ...o, grossTotalKHR: gross, discountAmountKHR: disc, netTotalKHR: net, paidAmountKHR: paid };
+      });
+    try {
+      customerSummaries = computeCustomerLedgerSummaries(
+        buyers,
+        sanitized,
+        windowResults,
+        payments,
+        loRuleInput
+      );
+    } catch {
+      customerSummaries = [];
+    }
+  }
 
   const unsettledPayablesKHR = customerSummaries.reduce(
     (sum, s) => addKHR(sum, s.unsettledCreditKHR),

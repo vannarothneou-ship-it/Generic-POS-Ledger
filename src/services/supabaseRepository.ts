@@ -1,12 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type {
-  BatchOrder,
-  BuyerProfile,
-  LedgerPayment,
-  OrderLine,
-  PaymentMode,
-  SessionId,
-  WindowReferenceRecord,
+import {
+  SESSION_CONFIGS,
+  type BatchOrder,
+  type BuyerProfile,
+  type LedgerPayment,
+  type OrderLine,
+  type PaymentMode,
+  type SessionId,
+  type WindowReferenceRecord,
 } from '../types/pos';
 
 export interface SaveOrderRpcParams {
@@ -180,7 +181,9 @@ export class SupabasePosRepository {
     if (error) {
       throw new Error(`Unable to fetch remote orders: ${error.message}`);
     }
-    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    return ((data ?? []) as Array<Record<string, unknown>>)
+      .filter((row) => String(row.session) in SESSION_CONFIGS)
+      .map((row) => {
       const rawLines = Array.isArray(row.batch_order_lines)
         ? (row.batch_order_lines as Array<Record<string, unknown>>)
         : [];
@@ -188,6 +191,16 @@ export class SupabasePosRepository {
       const rawRevisions = Array.isArray(row.order_revisions)
         ? (row.order_revisions as Array<Record<string, unknown>>)
         : [];
+      const paymentMode = String(row.payment_mode) === 'CREDIT' ? 'CREDIT' : 'CASH';
+      const grossTotalKHR = Math.max(0, Math.round(Number(row.gross_total_khr ?? 0)));
+      const discountAmountKHR = Math.min(
+        grossTotalKHR,
+        Math.max(0, Math.round(Number(row.discount_amount_khr ?? 0)))
+      );
+      const netTotalKHR = Math.max(0, grossTotalKHR - discountAmountKHR);
+      const rawPaid = Math.max(0, Math.round(Number(row.paid_amount_khr ?? 0)));
+      const paidAmountKHR =
+        paymentMode === 'CASH' ? netTotalKHR : Math.min(rawPaid, netTotalKHR);
       return {
         id: String(row.id),
         date: String(row.window_date),
@@ -197,12 +210,12 @@ export class SupabasePosRepository {
         discountPercent: Number(row.discount_percent ?? 0),
         rateFactorT2: Number(row.rate_factor_t2 ?? 80),
         rateFactorT3: Number(row.rate_factor_t3 ?? 700),
-        paymentMode: String(row.payment_mode) as PaymentMode,
+        paymentMode,
         totalExpandedEntries: Number(row.total_expanded_entries ?? 0),
-        grossTotalKHR: Number(row.gross_total_khr ?? 0),
-        discountAmountKHR: Number(row.discount_amount_khr ?? 0),
-        netTotalKHR: Number(row.net_total_khr ?? 0),
-        paidAmountKHR: Number(row.paid_amount_khr ?? 0),
+        grossTotalKHR,
+        discountAmountKHR,
+        netTotalKHR,
+        paidAmountKHR,
         status: String(row.status ?? 'ACTIVE') as BatchOrder['status'],
         version: Number(row.version ?? 1),
         voidReason: typeof row.void_reason === 'string' ? row.void_reason : undefined,
@@ -285,8 +298,10 @@ export class SupabasePosRepository {
     }
     const result: Record<string, WindowReferenceRecord> = {};
     for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const sessionStr = String(row.session);
+      if (!(sessionStr in SESSION_CONFIGS)) continue;
       const date = String(row.window_date);
-      const session = String(row.session) as SessionId;
+      const session = sessionStr as SessionId;
       const key = `${date}_${session}`;
       result[key] = {
         key,
