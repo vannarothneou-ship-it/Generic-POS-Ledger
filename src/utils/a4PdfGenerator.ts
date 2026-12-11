@@ -388,16 +388,12 @@ function drawSingleSlipColumn(
 }
 
 /**
- * Renders a single high-DPI vertical result slip PNG using the exact same layout as 4/A4,
- * ready to copy/paste directly into Telegram or any chat app.
+ * Renders the full 4-Up A4 Landscape (297mm × 210mm @ 200 DPI, 4 columns side-by-side)
+ * result sheet PNG ready to copy/paste into Telegram or print directly.
  */
 export function renderSingleSlipPngBlob(opts: A4SlipPdfOptions): Promise<Blob> {
-  const colW = 546;
-  const colH = 1574;
-  const padX = 32;
-  const padY = 32;
-  const W = colW + padX * 2;
-  const H = colH + padY * 2;
+  const W = 2338; // 297mm @ 200 DPI
+  const H = 1654; // 210mm @ 200 DPI
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -406,12 +402,22 @@ export function renderSingleSlipPngBlob(opts: A4SlipPdfOptions): Promise<Blob> {
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
-  drawSingleSlipColumn(ctx, padX, padY, colW, colH, opts);
+
+  const marginX = 44;
+  const marginY = 40;
+  const gap = 22;
+  const colW = (W - marginX * 2 - gap * 3) / 4;
+  const colH = H - marginY * 2;
+
+  for (let copy = 0; copy < 4; copy++) {
+    const x0 = marginX + copy * (colW + gap);
+    drawSingleSlipColumn(ctx, x0, marginY, colW, colH, opts);
+  }
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error('Failed to encode result slip PNG'));
+      else reject(new Error('Failed to encode 4-Up A4 result sheet PNG'));
     }, 'image/png');
   });
 }
