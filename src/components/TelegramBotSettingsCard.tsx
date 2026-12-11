@@ -115,7 +115,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="apple-display km-label text-base font-bold text-[var(--text-primary)]">
-                {bi('Telegram Auto-Post Bot (Option A)', 'Telegram Bot ផ្សាយលទ្ធផលស្វ័យប្រវត្តិ (Option A)', lang)}
+                {bi('Telegram Auto-Post Bot', 'Telegram Bot ផ្សាយលទ្ធផលស្វ័យប្រវត្តិ', lang)}
               </h3>
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
@@ -150,8 +150,8 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </button>
       </div>
 
-      {/* Channel ID + Auto-Post Switch */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Channel ID + Image Format (Option A vs Option B 4-Up A4) + Auto-Post Switch */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
             {bi('Target Telegram Channel', 'Channel Telegram គោលដៅ', lang)}
@@ -163,6 +163,38 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
             placeholder="@vnresult168"
             className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 font-mono-digits text-sm font-semibold text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
           />
+        </div>
+
+        <div>
+          <span className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+            {bi('Telegram Image Layout', 'ទម្រង់រូបភាពផ្សាយ Telegram', lang)}
+          </span>
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
+            <button
+              type="button"
+              aria-pressed={(config.image_layout ?? '4up') === '4up'}
+              onClick={() => setConfig((prev) => ({ ...prev, image_layout: '4up' }))}
+              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors ${
+                (config.image_layout ?? '4up') === '4up'
+                  ? 'bg-[#0265DC] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {bi('4-Up A4', '៤ តារាង A4', lang)}
+            </button>
+            <button
+              type="button"
+              aria-pressed={config.image_layout === 'single'}
+              onClick={() => setConfig((prev) => ({ ...prev, image_layout: 'single' }))}
+              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors ${
+                config.image_layout === 'single'
+                  ? 'bg-[#0265DC] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {bi('1-Table', '១ តារាងធំ', lang)}
+            </button>
+          </div>
         </div>
 
         <div className="flex items-end">

@@ -465,6 +465,38 @@ export function renderOptionASingleTablePngBase64(opts: A4SlipPdfOptions): Promi
 }
 
 /**
+ * Option B (4-Up A4 Landscape): Renders 4 identical Arial result tables side-by-side
+ * on a full 200-DPI A4 Landscape sheet as a base64 PNG for Telegram Bot `sendPhoto`.
+ */
+export function renderOptionB4UpPngBase64(opts: A4SlipPdfOptions): Promise<string> {
+  const W = 2338;
+  const H = 1654;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.reject(new Error('Canvas 2D context unavailable'));
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  const marginX = 44;
+  const marginY = 40;
+  const gap = 22;
+  const colW = (W - marginX * 2 - gap * 3) / 4;
+  const colH = H - marginY * 2;
+
+  for (let copy = 0; copy < 4; copy++) {
+    const x0 = marginX + copy * (colW + gap);
+    drawSingleSlipColumn(ctx, x0, marginY, colW, colH, opts);
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return Promise.resolve(commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl);
+}
+
+/**
  * Renders a razor-sharp 200-DPI A4 Landscape 4-Up Result Sheet onto an HTML5 Canvas
  * and wraps it into a native A4 Landscape PDF (`297mm × 210mm`) so iPhone, iPad,
  * Android, and Desktop always produce identical desktop-grade landscape A4 output.
