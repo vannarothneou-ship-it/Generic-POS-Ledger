@@ -221,7 +221,7 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffMinute: 20,
     sourceName: 'VN · 11:30 AM',
     enName: 'VN 11:30 AM',
-    kmName: 'VN ១១:៣០ ថ្ងៃត្រង់',
+    kmName: 'យួន ១១:៣០ ថ្ងៃត្រង់',
   },
   VN_1230: {
     id: 'VN_1230',
@@ -245,7 +245,7 @@ export const SESSION_CONFIGS: Record<SessionId, SessionConfig> = {
     cutoffMinute: 20,
     sourceName: 'VN · 1:30 PM',
     enName: 'VN 1:30 PM',
-    kmName: 'VN ១:៣០ រសៀល',
+    kmName: 'យួន ១:៣០ រសៀល',
   },
   VN_1430: {
     id: 'VN_1430',

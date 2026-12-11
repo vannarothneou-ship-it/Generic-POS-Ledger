@@ -196,7 +196,7 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          VN
+          {bi('VN', 'យួន', languageMode)}
         </button>
         <button
           type="button"
