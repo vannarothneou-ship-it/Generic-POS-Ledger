@@ -8,7 +8,7 @@ import {
   WindowReferenceRecord,
 } from '../../types/pos';
 import { bi, formatKHR, formatTimeShort, formatUSD } from '../../utils/formatters';
-import { formatReceiptUnitRate } from '../../utils/invoiceFormatter';
+import { formatReceiptUnitRate, groupOrderLinesForReceipt } from '../../utils/invoiceFormatter';
 import { triggerPrint } from '../../utils/printEngine';
 import { settleSession } from '../../utils/settlementEngine';
 import { AccessibleModal } from '../AccessibleModal';
@@ -188,42 +188,42 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
                 </span>
               </div>
 
-              {/* Clean Dense Lines */}
-              <div className="space-y-0.5">
-                {order.lines.map((line) => {
-                  const winInfo = winMaps.byLine.get(`${order.id}:${line.id}`);
-                  const postsTag =
-                    line.allocationMode === 'LO'
-                      ? `Lo`
-                      : line.posts.join('');
-                  return (
-                    <div
-                      key={line.id}
-                      className={`flex items-baseline justify-between gap-1.5 px-1 py-0.5 rounded ${
-                        winInfo
-                          ? 'bg-slate-900 text-white font-bold print:bg-slate-200 print:text-black print:border print:border-black'
-                          : ''
-                      }`}
-                    >
-                      <div className="min-w-0 flex items-baseline gap-1.5 flex-wrap">
-                        <span className={`lottery-digits text-[10.5px] font-bold ${winInfo ? 'text-white/80 print:text-black' : 'text-slate-500 print:text-black'}`}>
-                          [{postsTag}]
-                        </span>
-                        <span className="lottery-digits text-[12.5px] font-bold">
-                          {line.normalizedCode}-{formatReceiptUnitRate(line)}
-                        </span>
-                        {winInfo && (
-                          <span className="lottery-digits text-[10px] font-extrabold">
-                            ✓ {winInfo.matchedNums.join(',')} (+{formatKHR(winInfo.payoutKHR)})
-                          </span>
-                        )}
-                      </div>
-                      <span className="lottery-digits shrink-0 font-bold">
-                        {formatKHR(line.lineGrossKHR)}
-                      </span>
+              {/* Post-Grouped Invoice-Style Lines (Big Bold Post Header matching Number Font & Size) */}
+              <div className="divide-y divide-slate-200/80 dark:divide-slate-700/70">
+                {groupOrderLinesForReceipt(order.lines).map((group) => (
+                  <div key={group.key} className="py-1.5 first:pt-0.5 last:pb-0.5 space-y-0.5">
+                    <div className="lottery-digits text-[14px] font-bold text-slate-950 dark:text-white print:text-black leading-snug">
+                      {group.headerLabel}
                     </div>
-                  );
-                })}
+                    {group.lines.map((line) => {
+                      const winInfo = winMaps.byLine.get(`${order.id}:${line.id}`);
+                      return (
+                        <div
+                          key={line.id}
+                          className={`flex items-baseline justify-between gap-2 px-1 py-0.5 rounded ${
+                            winInfo
+                              ? 'bg-slate-900 text-white font-bold print:bg-slate-200 print:text-black print:border print:border-black'
+                              : ''
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-baseline gap-1.5 flex-wrap">
+                            <span className="lottery-digits text-[14px] font-bold">
+                              {line.normalizedCode} - {formatReceiptUnitRate(line)}
+                            </span>
+                            {winInfo && (
+                              <span className="lottery-digits text-[11px] font-extrabold">
+                                ✓ {winInfo.matchedNums.join(',')} (+{formatKHR(winInfo.payoutKHR)})
+                              </span>
+                            )}
+                          </div>
+                          <span className="lottery-digits text-[14px] shrink-0 font-bold whitespace-nowrap">
+                            {formatKHR(line.lineGrossKHR)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
 
               {/* Clean 1-Line Ticket Total */}

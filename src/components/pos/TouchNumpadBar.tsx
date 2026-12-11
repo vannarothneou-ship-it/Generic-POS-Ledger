@@ -118,13 +118,13 @@ export const TouchNumpadBar: React.FC<TouchNumpadBarProps> = ({
       </div>
 
       {/* Bottom 1-Tap Posts (auto-advances to next line for rapid multi-line entry) */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80 dark:border-[var(--border-hairline)]">
+      <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200/80 dark:border-[var(--border-hairline)]">
         {postShortcuts.map((tok) => (
           <button
             key={tok}
             type="button"
             onClick={() => onInsert(`${tok}\n`)}
-            className="apple-btn-press min-h-[38px] min-w-[38px] flex-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2 font-mono-digits text-xs font-bold text-slate-700 dark:text-slate-200"
+            className="apple-btn-press min-h-[36px] min-w-[34px] flex-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-1.5 font-mono-digits text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap"
           >
             {tok.trim().toUpperCase()}
           </button>

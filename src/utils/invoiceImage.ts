@@ -94,9 +94,9 @@ export async function renderInvoicePngBlob(params: {
   // Grouped Lines
   for (let gIdx = 0; gIdx < groups.length; gIdx++) {
     const group = groups[gIdx];
-    y += 24;
-    ctx.fillStyle = '#334155';
-    ctx.font = `700 15px ${fontNum}`;
+    y += 28;
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `700 20px ${fontNum}`;
     ctx.textAlign = 'left';
     ctx.fillText(group.headerLabel, padX, y);
     y += 10;

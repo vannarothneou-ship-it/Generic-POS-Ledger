@@ -431,7 +431,30 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   }, [selectedDate, selectedSession, windowConfirmed, liveWatchManual]);
 
   const activeOrders = useMemo(
-    () => sessionOrders.filter((o) => o.status === 'ACTIVE'),
+    () =>
+      sessionOrders
+        .filter((o) => o.status === 'ACTIVE')
+        .map((o) => {
+          const seen = new Set<string>();
+          let hasDup = false;
+          for (const l of o.lines) {
+            if (!l.id || seen.has(l.id)) {
+              hasDup = true;
+              break;
+            }
+            seen.add(l.id);
+          }
+          if (!hasDup) return o;
+          const used = new Set<string>();
+          return {
+            ...o,
+            lines: o.lines.map((l, idx) => {
+              const baseId = l.id && !used.has(l.id) ? l.id : `${o.id}_L${idx}`;
+              used.add(baseId);
+              return baseId === l.id ? l : { ...l, id: baseId };
+            }),
+          };
+        }),
     [sessionOrders]
   );
 

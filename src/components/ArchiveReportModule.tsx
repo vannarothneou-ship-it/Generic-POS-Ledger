@@ -1123,17 +1123,18 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          {/* Bold 4-Column KPI Summary Cards */}
-          <div className="grid grid-cols-4 gap-3">
+          {/* Simplified Clean 3-Column KPI Summary Strip */}
+          <div className="grid grid-cols-3 gap-3">
             <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50 p-3">
               <div className="km-label text-[11.5px] font-bold text-slate-600">
                 {bi('Total Net Sales', 'លក់សុទ្ធសរុប', lang)}
               </div>
-              <div className="mt-1 font-mono-digits text-[18px] font-extrabold leading-tight text-slate-950">
+              <div className="mt-1 font-mono-digits text-[19px] font-extrabold leading-tight text-slate-950">
                 {formatKHR(archiveStats.grandNetSalesKHR)}
               </div>
-              <div className="mt-1 font-mono-digits text-[12px] font-semibold text-slate-600">
-                {formatUSD(archiveStats.grandNetSalesKHR, rate)}
+              <div className="mt-1 font-mono-digits text-[11.5px] font-semibold text-slate-600">
+                {formatUSD(archiveStats.grandNetSalesKHR, rate)} · {bi('Cash', 'សាច់ប្រាក់', lang)}{' '}
+                {formatCompactKHR(archiveStats.grandCashKHR)}
               </div>
             </div>
 
@@ -1141,11 +1142,11 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               <div className="km-label text-[11.5px] font-bold text-slate-600">
                 {bi('Total Payout', 'សរុបសងរង្វាន់', lang)}
               </div>
-              <div className="mt-1 font-mono-digits text-[18px] font-extrabold leading-tight text-slate-950">
+              <div className="mt-1 font-mono-digits text-[19px] font-extrabold leading-tight text-slate-950">
                 {formatKHR(archiveStats.grandPayoutKHR)}
               </div>
-              <div className="mt-1 font-mono-digits text-[12px] font-semibold text-slate-600">
-                {bi('Ratio', 'អត្រាសង', lang)}: {archiveStats.payoutRatioPct}%
+              <div className="mt-1 font-mono-digits text-[11.5px] font-semibold text-slate-600">
+                {archiveStats.winners.length} {bi('won', 'ត្រូវ', lang)} · {archiveStats.payoutRatioPct}%
               </div>
             </div>
 
@@ -1154,27 +1155,15 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 {bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}
               </div>
               <div
-                className={`mt-1 font-mono-digits text-[18px] font-extrabold leading-tight ${
+                className={`mt-1 font-mono-digits text-[19px] font-extrabold leading-tight ${
                   archiveStats.grandProfitKHR >= 0 ? 'text-[#0265DC]' : 'text-rose-700'
                 }`}
               >
                 {archiveStats.grandProfitKHR >= 0 ? '+' : ''}
                 {formatKHR(archiveStats.grandProfitKHR)}
               </div>
-              <div className="mt-1 font-mono-digits text-[12px] font-semibold text-slate-600">
+              <div className="mt-1 font-mono-digits text-[11.5px] font-semibold text-slate-600">
                 {formatUSD(archiveStats.grandProfitKHR, rate)}
-              </div>
-            </div>
-
-            <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50 p-3">
-              <div className="km-label text-[11.5px] font-bold text-slate-600">
-                {bi('Cash / Credit', 'សាច់ប្រាក់ / ជំពាក់', lang)}
-              </div>
-              <div className="mt-1 font-mono-digits text-[18px] font-extrabold leading-tight text-slate-950">
-                {formatCompactKHR(archiveStats.grandCashKHR)}
-              </div>
-              <div className="mt-1 font-mono-digits text-[12px] font-semibold text-slate-600">
-                {bi('Credit', 'ជំពាក់', lang)}: {formatCompactKHR(archiveStats.grandCreditKHR)}
               </div>
             </div>
           </div>
@@ -1199,7 +1188,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                   {archiveStats.sessionRows.map((r) => (
                     <tr key={r.key} className="even:bg-slate-50/70">
                       <td className="py-2 px-3 font-bold text-slate-900">
-                        {r.date} · {r.sessionLabel}
+                        {dateBounds.from === dateBounds.to ? r.sessionLabel : `${r.date} · ${r.sessionLabel}`}
                       </td>
                       <td className="py-2 px-2.5 text-right font-semibold text-slate-800">
                         {r.ticketCount}
@@ -1371,29 +1360,30 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50/80 p-3">
                 <div className="km-label text-[11px] font-bold text-slate-600">{bi('Net Sales', 'លក់សុទ្ធសរុប', lang)}</div>
-                <div className="mt-1 font-mono-digits text-base sm:text-lg font-extrabold text-slate-950">
+                <div className="mt-1 font-mono-digits text-lg font-extrabold text-slate-950">
                   {formatKHR(archiveStats.grandNetSalesKHR)}
                 </div>
                 <div className="mt-0.5 font-mono-digits text-[11.5px] font-semibold text-slate-500">
-                  {formatUSD(archiveStats.grandNetSalesKHR, rate)}
+                  {formatUSD(archiveStats.grandNetSalesKHR, rate)} · {bi('Cash', 'សាច់ប្រាក់', lang)}{' '}
+                  {formatCompactKHR(archiveStats.grandCashKHR)}
                 </div>
               </div>
               <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50/80 p-3">
                 <div className="km-label text-[11px] font-bold text-slate-600">{bi('Total Payout', 'សរុបសងរង្វាន់', lang)}</div>
-                <div className="mt-1 font-mono-digits text-base sm:text-lg font-extrabold text-slate-950">
+                <div className="mt-1 font-mono-digits text-lg font-extrabold text-slate-950">
                   {formatKHR(archiveStats.grandPayoutKHR)}
                 </div>
                 <div className="mt-0.5 font-mono-digits text-[11.5px] font-semibold text-slate-500">
-                  {archiveStats.payoutRatioPct}%
+                  {archiveStats.winners.length} {bi('won', 'ត្រូវ', lang)} · {archiveStats.payoutRatioPct}%
                 </div>
               </div>
               <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50/80 p-3">
                 <div className="km-label text-[11px] font-bold text-slate-600">{bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}</div>
                 <div
-                  className={`mt-1 font-mono-digits text-base sm:text-lg font-extrabold ${
+                  className={`mt-1 font-mono-digits text-lg font-extrabold ${
                     archiveStats.grandProfitKHR >= 0 ? 'text-[#0265DC]' : 'text-rose-700'
                   }`}
                 >
@@ -1402,15 +1392,6 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 </div>
                 <div className="mt-0.5 font-mono-digits text-[11.5px] font-semibold text-slate-500">
                   {formatUSD(archiveStats.grandProfitKHR, rate)}
-                </div>
-              </div>
-              <div className="rounded-xl border-[1.5px] border-slate-300 bg-slate-50/80 p-3">
-                <div className="km-label text-[11px] font-bold text-slate-600">{bi('Cash / Credit', 'សាច់ប្រាក់ / ជំពាក់', lang)}</div>
-                <div className="mt-1 font-mono-digits text-base sm:text-lg font-extrabold text-slate-950">
-                  {formatCompactKHR(archiveStats.grandCashKHR)}
-                </div>
-                <div className="mt-0.5 font-mono-digits text-[11.5px] font-semibold text-slate-500">
-                  {bi('Credit', 'ជំពាក់', lang)}: {formatCompactKHR(archiveStats.grandCreditKHR)}
                 </div>
               </div>
             </div>
@@ -1430,7 +1411,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                   {archiveStats.sessionRows.map((row) => (
                     <tr key={row.key} className="even:bg-slate-50/60">
                       <td className="py-2 px-3 font-bold text-slate-900">
-                        {row.date} · {row.sessionLabel}
+                        {dateBounds.from === dateBounds.to ? row.sessionLabel : `${row.date} · ${row.sessionLabel}`}
                       </td>
                       <td className="py-2 px-2 text-right font-semibold text-slate-700">{row.ticketCount}</td>
                       <td className="py-2 px-2 text-right font-bold text-slate-900">{formatKHR(row.netSalesKHR)}</td>
