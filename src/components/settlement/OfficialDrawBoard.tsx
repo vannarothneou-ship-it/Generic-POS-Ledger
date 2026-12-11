@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, Eye, EyeOff, Printer } from 'lucide-react';
-import { copyOfficialBoardScreenshot } from '../../utils/resultScreenshot';
+import { renderSingleSlipPngBlob } from '../../utils/a4PdfGenerator';
+import { copyOfficialBoardScreenshot, copyPngBlobForTelegram } from '../../utils/resultScreenshot';
 import { emitAppToast } from '../ToastHost';
 import {
   BatchTierKey,
+  ChannelMatrixMap,
   isDaytimeVnSession,
   LanguageMode,
   PM_STATION_REGIONS,
+  PostId,
   RegionCycleColumn,
   RegionId,
   SESSION_CONFIGS,
@@ -39,6 +42,8 @@ interface OfficialDrawBoardProps {
   isLiveWatching?: boolean;
   liveReelSpeed?: 'slow' | 'normal' | 'off';
   onPrintSlip4Up?: () => void;
+  effectivePosts?: ChannelMatrixMap;
+  sessionPosts?: PostId[];
   topStatusBar?: React.ReactNode;
 }
 
@@ -150,6 +155,8 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   isLiveWatching = false,
   liveReelSpeed = 'normal',
   onPrintSlip4Up,
+  effectivePosts,
+  sessionPosts,
   topStatusBar,
 }) => {
   const [editMode] = useState(false);
@@ -300,23 +307,40 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
             type="button"
             onClick={async () => {
               try {
-                const outcome = await copyOfficialBoardScreenshot({
-                  selectedDate,
-                  selectedSession,
-                  regionsForm,
-                  stationIds: selectedSession === 'PM_1630' ? visiblePmStations : ['S1'],
-                  getStationDisplayName,
-                });
+                let outcome: 'copied' | 'shared' | 'downloaded';
+                if (effectivePosts && sessionPosts) {
+                  const slipBottomPosts = sessionPosts.filter((p) => p !== 'A');
+                  const blob = await renderSingleSlipPngBlob({
+                    selectedDate,
+                    selectedSession,
+                    effectivePosts,
+                    regionsForm,
+                    resolvedMainRegionId,
+                    slipBottomPosts,
+                  });
+                  outcome = await copyPngBlobForTelegram(
+                    blob,
+                    `result-slip-${selectedDate}-${selectedSession}.png`
+                  );
+                } else {
+                  outcome = await copyOfficialBoardScreenshot({
+                    selectedDate,
+                    selectedSession,
+                    regionsForm,
+                    stationIds: selectedSession === 'PM_1630' ? visiblePmStations : ['S1'],
+                    getStationDisplayName,
+                  });
+                }
                 emitAppToast(
                   outcome === 'copied'
-                    ? bi('Official board screenshot copied! Paste into Telegram.', 'បានចម្លងរូបភាពតារាងលទ្ធផល! អាច Paste ចូល Telegram បានភ្លាម។', lang)
+                    ? bi('Result slip image copied! Paste into Telegram.', 'បានចម្លងរូបភាពក្រដាសលទ្ធផល (4/A4)! អាច Paste ចូល Telegram បានភ្លាម។', lang)
                     : outcome === 'shared'
-                      ? bi('Shared official board image.', 'បានចែករំលែករូបភាពតារាងលទ្ធផល។', lang)
-                      : bi('Downloaded official board PNG.', 'បានទាញយករូបភាព PNG តារាងលទ្ធផល។', lang),
+                      ? bi('Shared result image.', 'បានចែករំលែករូបភាពលទ្ធផល។', lang)
+                      : bi('Downloaded result PNG.', 'បានទាញយករូបភាព PNG លទ្ធផល។', lang),
                   'success'
                 );
               } catch {
-                emitAppToast(bi('Screenshot failed.', 'មិនអាចថតរូបភាពតារាងបានទេ។', lang), 'error');
+                emitAppToast(bi('Screenshot failed.', 'មិនអាចថតរូបភាពបានទេ។', lang), 'error');
               }
             }}
             title={bi('Copy screenshot for Telegram', 'ថត និងចម្លងរូបភាពសម្រាប់ផ្ញើចូល Telegram', lang)}
