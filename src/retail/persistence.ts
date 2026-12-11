@@ -6,6 +6,7 @@ import type {
   RetailSale,
   StockMovement,
 } from './types';
+import { isRecord } from '../utils/guards';
 import {
   RetailValidationError,
   validateInventoryBalance,
@@ -72,10 +73,6 @@ export function createEmptyRetailState(): RetailPersistenceState {
     payments: [],
     registerSessions: [],
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isValidDate(value: unknown): value is string {

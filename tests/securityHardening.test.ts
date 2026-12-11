@@ -22,6 +22,17 @@ import {
   buildServerSealBody,
   verifyInvoiceQrPayload,
 } from '../src/utils/invoiceSecurity.ts';
+import {
+  clearFxRateCache,
+  createFxRateHandler,
+} from '../server/fxRateHandler.ts';
+import {
+  decryptBackupWithPassphrase,
+  encryptBackupWithPassphrase,
+  serializeVerifiedBackup,
+  verifyAndParseBackup,
+} from '../src/services/backup.ts';
+import { createSeedDataset, DEFAULT_SETTINGS } from '../src/data/seedData.ts';
 import type { BatchOrder } from '../src/types/pos.ts';
 
 function makeMockRes() {
@@ -245,4 +256,56 @@ test('S-1: invoiceSealHandler signs and verifies GPL2 HMAC-SHA256 seals', async 
   });
   assert.equal(offlineRes.status, 'AUTHENTIC');
   assert.equal(offlineRes.verificationTier, 'OFFLINE_LOCAL');
+});
+
+test('S-5 / 2L: verified backup detects SHA-256 tampering and AES-GCM passphrase encryption round-trips', async () => {
+  const snapshot = { ...createSeedDataset(), settings: DEFAULT_SETTINGS };
+  const verifiedJson = await serializeVerifiedBackup(snapshot, '2026-12-11T04:00:00.000Z');
+  const parsed = await verifyAndParseBackup(verifiedJson);
+  assert.ok(parsed.integritySha256 && parsed.integritySha256.length === 64);
+  assert.equal(parsed.snapshot.buyers.length, snapshot.buyers.length);
+
+  // Tamper with a single character in snapshot while leaving integritySha256 intact
+  const tamperedObj = JSON.parse(verifiedJson) as Record<string, unknown>;
+  (tamperedObj.snapshot as { settings: { exchangeRateKHRPerUSD: number } }).settings.exchangeRateKHRPerUSD += 1;
+  await assert.rejects(() => verifyAndParseBackup(JSON.stringify(tamperedObj)), /SHA-256 mismatch/);
+
+  // Passphrase AES-256-GCM encryption round-trip
+  const encrypted = await encryptBackupWithPassphrase(snapshot, 'strong-pass-2026', '2026-12-11T04:00:00.000Z');
+  assert.ok(!encrypted.includes(snapshot.buyers[0].name));
+  const decrypted = await decryptBackupWithPassphrase(encrypted, 'strong-pass-2026');
+  assert.equal(decrypted.snapshot.buyers.length, snapshot.buyers.length);
+  await assert.rejects(() => decryptBackupWithPassphrase(encrypted, 'wrong-pass-2026'), /Wrong passphrase/);
+});
+
+test('2A: fxRateHandler fetches NBC rate and falls back safely on invalid/offline responses', async () => {
+  clearFxRateCache();
+  const handler = createFxRateHandler({
+    fetchImpl: (async () =>
+      ({
+        ok: true,
+        json: async () => ({ rate: 4054.2, date: '2026-12-11' }),
+      }) as Response) as typeof fetch,
+    now: () => new Date('2026-12-11T04:00:00.000Z'),
+  });
+  const okMock = makeMockRes();
+  await handler({ method: 'GET', headers: {} } as unknown as IncomingMessage, okMock.res);
+  assert.equal(okMock.res.statusCode, 200);
+  const json = okMock.getJson();
+  assert.equal(json.rateKHRPerUSD, 4054);
+  assert.equal(json.source, 'nbc-live');
+
+  // Offline fallback
+  clearFxRateCache();
+  const fallbackHandler = createFxRateHandler({
+    fetchImpl: (async () => {
+      throw new Error('network down');
+    }) as typeof fetch,
+    now: () => new Date('2026-12-11T04:00:00.000Z'),
+  });
+  const fbMock = makeMockRes();
+  await fallbackHandler({ method: 'GET', headers: {} } as unknown as IncomingMessage, fbMock.res);
+  assert.equal(fbMock.res.statusCode, 200);
+  assert.equal(fbMock.getJson().source, 'fallback');
+  assert.equal(fbMock.getJson().rateKHRPerUSD, 4050);
 });

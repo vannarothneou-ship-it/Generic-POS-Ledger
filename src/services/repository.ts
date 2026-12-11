@@ -18,6 +18,7 @@ import {
   DEFAULT_LO_RULE_BY_SESSION,
   DEFAULT_SETTINGS,
 } from '../data/seedData';
+import { isRecord } from '../utils/guards';
 import { parseBackup } from './backup';
 
 export interface AppStateSnapshot {
@@ -210,10 +211,6 @@ function migrateWindowResults(
     };
   }
   return out;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isQuotaExceededError(error: unknown): boolean {

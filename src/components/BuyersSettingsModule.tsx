@@ -58,6 +58,8 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   const [exchangeRateDraft, setExchangeRateDraft] = useState<string>(
     String(settings.exchangeRateKHRPerUSD)
   );
+  const [nbcRateLoading, setNbcRateLoading] = useState(false);
+  const [nbcRateNotice, setNbcRateNotice] = useState<string | null>(null);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<
     (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }) | null
   >(null);
@@ -311,29 +313,76 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               >
                 {bi('Exchange Rate (KHR per 1 USD)', 'អត្រាប្តូរប្រាក់ (រៀលក្នុង ១ ដុល្លារ)', lang)}
               </label>
-              <input
-                id="settings-exchange-rate"
-                type="number"
-                inputMode="numeric"
-                min={1000}
-                step={50}
-                value={exchangeRateDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setExchangeRateDraft(raw);
-                  const v = Number(raw);
-                  if (raw.trim() !== '' && Number.isFinite(v) && v >= 100) {
-                    onUpdateSettings({ exchangeRateKHRPerUSD: v });
-                  }
-                }}
-                onBlur={() => {
-                  const v = Number(exchangeRateDraft);
-                  if (!Number.isFinite(v) || v < 100) {
-                    setExchangeRateDraft(String(settings.exchangeRateKHRPerUSD));
-                  }
-                }}
-                className="h-9 w-full rounded-[6px] border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="settings-exchange-rate"
+                  type="number"
+                  inputMode="numeric"
+                  min={1000}
+                  step={50}
+                  value={exchangeRateDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setExchangeRateDraft(raw);
+                    const v = Number(raw);
+                    if (raw.trim() !== '' && Number.isFinite(v) && v >= 100) {
+                      onUpdateSettings({ exchangeRateKHRPerUSD: v });
+                    }
+                  }}
+                  onBlur={() => {
+                    const v = Number(exchangeRateDraft);
+                    if (!Number.isFinite(v) || v < 100) {
+                      setExchangeRateDraft(String(settings.exchangeRateKHRPerUSD));
+                    }
+                  }}
+                  className="h-9 min-w-0 flex-1 rounded-[6px] border border-[var(--border-strong)] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 font-mono-digits text-sm font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={nbcRateLoading}
+                  onClick={async () => {
+                    setNbcRateLoading(true);
+                    setNbcRateNotice(null);
+                    try {
+                      const resp = await fetch('/api/fx-rate');
+                      if (resp.ok) {
+                        const data = (await resp.json()) as {
+                          rateKHRPerUSD?: number;
+                          date?: string;
+                          source?: string;
+                        };
+                        if (typeof data.rateKHRPerUSD === 'number' && data.rateKHRPerUSD >= 1000) {
+                          setExchangeRateDraft(String(data.rateKHRPerUSD));
+                          onUpdateSettings({ exchangeRateKHRPerUSD: data.rateKHRPerUSD });
+                          setNbcRateNotice(
+                            data.source === 'nbc-live'
+                              ? `NBC (${data.date ?? ''}): ${data.rateKHRPerUSD.toLocaleString()} ៛`
+                              : bi(
+                                  `Offline fallback: ${data.rateKHRPerUSD.toLocaleString()} ៛`,
+                                  `អត្រាបម្រុង: ${data.rateKHRPerUSD.toLocaleString()} ៛`,
+                                  lang
+                                )
+                          );
+                        }
+                      }
+                    } catch {
+                      setNbcRateNotice(
+                        bi('Unable to reach NBC rate feed.', 'មិនអាចទាញអត្រា NBC បានទេ។', lang)
+                      );
+                    } finally {
+                      setNbcRateLoading(false);
+                    }
+                  }}
+                  className="km-label inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-50"
+                >
+                  {nbcRateLoading ? '…' : bi('NBC Rate', 'ទាញអត្រា NBC', lang)}
+                </button>
+              </div>
+              {nbcRateNotice && (
+                <p className="mt-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  {nbcRateNotice}
+                </p>
+              )}
             </div>
 
             <div>

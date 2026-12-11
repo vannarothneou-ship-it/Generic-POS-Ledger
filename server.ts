@@ -8,9 +8,11 @@ import {
   computeResultsCacheControl,
   getOfficialResults,
   isDateInAllowedRange,
+  todayPhnomPenh,
 } from './server/officialResultsService.ts';
 import aiSummaryHandler from './server/aiSummaryHandler.ts';
 import invoiceSealHandler from './server/invoiceSealHandler.ts';
+import fxRateHandler from './server/fxRateHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -18,14 +20,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-function getTodayCambodiaISO(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Phnom_Penh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
 
 function isValidIsoDate(val: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
@@ -61,11 +55,15 @@ async function startServer() {
     await invoiceSealHandler(req, res);
   });
 
+  app.get('/api/fx-rate', async (req, res) => {
+    await fxRateHandler(req, res);
+  });
+
   app.get('/api/results', async (req, res) => {
     const rawDate =
       typeof req.query.date === 'string' && req.query.date.trim()
         ? req.query.date.trim()
-        : getTodayCambodiaISO();
+        : todayPhnomPenh();
     const rawSession =
       typeof req.query.session === 'string' && req.query.session.trim()
         ? req.query.session.trim()
