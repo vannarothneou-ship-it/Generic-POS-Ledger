@@ -253,9 +253,9 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    */
   const renderPrintSlipColumn = () => {
     const isDenseBottom = slipBottomPosts.length > 6;
-    const prizeFontSize = isDenseBottom ? '21px' : '25px';
-    const postFontSize = isDenseBottom ? '21px' : '25px';
-    const postLabelFontSize = isDenseBottom ? '19px' : '22px';
+    const prizeFontSize = isDenseBottom ? '25px' : '29px';
+    const postFontSize = isDenseBottom ? '24px' : '28px';
+    const postLabelFontSize = isDenseBottom ? '22px' : '26px';
     const dateParts = selectedDate.split('-');
     const shortDateLabel =
       dateParts.length === 3
@@ -266,18 +266,18 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
       <div className="slip-4up-col bg-white text-[#0f172a]">
         <table className="slip-4up-table">
           <colgroup>
-            <col style={{ width: '25%' }} />
-            <col style={{ width: '75%' }} />
+            <col style={{ width: '21%' }} />
+            <col style={{ width: '79%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 10-12-26 4:30PM — crisp, bold, never truncated */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '26px' }}>
-              <td colSpan={2} style={{ padding: '0 6px' }}>
+            {/* Header Row: 11-12-26 1:30PM — large, bold, edge-to-edge */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '32px' }}>
+              <td colSpan={2} style={{ padding: '0 4px' }}>
                 <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {shortDateLabel}
                   </span>
-                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {sessionTimeCompact}
                   </span>
                 </div>
@@ -289,13 +289,13 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               <td
                 rowSpan={2}
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: '26px' }}
+                style={{ fontSize: '34px' }}
               >
                 A
               </td>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '23px' : '26px' }}
+                style={{ fontSize: isDenseBottom ? '28px' : '31px' }}
               >
                 {effectivePosts.A.twoDigit || '••'}
               </td>
@@ -303,7 +303,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <tr>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '23px' : '26px' }}
+                style={{ fontSize: isDenseBottom ? '28px' : '31px' }}
               >
                 {effectivePosts.A.threeDigit || '•••'}
               </td>
@@ -316,8 +316,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   {itemIdx === 0 && (
                     <td
                       rowSpan={row.items.length}
-                      className="lottery-digits font-semibold text-[#334155]"
-                      style={{ fontSize: '11.5px' }}
+                      className="lottery-digits font-bold text-[#334155]"
+                      style={{ fontSize: '14px' }}
                     >
                       {row.label}
                     </td>
@@ -370,19 +370,19 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
       <div className="slip-4up-col bg-white text-[#0f172a]">
         <table className="slip-4up-table">
           <colgroup>
-            <col style={{ width: '24%' }} />
-            <col style={{ width: '38%' }} />
-            <col style={{ width: '38%' }} />
+            <col style={{ width: '22%' }} />
+            <col style={{ width: '39%' }} />
+            <col style={{ width: '39%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 10-12-26 6:30PM — crisp, bold, never truncated */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '26px' }}>
-              <td colSpan={3} style={{ padding: '0 6px' }}>
+            {/* Header Row: 11-12-26 6:30PM — large, bold, never truncated */}
+            <tr style={{ backgroundColor: '#f8fafc', height: '32px' }}>
+              <td colSpan={3} style={{ padding: '0 4px' }}>
                 <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {shortDateLabel}
                   </span>
-                  <span className="lottery-digits text-[14px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
                     {sessionTimeCompact}
                   </span>
                 </div>
@@ -407,20 +407,20 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     <td
                       rowSpan={4}
                       className="lottery-digits font-bold text-[#0f172a]"
-                      style={{ fontSize: '24px' }}
+                      style={{ fontSize: '32px' }}
                     >
                       A
                     </td>
                   )}
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '22px' }}
+                    style={{ fontSize: '26px' }}
                   >
                     {val2 || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '22px' }}
+                    style={{ fontSize: '26px' }}
                   >
                     {rowIdx < 3 ? val3 || '•••' : ''}
                   </td>
@@ -435,19 +435,19 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                 <tr key={post}>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '22px' }}
+                    style={{ fontSize: '26px' }}
                   >
                     {post}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '22px' }}
+                    style={{ fontSize: '26px' }}
                   >
                     {code.twoDigit || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '22px' }}
+                    style={{ fontSize: '26px' }}
                   >
                     {code.threeDigit || '•••'}
                   </td>
@@ -461,9 +461,9 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               return (
                 <tr key={slot.sequenceNumber}>
                   <td style={{ padding: '0 4px' }}>
-                    <div className="flex items-center justify-between text-[9.5px] leading-none text-[#475569]">
+                    <div className="flex items-center justify-between text-[11px] leading-none text-[#475569]">
                       <span>{slot.tierLabel}</span>
-                      <span className="lottery-digits font-semibold text-[#0f172a]">
+                      <span className="lottery-digits font-bold text-[#0f172a]">
                         {slot.sequenceNumber}
                       </span>
                     </div>
@@ -471,7 +471,7 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   <td
                     colSpan={2}
                     className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
-                    style={{ fontSize: '21.5px' }}
+                    style={{ fontSize: '25px' }}
                   >
                     {val || '•'.repeat(slot.digits)}
                   </td>
