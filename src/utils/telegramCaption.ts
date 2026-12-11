@@ -30,6 +30,7 @@ export interface TelegramBotConfigRecord {
   updated_at?: string;
   last_cron_at?: string | null;
   last_heartbeat_alert_at?: string | null;
+  admin_user_ids?: string[] | null;
 }
 
 export interface TelegramPostedDrawRecord {

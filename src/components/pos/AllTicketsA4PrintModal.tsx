@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, Columns2, Printer, Rows3, X } from 'lucide-react';
 import {
   AppSettings,
   BatchOrder,
@@ -37,6 +37,8 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
   const rate = settings.exchangeRateKHRPerUSD;
   const cfg = SESSION_CONFIGS[selectedSession];
   const [isPrinting, setIsPrinting] = useState(false);
+  const [filterMode, setFilterMode] = useState<'all' | 'winners'>('all');
+  const [columnLayout, setColumnLayout] = useState<2 | 1>(2);
 
   const activeOrders = useMemo(
     () => orders.filter((o) => o.status === 'ACTIVE'),
@@ -90,6 +92,13 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
     return { byOrder, byLine };
   }, [settlementSummary]);
 
+  const visibleOrders = useMemo(() => {
+    if (filterMode === 'winners' && hasDrawDigits) {
+      return activeOrders.filter((o) => (winMaps.byOrder.get(o.id) ?? 0) > 0);
+    }
+    return activeOrders;
+  }, [activeOrders, filterMode, hasDrawDigits, winMaps.byOrder]);
+
   const grandTotals = useMemo(() => {
     let grossKHR = 0;
     let discountKHR = 0;
@@ -99,7 +108,7 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
     let totalLines = 0;
     let totalEntries = 0;
 
-    for (const o of activeOrders) {
+    for (const o of visibleOrders) {
       grossKHR += o.grossTotalKHR;
       discountKHR += o.discountAmountKHR;
       netKHR += o.netTotalKHR;
@@ -109,8 +118,13 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
       totalEntries += o.totalExpandedEntries;
     }
 
-    const totalPayoutKHR = settlementSummary?.totalSettlementKHR ?? 0;
-    const winningTicketCount = settlementSummary?.matchedOrders.length ?? 0;
+    const totalPayoutKHR = visibleOrders.reduce(
+      (sum, o) => sum + (winMaps.byOrder.get(o.id) ?? 0),
+      0
+    );
+    const winningTicketCount = visibleOrders.filter(
+      (o) => (winMaps.byOrder.get(o.id) ?? 0) > 0
+    ).length;
     const netProfitKHR = netKHR - totalPayoutKHR;
 
     return {
@@ -125,7 +139,12 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
       winningTicketCount,
       netProfitKHR,
     };
-  }, [activeOrders, settlementSummary]);
+  }, [visibleOrders, winMaps.byOrder]);
+
+  const totalWinnersCount = useMemo(
+    () => activeOrders.filter((o) => (winMaps.byOrder.get(o.id) ?? 0) > 0).length,
+    [activeOrders, winMaps.byOrder]
+  );
 
   const handlePrintA4 = async () => {
     setIsPrinting(true);
@@ -136,29 +155,45 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
     }
   };
 
+  const gridColsClass =
+    columnLayout === 1
+      ? 'grid-cols-1 print:grid-cols-1'
+      : 'grid-cols-1 lg:grid-cols-2 print:grid-cols-2';
+
   const renderLedgerDocument = (forPrint: boolean) => (
-    <div className={forPrint ? 'text-black bg-white p-1' : 'space-y-3'}>
-      {/* Minimal Clean A4 Header */}
-      <div className="border-b-2 border-slate-900 pb-2 mb-3 flex items-baseline justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h3 className="km-label text-sm font-extrabold text-slate-900 dark:text-white print:text-black">
+    <div
+      className={
+        forPrint
+          ? 'text-black bg-white p-1 space-y-4'
+          : 'mx-auto max-w-[1060px] rounded-2xl border border-slate-200 bg-white text-slate-950 shadow-sm p-5 sm:p-7 space-y-5'
+      }
+    >
+      {/* Clean A4 Ledger Masthead */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-slate-900 pb-3">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h3 className="km-label text-lg font-extrabold tracking-tight text-slate-950 print:text-black">
             {bi('A4 Ticket Ledger', 'បញ្ជីសំបុត្រសរុប A4', lang)}
           </h3>
-          <span className="lottery-digits text-xs font-bold text-slate-600 dark:text-slate-300 print:text-black">
+          <span className="lottery-digits text-[15px] font-bold text-slate-600 print:text-black">
             {selectedDate} · {cfg.windowTimeLabel}
           </span>
+          {filterMode === 'winners' && (
+            <span className="km-label text-sm font-bold text-emerald-700 print:text-black">
+              · {bi('Winners Only', 'តែសំបុត្រត្រូវ', lang)}
+            </span>
+          )}
         </div>
-        <div className="lottery-digits text-xs font-bold text-slate-700 dark:text-slate-200 print:text-black">
-          {activeOrders.length} {bi('Tickets', 'សំបុត្រ', lang)}
+        <div className="lottery-digits text-[15px] font-bold text-slate-800 print:text-black">
+          {visibleOrders.length} {bi('Tickets', 'សំបុត្រ', lang)}
           {hasDrawDigits && grandTotals.winningTicketCount > 0
             ? ` · ✓ ${grandTotals.winningTicketCount} ${bi('Win', 'ត្រូវ', lang)}`
             : ''}
         </div>
       </div>
 
-      {/* Compact, Clean 2-Column Hard-Copy Ticket Table */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 print:grid-cols-2 print:gap-2">
-        {activeOrders.map((order, idx) => {
+      {/* High-Readability Hard-Copy Ticket Cards (150% Uniform 21px Line & Number Scale) */}
+      <div className={`grid gap-4 print:gap-3 ${gridColsClass}`}>
+        {visibleOrders.map((order, idx) => {
           const orderWinKHR = winMaps.byOrder.get(order.id) ?? 0;
           const isWinner = orderWinKHR > 0;
           const customer = order.buyerName.split('·')[0]?.trim() || order.buyerName;
@@ -166,78 +201,106 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
             <article
               key={order.id}
               style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
-              className={`rounded-lg border px-2.5 py-2 text-xs ${
+              className={`overflow-hidden rounded-xl border bg-white ${
                 isWinner
-                  ? 'border-slate-900 bg-slate-50 dark:bg-slate-900/40 print:border-black print:border-2 print:bg-white'
-                  : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-[var(--bg-surface)] print:border-slate-400'
+                  ? 'border-2 border-slate-900 print:border-2 print:border-black'
+                  : 'border-slate-300 print:border-slate-500'
               }`}
             >
-              {/* Single-Line Ticket Header */}
-              <div className="flex items-center justify-between gap-1 border-b border-slate-200 dark:border-slate-700 pb-1 mb-1">
-                <div className="min-w-0 truncate">
-                  <span className="lottery-digits font-bold text-slate-400 mr-1">#{idx + 1}</span>
-                  <span className="lottery-digits font-extrabold text-slate-900 dark:text-white print:text-black">
+              {/* Crisp Ticket Header Strip */}
+              <div
+                className={`flex items-center justify-between gap-2 border-b px-3.5 py-2.5 ${
+                  isWinner
+                    ? 'border-slate-900/15 bg-slate-100/90 print:bg-slate-100 print:border-black'
+                    : 'border-slate-200 bg-slate-50/80 print:bg-white print:border-slate-300'
+                }`}
+              >
+                <div className="min-w-0 flex items-baseline gap-2 truncate">
+                  <span className="lottery-digits text-[15px] font-bold text-slate-400 print:text-slate-600">
+                    #{idx + 1}
+                  </span>
+                  <span className="lottery-digits text-[15px] font-extrabold text-slate-950 print:text-black">
                     {order.id}
                   </span>
-                  <span className="km-label ml-1.5 font-semibold text-slate-600 dark:text-slate-300 print:text-black">
+                  <span className="km-label truncate text-[14px] font-semibold text-slate-600 print:text-black">
                     {customer}
                   </span>
                 </div>
-                <span className="lottery-digits shrink-0 text-[10px] font-semibold text-slate-500 print:text-black">
-                  {order.paymentMode === 'CASH' ? bi('CASH', 'បង់រួច', lang) : bi('CREDIT', 'ជំពាក់', lang)}
+                <span className="km-label shrink-0 text-[13px] font-bold text-slate-600 print:text-black">
+                  {order.paymentMode === 'CASH' ? bi('PAID', 'បង់រួច', lang) : bi('CREDIT', 'ជំពាក់', lang)}
                 </span>
               </div>
 
-              {/* Post-Grouped Invoice-Style Lines (Big Bold Post Header matching Number Font & Size) */}
-              <div className="divide-y divide-slate-200/80 dark:divide-slate-700/70">
+              {/* Post-Grouped Lines: Uniform 21px (150%) Font & Number Size Across Post, Bet, Win, and Amount */}
+              <div className="divide-y divide-slate-200 px-3.5 py-2">
                 {groupOrderLinesForReceipt(order.lines).map((group) => (
-                  <div key={group.key} className="py-1.5 first:pt-0.5 last:pb-0.5 space-y-0.5">
-                    <div className="lottery-digits text-[14px] font-bold text-slate-950 dark:text-white print:text-black leading-snug">
+                  <div key={group.key} className="py-2.5 first:pt-1 last:pb-1 space-y-1.5">
+                    <div
+                      style={{ fontWeight: 700 }}
+                      className="lottery-digits text-[21px] leading-[1.35] tracking-wide text-slate-950 print:text-black"
+                    >
                       {group.headerLabel}
                     </div>
-                    {group.lines.map((line) => {
-                      const winInfo = winMaps.byLine.get(`${order.id}:${line.id}`);
-                      return (
-                        <div
-                          key={line.id}
-                          className={`flex items-baseline justify-between gap-2 px-1 py-0.5 rounded ${
-                            winInfo
-                              ? 'bg-slate-900 text-white font-bold print:bg-slate-200 print:text-black print:border print:border-black'
-                              : ''
-                          }`}
-                        >
-                          <div className="min-w-0 flex items-baseline gap-1.5 flex-wrap">
-                            <span className="lottery-digits text-[14px] font-bold">
-                              {line.normalizedCode} - {formatReceiptUnitRate(line)}
-                            </span>
-                            {winInfo && (
-                              <span className="lottery-digits text-[11px] font-extrabold">
-                                ✓ {winInfo.matchedNums.join(',')} (+{formatKHR(winInfo.payoutKHR)})
+                    <div className="space-y-1">
+                      {group.lines.map((line) => {
+                        const winInfo = winMaps.byLine.get(`${order.id}:${line.id}`);
+                        return (
+                          <div
+                            key={line.id}
+                            className={
+                              winInfo
+                                ? 'rounded-lg bg-slate-900 text-white px-2.5 py-2 my-1 print:bg-slate-100 print:text-black print:border-2 print:border-black'
+                                : 'px-1 py-0.5 text-slate-950 print:text-black'
+                            }
+                          >
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span
+                                style={{ fontWeight: 700 }}
+                                className="lottery-digits text-[21px] leading-[1.35] break-words"
+                              >
+                                {line.normalizedCode} - {formatReceiptUnitRate(line)}
                               </span>
+                              <span
+                                style={{ fontWeight: 700 }}
+                                className="lottery-digits text-[21px] leading-[1.35] shrink-0 whitespace-nowrap"
+                              >
+                                {formatKHR(line.lineGrossKHR)}
+                              </span>
+                            </div>
+                            {winInfo && (
+                              <div
+                                style={{ fontWeight: 700 }}
+                                className="lottery-digits text-[21px] leading-[1.35] text-emerald-300 print:text-black mt-0.5"
+                              >
+                                ✓ {winInfo.matchedNums.join(', ')} (+{formatKHR(winInfo.payoutKHR)})
+                              </div>
                             )}
                           </div>
-                          <span className="lottery-digits text-[14px] shrink-0 font-bold whitespace-nowrap">
-                            {formatKHR(line.lineGrossKHR)}
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 ))}
               </div>
 
-              {/* Clean 1-Line Ticket Total */}
-              <div className="mt-1 pt-1 border-t border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px] lottery-digits">
-                <span className="text-slate-500 print:text-black">
+              {/* Ticket Subtotal & Win Payout Footer */}
+              <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-2.5 print:bg-white print:border-slate-400">
+                <span className="lottery-digits text-[15px] text-slate-600 print:text-black">
                   {isWinner ? (
-                    <strong className="text-slate-900 dark:text-white print:text-black">
+                    <strong
+                      style={{ fontWeight: 700 }}
+                      className="text-emerald-700 print:text-black"
+                    >
                       ✓ {bi('WIN', 'សង', lang)}: {formatKHR(orderWinKHR)}
                     </strong>
                   ) : (
                     formatTimeShort(order.createdAt, lang)
                   )}
                 </span>
-                <strong className="text-slate-900 dark:text-white print:text-black">
+                <strong
+                  style={{ fontWeight: 700 }}
+                  className="lottery-digits text-[17px] text-slate-950 print:text-black whitespace-nowrap"
+                >
                   {formatKHR(order.netTotalKHR)}
                 </strong>
               </div>
@@ -246,40 +309,74 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
         })}
       </div>
 
-      {/* Compact Single-Bar Grand Total Summary */}
+      {/* Editorial Grand Total Summary Bar */}
       <div
         style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
-        className="mt-3 rounded-lg border-2 border-slate-900 bg-slate-50 dark:bg-[var(--bg-subtle)] px-3.5 py-2.5 print:bg-white flex flex-wrap items-center justify-between gap-3 text-xs"
+        className="rounded-xl border-2 border-slate-900 bg-slate-50 px-4 py-3.5 print:bg-white print:border-black"
       >
-        <div className="flex flex-wrap items-center gap-4 lottery-digits">
+        <div
+          className={`grid gap-4 lottery-digits ${
+            hasDrawDigits ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-3'
+          }`}
+        >
           <div>
-            <span className="km-label text-[10.5px] text-slate-500 block print:text-black">{bi('Gross', 'លក់ដើម', lang)}</span>
-            <strong>{formatKHR(grandTotals.grossKHR)}</strong>
-          </div>
-          <div>
-            <span className="km-label text-[10.5px] text-slate-500 block print:text-black">{bi('Discount', 'កាត់ទឹក', lang)}</span>
-            <strong>-{formatKHR(grandTotals.discountKHR)}</strong>
-          </div>
-          <div>
-            <span className="km-label text-[10.5px] text-slate-500 block print:text-black">{bi('Net Grand Total', 'សរុបសុទ្ធ', lang)}</span>
-            <strong className="text-sm text-[#0265DC] print:text-black">
-              {formatKHR(grandTotals.netKHR)} ({formatUSD(grandTotals.netKHR, rate)})
+            <span className="km-label block text-xs font-semibold text-slate-500 print:text-black">
+              {bi('Gross', 'លក់ដើម', lang)}
+            </span>
+            <strong style={{ fontWeight: 700 }} className="text-base text-slate-950 print:text-black">
+              {formatKHR(grandTotals.grossKHR)}
             </strong>
           </div>
-        </div>
-
-        {hasDrawDigits && (
-          <div className="flex items-center gap-4 lottery-digits">
-            <div>
-              <span className="km-label text-[10.5px] text-slate-500 block print:text-black">{bi('Total Win Payout', 'សរុបសងរង្វាន់', lang)}</span>
-              <strong className="text-sm">{formatKHR(grandTotals.totalPayoutKHR)}</strong>
-            </div>
-            <div>
-              <span className="km-label text-[10.5px] text-slate-500 block print:text-black">{bi('Net Profit', 'ចំណេញសុទ្ធ', lang)}</span>
-              <strong className="text-sm">{formatKHR(grandTotals.netProfitKHR)}</strong>
-            </div>
+          <div>
+            <span className="km-label block text-xs font-semibold text-slate-500 print:text-black">
+              {bi('Discount', 'កាត់ទឹក', lang)}
+            </span>
+            <strong style={{ fontWeight: 700 }} className="text-base text-slate-950 print:text-black">
+              -{formatKHR(grandTotals.discountKHR)}
+            </strong>
           </div>
-        )}
+          <div>
+            <span className="km-label block text-xs font-semibold text-slate-500 print:text-black">
+              {bi('Net Grand Total', 'សរុបសុទ្ធ', lang)}
+            </span>
+            <strong style={{ fontWeight: 700 }} className="text-base text-[#0265DC] print:text-black">
+              {formatKHR(grandTotals.netKHR)}
+            </strong>
+            <span className="block text-xs font-semibold text-slate-500 print:text-black">
+              {formatUSD(grandTotals.netKHR, rate)}
+            </span>
+          </div>
+
+          {hasDrawDigits && (
+            <>
+              <div>
+                <span className="km-label block text-xs font-semibold text-slate-500 print:text-black">
+                  {bi('Total Win Payout', 'សរុបសងរង្វាន់', lang)}
+                </span>
+                <strong
+                  style={{ fontWeight: 700 }}
+                  className="text-base text-slate-950 print:text-black"
+                >
+                  {formatKHR(grandTotals.totalPayoutKHR)}
+                </strong>
+              </div>
+              <div>
+                <span className="km-label block text-xs font-semibold text-slate-500 print:text-black">
+                  {bi('Net Profit', 'ចំណេញសុទ្ធ', lang)}
+                </span>
+                <strong
+                  style={{ fontWeight: 700 }}
+                  className={`text-base print:text-black ${
+                    grandTotals.netProfitKHR >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  {grandTotals.netProfitKHR >= 0 ? '+' : ''}
+                  {formatKHR(grandTotals.netProfitKHR)}
+                </strong>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -289,71 +386,168 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       labelledBy="all-tickets-a4-title"
-      maxWidthClass="max-w-4xl"
+      maxWidthClass="max-w-6xl"
     >
-      <div className="flex flex-col max-h-[88vh]">
+      <div className="flex flex-col max-h-[90vh]">
         {/* Modal Header */}
-        <div className="no-print flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5">
           <div className="min-w-0">
             <h2
               id="all-tickets-a4-title"
-              className="apple-display km-label text-base font-bold text-[var(--text-primary)] flex items-center gap-2"
+              className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)] flex items-center gap-2"
             >
-              <Printer className="h-4 w-4 text-[#0265DC]" aria-hidden="true" />
+              <Printer className="h-4 w-4 text-[#0265DC] shrink-0" aria-hidden="true" />
               <span>{bi('Print All Tickets (A4 Hard Copy)', 'ព្រីនបញ្ជីសំបុត្រសរុប A4 (Hard Copy)', lang)}</span>
             </h2>
-            <p className="km-label text-xs text-[var(--text-muted)]">
-              {activeOrders.length} {bi('active tickets', 'សំបុត្រសកម្ម', lang)} · {selectedDate} ·{' '}
-              {cfg.windowTimeLabel}
+            <p className="km-label mt-0.5 text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
+              <span>
+                {activeOrders.length} {bi('active tickets', 'សំបុត្រសកម្ម', lang)}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="lottery-digits font-semibold">{selectedDate}</span>
+              <span aria-hidden="true">·</span>
+              <span className="lottery-digits font-semibold">{cfg.windowTimeLabel}</span>
               {hasDrawDigits && (
-                <span className="ml-1.5 inline-flex items-center gap-0.5 font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  {bi('Winning numbers auto-marked', 'គូសចំណាំលេខត្រូវដោយស្វ័យប្រវត្តិ', lang)}
-                </span>
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {bi('Winning numbers auto-marked', 'គូសចំណាំលេខត្រូវដោយស្វ័យប្រវត្តិ', lang)}
+                  </span>
+                </>
               )}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={bi('Close', 'បិទ', lang)}
-            className="apple-btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Filter: All vs Winners Only */}
+            {hasDrawDigits && totalWinnersCount > 0 && (
+              <div
+                role="group"
+                aria-label={bi('Filter tickets', 'ត្រងសំបុត្រ', lang)}
+                className="inline-flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFilterMode('all')}
+                  aria-pressed={filterMode === 'all'}
+                  className={`km-label h-8 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    filterMode === 'all'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {bi('All', 'ទាំងអស់', lang)} ({activeOrders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterMode('winners')}
+                  aria-pressed={filterMode === 'winners'}
+                  className={`km-label h-8 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    filterMode === 'winners'
+                      ? 'bg-[var(--bg-surface)] text-emerald-700 dark:text-emerald-300 shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {bi('Winners', 'ត្រូវរង្វាន់', lang)} ({totalWinnersCount})
+                </button>
+              </div>
+            )}
+
+            {/* Column Layout Toggle: 2-Column A4 vs 1-Column Extra-Wide */}
+            <div
+              role="group"
+              aria-label={bi('Print columns', 'ជួរឈរព្រីន', lang)}
+              className="hidden sm:inline-flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setColumnLayout(2)}
+                aria-pressed={columnLayout === 2}
+                title={bi('2-Column A4 Grid', '២ ជួរឈរ A4', lang)}
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  columnLayout === 2
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">{bi('2 Col', '២ ជួរ', lang)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setColumnLayout(1)}
+                aria-pressed={columnLayout === 1}
+                title={bi('1-Column Large Print', '១ ជួរឈរធំ', lang)}
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  columnLayout === 1
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="km-label">{bi('1 Col', '១ ជួរ', lang)}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={bi('Close', 'បិទ', lang)}
+              className="apple-btn-press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        {/* Scrollable Preview Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {activeOrders.length === 0 ? (
-            <p className="km-label py-12 text-center text-sm text-[var(--text-muted)]">
-              {bi('No active tickets in this session to print.', 'គ្មានសំបុត្រសកម្មក្នុងវគ្គនេះសម្រាប់បោះពុម្ពទេ។', lang)}
+        {/* Scrollable Paper Preview Desk */}
+        <div className="flex-1 overflow-y-auto bg-slate-100/80 dark:bg-slate-950/60 p-4 sm:p-6">
+          {visibleOrders.length === 0 ? (
+            <p className="km-label py-16 text-center text-sm text-[var(--text-muted)]">
+              {filterMode === 'winners'
+                ? bi('No winning tickets in this session.', 'គ្មានសំបុត្រត្រូវរង្វាន់ក្នុងវគ្គនេះទេ។', lang)
+                : bi('No active tickets in this session to print.', 'គ្មានសំបុត្រសកម្មក្នុងវគ្គនេះសម្រាប់បោះពុម្ពទេ។', lang)}
             </p>
           ) : (
             renderLedgerDocument(false)
           )}
         </div>
 
-        {/* Footer Action */}
-        <div className="no-print flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3 sm:px-5">
-          <div className="lottery-digits text-xs font-bold text-[var(--text-primary)]">
-            {bi('Grand Total', 'សរុបរួម', lang)}: {formatKHR(grandTotals.netKHR)} ({formatUSD(grandTotals.netKHR, rate)})
+        {/* Footer Action Bar */}
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5">
+          <div className="lottery-digits flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm font-bold text-[var(--text-primary)]">
+            <span>
+              <span className="km-label font-semibold text-[var(--text-muted)] mr-1">
+                {bi('Grand Total', 'សរុបរួម', lang)}:
+              </span>
+              {formatKHR(grandTotals.netKHR)}{' '}
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                ({formatUSD(grandTotals.netKHR, rate)})
+              </span>
+            </span>
+            {hasDrawDigits && grandTotals.totalPayoutKHR > 0 && (
+              <span className="text-emerald-700 dark:text-emerald-400">
+                <span className="km-label font-semibold mr-1">{bi('Win', 'សង', lang)}:</span>
+                {formatKHR(grandTotals.totalPayoutKHR)}
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="apple-btn-secondary-pill km-label h-10 px-4 text-xs font-semibold"
+              className="apple-btn-secondary-pill km-label h-10 px-4 text-xs font-semibold whitespace-nowrap"
             >
               {bi('Close', 'បិទ', lang)}
             </button>
             <button
               type="button"
-              disabled={isPrinting || activeOrders.length === 0}
+              disabled={isPrinting || visibleOrders.length === 0}
               onClick={() => void handlePrintA4()}
-              className="apple-btn-primary km-label h-10 inline-flex items-center gap-1.5 px-4 text-xs font-semibold disabled:opacity-50"
+              className="apple-btn-primary km-label h-10 inline-flex items-center gap-2 px-5 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
             >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <Printer className="h-4 w-4" aria-hidden="true" />
               <span>
                 {isPrinting
                   ? bi('Preparing A4…', 'កំពុងរៀបចំ A4…', lang)
@@ -365,7 +559,7 @@ export const AllTicketsA4PrintModal: React.FC<AllTicketsA4PrintModalProps> = ({
       </div>
 
       {/* Dedicated Top-Level A4 Print Portal */}
-      <PrintPortal active={isOpen && activeOrders.length > 0} target="invoice" preset="a4">
+      <PrintPortal active={isOpen && visibleOrders.length > 0} target="invoice" preset="a4">
         {renderLedgerDocument(true)}
       </PrintPortal>
     </AccessibleModal>

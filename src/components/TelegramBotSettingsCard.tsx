@@ -3,11 +3,13 @@ import {
   Activity,
   AlertTriangle,
   Check,
+  Copy,
   Image as ImageIcon,
   Lock,
   MessageSquareText,
   RefreshCw,
   Send,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import type { LanguageMode } from '../types/pos';
@@ -20,6 +22,7 @@ import {
   type TelegramPostedDrawRecord,
 } from '../utils/telegramCaption';
 import {
+  claimTelegramBotAdmin,
   getDefaultBotConfig,
   loadTelegramBotStatus,
   saveTelegramBotConfig,
@@ -106,10 +109,15 @@ function statusBadgeStyle(status?: TelegramDrawPostStatus): { text: string; cls:
 export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = ({ lang }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [botConfigured, setBotConfigured] = useState(false);
   const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
   const [authStatus, setAuthStatus] = useState<TelegramBotStatusResult['authStatus']>('ok');
   const [authError, setAuthError] = useState<string | undefined>(undefined);
+  const [needsAdminClaim, setNeedsAdminClaim] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | undefined>(undefined);
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [config, setConfig] = useState<TelegramBotConfigRecord>(getDefaultBotConfig);
   const [recentPosts, setRecentPosts] = useState<TelegramPostedDrawRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'VN' | 'KH'>('VN');
@@ -122,6 +130,9 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       setCronSecretConfigured(res.cronSecretConfigured);
       setAuthStatus(res.authStatus);
       setAuthError(res.authError);
+      setNeedsAdminClaim(Boolean(res.needsAdminClaim));
+      setCurrentUserId(res.currentUserId);
+      setCurrentUserEmail(res.currentUserEmail ?? null);
       setConfig(res.config);
       setRecentPosts(res.recentPosts);
     } finally {
@@ -132,6 +143,54 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   useEffect(() => {
     void refreshStatus();
   }, []);
+
+  const handleClaimAdmin = async () => {
+    setClaiming(true);
+    try {
+      const res = await claimTelegramBotAdmin();
+      if (res.ok) {
+        emitAppToast(
+          bi(
+            'Admin access claimed for this account.',
+            'បានកំណត់គណនីនេះជា Admin រួចរាល់។',
+            lang
+          ),
+          'success'
+        );
+        await refreshStatus();
+      } else {
+        emitAppToast(
+          res.error ||
+            bi(
+              'Unable to claim admin access. Add your User ID to TELEGRAM_ADMIN_USER_IDS on the server.',
+              'មិនអាចទទួលសិទ្ធិ Admin បានទេ។ សូមដាក់ User ID ក្នុង TELEGRAM_ADMIN_USER_IDS នៅលើម៉ាស៊ីនមេ។',
+              lang
+            ),
+          'error'
+        );
+      }
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const handleCopyUserId = async () => {
+    if (!currentUserId) return;
+    try {
+      await navigator.clipboard.writeText(currentUserId);
+      setCopiedId(true);
+      emitAppToast(
+        bi('Copied User ID to clipboard.', 'បានចម្លង User ID រួចរាល់។', lang),
+        'success'
+      );
+      window.setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      emitAppToast(
+        bi('Could not copy automatically — select and copy the ID.', 'សូមជ្រើសរើស និងចម្លង User ID ដោយដៃ។', lang),
+        'info'
+      );
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -262,25 +321,89 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </button>
       </div>
 
-      {/* Admin Auth Notice when signed out / non-admin */}
+      {/* Admin Auth / First-Run Claim Notice */}
       {authStatus !== 'ok' && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <div className="space-y-0.5">
-            <div className="km-label font-bold">
-              {authStatus === 'forbidden'
-                ? bi('Admin Access Required', 'ត្រូវការសិទ្ធិ Admin', lang)
-                : bi('Sign In Required for Live Status', 'ត្រូវចូលគណនី Admin ដើម្បីមើលស្ថានភាពពិត', lang)}
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50/75 p-3.5 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100 space-y-3">
+          <div className="flex items-start gap-2.5">
+            {needsAdminClaim ? (
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            ) : (
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="km-label font-bold">
+                {needsAdminClaim
+                  ? bi(
+                      'First-Run Admin Setup Required',
+                      'ត្រូវកំណត់គណនី Admin លើកដំបូង',
+                      lang
+                    )
+                  : authStatus === 'forbidden'
+                    ? bi('Admin Access Required', 'ត្រូវការសិទ្ធិ Admin', lang)
+                    : bi('Sign In Required for Live Status', 'ត្រូវចូលគណនី Admin ដើម្បីមើលស្ថានភាពពិត', lang)}
+              </div>
+              <p className="leading-relaxed opacity-90">
+                {needsAdminClaim
+                  ? bi(
+                      'No Telegram bot admin is configured yet. Click below to bind admin access to your signed-in account (locks automatically after first claim), or add your User ID to TELEGRAM_ADMIN_USER_IDS in your server environment.',
+                      'មិនទាន់មានគណនី Admin សម្រាប់ Telegram Bot នៅឡើយទេ។ ចុចប៊ូតុងខាងក្រោមដើម្បីកំណត់គណនីដែលអ្នកកំពុងចូលជា Admin (ចាក់សោស្វ័យប្រវត្តិក្រោយកំណត់ម្តង) ឬដាក់ User ID ក្នុង TELEGRAM_ADMIN_USER_IDS នៅលើម៉ាស៊ីនមេ។',
+                      lang
+                    )
+                  : authError ||
+                    bi(
+                      'Only allow-listed admin accounts (TELEGRAM_ADMIN_USER_IDS) can view templates, scheduler logs, or change bot settings.',
+                      'មានតែគណនី Admin ដែលបានអនុញ្ញាតប៉ុណ្ណោះទើបអាចមើល និងកែការកំណត់ Telegram Bot បាន។',
+                      lang
+                    )}
+              </p>
             </div>
-            <p className="opacity-90">
-              {authError ||
-                bi(
-                  'Only allow-listed admin accounts (TELEGRAM_ADMIN_USER_IDS) can view templates, scheduler logs, or change bot settings.',
-                  'មានតែគណនី Admin ដែលបានអនុញ្ញាតប៉ុណ្ណោះទើបអាចមើល និងកែការកំណត់ Telegram Bot បាន។',
-                  lang
-                )}
-            </p>
           </div>
+
+          {(needsAdminClaim || currentUserId) && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-amber-300/50 pt-2.5 dark:border-amber-800/50">
+              {currentUserId && (
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="km-label text-[11px] font-semibold opacity-80">
+                    {currentUserEmail
+                      ? `${currentUserEmail} · `
+                      : ''}
+                    {bi('Your User ID:', 'User ID របស់អ្នក៖', lang)}
+                  </span>
+                  <code className="lottery-digits rounded-md border border-amber-300/70 bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-amber-950 dark:border-amber-800/70 dark:bg-black/30 dark:text-amber-100 select-all">
+                    {currentUserId}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyUserId()}
+                    className="apple-btn-press km-label inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-amber-400/70 bg-white/90 px-2.5 text-[11px] font-bold text-amber-900 hover:bg-white dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-100"
+                  >
+                    {copiedId ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedId ? bi('Copied', 'បានចម្លង', lang) : bi('Copy ID', 'ចម្លង ID', lang)}</span>
+                  </button>
+                </div>
+              )}
+
+              {needsAdminClaim && (
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={() => void handleClaimAdmin()}
+                  className="apple-btn-primary km-label inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {claiming
+                      ? bi('Claiming Admin…', 'កំពុងកំណត់ Admin…', lang)
+                      : bi('Claim Admin Access for This Account', 'ទទួលសិទ្ធិ Admin សម្រាប់គណនីនេះ', lang)}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

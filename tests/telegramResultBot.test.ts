@@ -88,9 +88,9 @@ class MockBotEnvironment {
     attemptIdx: number
   ) => Response | Promise<Response>;
   supabaseFailStatus: number | null = null;
-  authUsers: Record<string, string> = {
-    'valid-admin-jwt': 'admin-uuid-1',
-    'valid-user-jwt': 'regular-user-uuid',
+  authUsers: Record<string, { id: string; email?: string }> = {
+    'valid-admin-jwt': { id: 'admin-uuid-1', email: 'owner@example.com' },
+    'valid-user-jwt': { id: 'regular-user-uuid', email: 'staff@example.com' },
   };
   env: NodeJS.ProcessEnv;
   private nextId = 1;
@@ -105,6 +105,7 @@ class MockBotEnvironment {
       image_layout: '4up',
       vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
       kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
+      admin_user_ids: [],
       last_cron_at: null,
       last_heartbeat_alert_at: null,
     };
@@ -139,11 +140,11 @@ class MockBotEnvironment {
       if (u.origin === 'https://mock.supabase.co' && u.pathname === '/auth/v1/user') {
         const auth = headers.get('authorization') || '';
         const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-        const userId = this.authUsers[token];
-        if (!userId) {
+        const user = this.authUsers[token];
+        if (!user) {
           return new Response(JSON.stringify({ error: 'invalid_jwt' }), { status: 401 });
         }
-        return new Response(JSON.stringify({ id: userId }), { status: 200 });
+        return new Response(JSON.stringify(user), { status: 200 });
       }
 
       // 2. Supabase REST (must use service role key!)
@@ -164,8 +165,16 @@ class MockBotEnvironment {
             return new Response(JSON.stringify([this.config]), { status: 200 });
           }
           if (method === 'PATCH') {
+            const prefer = headers.get('prefer') || '';
+            const adminFilter = u.searchParams.get('admin_user_ids');
+            if (adminFilter === 'eq.{}' && (this.config.admin_user_ids?.length ?? 0) > 0) {
+              return new Response(JSON.stringify([]), { status: 200 });
+            }
             const patch = JSON.parse(String(init?.body || '{}')) as Partial<TelegramBotConfigRecord>;
             this.config = { ...this.config, ...patch };
+            if (prefer.includes('return=representation')) {
+              return new Response(JSON.stringify([this.config]), { status: 200 });
+            }
             return new Response(null, { status: 204 });
           }
         }
@@ -1078,3 +1087,119 @@ test('8. Telegram 429 retry_after, 5xx bounded retries, and heartbeat >10m gap a
   }
   assert.equal(failCalls, MAX_SEND_ATTEMPTS, 'Stops retrying after MAX_SEND_ATTEMPTS');
 });
+
+test('9. One-time first-run admin claim locks after first user, and TELEGRAM_ADMIN_USER_IDS (UUID or email) overrides DB claim', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+  // Simulate deployment where TELEGRAM_ADMIN_USER_IDS is NOT set yet
+  delete mock.env.TELEGRAM_ADMIN_USER_IDS;
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+  });
+
+  // 9a. Anonymous caller still rejected with 401 (never leaks config or claim)
+  const rAnon = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/telegram-result-bot?action=status' }), rAnon.res);
+  assert.equal(rAnon.res.statusCode, 401);
+  assert.equal(rAnon.getJson().config, undefined);
+
+  // 9b. First signed-in user gets 403 with needsAdminClaim=true and their verified userId
+  const rNeedsClaim = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rNeedsClaim.res
+  );
+  assert.equal(rNeedsClaim.res.statusCode, 403);
+  assert.equal(rNeedsClaim.getJson().needsAdminClaim, true);
+  assert.equal(rNeedsClaim.getJson().currentUserId, 'admin-uuid-1');
+  assert.equal(rNeedsClaim.getJson().currentUserEmail, 'owner@example.com');
+  assert.equal(rNeedsClaim.getJson().config, undefined);
+
+  // 9c. First signed-in user atomically claims admin access -> 200
+  const rClaim1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: { action: 'claim-admin' },
+    }),
+    rClaim1.res
+  );
+  assert.equal(rClaim1.res.statusCode, 200);
+  assert.equal(rClaim1.getJson().claimedUserId, 'admin-uuid-1');
+
+  // 9d. Claimed admin now accesses live status -> 200
+  const rStatusOk = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rStatusOk.res
+  );
+  assert.equal(rStatusOk.res.statusCode, 200);
+  assert.equal(rStatusOk.getJson().ok, true);
+
+  // 9e. Second signed-in user CANNOT claim admin (locked!) and CANNOT view status
+  const rClaim2 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-user-jwt' },
+      body: { action: 'claim-admin' },
+    }),
+    rClaim2.res
+  );
+  assert.equal(rClaim2.res.statusCode, 403);
+
+  const rOtherStatus = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-user-jwt' },
+    }),
+    rOtherStatus.res
+  );
+  assert.equal(rOtherStatus.res.statusCode, 403);
+  assert.equal(rOtherStatus.getJson().needsAdminClaim, undefined);
+
+  // 9f. Setting TELEGRAM_ADMIN_USER_IDS (even by verified email) overrides DB-claimed admin
+  const envEmailHandler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: { ...mock.env, TELEGRAM_ADMIN_USER_IDS: 'staff@example.com' },
+  });
+  const rStaffAllowed = makeMockRes();
+  await envEmailHandler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-user-jwt' },
+    }),
+    rStaffAllowed.res
+  );
+  assert.equal(rStaffAllowed.res.statusCode, 200);
+
+  const rPrevBlocked = makeMockRes();
+  await envEmailHandler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rPrevBlocked.res
+  );
+  assert.equal(rPrevBlocked.res.statusCode, 403);
+});
+

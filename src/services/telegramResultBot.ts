@@ -26,6 +26,9 @@ export interface TelegramBotStatusResult {
   ownerAlertConfigured: boolean;
   authStatus: 'ok' | 'unauthenticated' | 'forbidden' | 'unavailable';
   authError?: string;
+  needsAdminClaim?: boolean;
+  currentUserId?: string;
+  currentUserEmail?: string | null;
   deliveryMode: {
     serverCron: 'text_only';
     openAppManual: '4up' | 'single';
@@ -102,6 +105,9 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
     const json = (await resp.json().catch(() => ({}))) as {
       ok?: boolean;
       error?: string;
+      needsAdminClaim?: boolean;
+      currentUserId?: string;
+      currentUserEmail?: string | null;
       botConfigured?: boolean;
       cronSecretConfigured?: boolean;
       ownerAlertConfigured?: boolean;
@@ -110,11 +116,17 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       recentPosts?: TelegramPostedDrawRecord[];
     };
 
+    const identityMeta = {
+      needsAdminClaim: Boolean(json.needsAdminClaim),
+      currentUserId: json.currentUserId,
+      currentUserEmail: json.currentUserEmail ?? null,
+    };
+
     if (resp.status === 401) {
       return { ...fallback, authStatus: 'unauthenticated', authError: json.error };
     }
     if (resp.status === 403) {
-      return { ...fallback, authStatus: 'forbidden', authError: json.error };
+      return { ...fallback, ...identityMeta, authStatus: 'forbidden', authError: json.error };
     }
     if (resp.ok && json.ok && json.config) {
       writeLocalBotConfig(json.config);
@@ -131,9 +143,44 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
         recentPosts: Array.isArray(json.recentPosts) ? json.recentPosts : [],
       };
     }
-    return { ...fallback, authStatus: 'unavailable', authError: json.error };
+    return { ...fallback, ...identityMeta, authStatus: 'unavailable', authError: json.error };
   } catch {
     return fallback;
+  }
+}
+
+export async function claimTelegramBotAdmin(): Promise<{
+  ok: boolean;
+  claimedUserId?: string;
+  error?: string;
+}> {
+  const auth = await getAuthBearer();
+  if (!auth) {
+    return { ok: false, error: 'Please sign in first to claim admin access.' };
+  }
+  try {
+    const resp = await fetch('/api/telegram-result-bot', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: auth,
+      },
+      body: JSON.stringify({ action: 'claim-admin' }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      claimedUserId?: string;
+      error?: string;
+    };
+    if (!resp.ok || !json.ok) {
+      return { ok: false, error: json.error || `HTTP ${resp.status}` };
+    }
+    return { ok: true, claimedUserId: json.claimedUserId };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error claiming admin access.',
+    };
   }
 }
 

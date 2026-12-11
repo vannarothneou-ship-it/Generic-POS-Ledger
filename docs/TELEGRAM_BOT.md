@@ -34,7 +34,7 @@ Never prefix server secrets with `VITE_`. Never commit real values.
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Service-role key for fail-closed dedupe & config reads/writes (RLS blocks `anon`/`authenticated`). |
 | `TELEGRAM_BOT_TOKEN` | Yes | Bot token from `@BotFather`. Never logged or returned in API errors. |
 | `TELEGRAM_CRON_SECRET` | Yes | High-entropy shared secret sent via `x-cron-secret` header. Endpoint fails closed (`503`) if unset. |
-| `TELEGRAM_ADMIN_USER_IDS` | Yes | Comma-separated Supabase Auth user UUIDs allowed to call `status`, `save-config`, and `post-now`. |
+| `TELEGRAM_ADMIN_USER_IDS` | Recommended | Comma-separated Supabase Auth user UUIDs or verified emails allowed to call `status`, `save-config`, and `post-now`. Takes highest precedence over DB claim; if unset, the first signed-in user may perform a one-time atomic admin claim in Settings. |
 | `TELEGRAM_CHANNEL_ID` | Recommended | Default target channel (e.g. `@vnresult168` or `-100...`) used if DB config row is blank. |
 | `TELEGRAM_OWNER_CHAT_ID` | Recommended | Owner's private Telegram chat ID for heartbeat-gap and 15-min stuck-partial alerts. |
 | `TELEGRAM_STABILITY_MS` | Optional | Minimum ms between two identical complete polls before posting (default `10000`, i.e. 10s). |
@@ -43,10 +43,11 @@ Never prefix server secrets with `VITE_`. Never commit real values.
 
 ## Database Migration
 
-Apply all three migrations in order (forward-only):
+Apply all four migrations in order (forward-only):
 1. `supabase/migrations/20261211000100_telegram_result_bot.sql`
 2. `supabase/migrations/20261211000200_telegram_bot_image_layout.sql`
 3. `supabase/migrations/20261211000300_telegram_bot_hardening.sql` (adds `status`, `attempts`, `next_retry_at`, `payload_hash`, `result_detected_at`, `latency_ms`, `partial_alerted_at`, `last_cron_at`, and revokes all `anon`/`authenticated` table privileges)
+4. `supabase/migrations/20261211000400_telegram_bot_admin_claim.sql` (adds `admin_user_ids text[]` to `telegram_bot_config` for optional one-time first-run admin claim when `TELEGRAM_ADMIN_USER_IDS` is not yet set)
 
 ---
 
@@ -81,7 +82,7 @@ Apply all three migrations in order (forward-only):
 
 ## Reading the Settings Observability Card
 
-Sign in with a Supabase user whose UUID is in `TELEGRAM_ADMIN_USER_IDS`, then open **Settings → Data → Telegram Auto-Post Bot**:
+Sign in with a Supabase user whose UUID or verified email is in `TELEGRAM_ADMIN_USER_IDS` (or use the one-time **Claim Admin Access for This Account** button on first run when `TELEGRAM_ADMIN_USER_IDS` is not set), then open **Settings → Data → Telegram Auto-Post Bot**:
 
 - **Bot & Cron Ready badge:** Confirms both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CRON_SECRET` are set on the server.
 - **Last Ping badge:** Shows age and UTC+7 timestamp of `last_cron_at`. Turns amber if older than 10 minutes.

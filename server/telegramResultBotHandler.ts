@@ -336,6 +336,9 @@ async function fetchBotConfigStrict(
     updated_at: row?.updated_at,
     last_cron_at: row?.last_cron_at ?? null,
     last_heartbeat_alert_at: row?.last_heartbeat_alert_at ?? null,
+    admin_user_ids: Array.isArray(row?.admin_user_ids)
+      ? row.admin_user_ids.map((id) => String(id).trim().toLowerCase()).filter(Boolean)
+      : [],
   };
 }
 
@@ -427,7 +430,7 @@ async function conditionalPatchDrawStrict(
   return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 
-// ── Admin JWT Verification (Gate 1: Supabase JWT + Admin User ID Allow-List) ─
+// ── Admin JWT Verification (Gate 1: Supabase JWT + Allow-List / One-Time Claim) ─
 function getAdminAllowList(env: NodeJS.ProcessEnv): Set<string> {
   const raw = env.TELEGRAM_ADMIN_USER_IDS?.trim() || '';
   if (!raw) return new Set();
@@ -439,20 +442,15 @@ function getAdminAllowList(env: NodeJS.ProcessEnv): Set<string> {
   );
 }
 
-async function verifyAdminJwt(
+type VerifiedUserResult =
+  | { ok: true; userId: string; email: string | null }
+  | { ok: false; status: number; error: string };
+
+async function verifySupabaseUser(
   req: IncomingMessage,
   env: NodeJS.ProcessEnv,
   fetchImpl: typeof fetch
-): Promise<{ ok: true; userId: string } | { ok: false; status: number; error: string }> {
-  const allowList = getAdminAllowList(env);
-  if (allowList.size === 0) {
-    return {
-      ok: false,
-      status: 503,
-      error: 'Admin allow-list (TELEGRAM_ADMIN_USER_IDS) is not configured on the server.',
-    };
-  }
-
+): Promise<VerifiedUserResult> {
   const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const apiKey = (
     env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -485,17 +483,100 @@ async function verifyAdminJwt(
     if (!resp.ok) {
       return { ok: false, status: 401, error: 'Invalid or expired Supabase session.' };
     }
-    const user = (await resp.json().catch(() => null)) as { id?: string } | null;
+    const user = (await resp.json().catch(() => null)) as { id?: string; email?: string } | null;
     const userId = typeof user?.id === 'string' ? user.id.trim().toLowerCase() : '';
+    const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim().toLowerCase() : null;
     if (!userId) {
       return { ok: false, status: 401, error: 'Unable to resolve user identity.' };
     }
-    if (!allowList.has(userId)) {
-      return { ok: false, status: 403, error: 'Forbidden: user is not a Telegram bot admin.' };
-    }
-    return { ok: true, userId };
+    return { ok: true, userId, email };
   } catch {
     return { ok: false, status: 503, error: 'Auth verification service unavailable.' };
+  }
+}
+
+type AdminAuthResult =
+  | { ok: true; userId: string; email: string | null }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      needsAdminClaim?: boolean;
+      currentUserId?: string;
+      currentUserEmail?: string | null;
+    };
+
+async function verifyAdminJwt(
+  req: IncomingMessage,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch
+): Promise<AdminAuthResult> {
+  // Always verify Supabase JWT first so unauthenticated callers always receive 401.
+  const verified = await verifySupabaseUser(req, env, fetchImpl);
+  if (!verified.ok) {
+    return verified;
+  }
+
+  // 1. Server env allow-list takes highest precedence (accepts UUID or verified email).
+  const envAllowList = getAdminAllowList(env);
+  if (envAllowList.size > 0) {
+    if (envAllowList.has(verified.userId) || (verified.email && envAllowList.has(verified.email))) {
+      return { ok: true, userId: verified.userId, email: verified.email };
+    }
+    return {
+      ok: false,
+      status: 403,
+      error: 'Forbidden: your account is not in TELEGRAM_ADMIN_USER_IDS.',
+      currentUserId: verified.userId,
+      currentUserEmail: verified.email,
+    };
+  }
+
+  // 2. Env var unset: check one-time DB-claimed admin_user_ids via service_role.
+  const sb = getSupabaseServiceConfig(env);
+  if (!sb) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Server needs SUPABASE_SERVICE_ROLE_KEY and TELEGRAM_ADMIN_USER_IDS configured in environment variables.',
+      currentUserId: verified.userId,
+      currentUserEmail: verified.email,
+    };
+  }
+
+  try {
+    const cfg = await fetchBotConfigStrict(sb, fetchImpl, env);
+    const dbAdmins = new Set((cfg.admin_user_ids ?? []).map((id) => id.toLowerCase()));
+    if (dbAdmins.size === 0) {
+      return {
+        ok: false,
+        status: 403,
+        needsAdminClaim: true,
+        currentUserId: verified.userId,
+        currentUserEmail: verified.email,
+        error:
+          'No Telegram bot admin has been set yet. Claim admin access for this account or set TELEGRAM_ADMIN_USER_IDS on the server.',
+      };
+    }
+    if (dbAdmins.has(verified.userId) || (verified.email && dbAdmins.has(verified.email))) {
+      return { ok: true, userId: verified.userId, email: verified.email };
+    }
+    return {
+      ok: false,
+      status: 403,
+      currentUserId: verified.userId,
+      currentUserEmail: verified.email,
+      error: 'Forbidden: admin access is already claimed by another account.',
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      currentUserId: verified.userId,
+      currentUserEmail: verified.email,
+      error: 'Unable to verify admin allow-list from database. Set TELEGRAM_ADMIN_USER_IDS on the server.',
+    };
   }
 }
 
@@ -1197,7 +1278,13 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
     if (req.method === 'GET' && queryAction === 'status') {
       const auth = await verifyAdminJwt(req, env, fetchImpl);
       if (!auth.ok) {
-        sendJson(res, auth.status, { ok: false, error: auth.error });
+        sendJson(res, auth.status, {
+          ok: false,
+          error: auth.error,
+          ...(auth.needsAdminClaim ? { needsAdminClaim: true } : {}),
+          ...(auth.currentUserId ? { currentUserId: auth.currentUserId } : {}),
+          ...(auth.currentUserEmail ? { currentUserEmail: auth.currentUserEmail } : {}),
+        });
         return;
       }
 
@@ -1237,13 +1324,6 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
       return;
     }
 
-    // All POST actions require verified Admin Supabase JWT
-    const adminAuth = await verifyAdminJwt(req, env, fetchImpl);
-    if (!adminAuth.ok) {
-      sendJson(res, adminAuth.status, { ok: false, error: adminAuth.error });
-      return;
-    }
-
     const parsedBody = await readJsonBody(req);
     if (!parsedBody.ok) {
       sendJson(res, parsedBody.status, { ok: false, error: parsedBody.error });
@@ -1257,6 +1337,72 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
       sendJson(res, 503, {
         ok: false,
         error: 'Supabase service storage is not configured.',
+      });
+      return;
+    }
+
+    // ── 2b. ONE-TIME FIRST-RUN ADMIN CLAIM (locks immediately after first claim) ─
+    if (action === 'claim-admin') {
+      const verified = await verifySupabaseUser(req, env, fetchImpl);
+      if (!verified.ok) {
+        sendJson(res, verified.status, { ok: false, error: verified.error });
+        return;
+      }
+      if (getAdminAllowList(env).size > 0) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'Admin access is managed via TELEGRAM_ADMIN_USER_IDS on the server.',
+        });
+        return;
+      }
+      try {
+        const claimed = await sbRequest<TelegramBotConfigRecord[]>(
+          sb,
+          fetchImpl,
+          'telegram_bot_config?id=eq.default&admin_user_ids=eq.%7B%7D',
+          {
+            method: 'PATCH',
+            body: {
+              admin_user_ids: [verified.userId],
+              updated_at: now.toISOString(),
+            },
+            prefer: 'return=representation',
+          }
+        );
+        if (!Array.isArray(claimed) || claimed.length === 0) {
+          sendJson(res, 403, {
+            ok: false,
+            error: 'Admin access has already been claimed by another account.',
+          });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          claimedUserId: verified.userId,
+        });
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        const missingCol = /admin_user_ids/i.test(msg);
+        sendJson(res, 503, {
+          ok: false,
+          error: missingCol
+            ? 'Run migration 20261211000400_telegram_bot_admin_claim.sql in Supabase or add your User ID to TELEGRAM_ADMIN_USER_IDS on the server.'
+            : 'Failed to claim admin access. You can also set TELEGRAM_ADMIN_USER_IDS on the server.',
+        });
+        return;
+      }
+    }
+
+    // All other POST actions require verified Admin Supabase JWT
+    const adminAuth = await verifyAdminJwt(req, env, fetchImpl);
+    if (!adminAuth.ok) {
+      sendJson(res, adminAuth.status, {
+        ok: false,
+        error: adminAuth.error,
+        ...(adminAuth.needsAdminClaim ? { needsAdminClaim: true } : {}),
+        ...(adminAuth.currentUserId ? { currentUserId: adminAuth.currentUserId } : {}),
+        ...(adminAuth.currentUserEmail ? { currentUserEmail: adminAuth.currentUserEmail } : {}),
       });
       return;
     }
