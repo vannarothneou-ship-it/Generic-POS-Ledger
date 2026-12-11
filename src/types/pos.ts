@@ -481,6 +481,8 @@ export interface BatchOrder {
   rolloverFromOrderId?: string;
   settlementCleared?: boolean;
   settlementClearedAt?: string;
+  /** Optional 16-char hex HMAC-SHA256 seal issued server-side via /api/invoice-seal. */
+  serverSealCode?: string;
   createdAt: string;
   updatedAt: string;
 }

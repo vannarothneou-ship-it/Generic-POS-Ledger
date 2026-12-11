@@ -23,6 +23,50 @@ const LIVE_CACHE_TTL_MS = 3 * 1000; // near real-time one-by-one reveal during b
 const FINAL_CACHE_TTL_MS = 10 * 60 * 1000; // complete result: stable
 const IDLE_CACHE_TTL_MS = 60 * 1000; // partial result outside the broadcast window
 const NEGATIVE_CACHE_TTL_MS = 4 * 1000;
+export const MAX_CACHE_ENTRIES = 200;
+export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB cap per upstream response
+export const MAX_PAST_DAYS = 400;
+export const MAX_FUTURE_DAYS = 1;
+
+export function todayPhnomPenh(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Phnom_Penh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/** Validates that a YYYY-MM-DD date falls within [today - 400d, today + 1d] (Phnom Penh time). */
+export function isDateInAllowedRange(date: string, now: Date = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const targetMs = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(targetMs)) return false;
+  const todayMs = Date.parse(`${todayPhnomPenh(now)}T00:00:00Z`);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const minMs = todayMs - MAX_PAST_DAYS * dayMs;
+  const maxMs = todayMs + MAX_FUTURE_DAYS * dayMs;
+  return targetMs >= minMs && targetMs <= maxMs;
+}
+
+/** Computes CDN Cache-Control policy based on result completeness and date. */
+export function computeResultsCacheControl(
+  payload: OfficialResultsApiResponse,
+  date: string,
+  now: Date = new Date()
+): string {
+  if (payload.status === 'UNAVAILABLE') {
+    return 'public, s-maxage=3, stale-while-revalidate=5';
+  }
+  const today = todayPhnomPenh(now);
+  if (date < today && payload.complete) {
+    return 'public, s-maxage=86400, stale-while-revalidate=3600';
+  }
+  if (payload.complete) {
+    return 'public, s-maxage=600, stale-while-revalidate=60';
+  }
+  return 'public, s-maxage=3, stale-while-revalidate=10';
+}
 
 export const ALLOWED_FEED_HOSTS = new Set([
   'live.xoso.com.vn',
@@ -514,6 +558,7 @@ async function fetchTextWithTimeout(urlString: string, timeoutMs: number): Promi
   try {
     const response = await fetch(url.toString(), {
       signal: controller.signal,
+      redirect: 'error',
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; Generic-POS-Ledger/1.2)',
         Accept: 'application/json, application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.8',
@@ -521,7 +566,37 @@ async function fetchTextWithTimeout(urlString: string, timeoutMs: number): Promi
       },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.text();
+    const contentLength = Number(response.headers.get('content-length') ?? '0');
+    if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+      throw new Error('Upstream response exceeded 2 MB limit.');
+    }
+    if (!response.body) {
+      const text = await response.text();
+      if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) {
+        throw new Error('Upstream response exceeded 2 MB limit.');
+      }
+      return text;
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_RESPONSE_BYTES) {
+            await reader.cancel();
+            throw new Error('Upstream response exceeded 2 MB limit.');
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, totalBytes).toString('utf8');
   } finally {
     clearTimeout(timeout);
   }
@@ -555,9 +630,27 @@ interface CacheEntry {
   payload: OfficialResultsApiResponse;
 }
 const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<OfficialResultsApiResponse>>();
+
+function setCacheEntry(key: string, entry: CacheEntry): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  }
+  cache.set(key, entry);
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
+
+export function getResultsCacheSize(): number {
+  return cache.size;
+}
 
 export function clearResultsCache(): void {
   cache.clear();
+  inFlight.clear();
 }
 
 export interface GetResultsOptions {
@@ -619,9 +712,32 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
   if (!opts.refresh) {
     const hit = cache.get(key);
     if (hit && hit.expiresAt > now.getTime()) {
+      // Touch LRU recency
+      cache.delete(key);
+      cache.set(key, hit);
       return { ...hit.payload, cached: true };
     }
+    const existingFlight = inFlight.get(key);
+    if (existingFlight) {
+      return existingFlight;
+    }
   }
+
+  const flight = fetchOfficialResultsUncached(opts, now, key).finally(() => {
+    if (inFlight.get(key) === flight) {
+      inFlight.delete(key);
+    }
+  });
+  inFlight.set(key, flight);
+  return flight;
+}
+
+async function fetchOfficialResultsUncached(
+  opts: GetResultsOptions,
+  now: Date,
+  key: string
+): Promise<OfficialResultsApiResponse> {
+  const { date, session } = opts;
 
   const liveFetcher: FetchText =
     opts.fetchText ?? ((url) => fetchTextWithTimeout(url, LIVE_JSON_TIMEOUT_MS));
@@ -672,7 +788,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
           record,
           sourcesTried: khSourcesTried,
         };
-        cache.set(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
+        setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
         return payload;
       }
       khSourcesTried.push({ provider: 'khmerlottery.cc', outcome: `no ${cfg.windowTimeLabel} row yet` });
@@ -710,7 +826,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
             record: hit.record,
             sourcesTried: khSourcesTried,
           };
-          cache.set(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
+          setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
           return payload;
         }
         khSourcesTried.push({ provider: 'bkhlottery.cc (kh)', outcome: 'no result yet' });
@@ -733,7 +849,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
       warning: `No published Khmer New draw yet for ${cfg.windowTimeLabel} on ${date}. Enter numbers manually or tap Sample.`,
       sourcesTried: khSourcesTried,
     };
-    cache.set(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: waitingPayload });
+    setCacheEntry(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: waitingPayload });
     return waitingPayload;
   }
 
@@ -769,7 +885,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
             sourcesTried: extraSourcesTried,
           };
           const ttl = hit.parsedCount >= 20 ? FINAL_CACHE_TTL_MS : IDLE_CACHE_TTL_MS;
-          cache.set(key, { expiresAt: now.getTime() + ttl, payload });
+          setCacheEntry(key, { expiresAt: now.getTime() + ttl, payload });
           return payload;
         }
         extraSourcesTried.push({ provider: cand.label, outcome: 'no draw yet for slot/date' });
@@ -792,7 +908,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
       warning: `មិនទាន់មានលទ្ធផល ${cfg.sourceName} សម្រាប់ថ្ងៃ ${date} ទេ។ សូមរង់ចាំម៉ោងចេញឆ្នោត ឬបញ្ចូលលេខដោយដៃ។`,
       sourcesTried: extraSourcesTried,
     };
-    cache.set(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: waitingExtra });
+    setCacheEntry(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload: waitingExtra });
     return waitingExtra;
   }
   const sourcesTried: Array<{ provider: string; outcome: string }> = [];
@@ -859,7 +975,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
             record: hit.record,
             sourcesTried,
           };
-          cache.set(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
+          setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload });
           return payload;
         }
         sourcesTried.push({ provider: cand.label, outcome: 'no draw yet' });
@@ -886,7 +1002,7 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
         : `No official ${session === 'PM_1630' ? '4:30 PM' : '6:30 PM'} results found for ${date} yet. Enter numbers manually or enable Live Watch.`,
       sourcesTried,
     };
-    cache.set(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload });
+    setCacheEntry(key, { expiresAt: now.getTime() + NEGATIVE_CACHE_TTL_MS, payload });
     return payload;
   }
 
@@ -917,6 +1033,6 @@ export async function getOfficialResults(opts: GetResultsOptions): Promise<Offic
     sourcesTried,
   };
   const ttl = complete ? FINAL_CACHE_TTL_MS : live ? LIVE_CACHE_TTL_MS : IDLE_CACHE_TTL_MS;
-  cache.set(key, { expiresAt: now.getTime() + ttl, payload });
+  setCacheEntry(key, { expiresAt: now.getTime() + ttl, payload });
   return payload;
 }

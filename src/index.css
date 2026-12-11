@@ -13,7 +13,7 @@
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
   --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-strong: #94a3b8;
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #475569;
@@ -93,6 +93,15 @@ html {
   transition: background-color 220ms var(--ease-ios), color 220ms var(--ease-ios);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Prevent iOS Safari / WebKit auto-zoom when focusing inputs smaller than 16px */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
 
 html.high-contrast {

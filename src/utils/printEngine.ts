@@ -1,4 +1,4 @@
-export type PrintTarget = 'invoice' | 'closing' | 'slip-3up' | 'slip-4up' | 'session-ledger';
+export type PrintTarget = 'invoice' | 'closing' | 'slip-4up' | 'session-ledger';
 export type PrintPreset = 'a4' | 'thermal80';
 
 function isIosStandalonePwa(): boolean {
@@ -7,18 +7,50 @@ function isIosStandalonePwa(): boolean {
   return nav.standalone === true;
 }
 
+function collectAppStylesForStandalone(): string {
+  const parts: string[] = [];
+  const headNodes = document.head.querySelectorAll('link[rel="stylesheet"], style');
+  headNodes.forEach((node) => {
+    if (node.id === 'print-page-override') return;
+    if (node.tagName === 'LINK') {
+      const link = node as HTMLLinkElement;
+      if (link.href) {
+        parts.push(`<link rel="stylesheet" href="${link.href.replace(/"/g, '&quot;')}" />`);
+      }
+    } else if (node.tagName === 'STYLE') {
+      parts.push(`<style>${node.textContent ?? ''}</style>`);
+    }
+  });
+  return parts.join('\n');
+}
+
+function getStandaloneTitle(target: PrintTarget): string {
+  switch (target) {
+    case 'invoice':
+      return 'Print Invoice';
+    case 'closing':
+      return 'Print Daily Closing';
+    case 'session-ledger':
+      return 'Print Session Ledger (A4)';
+    case 'slip-4up':
+    default:
+      return 'Print A4 Result Sheet (4-Up)';
+  }
+}
+
 /**
  * On iPhone/iPad Home Screen PWAs (display: standalone), Apple WebKit suppresses
  * `window.print()`. Opening a self-contained HTML Blob in Safari hands off cleanly
- * to iOS's native AirPrint sheet with exact A4 Landscape 4-Up table formatting.
+ * to iOS's native AirPrint sheet with full app stylesheets for all print targets.
  */
 function openStandalonePrintSheet(target: PrintTarget, preset: PrintPreset): boolean {
-  const portal = document.querySelector<HTMLElement>(
-    `#print-sheet-root[data-print-portal-target="${target}"]`
-  ) ?? document.getElementById('print-sheet-root');
+  const portal =
+    document.querySelector<HTMLElement>(
+      `#print-sheet-root[data-print-portal-target="${target}"]`
+    ) ?? document.getElementById('print-sheet-root');
   if (!portal) return false;
 
-  const isSlip4Up = target === 'slip-4up' || target === 'slip-3up';
+  const isSlip4Up = target === 'slip-4up';
   const pageRule =
     preset === 'thermal80'
       ? '@page { size: 80mm auto; margin: 3mm 4mm; }'
@@ -26,39 +58,27 @@ function openStandalonePrintSheet(target: PrintTarget, preset: PrintPreset): boo
         ? '@page { size: 297mm 210mm landscape; margin: 4mm; }'
         : '@page { size: A4 portrait; margin: 10mm; }';
 
+  const appStyles = collectAppStylesForStandalone();
+  const title = getStandaloneTitle(target);
+
   const html = `<!doctype html>
 <html lang="km">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Print A4 Result Sheet</title>
+<title>${title}</title>
+${appStyles}
 <style>
   ${pageRule}
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; font-family: Arial, 'Helvetica Neue', sans-serif; }
-  .print-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #0f172a; color: #fff; font-size: 13px; }
+  html, body { margin: 0; padding: 0; background: #ffffff !important; color: #0f172a !important; }
+  .print-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #0f172a; color: #fff; font-size: 13px; font-family: Arial, 'Helvetica Neue', sans-serif; }
   .print-toolbar button { background: #0265dc; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
-  .sheet-wrap { width: 100%; padding: 8px; }
+  .sheet-wrap { width: 100%; padding: 8px; background: #ffffff; }
   #printable-slip-4up { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.5mm; width: 100%; height: 201mm; background: #fff; }
   .slip-4up-col { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .slip-4up-table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; border: 1.5px solid #1e293b; background: #fff; color: #0f172a; }
   .slip-4up-table th, .slip-4up-table td { border: 1px solid #334155; vertical-align: middle; text-align: center; padding: 0 2px; line-height: 1; }
-  .lottery-digits { font-family: Arial, 'Helvetica Neue', sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .flex { display: flex; }
-  .flex-col { flex-direction: column; }
-  .items-center { align-items: center; }
-  .justify-center { justify-content: center; }
-  .justify-between { justify-content: space-between; }
-  .gap-2 { gap: 8px; }
-  .whitespace-nowrap { white-space: nowrap; }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .leading-none { line-height: 1; }
-  .font-bold { font-weight: 700; }
-  .font-semibold { font-weight: 600; }
-  .font-extrabold { font-weight: 800; }
-  .text-\\[14px\\] { font-size: 14px; }
-  .text-\\[9\\.5px\\] { font-size: 9.5px; }
-  .text-\\[8px\\] { font-size: 8px; }
   @media print {
     .print-toolbar { display: none !important; }
     .sheet-wrap { padding: 0 !important; }
@@ -69,13 +89,13 @@ function openStandalonePrintSheet(target: PrintTarget, preset: PrintPreset): boo
   }
 </style>
 </head>
-<body>
+<body data-print-target="${target}" data-print-preset="${preset}">
   <div class="print-toolbar">
-    <span>A4 Result Sheet (4-Up)</span>
+    <span>${title}</span>
     <button type="button" onclick="window.print()">Print / Save PDF</button>
   </div>
   <div class="sheet-wrap">${portal.innerHTML}</div>
-  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 180); });</script>
+  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 220); });</script>
 </body>
 </html>`;
 
@@ -96,7 +116,7 @@ function openStandalonePrintSheet(target: PrintTarget, preset: PrintPreset): boo
  *  - Sets print attributes & `@page` rules SYNCHRONOUSLY inside the user click gesture
  *    so iOS Safari never drops user-activation permission for `window.print()`.
  *  - In iOS Home Screen standalone PWA mode (where Apple WebKit suppresses `window.print()`),
- *    hands off a self-contained A4 print sheet to Safari so AirPrint works cleanly.
+ *    hands off a self-contained styled print sheet to Safari so AirPrint works cleanly.
  */
 export async function triggerPrint(
   target: PrintTarget,
@@ -121,7 +141,7 @@ export async function triggerPrint(
   pageStyle.id = 'print-page-override';
   if (preset === 'thermal80') {
     pageStyle.textContent = '@page { size: 80mm auto; margin: 3mm 4mm; }';
-  } else if (target === 'slip-4up' || target === 'slip-3up') {
+  } else if (target === 'slip-4up') {
     pageStyle.textContent =
       '@page { size: 297mm 210mm landscape; margin: 4mm; } @page slipLandscape { size: 297mm 210mm landscape; margin: 4mm; }';
   } else {
@@ -132,10 +152,15 @@ export async function triggerPrint(
   let cleaned = false;
   const mediaQuery =
     typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
+  let fallbackTimer: number | null = null;
 
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     if (prevTarget) {
       document.body.dataset.printTarget = prevTarget;
     } else {
@@ -148,6 +173,7 @@ export async function triggerPrint(
     }
     document.getElementById('print-page-override')?.remove();
     window.removeEventListener('afterprint', cleanup);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     mediaQuery?.removeEventListener?.('change', onMediaChange);
   };
 
@@ -155,8 +181,16 @@ export async function triggerPrint(
     if (!event.matches) cleanup();
   };
 
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      window.setTimeout(cleanup, 300);
+    }
+  };
+
   window.addEventListener('afterprint', cleanup);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   mediaQuery?.addEventListener?.('change', onMediaChange);
+  fallbackTimer = window.setTimeout(cleanup, 15_000);
 
   // Force synchronous style flush and invoke window.print() within the same user gesture
   void document.body.offsetHeight;

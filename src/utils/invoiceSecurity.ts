@@ -1,7 +1,12 @@
-import type { BatchOrder, OrderLine, SessionId } from '../types/pos';
+import { SESSION_CONFIGS, type BatchOrder, type OrderLine, type SessionId } from '../types/pos';
 
-const PAYLOAD_PREFIX = 'GPL1';
-const SYSTEM_SEAL_PEPPER = 'GPL-POS-LEDGER-INTEGRITY-V1::9F3A7C2E4B81D065';
+const OFFLINE_PAYLOAD_PREFIX = 'GPL1';
+const SERVER_PAYLOAD_PREFIX = 'GPL2';
+/**
+ * Non-secret local checksum tag for offline integrity detection only (GPL1).
+ * Real anti-forgery verification uses server-side HMAC-SHA256 (GPL2 via /api/invoice-seal).
+ */
+const LOCAL_CHECKSUM_TAG = 'GPL-LOCAL-CHECKSUM-V1';
 
 /** Default maximum claim window (hours) after draw time before an unclaimed ticket expires. */
 export const DEFAULT_CLAIM_WINDOW_HOURS = 72;
@@ -20,10 +25,10 @@ function mixHash32(input: string, seed: number): number {
   return h >>> 0;
 }
 
-function computeSealHex(canonicalInput: string): string {
-  const salted = `${SYSTEM_SEAL_PEPPER}|${canonicalInput}`;
-  const partA = mixHash32(salted, 0x811c9dc5).toString(16).padStart(8, '0');
-  const partB = mixHash32(`${canonicalInput}|${SYSTEM_SEAL_PEPPER}`, 0x9e3779b1)
+function computeLocalChecksumHex(canonicalInput: string): string {
+  const tagged = `${LOCAL_CHECKSUM_TAG}|${canonicalInput}`;
+  const partA = mixHash32(tagged, 0x811c9dc5).toString(16).padStart(8, '0');
+  const partB = mixHash32(`${canonicalInput}|${LOCAL_CHECKSUM_TAG}`, 0x9e3779b1)
     .toString(16)
     .padStart(8, '0');
   return `${partA}${partB}`.slice(0, 12).toUpperCase();
@@ -62,16 +67,16 @@ export interface SignedInvoiceQr {
   payload: string;
   sealCode: string;
   linesFingerprint: string;
+  isServerSigned: boolean;
 }
 
 /**
- * Generates a compact, tamper-evident QR verification payload for an issued invoice.
- * Format: GPL1|<orderId>|<date>|<session>|<version>|<netTotalKHR>|<linesFingerprint>|<seal12>
+ * Builds the canonical GPL2 body string used for server-side HMAC-SHA256 signing.
  */
-export function buildInvoiceVerificationPayload(order: BatchOrder): SignedInvoiceQr {
+export function buildServerSealBody(order: BatchOrder): { body: string; linesFingerprint: string } {
   const linesFingerprint = buildLinesFingerprint(order.lines);
   const body = [
-    PAYLOAD_PREFIX,
+    SERVER_PAYLOAD_PREFIX,
     order.id,
     order.date,
     order.session,
@@ -79,12 +84,98 @@ export function buildInvoiceVerificationPayload(order: BatchOrder): SignedInvoic
     String(order.netTotalKHR),
     linesFingerprint,
   ].join('|');
-  const sealCode = computeSealHex(body);
+  return { body, linesFingerprint };
+}
+
+/**
+ * Generates a compact QR verification payload for an issued invoice.
+ * - If the order carries a server-issued HMAC-SHA256 `serverSealCode`, emits GPL2|...|seal16.
+ * - Otherwise emits GPL1|...|checksum12 (offline integrity check only; verified against local ledger).
+ */
+export function buildInvoiceVerificationPayload(order: BatchOrder): SignedInvoiceQr {
+  const linesFingerprint = buildLinesFingerprint(order.lines);
+  if (order.serverSealCode && /^[0-9A-F]{16}$/i.test(order.serverSealCode)) {
+    const sealCode = order.serverSealCode.toUpperCase();
+    const body = [
+      SERVER_PAYLOAD_PREFIX,
+      order.id,
+      order.date,
+      order.session,
+      String(order.version),
+      String(order.netTotalKHR),
+      linesFingerprint,
+    ].join('|');
+    return {
+      payload: `${body}|${sealCode}`,
+      sealCode,
+      linesFingerprint,
+      isServerSigned: true,
+    };
+  }
+  const body = [
+    OFFLINE_PAYLOAD_PREFIX,
+    order.id,
+    order.date,
+    order.session,
+    String(order.version),
+    String(order.netTotalKHR),
+    linesFingerprint,
+  ].join('|');
+  const sealCode = computeLocalChecksumHex(body);
   return {
     payload: `${body}|${sealCode}`,
     sealCode,
     linesFingerprint,
+    isServerSigned: false,
   };
+}
+
+/**
+ * Requests a server-side HMAC-SHA256 seal from /api/invoice-seal.
+ * Returns null if offline or if INVOICE_SEAL_SECRET is not configured on the server.
+ */
+export async function requestServerInvoiceSeal(
+  order: BatchOrder
+): Promise<{ sealCode: string; payload: string } | null> {
+  try {
+    const { body } = buildServerSealBody(order);
+    const resp = await fetch('/api/invoice-seal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'sign', body }),
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { ok?: boolean; sealCode?: string; payload?: string };
+    if (json.ok && typeof json.sealCode === 'string' && typeof json.payload === 'string') {
+      return { sealCode: json.sealCode, payload: json.payload };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies a GPL2 HMAC-SHA256 invoice QR payload against /api/invoice-seal.
+ * Returns true/false when verified by server, or null when offline / server unconfigured.
+ */
+export async function verifyServerInvoiceSeal(payload: string): Promise<boolean | null> {
+  if (!payload.startsWith(`${SERVER_PAYLOAD_PREFIX}|`)) return null;
+  try {
+    const resp = await fetch('/api/invoice-seal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'verify', payload }),
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { ok?: boolean; valid?: boolean };
+    if (json.ok && typeof json.valid === 'boolean') {
+      return json.valid;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export type InvoiceVerificationStatus =
@@ -98,6 +189,7 @@ export type InvoiceVerificationStatus =
 
 export interface InvoiceVerificationResult {
   status: InvoiceVerificationStatus;
+  verificationTier?: 'SERVER_HMAC' | 'OFFLINE_LOCAL';
   reasonEn: string;
   reasonKm: string;
   ageHours?: number;
@@ -117,6 +209,8 @@ export interface InvoiceVerificationResult {
 export interface VerifyInvoiceOptions {
   nowMs?: number;
   claimWindowHours?: number;
+  /** Result from verifyServerInvoiceSeal() when checking a GPL2 payload online. */
+  serverHmacValid?: boolean | null;
 }
 
 function evaluateMatchedOrderStatus(
@@ -202,8 +296,8 @@ export function verifyInvoiceQrPayload(
     };
   }
 
-  // Support 1: 12-character Security Seal lookup (e.g. "6F22A7886055" or "Seal: 6F22A7886055")
-  const sealMatch = trimmed.match(/^(?:seal\s*[:#-]?\s*)?([0-9a-f]{12})$/i);
+  // Support 1: 12-char offline checksum or 16-char server HMAC Seal lookup
+  const sealMatch = trimmed.match(/^(?:seal\s*[:#-]?\s*)?([0-9a-f]{12}|[0-9a-f]{16})$/i);
   if (sealMatch) {
     const targetSeal = sealMatch[1].toUpperCase();
     for (const order of orders) {
@@ -218,13 +312,23 @@ export function verifyInvoiceQrPayload(
           linesFingerprint: signed.linesFingerprint,
           sealCode: signed.sealCode,
         };
-        return evaluateMatchedOrderStatus(
-          order,
-          parsed,
-          'Verified authentic via 12-char Security Seal — valid and within the 72-hour claim window.',
-          'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% តាមរយៈកូដ Seal — មានសុពលភាព និងអាចបើករង្វាន់បាន។',
-          options
-        );
+        const tier: 'SERVER_HMAC' | 'OFFLINE_LOCAL' = signed.isServerSigned
+          ? 'SERVER_HMAC'
+          : 'OFFLINE_LOCAL';
+        return {
+          ...evaluateMatchedOrderStatus(
+            order,
+            parsed,
+            signed.isServerSigned
+              ? 'Verified via server HMAC-SHA256 seal — valid and within the claim window.'
+              : 'Matched local device ledger (offline checksum — not server HMAC-verified).',
+            signed.isServerSigned
+              ? 'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% តាមរយៈ HMAC-SHA256 Server Seal — មានសុពលភាព។'
+              : 'ត្រូវគ្នានឹងបញ្ជីក្នុងម៉ាស៊ីន (ផ្ទៀងផ្ទាត់ក្រៅអ៊ីនធឺណិត — មិនមែន Server HMAC)។',
+            options
+          ),
+          verificationTier: tier,
+        };
       }
     }
     return {
@@ -236,8 +340,8 @@ export function verifyInvoiceQrPayload(
     };
   }
 
-  // Support 2: Ticket ID lookup (e.g. "#PM-ZCQ5G9" or "PM-ZCQ5G9" or "EV-261208-1")
-  const idMatch = trimmed.match(/^#?((?:PM|EV)-[A-Z0-9-]+)$/i);
+  // Support 2: Ticket ID lookup (e.g. "#PM-ZCQ5G9", "EV-261208-1", "#VN0930-261211-3", "#KH0845-261211-1")
+  const idMatch = trimmed.match(/^#?((?:PM|EV|VN\d+|KH\d+)-[A-Z0-9-]+)$/i);
   if (idMatch) {
     const candidateId = idMatch[1].toUpperCase();
     const matchedOrder = orders.find((o) => o.id.toUpperCase() === candidateId);
@@ -258,18 +362,23 @@ export function verifyInvoiceQrPayload(
       linesFingerprint: signed.linesFingerprint,
       sealCode: signed.sealCode,
     };
-    return evaluateMatchedOrderStatus(
-      matchedOrder,
-      parsed,
-      `Ticket #${matchedOrder.id} found and valid. Confirm printed Seal matches ${signed.sealCode}.`,
-      `រកឃើញសំបុត្រ #${matchedOrder.id} និងមានសុពលភាព។ សូមផ្ទៀងផ្ទាត់ថា Seal លើក្រដាសត្រូវគ្នានឹង ${signed.sealCode}។`,
-      options
-    );
+    return {
+      ...evaluateMatchedOrderStatus(
+        matchedOrder,
+        parsed,
+        `Ticket #${matchedOrder.id} found in local ledger. Confirm printed Seal matches ${signed.sealCode}.`,
+        `រកឃើញសំបុត្រ #${matchedOrder.id} ក្នុងបញ្ជី។ សូមផ្ទៀងផ្ទាត់ថា Seal លើក្រដាសត្រូវគ្នានឹង ${signed.sealCode}។`,
+        options
+      ),
+      verificationTier: signed.isServerSigned ? 'SERVER_HMAC' : 'OFFLINE_LOCAL',
+    };
   }
 
-  // Support 3: Full cryptographic QR payload (GPL1|...)
+  // Support 3: Full QR payload (GPL2 server-signed HMAC-SHA256 or GPL1 offline checksum)
   const parts = trimmed.split('|');
-  if (parts.length !== 8 || parts[0] !== PAYLOAD_PREFIX) {
+  const isServerPayload = parts[0] === SERVER_PAYLOAD_PREFIX;
+  const isOfflinePayload = parts[0] === OFFLINE_PAYLOAD_PREFIX;
+  if (parts.length !== 8 || (!isServerPayload && !isOfflinePayload)) {
     return {
       status: 'INVALID',
       reasonEn: 'Not a valid POS Ledger invoice QR code.',
@@ -278,7 +387,7 @@ export function verifyInvoiceQrPayload(
   }
 
   const [, orderId, date, sessionRaw, versionRaw, netTotalRaw, linesFingerprint, sealCode] = parts;
-  if (sessionRaw !== 'PM_1630' && sessionRaw !== 'EV_1830') {
+  if (!Object.prototype.hasOwnProperty.call(SESSION_CONFIGS, sessionRaw)) {
     return {
       status: 'INVALID',
       reasonEn: 'Invalid session code inside QR payload.',
@@ -297,7 +406,6 @@ export function verifyInvoiceQrPayload(
   }
 
   const body = parts.slice(0, 7).join('|');
-  const expectedSeal = computeSealHex(body);
   const parsed = {
     orderId,
     date,
@@ -308,23 +416,42 @@ export function verifyInvoiceQrPayload(
     sealCode: sealCode.toUpperCase(),
   };
 
-  if (parsed.sealCode !== expectedSeal) {
-    return {
-      status: 'TAMPERED',
-      reasonEn: 'Security seal mismatch — this invoice QR was altered or forged!',
-      reasonKm: 'កូដសុវត្ថិភាពមិនត្រូវគ្នា — វិក្កយបត្រនេះអាចត្រូវបានកែបន្លំ ឬក្លែងក្លាយ!',
-      parsed,
-    };
+  if (isServerPayload) {
+    if (options?.serverHmacValid === false) {
+      return {
+        status: 'TAMPERED',
+        verificationTier: 'SERVER_HMAC',
+        reasonEn: 'Server HMAC-SHA256 seal mismatch — this invoice QR was altered or forged!',
+        reasonKm: 'កូដ HMAC-SHA256 មិនត្រូវគ្នា — វិក្កយបត្រនេះត្រូវបានកែបន្លំ ឬក្លែងក្លាយ!',
+        parsed,
+      };
+    }
+  } else {
+    const expectedLocalChecksum = computeLocalChecksumHex(body);
+    if (parsed.sealCode !== expectedLocalChecksum) {
+      return {
+        status: 'TAMPERED',
+        verificationTier: 'OFFLINE_LOCAL',
+        reasonEn: 'Offline checksum mismatch — this invoice QR was altered or corrupted!',
+        reasonKm: 'កូដសុវត្ថិភាពមិនត្រូវគ្នា — វិក្កយបត្រនេះអាចត្រូវបានកែបន្លំ ឬខូចទ្រង់ទ្រាយ!',
+        parsed,
+      };
+    }
   }
 
   const matchedOrder = orders.find((o) => o.id === orderId);
   if (!matchedOrder) {
     return {
       status: 'UNVERIFIED_EXTERNAL',
+      verificationTier: isServerPayload && options?.serverHmacValid === true ? 'SERVER_HMAC' : 'OFFLINE_LOCAL',
       reasonEn:
-        'Valid system signature, but ticket ID was not found on this device ledger (check device sync).',
+        isServerPayload && options?.serverHmacValid === true
+          ? 'Valid server HMAC-SHA256 seal, but ticket ID was not found on this device ledger (check device sync).'
+          : 'Ticket ID was not found on this device ledger — unverified offline. Sync Cloud before paying out.',
       reasonKm:
-        'ហត្ថលេខាត្រឹមត្រូវ ប៉ុន្តែរកមិនឃើញលេខសំបុត្រក្នុងបញ្ជីឧបករណ៍នេះទេ (សូមពិនិត្យការសមកាលកម្ម)។',
+        isServerPayload && options?.serverHmacValid === true
+          ? 'ហត្ថលេខា Server HMAC ត្រឹមត្រូវ ប៉ុន្តែរកមិនឃើញលេខសំបុត្រក្នុងម៉ាស៊ីននេះទេ (សូមសមកាលកម្ម Cloud)។'
+          : 'រកមិនឃើញលេខសំបុត្រក្នុងបញ្ជីម៉ាស៊ីននេះទេ — មិនទាន់ផ្ទៀងផ្ទាត់។ សូមសមកាលកម្ម Cloud មុនពេលទូទាត់!',
       parsed,
     };
   }
@@ -335,10 +462,12 @@ export function verifyInvoiceQrPayload(
     matchedOrder.session !== sessionRaw ||
     matchedOrder.netTotalKHR !== netTotalKHR ||
     liveFingerprint !== linesFingerprint ||
-    matchedOrder.version !== version
+    matchedOrder.version !== version ||
+    (isServerPayload && matchedOrder.serverSealCode && matchedOrder.serverSealCode.toUpperCase() !== parsed.sealCode)
   ) {
     return {
       status: 'TAMPERED',
+      verificationTier: isServerPayload ? 'SERVER_HMAC' : 'OFFLINE_LOCAL',
       reasonEn:
         'Data mismatch against live ledger — ticket numbers, amount, or revision were modified after this receipt was printed!',
       reasonKm:
@@ -348,11 +477,19 @@ export function verifyInvoiceQrPayload(
     };
   }
 
-  return evaluateMatchedOrderStatus(
-    matchedOrder,
-    parsed,
-    'Verified authentic — cryptographic seal and all ticket numbers match the live ledger 100%, within the 72-hour claim window.',
-    'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% — កូដសុវត្ថិភាព និងលេខឆ្នោតទាំងអស់ត្រូវគ្នានឹងបញ្ជីប្រព័ន្ធ និងមានសុពលភាព។',
-    options
-  );
+  const serverVerified = isServerPayload && options?.serverHmacValid === true;
+  return {
+    ...evaluateMatchedOrderStatus(
+      matchedOrder,
+      parsed,
+      serverVerified
+        ? 'Verified authentic (Server HMAC-SHA256) — cryptographic seal and all ticket numbers match the live ledger 100%.'
+        : 'Matched local device ledger (offline checksum — not server HMAC-verified). Confirm sync before high-value payouts.',
+      serverVerified
+        ? 'បានផ្ទៀងផ្ទាត់ត្រឹមត្រូវ ១០០% (Server HMAC-SHA256) — កូដសុវត្ថិភាព និងលេខឆ្នោតទាំងអស់ត្រូវគ្នានឹងបញ្ជីប្រព័ន្ធ។'
+        : 'ត្រូវគ្នានឹងបញ្ជីក្នុងម៉ាស៊ីន (ផ្ទៀងផ្ទាត់ក្រៅអ៊ីនធឺណិត — មិនមែន Server HMAC)។',
+      options
+    ),
+    verificationTier: serverVerified ? 'SERVER_HMAC' : 'OFFLINE_LOCAL',
+  };
 }

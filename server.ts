@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SessionId } from './src/types/pos.ts';
-import { getOfficialResults } from './server/officialResultsService.ts';
+import {
+  computeResultsCacheControl,
+  getOfficialResults,
+  isDateInAllowedRange,
+} from './server/officialResultsService.ts';
+import aiSummaryHandler from './server/aiSummaryHandler.ts';
+import invoiceSealHandler from './server/invoiceSealHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -31,18 +37,28 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader(
+      'Content-Security-Policy-Report-Only',
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    );
     next();
   });
   app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
 
   app.post('/api/ai-summary', async (req, res) => {
-    const { default: aiSummaryHandler } = await import('./api/ai-summary.js');
     await aiSummaryHandler(req, res);
+  });
+
+  app.post('/api/invoice-seal', async (req, res) => {
+    await invoiceSealHandler(req, res);
   });
 
   app.get('/api/results', async (req, res) => {
@@ -64,7 +80,16 @@ async function startServer() {
       res.status(400).json(
         buildApiError(
           'INVALID_QUERY',
-          'Invalid date or session parameter. Expected YYYY-MM-DD and PM_1630 | EV_1830.'
+          'Invalid date or session parameter. Expected YYYY-MM-DD and a valid session id.'
+        )
+      );
+      return;
+    }
+    if (!isDateInAllowedRange(rawDate)) {
+      res.status(400).json(
+        buildApiError(
+          'INVALID_DATE_RANGE',
+          'Date parameter is outside the allowed historical/future range.'
         )
       );
       return;
@@ -76,12 +101,10 @@ async function startServer() {
         refresh: forceRefresh,
       });
 
-      // Local dev fallback: if local ISP/DNS blocks Vietnamese lottery domains,
-      // proxy the live cloud deployment's /api/results and re-derive posts with latest local rules.
-      if (payload.status === 'UNAVAILABLE' && !rawSession.startsWith('KH_OLD_')) {
-        const upstreamBase = (
-          process.env.RESULTS_UPSTREAM_URL || 'https://hobby-2123-psi.vercel.app'
-        ).replace(/\/+$/, '');
+      // Optional local dev upstream proxy — only when RESULTS_UPSTREAM_URL is explicitly configured
+      const configuredUpstream = process.env.RESULTS_UPSTREAM_URL?.trim();
+      if (payload.status === 'UNAVAILABLE' && !rawSession.startsWith('KH_OLD_') && configuredUpstream) {
+        const upstreamBase = configuredUpstream.replace(/\/+$/, '');
         try {
           const qs = new URLSearchParams({
             date: rawDate,
@@ -111,7 +134,7 @@ async function startServer() {
         }
       }
 
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', computeResultsCacheControl(payload, rawDate));
       res.json(payload);
     } catch (error) {
       res.setHeader('Cache-Control', 'no-store');
