@@ -1811,6 +1811,9 @@ async function fetchOfficialResultsUncached(opts, now, key) {
         const hit = parseBkhlotteryJson(body, date, session, cand, fetchedAt);
         if (hit) {
           extraSourcesTried.push({ provider: cand.label, outcome: `parsed ${hit.parsedCount} values` });
+          const hasPrimary = Boolean(hit.record.regions?.S1?.tiers?.primary?.[0]);
+          const hasAllCorePosts = Boolean(hit.record.posts.A?.twoDigit) && Boolean(hit.record.posts.B?.twoDigit) && Boolean(hit.record.posts.C?.twoDigit) && Boolean(hit.record.posts.D?.twoDigit);
+          const isComplete = session === "VN_1915" || session === "VN_2030" ? hasAllCorePosts && hit.parsedCount >= 12 : hasPrimary && hasAllCorePosts && hit.parsedCount >= 24;
           const payload2 = {
             status: "LIVE",
             drawDate: date,
@@ -1824,11 +1827,11 @@ async function fetchOfficialResultsUncached(opts, now, key) {
             totalSlots: 35,
             stationCount: 1,
             expectedStationCount: 1,
-            complete: hit.parsedCount >= 20,
+            complete: isComplete,
             record: hit.record,
             sourcesTried: extraSourcesTried
           };
-          const ttl2 = hit.parsedCount >= 20 ? FINAL_CACHE_TTL_MS : IDLE_CACHE_TTL_MS;
+          const ttl2 = isComplete ? FINAL_CACHE_TTL_MS : LIVE_CACHE_TTL_MS;
           setCacheEntry(key, { expiresAt: now.getTime() + ttl2, payload: payload2 });
           return payload2;
         }
@@ -1890,6 +1893,8 @@ async function fetchOfficialResultsUncached(opts, now, key) {
         const hit = parseBkhlotteryJson(body, date, session, cand, fetchedAt);
         if (hit) {
           sourcesTried.push({ provider: cand.label, outcome: `parsed ${hit.parsedCount} values (fallback)` });
+          const hasPrimary = Boolean(hit.record.regions?.S1?.tiers?.primary?.[0]);
+          const isComplete = hasPrimary && hit.parsedCount >= 24;
           const payload2 = {
             status: "LIVE",
             drawDate: date,
@@ -1903,11 +1908,12 @@ async function fetchOfficialResultsUncached(opts, now, key) {
             totalSlots: session === "PM_1630" ? 35 : 27,
             stationCount: 1,
             expectedStationCount: 1,
-            complete: hit.parsedCount >= 20,
+            complete: isComplete,
             record: hit.record,
             sourcesTried
           };
-          setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload: payload2 });
+          const ttl2 = isComplete ? FINAL_CACHE_TTL_MS : LIVE_CACHE_TTL_MS;
+          setCacheEntry(key, { expiresAt: now.getTime() + ttl2, payload: payload2 });
           return payload2;
         }
         sourcesTried.push({ provider: cand.label, outcome: "no draw yet" });
