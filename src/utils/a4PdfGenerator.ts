@@ -241,17 +241,17 @@ function drawSingleSlipColumn(
       const totalRows = 1 + 2 + loCount + opts.slipBottomPosts.length;
       const headerH = Math.round(colH * 0.048);
       const bodyRowH = (colH - headerH) / (totalRows - 1);
-      const leftW = colW * 0.21;
+      const leftW = colW * 0.19;
       const rightW = colW - leftW;
 
-      // Dynamic cell-filling Arial sizes (matches reference boldness & fill while staying strictly inside borders)
+      // Dynamic cell-filling Arial sizes — B..Z match Post A (40 / 570) size identically
       const headerPx = Math.min(46, Math.round(headerH * 0.64));
       const postAPx = Math.min(82, Math.round(bodyRowH * 1.15));
       const postAValPx = Math.min(64, Math.round(bodyRowH * 0.84));
       const prizePx = Math.min(60, Math.round(bodyRowH * 0.82));
-      const postValPx = Math.min(58, Math.round(bodyRowH * 0.8), Math.round(rightW * 0.145));
-      const labelPx = Math.min(56, Math.round(bodyRowH * 0.78));
-      const tierLabelPx = Math.min(32, Math.max(24, Math.round(bodyRowH * 0.44)));
+      const postValPx = postAValPx;
+      const labelPx = postAValPx;
+      const tierLabelPx = Math.min(30, Math.max(22, Math.round(bodyRowH * 0.42)));
 
       const prizeFont = `700 ${prizePx}px Arial, sans-serif`;
       const postFont = `700 ${postValPx}px Arial, sans-serif`;

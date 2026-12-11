@@ -254,8 +254,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   const renderPrintSlipColumn = () => {
     const isDenseBottom = slipBottomPosts.length > 6;
     const prizeFontSize = isDenseBottom ? '25px' : '29px';
-    const postFontSize = isDenseBottom ? '24px' : '28px';
-    const postLabelFontSize = isDenseBottom ? '22px' : '26px';
+    const postFontSize = isDenseBottom ? '28px' : '31px';
+    const postLabelFontSize = isDenseBottom ? '28px' : '31px';
     const dateParts = selectedDate.split('-');
     const shortDateLabel =
       dateParts.length === 3
@@ -266,8 +266,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
       <div className="slip-4up-col bg-white text-[#0f172a]">
         <table className="slip-4up-table">
           <colgroup>
-            <col style={{ width: '21%' }} />
-            <col style={{ width: '79%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '81%' }} />
           </colgroup>
           <tbody>
             {/* Header Row: 11-12-26 1:30PM — large, bold, edge-to-edge */}
