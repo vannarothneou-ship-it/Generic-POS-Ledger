@@ -1970,6 +1970,13 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 async function readJsonBody(req, maxBytes = 45e5) {
+  const preParsed = req.body;
+  if (preParsed && typeof preParsed === "object" && !Buffer.isBuffer(preParsed)) {
+    return preParsed;
+  }
+  if (typeof preParsed === "string" && preParsed.trim()) {
+    return JSON.parse(preParsed);
+  }
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {

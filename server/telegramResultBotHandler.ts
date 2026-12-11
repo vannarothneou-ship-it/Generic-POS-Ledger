@@ -24,6 +24,13 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 async function readJsonBody(req: IncomingMessage, maxBytes = 4_500_000): Promise<Record<string, unknown>> {
+  const preParsed = (req as IncomingMessage & { body?: unknown }).body;
+  if (preParsed && typeof preParsed === 'object' && !Buffer.isBuffer(preParsed)) {
+    return preParsed as Record<string, unknown>;
+  }
+  if (typeof preParsed === 'string' && preParsed.trim()) {
+    return JSON.parse(preParsed) as Record<string, unknown>;
+  }
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
