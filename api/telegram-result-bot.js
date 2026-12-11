@@ -2326,9 +2326,10 @@ var StorageUnavailableError = class extends Error {
   }
 };
 async function sbRequest(sb, fetchImpl, pathAndQuery, init = {}) {
+  const isOpaqueSecretKey = sb.serviceRoleKey.startsWith("sb_secret_");
   const headers = {
     apikey: sb.serviceRoleKey,
-    Authorization: `Bearer ${sb.serviceRoleKey}`
+    ...isOpaqueSecretKey ? {} : { Authorization: `Bearer ${sb.serviceRoleKey}` }
   };
   if (init.body !== void 0) {
     headers["Content-Type"] = "application/json";
@@ -3147,10 +3148,17 @@ function createTelegramResultBotHandler(deps = {}) {
           recentPosts
         });
         return;
-      } catch {
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : "";
+        let errorMessage = "Failed to load Telegram bot status from storage.";
+        if (/updated_at|admin_user_ids|42703|42P01|PGRST205|does not exist|relation/i.test(raw)) {
+          errorMessage = "Telegram bot database tables/columns are missing in Supabase. Run migrations 20261211000100 through 20261211000400 in Supabase SQL Editor.";
+        } else if (/HTTP 401|HTTP 403|Invalid API key|JWT|JWS/i.test(raw)) {
+          errorMessage = "Supabase rejected SUPABASE_SERVICE_ROLE_KEY (401/403). Verify the service_role / sb_secret key matches your SUPABASE_URL.";
+        }
         sendJson(res, 503, {
           ok: false,
-          error: "Failed to load Telegram bot status from storage.",
+          error: errorMessage,
           envChecklist
         });
         return;

@@ -1278,4 +1278,71 @@ test('10. Verified admin can view status & manually push without SUPABASE_SERVIC
   assert.equal(mock.telegramCalls.length, 1);
 });
 
+test('11. Supports Supabase sb_secret_ keys without Bearer JWT header and surfaces missing-migration hint on status', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+  mock.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_mock_opaque_key_12345';
+
+  const seenRestHeaders: Array<{ apikey: string | null; auth: string | null }> = [];
+  const baseFetch = mock.createFetch();
+  const spyFetch: typeof fetch = async (input, init) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.includes('/rest/v1/')) {
+      const h = new Headers(init?.headers);
+      seenRestHeaders.push({ apikey: h.get('apikey'), auth: h.get('authorization') });
+    }
+    return baseFetch(input, init);
+  };
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: spyFetch,
+    now: () => mock.now,
+    env: mock.env,
+  });
+
+  const rOk = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rOk.res
+  );
+  assert.equal(rOk.res.statusCode, 200);
+  assert.ok(seenRestHeaders.length > 0);
+  for (const h of seenRestHeaders) {
+    assert.equal(h.apikey, 'sb_secret_mock_opaque_key_12345');
+    assert.equal(h.auth, null, 'sb_secret_ key must NOT be sent in Authorization Bearer header');
+  }
+
+  // Missing-migration PostgREST 400 error produces actionable migration hint
+  const hMissingCol = createTelegramResultBotHandler({
+    fetchImpl: async (input, init) => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.includes('/rest/v1/telegram_posted_draws')) {
+        return new Response(
+          JSON.stringify({ code: '42703', message: 'column telegram_posted_draws.updated_at does not exist' }),
+          { status: 400 }
+        );
+      }
+      return baseFetch(input, init);
+    },
+    now: () => mock.now,
+    env: mock.env,
+  });
+  const rHint = makeMockRes();
+  await hMissingCol(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rHint.res
+  );
+  assert.equal(rHint.res.statusCode, 503);
+  assert.match(String(rHint.getJson().error), /Run migrations 20261211000100 through 20261211000400/i);
+});
+
+
 
