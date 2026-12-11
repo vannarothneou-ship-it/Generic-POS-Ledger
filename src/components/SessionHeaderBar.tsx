@@ -138,18 +138,24 @@ export const SessionHeaderBar: React.FC<SessionHeaderBarProps> = ({
           <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
 
-        <div className="relative flex items-center px-0.5">
+        <div className="relative flex h-[26px] items-center justify-center px-1.5 sm:px-2">
           <Calendar
             className="pointer-events-none mr-1 h-3 w-3 text-[var(--text-muted)] shrink-0 hidden sm:block"
             aria-hidden="true"
           />
+          <span className="pointer-events-none font-mono-digits text-[12px] sm:text-[12.5px] font-bold text-[var(--text-primary)] tabular-nums whitespace-nowrap select-none">
+            {(() => {
+              const parts = selectedDate.split('-');
+              return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : selectedDate;
+            })()}
+          </span>
           <input
             id="session-date-picker"
             aria-label={bi('Session Date', 'កាលបរិច្ឆេទវគ្គ', languageMode)}
             type="date"
             value={selectedDate}
             onChange={(e) => e.target.value && onChangeDate(e.target.value)}
-            className="lottery-digits h-[26px] w-[96px] sm:w-[106px] bg-transparent text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums focus:outline-none cursor-pointer"
+            className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
           />
         </div>
 
