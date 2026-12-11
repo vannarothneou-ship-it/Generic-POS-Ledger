@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import {
   BarChart3,
   CheckSquare,
+  ClipboardList,
   Cloud,
   Menu,
   PanelLeftClose,
@@ -45,6 +46,11 @@ const AnalyticsHubModule = lazy(() =>
 const SettlementModule = lazy(() =>
   import('./components/SettlementModule').then((module) => ({ default: module.SettlementModule }))
 );
+const ArchiveReportModule = lazy(() =>
+  import('./components/ArchiveReportModule').then((module) => ({
+    default: module.ArchiveReportModule,
+  }))
+);
 const CashflowModule = lazy(() =>
   import('./components/CashflowModule').then((module) => ({ default: module.CashflowModule }))
 );
@@ -63,7 +69,7 @@ const ledgerAccessUiEnabled =
   (import.meta as ImportMeta & { env?: Record<string, unknown> }).env
     ?.VITE_LEDGER_ACCESS_ENABLED === 'true';
 
-type NavModule = 'pos' | 'exposure' | 'simulator' | 'intelligence' | 'settlement' | 'cashflow' | 'settings';
+type NavModule = 'pos' | 'archive' | 'exposure' | 'simulator' | 'intelligence' | 'settlement' | 'cashflow' | 'settings';
 
 export default function App() {
   const {
@@ -112,6 +118,7 @@ export default function App() {
       if (
         saved === 'settlement' ||
         saved === 'pos' ||
+        saved === 'archive' ||
         saved === 'intelligence' ||
         saved === 'cashflow' ||
         saved === 'settings'
@@ -396,6 +403,7 @@ export default function App() {
       items: [
         { id: 'settlement', labelEn: 'Results & Settle', labelKm: 'លទ្ធផល និងទូទាត់', icon: CheckSquare },
         { id: 'pos', labelEn: 'POS & Orders', labelKm: 'ការលក់ និងវិក្កយបត្រ', icon: Receipt },
+        { id: 'archive', labelEn: 'Master Archive & P&L', labelKm: 'បញ្ជីសរុប & ប្រវត្តិ', icon: ClipboardList },
       ],
     },
     {
@@ -1039,6 +1047,16 @@ export default function App() {
                     settings={settings}
                   />
                 </>
+              )}
+
+              {activeModule === 'archive' && (
+                <ArchiveReportModule
+                  selectedDate={selectedDate}
+                  orders={orders}
+                  windowResults={windowResults}
+                  settings={settings}
+                  onViewInvoice={setInvoiceOrder}
+                />
               )}
 
               {activeModule === 'cashflow' && (

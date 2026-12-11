@@ -525,108 +525,120 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                         </div>
                       </td>
 
-                      {/* Col 2: Auto-Filling Post Toggle Pills (Fills available width cleanly; matches Batch Entry font) */}
+                      {/* Col 2: Mathematically Flush Auto-Layout Post Grid (4-post, 8-post, and 11-post sessions) */}
                       <td className="w-full py-2.5 px-1.5 align-middle">
-                        <div className="flex w-full flex-wrap items-center gap-1.5 touch-none select-none">
-                          {sessionPosts.map((p) => {
-                            const isActive = !isLo && line.posts.includes(p);
-                            return (
-                              <button
-                                key={p}
-                                type="button"
-                                data-post-chip="true"
-                                data-line-id={line.id}
-                                data-post-id={p}
-                                onPointerDown={(e) => {
-                                  if (e.pointerType === 'mouse' && e.button !== 0) return;
-                                  const nextActive = !isActive;
-                                  dragPostRef.current = {
-                                    lineId: line.id,
-                                    targetActive: nextActive,
-                                    pointerId: e.pointerId,
-                                    lastPost: p,
-                                  };
-                                  skipNextPostClickRef.current = true;
-                                  onSetLinePostActive(line.id, p, nextActive);
-                                }}
-                                onPointerEnter={() => {
-                                  const drag = dragPostRef.current;
-                                  if (!drag || drag.lineId !== line.id || drag.lastPost === p) return;
-                                  drag.lastPost = p;
-                                  onSetLinePostActive(line.id, p, drag.targetActive);
-                                }}
-                                onPointerMove={(e) => {
-                                  const drag = dragPostRef.current;
-                                  if (!drag || drag.pointerId !== e.pointerId || e.pointerType === 'mouse') {
-                                    return;
-                                  }
-                                  const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-                                  const chip = el?.closest('[data-post-chip="true"]') as HTMLElement | null;
-                                  if (!chip) return;
-                                  const targetLine = chip.getAttribute('data-line-id');
-                                  const targetPost = chip.getAttribute('data-post-id') as PostId | null;
-                                  if (
-                                    targetLine === drag.lineId &&
-                                    targetPost &&
-                                    targetPost !== drag.lastPost
-                                  ) {
-                                    drag.lastPost = targetPost;
-                                    onSetLinePostActive(drag.lineId, targetPost, drag.targetActive);
-                                  }
-                                }}
-                                onClick={() => {
-                                  if (skipNextPostClickRef.current) {
-                                    skipNextPostClickRef.current = false;
-                                    return;
-                                  }
-                                  onToggleLinePost(line.id, p);
-                                }}
-                                aria-pressed={isActive}
-                                title={`${bi(POST_LABELS[p].en, POST_LABELS[p].km, lang)} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
-                                className={`apple-btn-press pos-compact-btn km-label flex-1 h-[38px] min-w-[38px] max-w-[72px] px-2 inline-flex items-center justify-center rounded-lg text-[15px] font-bold transition-colors ${
-                                  isActive
-                                    ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
-                                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
-                                }`}
-                              >
-                                {POST_LABELS[p].short}
-                              </button>
-                            );
-                          })}
+                        {(() => {
+                          const postCount = sessionPosts.length;
+                          const showLo = loSlot2D > 0 || loSlot3D > 0;
+                          const gridClass =
+                            postCount >= 10
+                              ? 'grid-cols-7'
+                              : postCount >= 7
+                                ? 'grid-cols-5'
+                                : showLo
+                                  ? 'grid-cols-6'
+                                  : 'grid-cols-4';
+                          const loSpanClass =
+                            postCount >= 10 ? 'col-span-3' : 'col-span-2';
+                          return (
+                            <div className={`grid w-full gap-1.5 touch-none select-none ${gridClass}`}>
+                              {sessionPosts.map((p) => {
+                                const isActive = !isLo && line.posts.includes(p);
+                                return (
+                                  <button
+                                    key={p}
+                                    type="button"
+                                    data-post-chip="true"
+                                    data-line-id={line.id}
+                                    data-post-id={p}
+                                    onPointerDown={(e) => {
+                                      if (e.pointerType === 'mouse' && e.button !== 0) return;
+                                      const nextActive = !isActive;
+                                      dragPostRef.current = {
+                                        lineId: line.id,
+                                        targetActive: nextActive,
+                                        pointerId: e.pointerId,
+                                        lastPost: p,
+                                      };
+                                      skipNextPostClickRef.current = true;
+                                      onSetLinePostActive(line.id, p, nextActive);
+                                    }}
+                                    onPointerEnter={() => {
+                                      const drag = dragPostRef.current;
+                                      if (!drag || drag.lineId !== line.id || drag.lastPost === p) return;
+                                      drag.lastPost = p;
+                                      onSetLinePostActive(line.id, p, drag.targetActive);
+                                    }}
+                                    onPointerMove={(e) => {
+                                      const drag = dragPostRef.current;
+                                      if (!drag || drag.pointerId !== e.pointerId || e.pointerType === 'mouse') {
+                                        return;
+                                      }
+                                      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+                                      const chip = el?.closest('[data-post-chip="true"]') as HTMLElement | null;
+                                      if (!chip) return;
+                                      const targetLine = chip.getAttribute('data-line-id');
+                                      const targetPost = chip.getAttribute('data-post-id') as PostId | null;
+                                      if (
+                                        targetLine === drag.lineId &&
+                                        targetPost &&
+                                        targetPost !== drag.lastPost
+                                      ) {
+                                        drag.lastPost = targetPost;
+                                        onSetLinePostActive(drag.lineId, targetPost, drag.targetActive);
+                                      }
+                                    }}
+                                    onClick={() => {
+                                      if (skipNextPostClickRef.current) {
+                                        skipNextPostClickRef.current = false;
+                                        return;
+                                      }
+                                      onToggleLinePost(line.id, p);
+                                    }}
+                                    aria-pressed={isActive}
+                                    title={`${bi(POST_LABELS[p].en, POST_LABELS[p].km, lang)} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
+                                    className={`apple-btn-press pos-compact-btn km-label h-[36px] w-full inline-flex items-center justify-center rounded-lg text-[15px] font-bold transition-colors ${
+                                      isActive
+                                        ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
+                                        : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {POST_LABELS[p].short}
+                                  </button>
+                                );
+                              })}
 
-                          {/* Subtle vertical divider with ~10px separation before Lo */}
-                          <span
-                            aria-hidden="true"
-                            className="mx-1.5 h-5 w-px bg-slate-200 dark:bg-[var(--border-hairline)]"
-                          />
+                              {showLo && (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleLineLoMode(line.id)}
+                                  aria-pressed={isLo}
+                                  title={bi(
+                                    `Auto Lo (${loTierTag} ×${loSlots}) · 2D: ×${loSlot2D} / 3D: ×${loSlot3D}`,
+                                    `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
+                                    lang
+                                  )}
+                                  className={`apple-btn-press pos-compact-btn ${loSpanClass} h-[36px] w-full px-2 inline-flex items-center justify-center gap-1 rounded-lg text-[13px] font-bold whitespace-nowrap transition-colors ${
+                                    isLo
+                                      ? 'bg-[#0F766E] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
+                                      : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
+                                  }`}
+                                >
+                                  <span>Lo</span>
+                                  <span className="lottery-digits text-[11px]">
+                                    {isLo ? `${loTierTag}×${loSlots}` : loTierTag}
+                                  </span>
+                                </button>
+                              )}
 
-                          <button
-                            type="button"
-                            onClick={() => onToggleLineLoMode(line.id)}
-                            aria-pressed={isLo}
-                            title={bi(
-                              `Auto Lo (${loTierTag} ×${loSlots}) · 2D: ×${loSlot2D} / 3D: ×${loSlot3D}`,
-                              `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
-                              lang
-                            )}
-                            className={`apple-btn-press pos-compact-btn flex-1 h-[38px] min-w-[68px] max-w-[108px] px-2.5 inline-flex items-center justify-center gap-1 rounded-lg text-[14px] font-bold transition-colors ${
-                              isLo
-                                ? 'bg-[#0F766E] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
-                                : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
-                            }`}
-                          >
-                            <span>Lo</span>
-                            <span className="lottery-digits text-[10px]">
-                              {isLo ? `${loTierTag}×${loSlots}` : loTierTag}
-                            </span>
-                          </button>
-
-                          {!isLo && line.posts.length === 0 && (
-                            <span className="km-label ml-1 text-[11px] font-semibold text-[var(--status-danger-fg)]">
-                              {bi('Pick post', 'រើសប៉ុស្តិ៍', lang)}
-                            </span>
-                          )}
-                        </div>
+                              {!isLo && line.posts.length === 0 && (
+                                <span className="km-label col-span-full text-[11px] font-semibold text-[var(--status-danger-fg)]">
+                                  {bi('Pick post', 'រើសប៉ុស្តិ៍', lang)}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Col 3: Unit Bet Amount (focused pill with left drag handle + right-aligned value + currency toggle) */}
