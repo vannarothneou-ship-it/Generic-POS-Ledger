@@ -1014,29 +1014,10 @@ html.dark .tab-bar__fab {
   }
 }
 
-/* Bottom sheet (phones) / centered dialog (>=640px) */
+/* Centered dialog across mobile, tablet & desktop */
 .sheet-panel {
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  animation: sheet-up 280ms var(--ease-ios);
-  padding-bottom: var(--safe-bottom);
-}
-.sheet-panel::before {
-  content: "";
-  display: block;
-  width: 36px;
-  height: 5px;
-  margin: 8px auto 0;
-  border-radius: 3px;
-  background: var(--border-strong);
-}
-@media (min-width: 640px) {
-  .sheet-panel {
-    border-radius: var(--radius-panel);
-    animation: dialog-in 200ms var(--ease-ios);
-  }
-  .sheet-panel::before {
-    display: none;
-  }
+  border-radius: var(--radius-panel);
+  animation: dialog-in 200ms var(--ease-ios);
 }
 @keyframes sheet-up {
   from { transform: translateY(24px); opacity: 0; }

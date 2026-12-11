@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface AccessibleModalProps {
   isOpen: boolean;
@@ -98,11 +99,11 @@ export function AccessibleModal({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4 no-print">
+  const modalContent = (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 no-print">
       <div
         aria-hidden="true"
-        className="motion-modal-backdrop fixed inset-0 bg-black/40 backdrop-blur-[2px]"
+        className="motion-modal-backdrop fixed inset-0 bg-black/45 backdrop-blur-[2px]"
         onClick={() => onCloseRef.current()}
       />
       <div
@@ -111,10 +112,15 @@ export function AccessibleModal({
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`sheet-panel motion-modal-panel relative z-10 max-h-[92vh] w-full overflow-y-auto border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl ${maxWidthClass}`}
+        className={`sheet-panel motion-modal-panel relative z-10 max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl ${maxWidthClass}`}
       >
         {children}
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
