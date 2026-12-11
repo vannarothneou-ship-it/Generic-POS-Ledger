@@ -48,7 +48,7 @@ export function useLedgerWorkspace() {
   const [initialLoad] = useState(() => {
     try {
       const loaded = ledgerDataApi.loadState();
-      const SEED_MIGRATION_KEY = 'pos_seed_dataset_v4_3mo_20261211';
+      const SEED_MIGRATION_KEY = 'pos_seed_dataset_v5_3mo_fresh_20261211';
       if (
         typeof window !== 'undefined' &&
         window.localStorage.getItem(SEED_MIGRATION_KEY) !== '1'
@@ -59,6 +59,7 @@ export function useLedgerWorkspace() {
           settings: loaded.settings ?? DEFAULT_SETTINGS,
         };
         ledgerDataApi.saveState(refreshed);
+        void indexedDbStore.clearOutbox().catch(() => {});
         window.localStorage.setItem(SEED_MIGRATION_KEY, '1');
         return { snapshot: refreshed, error: null as Error | null };
       }
