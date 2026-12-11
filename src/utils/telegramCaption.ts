@@ -5,10 +5,13 @@ import {
   SessionId,
 } from '../types/pos';
 
+export type TelegramImageLayout = 'single' | '4up';
+
 export interface TelegramBotConfigRecord {
   id: string;
   channel_id: string;
   enabled: boolean;
+  image_layout?: TelegramImageLayout;
   vn_caption_template: string;
   kh_caption_template: string;
   updated_at?: string;

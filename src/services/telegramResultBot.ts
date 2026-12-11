@@ -14,6 +14,7 @@ import {
 } from '../types/pos';
 import {
   renderOptionASingleTablePngBase64,
+  renderOptionB4UpPngBase64,
   type A4SlipPdfOptions,
 } from '../utils/a4PdfGenerator';
 
@@ -24,6 +25,7 @@ export function getDefaultBotConfig(): TelegramBotConfigRecord {
     id: 'default',
     channel_id: DEFAULT_TELEGRAM_CHANNEL,
     enabled: true,
+    image_layout: '4up',
     vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
     kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
   };
@@ -113,6 +115,7 @@ export async function saveTelegramBotConfig(
       id: 'default',
       channel_id: merged.channel_id,
       enabled: merged.enabled,
+      image_layout: merged.image_layout ?? '4up',
       vn_caption_template: merged.vn_caption_template,
       kh_caption_template: merged.kh_caption_template,
       updated_at: merged.updated_at,
@@ -142,7 +145,10 @@ export async function postResultOptionAToTelegram(params: {
       posts: params.posts ?? params.slipOpts.effectivePosts,
     });
 
-  const imageBase64 = await renderOptionASingleTablePngBase64(params.slipOpts);
+  const useSingle = cfg.image_layout === 'single';
+  const imageBase64 = useSingle
+    ? await renderOptionASingleTablePngBase64(params.slipOpts)
+    : await renderOptionB4UpPngBase64(params.slipOpts);
   const auth = await getAuthBearer();
 
   const resp = await fetch('/api/telegram-result-bot', {
