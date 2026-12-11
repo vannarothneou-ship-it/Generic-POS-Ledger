@@ -10,20 +10,26 @@ import {
   type WindowReferenceRecord,
 } from '../types/pos';
 import type { AppStateSnapshot } from './repository';
+import { isNonEmptyString, isRecord } from '../utils/guards';
 
 export interface BackupEnvelope {
   format: 'generic-pos-ledger-backup';
   version: 2;
   exportedAt: string;
+  /** Optional SHA-256 hex digest over canonical { format, version, exportedAt, snapshot }. */
+  integritySha256?: string;
   snapshot: AppStateSnapshot;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
+export interface EncryptedBackupEnvelope {
+  format: 'generic-pos-ledger-backup-encrypted';
+  version: 1;
+  kdf: 'PBKDF2-SHA256';
+  iterations: number;
+  cipher: 'AES-256-GCM';
+  saltB64: string;
+  ivB64: string;
+  ciphertextB64: string;
 }
 
 function isDate(value: unknown): value is string {
@@ -361,6 +367,174 @@ export function parseBackup(raw: string): BackupEnvelope {
     format: 'generic-pos-ledger-backup',
     version: 2,
     exportedAt: parsed.exportedAt,
+    ...(typeof parsed.integritySha256 === 'string' ? { integritySha256: parsed.integritySha256 } : {}),
     snapshot: parsed.snapshot as AppStateSnapshot,
   };
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  if (typeof Buffer !== 'undefined') {
+    const buf = Buffer.from(b64, 'base64');
+    const out = new Uint8Array(new ArrayBuffer(buf.length));
+    out.set(buf);
+    return out;
+  }
+  const binary = atob(b64);
+  const out = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+async function computeBackupSha256(envelope: Omit<BackupEnvelope, 'integritySha256'>): Promise<string> {
+  const canonical = JSON.stringify({
+    format: envelope.format,
+    version: envelope.version,
+    exportedAt: envelope.exportedAt,
+    snapshot: envelope.snapshot,
+  });
+  const encoded = new TextEncoder().encode(canonical);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+/** Exports a backup JSON string with a SHA-256 integrity checksum. */
+export async function serializeVerifiedBackup(
+  snapshot: AppStateSnapshot,
+  exportedAt = new Date().toISOString()
+): Promise<string> {
+  if (!isSnapshot(snapshot) || !Number.isFinite(Date.parse(exportedAt))) {
+    throw new TypeError(
+      `Cannot export an invalid application snapshot: ${getSnapshotValidationIssue(snapshot) ?? 'invalid export timestamp'}.`
+    );
+  }
+  const base = {
+    format: 'generic-pos-ledger-backup' as const,
+    version: 2 as const,
+    exportedAt,
+    snapshot,
+  };
+  const integritySha256 = await computeBackupSha256(base);
+  const envelope: BackupEnvelope = { ...base, integritySha256 };
+  return JSON.stringify(envelope, null, 2);
+}
+
+/** Parses a backup and verifies its SHA-256 checksum when present. */
+export async function verifyAndParseBackup(raw: string): Promise<BackupEnvelope> {
+  const envelope = parseBackup(raw);
+  if (envelope.integritySha256) {
+    const expected = await computeBackupSha256({
+      format: envelope.format,
+      version: envelope.version,
+      exportedAt: envelope.exportedAt,
+      snapshot: envelope.snapshot,
+    });
+    if (envelope.integritySha256.toLowerCase() !== expected.toLowerCase()) {
+      throw new TypeError('Backup integrity check failed (SHA-256 mismatch — file may be corrupted or modified).');
+    }
+  }
+  return envelope;
+}
+
+const PBKDF2_ITERATIONS = 250_000;
+
+async function deriveAesKey(passphrase: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return globalThis.crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+/** Encrypts a verified backup snapshot using PBKDF2-SHA256 + AES-256-GCM. */
+export async function encryptBackupWithPassphrase(
+  snapshot: AppStateSnapshot,
+  passphrase: string,
+  exportedAt = new Date().toISOString()
+): Promise<string> {
+  if (!passphrase || passphrase.length < 6) {
+    throw new TypeError('Backup passphrase must be at least 6 characters.');
+  }
+  const plaintext = await serializeVerifiedBackup(snapshot, exportedAt);
+  const salt = new Uint8Array(new ArrayBuffer(16));
+  const iv = new Uint8Array(new ArrayBuffer(12));
+  globalThis.crypto.getRandomValues(salt);
+  globalThis.crypto.getRandomValues(iv);
+  const key = await deriveAesKey(passphrase, salt, PBKDF2_ITERATIONS);
+  const encrypted = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(plaintext)
+  );
+  const envelope: EncryptedBackupEnvelope = {
+    format: 'generic-pos-ledger-backup-encrypted',
+    version: 1,
+    kdf: 'PBKDF2-SHA256',
+    iterations: PBKDF2_ITERATIONS,
+    cipher: 'AES-256-GCM',
+    saltB64: bytesToBase64(salt),
+    ivB64: bytesToBase64(iv),
+    ciphertextB64: bytesToBase64(new Uint8Array(encrypted)),
+  };
+  return JSON.stringify(envelope, null, 2);
+}
+
+/** Decrypts an AES-256-GCM encrypted backup and verifies its inner SHA-256 checksum. */
+export async function decryptBackupWithPassphrase(
+  rawEncrypted: string,
+  passphrase: string
+): Promise<BackupEnvelope> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawEncrypted);
+  } catch {
+    throw new TypeError('Encrypted backup is not valid JSON.');
+  }
+  if (
+    !isRecord(parsed) ||
+    parsed.format !== 'generic-pos-ledger-backup-encrypted' ||
+    parsed.version !== 1 ||
+    parsed.kdf !== 'PBKDF2-SHA256' ||
+    parsed.cipher !== 'AES-256-GCM' ||
+    typeof parsed.iterations !== 'number' ||
+    parsed.iterations < 100_000 ||
+    typeof parsed.saltB64 !== 'string' ||
+    typeof parsed.ivB64 !== 'string' ||
+    typeof parsed.ciphertextB64 !== 'string'
+  ) {
+    throw new TypeError('Unsupported or malformed encrypted backup envelope.');
+  }
+  const salt = base64ToBytes(parsed.saltB64);
+  const iv = base64ToBytes(parsed.ivB64);
+  const ciphertext = base64ToBytes(parsed.ciphertextB64);
+  const key = await deriveAesKey(passphrase, salt, parsed.iterations);
+  let decrypted: ArrayBuffer;
+  try {
+    decrypted = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  } catch {
+    throw new TypeError('Wrong passphrase or corrupted encrypted backup.');
+  }
+  const plaintext = new TextDecoder().decode(decrypted);
+  return verifyAndParseBackup(plaintext);
 }

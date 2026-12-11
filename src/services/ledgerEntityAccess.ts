@@ -43,12 +43,10 @@ export class LedgerEntityAccessError extends Error {
   }
 }
 
+import { isRecord } from '../utils/guards';
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MEMBER_ROLES = new Set<LedgerMemberRole>(['OWNER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function requireUuid(value: unknown, label: string): string {
   if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {

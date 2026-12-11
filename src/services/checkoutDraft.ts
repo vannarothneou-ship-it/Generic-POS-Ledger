@@ -1,4 +1,5 @@
 import { AllocationMode, OrderCurrency, OrderLine, PaymentMode, PostId } from '../types/pos';
+import { isRecord } from '../utils/guards';
 
 export interface CheckoutDraft {
   version: 1;
@@ -19,10 +20,6 @@ const DRAFT_PREFIX = 'generic_pos_checkout_draft_v1';
 
 export function checkoutDraftKey(date: string, session: string): string {
   return `${DRAFT_PREFIX}:${date}:${session}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const VALID_POSTS = new Set(['ហូ', 'HO', 'A', 'B', 'C', 'D', 'F', 'I', 'N']);

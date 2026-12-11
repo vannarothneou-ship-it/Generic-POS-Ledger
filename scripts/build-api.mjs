@@ -15,6 +15,10 @@ const targets = [
     entry: 'server/invoiceSealHandler.ts',
     out: 'api/invoice-seal.js',
   },
+  {
+    entry: 'server/fxRateHandler.ts',
+    out: 'api/fx-rate.js',
+  },
 ];
 
 for (const target of targets) {

@@ -7,6 +7,7 @@
     "api/results.js": { "maxDuration": 15 },
     "api/ai-summary.js": { "maxDuration": 10 },
     "api/invoice-seal.js": { "maxDuration": 5 },
+    "api/fx-rate.js": { "maxDuration": 5 },
     "api/health.js": { "maxDuration": 5 }
   },
   "headers": [

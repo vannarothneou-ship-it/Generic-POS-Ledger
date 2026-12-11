@@ -24,6 +24,7 @@ import type {
   WindowReferenceRecord,
 } from '../types/pos.ts';
 import { emitAppToast } from './ToastHost.tsx';
+import { bi } from '../utils/formatters.ts';
 
 interface LedgerAccessPanelProps {
   languageMode: LanguageMode;
@@ -47,12 +48,6 @@ const REASON_LABELS: Record<string, string> = {
   invalid_url: 'Supabase project URL is invalid. Use HTTPS (or localhost for development).',
   client_initialization_failed: 'Supabase client could not be initialized. Check the public configuration.',
 };
-
-function bi(en: string, km: string, mode: LanguageMode): string {
-  if (mode === 'KM') return km;
-  if (mode === 'BILINGUAL') return `${en} · ${km}`;
-  return en;
-}
 
 export function LedgerAccessPanel({
   languageMode,
