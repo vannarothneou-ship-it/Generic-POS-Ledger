@@ -407,10 +407,10 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="km-label border-b border-slate-200 dark:border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th className="py-2.5 pr-1.5">{bi('Number', 'លេខ', lang)}</th>
-                <th className="py-2.5 px-1">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
-                <th className="py-2.5 px-1 text-right">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
-                <th className="py-2.5 pl-1.5 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
+                <th className="w-[138px] min-w-[138px] py-2.5 pr-2">{bi('Number', 'លេខ', lang)}</th>
+                <th className="w-full py-2.5 px-1.5">{bi('Posts', 'ប៉ុស្តិ៍', lang)}</th>
+                <th className="w-[136px] min-w-[136px] py-2.5 px-1.5 text-right">{bi('Bet', 'ទឹកប្រាក់', lang)}</th>
+                <th className="w-[104px] min-w-[104px] py-2.5 pl-2 text-right">{bi('Subtotal', 'សរុប', lang)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-[var(--border-hairline)]">
@@ -450,9 +450,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                             : 'hover:bg-slate-50/90 dark:hover:bg-[var(--bg-subtle)]'
                       }`}
                     >
-                      {/* Col 1: Direct In-Place Number Edit (click/tab to edit number only; auto-saves on blur/Tab/Enter) */}
-                      <td className="py-2.5 pr-1.5 whitespace-nowrap align-middle">
-                        <div className="flex items-center gap-1">
+                      {/* Col 1: Fixed-Width Direct In-Place Number Edit (Zero Layout Shift on Edit) */}
+                      <td className="w-[138px] min-w-[138px] py-2.5 pr-2 whitespace-nowrap align-middle">
+                        <div className="flex items-center gap-1.5">
                           {isInlineEditing ? (
                             <input
                               type="text"
@@ -475,7 +475,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }
                               }}
                               aria-label={bi(`Edit number for ${line.normalizedCode}`, `កែលេខសម្រាប់ ${line.normalizedCode}`, lang)}
-                              className="lottery-digits h-8 w-[88px] rounded-md border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-1.5 text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#0265DC]/25"
+                              className="lottery-digits h-9 w-[82px] shrink-0 rounded-lg border border-[#0265DC] bg-white dark:bg-[var(--bg-surface)] px-1.5 text-[17px] font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#0265DC]/25"
                             />
                           ) : (
                             <button
@@ -484,7 +484,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               onFocus={() => openInlineEdit(line)}
                               aria-label={bi(`Edit number ${line.normalizedCode}`, `កែលេខ ${line.normalizedCode}`, lang)}
                               title={bi('Click or Tab to edit number directly', 'ចុច ឬ Tab ដើម្បីកែលេខដោយផ្ទាល់', lang)}
-                              className="apple-btn-press pos-compact-btn lottery-digits text-base font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] hover:bg-blue-50/70 dark:hover:bg-[var(--bg-subtle)] rounded-md px-1.5 py-0.5 -mx-1 tabular-nums"
+                              className="apple-btn-press pos-compact-btn lottery-digits h-9 min-w-[64px] text-left text-[17px] font-bold tracking-wide text-slate-900 dark:text-[var(--text-primary)] hover:text-[#0265DC] dark:hover:text-[#d4b170] hover:bg-blue-50/70 dark:hover:bg-[var(--bg-subtle)] rounded-lg px-1.5 -mx-1 tabular-nums"
                             >
                               {line.normalizedCode}
                             </button>
@@ -525,9 +525,9 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                         </div>
                       </td>
 
-                      {/* Col 2: Inline Post Toggle Pills (36x36 touch targets + vertical divider before Lo) */}
-                      <td className="py-2.5 px-1 align-middle">
-                        <div className="inline-flex flex-wrap items-center gap-0.5 touch-none select-none">
+                      {/* Col 2: Auto-Filling Post Toggle Pills (Fills available width cleanly; matches Batch Entry font) */}
+                      <td className="w-full py-2.5 px-1.5 align-middle">
+                        <div className="flex w-full flex-wrap items-center gap-1.5 touch-none select-none">
                           {sessionPosts.map((p) => {
                             const isActive = !isLo && line.posts.includes(p);
                             return (
@@ -583,10 +583,10 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 }}
                                 aria-pressed={isActive}
                                 title={`${bi(POST_LABELS[p].en, POST_LABELS[p].km, lang)} (${bi('Drag across posts to toggle', 'អូសកាត់ប៉ុស្តិ៍ដើម្បីបិទ/បើក', lang)})`}
-                                className={`apple-btn-press pos-compact-btn km-label h-[32px] min-w-[32px] px-1.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                                className={`apple-btn-press pos-compact-btn km-label flex-1 h-[38px] min-w-[38px] max-w-[72px] px-2 inline-flex items-center justify-center rounded-lg text-[15px] font-bold transition-colors ${
                                   isActive
                                     ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
-                                    : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
+                                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
                                 }`}
                               >
                                 {POST_LABELS[p].short}
@@ -609,7 +609,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                               `ឡូស្វ័យប្រវត្តិ (${loTierTag} ×${loSlots}) · ២លេខ: ×${loSlot2D} / ៣លេខ: ×${loSlot3D}`,
                               lang
                             )}
-                            className={`apple-btn-press pos-compact-btn h-[32px] px-2 inline-flex items-center justify-center gap-1 rounded-lg text-xs transition-colors ${
+                            className={`apple-btn-press pos-compact-btn flex-1 h-[38px] min-w-[68px] max-w-[108px] px-2.5 inline-flex items-center justify-center gap-1 rounded-lg text-[14px] font-bold transition-colors ${
                               isLo
                                 ? 'bg-[#0F766E] text-white font-semibold shadow-xs dark:bg-[rgba(212,177,112,0.2)] dark:text-[#d4b170] dark:border dark:border-[#d4b170]/50'
                                 : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:bg-[var(--bg-subtle)] dark:border-[var(--border-hairline)] dark:text-slate-300'
@@ -670,7 +670,7 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                                 onStepLineRate(line.id, -1);
                               }
                             }}
-                            className="lottery-digits h-7 w-14 sm:w-16 bg-transparent px-0.5 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
+                            className="lottery-digits h-7 w-14 sm:w-16 bg-transparent px-0.5 text-right text-[15px] font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)] focus:outline-none cursor-ew-resize focus:cursor-text"
                           />
 
                           <button
@@ -690,8 +690,8 @@ export const PosBreakdownPanel: React.FC<PosBreakdownPanelProps> = ({
                       </td>
 
                       {/* Col 4: Far Right-Aligned Row Subtotal (Combos × Unit Amount) */}
-                      <td className="py-2.5 pl-1.5 whitespace-nowrap text-right align-middle">
-                        <span className="lottery-digits text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)]">
+                      <td className="w-[104px] min-w-[104px] py-2.5 pl-2 whitespace-nowrap text-right align-middle">
+                        <span className="lottery-digits text-[15px] sm:text-base font-bold tabular-nums text-slate-900 dark:text-[var(--text-primary)]">
                           {formatKHR(line.lineGrossKHR)}
                         </span>
                       </td>

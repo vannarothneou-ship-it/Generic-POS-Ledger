@@ -5,9 +5,6 @@ import {
   Check,
   Clock,
   Copy,
-  Download,
-  Plus,
-  Printer,
   Table as TableIcon,
   TrendingUp,
 } from 'lucide-react';
@@ -23,6 +20,8 @@ import {
   EV_POSTS,
   LedgerPayment,
   POST_LABELS,
+  SESSION_CONFIGS,
+  SessionId,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
@@ -47,6 +46,7 @@ import {
 
 interface CashflowModuleProps {
   selectedDate: string;
+  selectedSession?: SessionId;
   buyers: BuyerProfile[];
   orders: BatchOrder[];
   windowResults: Record<string, WindowReferenceRecord>;
@@ -73,6 +73,7 @@ function daysBetweenISO(olderISO: string, newerISO: string): number {
 
 export const CashflowModule: React.FC<CashflowModuleProps> = ({
   selectedDate,
+  selectedSession = 'PM_1630',
   buyers,
   orders,
   windowResults,
@@ -80,12 +81,18 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
   settings,
   onRecordPayment,
   onReversePayment,
-  onNewEntry,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
+  const sessionCfg = SESSION_CONFIGS[selectedSession] ?? SESSION_CONFIGS.PM_1630;
 
-  const [scope, setScope] = useState<CashflowScope>('COMBINED');
+  const [viewMode, setViewMode] = useState<'SESSION' | 'DAILY'>('SESSION');
+  const scope: CashflowScope =
+    viewMode === 'DAILY'
+      ? 'COMBINED'
+      : selectedSession === 'EV_1830'
+        ? 'EV_1830'
+        : 'PM_1630';
   const [dateRange, setDateRange] = useState<DateRangePreset>('30D');
   const [chartViewMode, setChartViewMode] = useState<'CHART' | 'TABLE'>('CHART');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -133,7 +140,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       });
   }, [orders]);
 
-  const { pmMetrics, evMetrics, activeMetrics } = useMemo(
+  const { pmMetrics, evMetrics, activeMetrics: baseActiveMetrics } = useMemo(
     () =>
       selectCashflowSummary(
         safeOrders,
@@ -144,6 +151,70 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
       ),
     [safeOrders, windowResults, selectedDate, scope, loRuleInput]
   );
+
+  // Support ALL VN & KH sessions selected in the top navigation bar (not just 4:30 / 6:30)
+  const activeMetrics = useMemo(() => {
+    if (viewMode === 'SESSION') {
+      try {
+        return computeSessionMetrics(
+          selectedDate,
+          selectedSession,
+          safeOrders,
+          windowResults[getWindowKey(selectedDate, selectedSession)],
+          loRuleInput
+        );
+      } catch {
+        return baseActiveMetrics;
+      }
+    }
+    // Daily Combined across ALL sessions active on selectedDate
+    const daySessions = Array.from(
+      new Set(safeOrders.filter((o) => o.date === selectedDate).map((o) => o.session))
+    );
+    if (daySessions.length === 0) return baseActiveMetrics;
+    let grossSalesKHR = 0;
+    let discountTotalKHR = 0;
+    let netCollectedKHR = 0;
+    let cashCollectedKHR = 0;
+    let creditIssuedKHR = 0;
+    let totalSettlementKHR = 0;
+    let activeOrderCount = 0;
+    let isSettled = false;
+    for (const sId of daySessions) {
+      if (!(sId in SESSION_CONFIGS)) continue;
+      try {
+        const m = computeSessionMetrics(
+          selectedDate,
+          sId,
+          safeOrders,
+          windowResults[getWindowKey(selectedDate, sId)],
+          loRuleInput
+        );
+        grossSalesKHR += m.grossSalesKHR;
+        discountTotalKHR += m.discountTotalKHR;
+        netCollectedKHR += m.netCollectedKHR;
+        cashCollectedKHR += m.cashCollectedKHR;
+        creditIssuedKHR += m.creditIssuedKHR;
+        totalSettlementKHR += m.totalSettlementKHR;
+        activeOrderCount += m.activeOrderCount;
+        if (m.isSettled) isSettled = true;
+      } catch {
+        // skip malformed session
+      }
+    }
+    return {
+      ...baseActiveMetrics,
+      grossSalesKHR,
+      discountTotalKHR,
+      netCollectedKHR,
+      cashCollectedKHR,
+      creditIssuedKHR,
+      totalSettlementKHR,
+      netProfitKHR: netCollectedKHR - totalSettlementKHR,
+      activeOrderCount,
+      isSettled,
+    };
+  }, [viewMode, selectedDate, selectedSession, safeOrders, windowResults, loRuleInput, baseActiveMetrics]);
 
   // Build period dates dynamically for 7D | 30D | MTD | YTD | ALL
   const historySeries = useMemo(() => {
@@ -526,7 +597,7 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Scope Switcher + Core Daily KPIs (Exact E2E Reconciliation Preserved) */}
+      {/* Clean Header (Synced to Top Navigation Session; no duplicate 4:30/6:30 or unused buttons) */}
       <section className="ledger-card rounded-2xl border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -535,69 +606,36 @@ export const CashflowModule: React.FC<CashflowModuleProps> = ({
             </h2>
             <p className="km-label text-xs text-slate-500 dark:text-[var(--text-muted)]">
               {selectedDate} ·{' '}
-              {bi(
-                'View isolated sessions or Full Day Combined totals.',
-                'មើលវគ្គនីមួយៗដាច់ដោយឡែក ឬសរុបប្រចាំថ្ងៃទាំងមូល។',
-                lang
-              )}
+              {viewMode === 'SESSION'
+                ? sessionCfg.sourceName
+                : bi('All sessions combined today', 'សរុបគ្រប់ម៉ោងទាំងអស់ប្រចាំថ្ងៃ', lang)}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1">
-              {(
-                [
-                  { id: 'PM_1630', label: bi('4:30 PM Afternoon', 'ម៉ោង 4:30 រសៀល', lang) },
-                  { id: 'EV_1830', label: bi('6:30 PM Evening', 'ម៉ោង 6:30 ល្ងាច', lang) },
-                  {
-                    id: 'COMBINED',
-                    label: bi('Daily Combined (4:30 + 6:30)', 'សរុបប្រចាំថ្ងៃ (4:30 + 6:30)', lang),
-                  },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setScope(opt.id)}
-                  className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs font-semibold tabular-nums whitespace-nowrap ${
-                    scope === opt.id
-                      ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
-                      : 'text-slate-700 dark:text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {onNewEntry && (
-              <button
-                type="button"
-                onClick={onNewEntry}
-                className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#0265DC] px-3.5 text-xs font-semibold text-white hover:bg-[#0052B4] dark:bg-[#d4b170] dark:text-[#0b0e14]"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{bi('+ New Entry', '+ បញ្ចូលថ្មី', lang)}</span>
-              </button>
-            )}
-
+          <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-100 dark:bg-[var(--bg-subtle)] p-1">
             <button
               type="button"
-              onClick={handleExportPeriodCsv}
-              className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-900 dark:text-[var(--text-primary)] hover:border-[#0265DC]"
-              title={bi(`Export ${dateRange} CSV`, `នាំចេញ CSV (${dateRange})`, lang)}
+              aria-pressed={viewMode === 'SESSION'}
+              onClick={() => setViewMode('SESSION')}
+              className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs font-semibold tabular-nums whitespace-nowrap transition-colors ${
+                viewMode === 'SESSION'
+                  ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                  : 'text-slate-700 dark:text-[var(--text-secondary)]'
+              }`}
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>CSV</span>
+              {bi(`Session (${sessionCfg.windowTimeLabel})`, `វគ្គនេះ (${sessionCfg.windowTimeLabel})`, lang)}
             </button>
-
             <button
               type="button"
-              onClick={() => setShowClosingModal(true)}
-              className="apple-btn-press km-label min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50 dark:bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-slate-900 dark:text-[var(--text-primary)] hover:border-[#0265DC]"
+              aria-pressed={viewMode === 'DAILY'}
+              onClick={() => setViewMode('DAILY')}
+              className={`apple-btn-press km-label min-h-[32px] rounded-lg px-3 text-xs font-semibold tabular-nums whitespace-nowrap transition-colors ${
+                viewMode === 'DAILY'
+                  ? 'bg-[#0265DC] text-white shadow-xs dark:bg-[#d4b170] dark:text-[#0b0e14]'
+                  : 'text-slate-700 dark:text-[var(--text-secondary)]'
+              }`}
             >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Daily Closing / Print PDF', 'បិទបញ្ជីប្រចាំថ្ងៃ / Print PDF', lang)}</span>
+              {bi('Full Day (All)', 'សរុបប្រចាំថ្ងៃ (ទាំងអស់)', lang)}
             </button>
           </div>
         </div>

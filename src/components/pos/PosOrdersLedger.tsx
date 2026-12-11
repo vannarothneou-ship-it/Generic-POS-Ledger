@@ -321,26 +321,14 @@ export const PosOrdersLedger: React.FC<PosOrdersLedgerProps> = ({
                 return (
                   <React.Fragment key={order.id}>
                     <tr
-                      onClick={() => {
-                        if (!canClickToEdit) return;
-                        onStartEditOrder(order);
-                        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }
-                      }}
-                      title={
-                        canClickToEdit
-                          ? bi('Click row to edit in Ticket Summary', 'ចុចលើជួរដើម្បីកែប្រែក្នុងសង្ខេបលម្អិតសំបុត្រ', lang)
-                          : undefined
-                      }
-                      className={`ledger-row-virtual transition-colors ${
+                      onClick={() => onViewInvoice(order)}
+                      title={bi('Click row to view invoice / print / mark claimed', 'ចុចលើជួរដើម្បីមើលវិក្កយបត្រ បោះពុម្ព ឬបញ្ជាក់បើករង្វាន់', lang)}
+                      className={`ledger-row-virtual cursor-pointer transition-colors ${
                         isEditingThis
                           ? 'bg-amber-50/70 dark:bg-amber-950/30 ring-1 ring-inset ring-amber-300 dark:ring-amber-700'
                           : isVoided
-                            ? 'bg-rose-50/35 dark:bg-rose-950/15'
-                            : canClickToEdit
-                              ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[var(--bg-subtle)]/70'
-                              : 'hover:bg-slate-50/80 dark:hover:bg-[var(--bg-subtle)]/60'
+                            ? 'bg-rose-50/35 dark:bg-rose-950/15 hover:bg-rose-50/60'
+                            : 'hover:bg-blue-50/40 dark:hover:bg-[var(--bg-subtle)]/70'
                       }`}
                     >
                       {/* Col 1: Ticket ID + Time */}
