@@ -8,7 +8,6 @@ import {
   Receipt,
   RotateCcw,
   Search,
-  Users,
 } from 'lucide-react';
 import { BatchOrder, LanguageMode, OrderSettlement, SessionId } from '../../types/pos';
 import { bi, formatKHR, formatPostBadge, formatUSD } from '../../utils/formatters';
@@ -56,6 +55,7 @@ interface SettlementComparisonSectionProps {
   onUnmarkSettlementCleared?: (orderId: string) => void;
   onRolloverToEvening: (settlement: OrderSettlement) => void;
   onViewInvoice?: (order: BatchOrder) => void;
+  summarySlot?: React.ReactNode;
 }
 
 const DEFAULT_VISIBLE_ROWS = 8;
@@ -82,10 +82,12 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
   onUnmarkSettlementCleared,
   onRolloverToEvening,
   onViewInvoice,
+  summarySlot,
 }) => {
   const [payoutFilter, setPayoutFilter] = useState<'ALL' | 'UNSETTLED'>('ALL');
   const [showAllWinners, setShowAllWinners] = useState(false);
-  const [showAllCustomers, setShowAllCustomers] = useState(false);
+  const [showAllTickets, setShowAllTickets] = useState(false);
+  const [ticketSearch, setTicketSearch] = useState('');
   const [compareMode, setCompareMode] = useState<'HITS' | 'ALL'>('HITS');
   const [showAllCompare, setShowAllCompare] = useState(false);
 
@@ -100,17 +102,6 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
     if (!onViewInvoice) return;
     const found = orderById.get(orderId);
     if (found) onViewInvoice(found);
-  };
-
-  const openBuyerInvoice = (buyerId: string) => {
-    if (!onViewInvoice) return;
-    const winning = matchedOrders.find((os) => os.order.buyerId === buyerId)?.order;
-    if (winning) {
-      onViewInvoice(winning);
-      return;
-    }
-    const first = activeOrders.find((o) => o.buyerId === buyerId);
-    if (first) onViewInvoice(first);
   };
 
   // Filtered Winning Tickets
@@ -134,10 +125,26 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
     ? filteredMatchedOrders
     : filteredMatchedOrders.slice(0, DEFAULT_VISIBLE_ROWS);
 
-  // Customer preview rows
-  const visibleCustomers = showAllCustomers
-    ? customerPreviews
-    : customerPreviews.slice(0, DEFAULT_VISIBLE_ROWS);
+  const settlementByOrderId = useMemo(() => {
+    const map = new Map<string, OrderSettlement>();
+    for (const os of matchedOrders) map.set(os.order.id, os);
+    return map;
+  }, [matchedOrders]);
+
+  const filteredActiveOrders = useMemo(() => {
+    const q = ticketSearch.trim().toLowerCase();
+    if (!q) return activeOrders;
+    return activeOrders.filter(
+      (o) =>
+        o.id.toLowerCase().includes(q) ||
+        o.buyerName.toLowerCase().includes(q) ||
+        o.lines.some((l) => l.normalizedCode.toLowerCase().includes(q))
+    );
+  }, [activeOrders, ticketSearch]);
+
+  const visibleTickets = showAllTickets
+    ? filteredActiveOrders
+    : filteredActiveOrders.slice(0, DEFAULT_VISIBLE_ROWS);
 
   // Comparison rows (Hits-only vs All)
   const hitCompareCount = useMemo(
@@ -388,23 +395,33 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
         )}
       </section>
 
-      {/* 2. MIDDLE CARD: Simplified Buyer & Agent Summary (សង្ខេបទូទាត់តាមអតិថិជន និងភ្នាក់ងារ) */}
+      {/* 2. MIDDLE CARD: Ticket List (បញ្ជីសំបុត្រ) */}
       <section className="ledger-card rounded-2xl border border-[#dce1e8] dark:border-[#262B36] bg-white dark:bg-[#161920] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf0f5] dark:border-[#262B36] pb-3">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-[#2563EB] dark:text-[#C9A86A]" aria-hidden="true" />
+            <Receipt className="h-4 w-4 text-[#2563EB] dark:text-[#C9A86A]" aria-hidden="true" />
             <h3 className="apple-display km-label text-sm font-bold text-[#111827] dark:text-[#F3F4F6]">
-              {bi('Buyer & Agent Summary', 'សង្ខេបទូទាត់តាមអតិថិជន និងភ្នាក់ងារ', lang)}
+              {bi('Ticket List', 'បញ្ជីសំបុត្រ', lang)}
             </h3>
+            <span className="tabular-nums rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-[#505056] dark:text-[#9CA3AF]">
+              {activeOrders.length}
+            </span>
           </div>
-          <span className="km-label text-[11px] font-medium text-[#505056] dark:text-[#8B93A1]">
-            {isConfirmed
-              ? bi('Official Ledger', 'ក្នុងបញ្ជីផ្លូវការ', lang)
-              : bi('Live Preview', 'គណនាប៉ាន់ស្មាន', lang)}
-          </span>
+
+          <div className="relative min-w-[170px]">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#505056] dark:text-[#8B93A1]" />
+            <input
+              type="text"
+              value={ticketSearch}
+              onChange={(e) => setTicketSearch(e.target.value)}
+              aria-label={bi('Search tickets', 'ស្វែងរកសំបុត្រ', lang)}
+              placeholder={bi('Search ticket, buyer...', 'ស្វែងរកសំបុត្រ អតិថិជន...', lang)}
+              className="h-8 w-full rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] pl-8 pr-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
         </div>
 
-        {customerPreviews.length === 0 ? (
+        {filteredActiveOrders.length === 0 ? (
           <div className="km-label py-6 text-center text-xs text-[#505056] dark:text-[#8B93A1]">
             {bi('No active tickets in this session yet.', 'មិនទាន់មានសំបុត្រសកម្មក្នុងវគ្គនេះទេ។', lang)}
           </div>
@@ -413,76 +430,83 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
             <div
               className="mt-2.5 overflow-x-auto overscroll-x-contain"
               role="region"
-              aria-label={bi('Buyer and agent settlement preview table', 'តារាងសង្ខេបទូទាត់អតិថិជន', lang)}
+              aria-label={bi('Session ticket list table', 'តារាងបញ្ជីសំបុត្រក្នុងវគ្គនេះ', lang)}
               tabIndex={0}
             >
               <table className="w-full text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[#dce1e8] dark:border-[#262B36] text-[11px] font-semibold uppercase tracking-wider text-[#505056] dark:text-[#8B93A1]">
-                    <th className="py-2 pr-3">{bi('Buyer / Agent', 'អតិថិជន / ភ្នាក់ងារ', lang)}</th>
-                    <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Net Sales', 'លក់សុទ្ធ', lang)}</th>
-                    <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Total Payout', 'រង្វាន់សរុប', lang)}</th>
-                    <th className="py-2 text-right whitespace-nowrap">{bi('Net Balance', 'សមតុល្យសុទ្ធ', lang)}</th>
+                    <th className="py-2 pr-3 whitespace-nowrap">{bi('Ticket', 'សំបុត្រ', lang)}</th>
+                    <th className="py-2 pr-3">{bi('Buyer', 'អតិថិជន', lang)}</th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">{bi('Net Stake', 'តម្លៃសំបុត្រ', lang)}</th>
+                    <th className="py-2 text-right whitespace-nowrap">{bi('Payout / Status', 'ប្រាក់ត្រូវ / ស្ថានភាព', lang)}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#edf0f5] dark:divide-[#262B36]">
-                  {visibleCustomers.map((bp) => {
-                    const totalPayout = bp.channelRebateKHR + bp.loRebateKHR;
+                  {visibleTickets.map((order) => {
+                    const matched = settlementByOrderId.get(order.id);
+                    const winKHR = matched?.netSettlementDueKHR ?? 0;
                     return (
                       <tr
-                        key={bp.buyerId}
-                        onClick={() => openBuyerInvoice(bp.buyerId)}
-                        title={bi('Click to open customer ticket invoice', 'ចុចដើម្បីមើលវិក្កយបត្រអតិថិជន', lang)}
+                        key={order.id}
+                        onClick={() => openOrderInvoice(order.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openOrderInvoice(order.id);
+                          }
+                        }}
+                        tabIndex={onViewInvoice ? 0 : undefined}
+                        title={bi('Click row to view official invoice', 'ចុចដើម្បីបើកមើលវិក្កយបត្រផ្លូវការ', lang)}
                         className={`transition-colors ${
                           onViewInvoice
                             ? 'cursor-pointer hover:bg-blue-50/50 dark:hover:bg-[#1E232D]/80'
                             : 'hover:bg-[#f4f6f9] dark:hover:bg-[#1E232D]/70'
                         }`}
                       >
-                        <td className="py-2.5 pr-3">
-                          <span className="font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                            {shortBuyerName(bp.buyerName)}
-                          </span>
-                          <span className="km-label tabular-nums ml-1.5 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-[#505056] dark:text-[#8B93A1] whitespace-nowrap">
-                            {bp.orderCount} {bi('tkt', 'សំបុត្រ', lang)}
-                          </span>
+                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="tabular-nums text-[13px] font-bold text-[#111827] dark:text-[#F3F4F6]">
+                              #{order.id}
+                            </span>
+                            <span
+                              className={`km-label rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                order.paymentMode === 'CASH'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                              }`}
+                            >
+                              {order.paymentMode === 'CASH' ? bi('Cash', 'សាច់ប្រាក់', lang) : bi('Credit', 'ជំពាក់', lang)}
+                            </span>
+                          </div>
+                          <div className="km-label text-[10.5px] text-[#505056] dark:text-[#8B93A1]">
+                            {order.lines.length} {bi('lines', 'ជួរ', lang)} · {order.totalExpandedEntries} {bi('bets', 'ក្បាល', lang)}
+                          </div>
                         </td>
 
-                        <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
-                          <div className="text-[13px] font-semibold text-[#374151] dark:text-[#D1D5DB]">
-                            {formatKHR(bp.netBilledKHR)}
-                          </div>
-                          {bp.unpaidCreditKHR > 0 && (
-                            <div className="km-label text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                              {bi('Credit', 'ជំពាក់', lang)} {formatKHR(bp.unpaidCreditKHR)}
-                            </div>
-                          )}
+                        <td className="py-2.5 pr-3">
+                          <span className="font-semibold text-[#111827] dark:text-[#F3F4F6]">
+                            {shortBuyerName(order.buyerName)}
+                          </span>
                         </td>
 
                         <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
                           <div className="text-[13px] font-semibold text-[#111827] dark:text-[#F3F4F6]">
-                            {totalPayout > 0 ? formatKHR(totalPayout) : '—'}
+                            {formatKHR(order.netTotalKHR)}
                           </div>
-                          {bp.channelRebateKHR > 0 && bp.loRebateKHR > 0 && (
-                            <div className="km-label text-[10px] text-[#505056] dark:text-[#8B93A1]">
-                              {bi('Post', 'ប៉ុស្តិ៍', lang)} {formatKHR(bp.channelRebateKHR)} · Lo{' '}
-                              {formatKHR(bp.loRebateKHR)}
-                            </div>
-                          )}
+                          <div className="text-[10.5px] text-[#505056] dark:text-[#8B93A1]">
+                            {formatUSD(order.netTotalKHR, rate)}
+                          </div>
                         </td>
 
                         <td className="py-2.5 text-right whitespace-nowrap tabular-nums">
-                          {bp.netSettlementToBuyerKHR > 0 ? (
+                          {winKHR > 0 ? (
                             <span className="inline-flex items-center rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
-                              {bi('Pay', 'សង', lang)} {formatKHR(bp.netSettlementToBuyerKHR)}
-                            </span>
-                          ) : bp.netSettlementToBuyerKHR < 0 ? (
-                            <span className="inline-flex items-center rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-2 py-0.5 text-[12px] font-bold text-amber-700 dark:text-amber-300">
-                              {bi('Collect', 'ទារ', lang)} {formatKHR(Math.abs(bp.netSettlementToBuyerKHR))}
+                              {formatKHR(winKHR)}
                             </span>
                           ) : (
                             <span className="km-label text-xs text-[#505056] dark:text-[#8B93A1]">
-                              {bi('Even', 'ស្មើ 0 ៛', lang)}
+                              {hasAnyDigitsEntered ? '—' : bi('Active', 'សកម្ម', lang)}
                             </span>
                           )}
                         </td>
@@ -493,14 +517,14 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
               </table>
             </div>
 
-            {customerPreviews.length > DEFAULT_VISIBLE_ROWS && (
+            {filteredActiveOrders.length > DEFAULT_VISIBLE_ROWS && (
               <div className="mt-2.5 flex justify-center border-t border-[#edf0f5] dark:border-[#262B36] pt-2.5">
                 <button
                   type="button"
-                  onClick={() => setShowAllCustomers((v) => !v)}
+                  onClick={() => setShowAllTickets((v) => !v)}
                   className="km-label inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40"
                 >
-                  {showAllCustomers ? (
+                  {showAllTickets ? (
                     <>
                       <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{bi('Show less', 'បង្ហាញតិច', lang)}</span>
@@ -510,8 +534,8 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {bi(
-                          `Show all ${customerPreviews.length} buyers`,
-                          `បង្ហាញអតិថិជនទាំងអស់ (${customerPreviews.length})`,
+                          `Show all ${filteredActiveOrders.length} tickets`,
+                          `បង្ហាញសំបុត្រទាំងអស់ (${filteredActiveOrders.length})`,
                           lang
                         )}
                       </span>
@@ -694,6 +718,9 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
           </>
         )}
       </section>
+
+      {/* 4. Net Sales KPI Row (ការលក់សុទ្ធ) positioned directly below Line Match Verification */}
+      {summarySlot}
     </div>
   );
 };

@@ -4,6 +4,8 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Copy,
+  Download,
   Eye,
   Printer,
   Receipt,
@@ -110,7 +112,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   const [viewTab, setViewTab] = useState<ArchiveViewTab>('SESSIONS');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [printActive, setPrintActive] = useState(false);
+  const [winnerStatusFilter, setWinnerStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
   const [sendingTelegram, setSendingTelegram] = useState(false);
 
   // Sync top-bar VN/KH mode changes smoothly when the user switches market in the top bar
@@ -319,14 +321,17 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
 
   const filteredWinners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return archiveStats.winners;
-    return archiveStats.winners.filter(
-      (w) =>
+    return archiveStats.winners.filter((w) => {
+      if (winnerStatusFilter === 'UNPAID' && w.order.settlementCleared) return false;
+      if (winnerStatusFilter === 'PAID' && !w.order.settlementCleared) return false;
+      if (!q) return true;
+      return (
         w.order.id.toLowerCase().includes(q) ||
         w.order.buyerName.toLowerCase().includes(q) ||
         w.matchedSummary.toLowerCase().includes(q)
-    );
-  }, [archiveStats.winners, searchQuery]);
+      );
+    });
+  }, [archiveStats.winners, searchQuery, winnerStatusFilter]);
 
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -342,12 +347,133 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   }, [scopedOrders, searchQuery]);
 
   const handlePrintArchiveA4 = async () => {
-    setPrintActive(true);
+    await triggerPrint('session-ledger', 'a4');
+  };
+
+  const buildClosingShareText = (): string => {
+    const dateLabel =
+      dateBounds.from === dateBounds.to
+        ? dateBounds.from
+        : `${dateBounds.from} → ${dateBounds.to}`;
+    const sessionLabel =
+      sessionFilter === 'ALL'
+        ? gameFilter === 'ALL'
+          ? 'VN + ខ្មែរ'
+          : gameFilter
+        : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
+    const sign = archiveStats.grandProfitKHR >= 0 ? '+' : '';
+    const emoji = archiveStats.grandProfitKHR >= 0 ? '🟢' : '🔴';
+    return [
+      `📊 របាយការណ៍បិទបញ្ជី · Daily Closing`,
+      `📅 ${dateLabel} · ${sessionLabel}`,
+      `────────────────────`,
+      `🧾 សំបុត្រសរុប: ${scopedOrders.length} (ត្រូវរង្វាន់: ${archiveStats.winners.length})`,
+      `💵 លក់ដើម (Gross): ${formatKHR(archiveStats.grandGrossKHR)} (${formatUSD(archiveStats.grandGrossKHR, rate)})`,
+      `💰 លក់សុទ្ធ (Net): ${formatKHR(archiveStats.grandNetSalesKHR)} (${formatUSD(archiveStats.grandNetSalesKHR, rate)})`,
+      `🏆 សងរង្វាន់ (Payout): ${formatKHR(archiveStats.grandPayoutKHR)} (${archiveStats.payoutRatioPct}%)`,
+      `${emoji} ចំណេញ/ខាតសុទ្ធ: ${sign}${formatKHR(archiveStats.grandProfitKHR)} (${sign}${formatUSD(archiveStats.grandProfitKHR, rate)})`,
+    ].join('\n');
+  };
+
+  const handleCopySummary = async () => {
+    const text = buildClosingShareText();
     try {
-      await triggerPrint('invoice', 'a4');
-    } finally {
-      setPrintActive(false);
+      await navigator.clipboard.writeText(text);
+      emitAppToast(bi('Summary copied to clipboard!', 'បានចម្លងរបាយការណ៍សង្ខេបរួចរាល់!', lang), 'success');
+    } catch {
+      emitAppToast(bi('Clipboard access blocked by browser.', 'កម្មវិធីអ៊ីនធឺណិតមិនអនុញ្ញាតឱ្យចម្លងទេ។', lang), 'error');
     }
+  };
+
+  const handleExportCsv = () => {
+    const header = ['TicketID', 'Date', 'Session', 'Buyer', 'PaymentMode', 'NetKHR', 'PayoutKHR', 'NetDeltaKHR', 'Settled'];
+    const rows = scopedOrders.map((o) => {
+      const win = archiveStats.orderWinMap.get(o.id) ?? 0;
+      const delta = o.netTotalKHR - win;
+      return [
+        o.id,
+        o.date,
+        SESSION_CONFIGS[o.session]?.windowTimeLabel ?? o.session,
+        `"${o.buyerName.replace(/"/g, '""')}"`,
+        o.paymentMode,
+        o.netTotalKHR,
+        win,
+        delta,
+        o.settlementCleared ? 'YES' : 'NO',
+      ].join(',');
+    });
+    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `archive-report-${dateBounds.from}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    emitAppToast(bi('CSV exported!', 'បានទាញយកឯកសារ CSV រួចរាល់!', lang), 'success');
+  };
+
+  const handleSendTelegram = async () => {
+    setSendingTelegram(true);
+    const text = buildClosingShareText();
+    const dateLabel =
+      dateBounds.from === dateBounds.to
+        ? dateBounds.from
+        : `${dateBounds.from} → ${dateBounds.to}`;
+    const sessionLabel =
+      sessionFilter === 'ALL'
+        ? gameFilter === 'ALL'
+          ? 'VN + ខ្មែរ'
+          : gameFilter
+        : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
+
+    try {
+      const resp = await fetch('/api/telegram-closing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: dateLabel,
+          sessionLabel,
+          grossKHR: archiveStats.grandGrossKHR,
+          netKHR: archiveStats.grandNetSalesKHR,
+          payoutKHR: archiveStats.grandPayoutKHR,
+          profitKHR: archiveStats.grandProfitKHR,
+          ticketCount: scopedOrders.length,
+          winnerCount: archiveStats.winners.length,
+          rateKHRPerUSD: settings.exchangeRateKHRPerUSD,
+        }),
+      });
+      if (resp.ok) {
+        emitAppToast(
+          bi('Closing summary sent to Telegram Bot!', 'បានផ្ញើរបាយការណ៍ទៅ Telegram ជោគជ័យ!', lang),
+          'success'
+        );
+        return;
+      }
+    } catch {
+      // Fall through to instant client Telegram share + clipboard copy
+    } finally {
+      setSendingTelegram(false);
+    }
+
+    // Fallback when Bot Token is not configured: copy to clipboard + open Telegram Share directly!
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ignore clipboard failure
+    }
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(text)}`;
+    window.open(shareUrl, '_blank', 'noopener,noreferrer');
+    emitAppToast(
+      bi(
+        'Copied report & opened Telegram! Select a chat to send.',
+        'បានចម្លងរបាយការណ៍ និងបើក Telegram! សូមជ្រើសរើសក្រុមដើម្បីផ្ញើ។',
+        lang
+      ),
+      'success'
+    );
   };
 
   const rangeLabelMap: Record<RangePreset, { en: string; km: string }> = {
@@ -383,68 +509,36 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={scopedOrders.length === 0}
+              onClick={() => void handleCopySummary()}
+              title={bi('Copy summary text', 'ចម្លងរបាយការណ៍សង្ខេប', lang)}
+              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{bi('Copy', 'ចម្លង', lang)}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={scopedOrders.length === 0}
+              onClick={handleExportCsv}
+              title={bi('Export CSV spreadsheet', 'ទាញយកឯកសារ CSV', lang)}
+              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>CSV</span>
+            </button>
+
             <button
               type="button"
               disabled={scopedOrders.length === 0 || sendingTelegram}
-              onClick={async () => {
-                setSendingTelegram(true);
-                try {
-                  const dateLabel =
-                    dateBounds.from === dateBounds.to
-                      ? dateBounds.from
-                      : `${dateBounds.from} → ${dateBounds.to}`;
-                  const sessionLabel =
-                    sessionFilter === 'ALL'
-                      ? gameFilter === 'ALL'
-                        ? 'VN + ខ្មែរ'
-                        : gameFilter
-                      : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
-                  const resp = await fetch('/api/telegram-closing', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      date: dateLabel,
-                      sessionLabel,
-                      grossKHR: archiveStats.grandGrossKHR,
-                      netKHR: archiveStats.grandNetSalesKHR,
-                      payoutKHR: archiveStats.grandPayoutKHR,
-                      profitKHR: archiveStats.grandProfitKHR,
-                      ticketCount: scopedOrders.length,
-                      winnerCount: archiveStats.winners.length,
-                      rateKHRPerUSD: settings.exchangeRateKHRPerUSD,
-                    }),
-                  });
-                  if (resp.ok) {
-                    emitAppToast(
-                      bi('Closing summary sent to Telegram!', 'បានផ្ញើរបាយការណ៍ទៅ Telegram ជោគជ័យ!', lang),
-                      'success'
-                    );
-                  } else {
-                    const errJson = (await resp.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-                    emitAppToast(
-                      errJson?.error?.code === 'TELEGRAM_NOT_CONFIGURED'
-                        ? bi(
-                            'Configure TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in Vercel env to enable Telegram push.',
-                            'សូមកំណត់ TELEGRAM_BOT_TOKEN និង TELEGRAM_CHAT_ID ក្នុង Vercel ដើម្បីប្រើ Telegram។',
-                            lang
-                          )
-                        : errJson?.error?.message ?? bi('Telegram push failed.', 'មិនអាចផ្ញើទៅ Telegram បានទេ។', lang),
-                      'error'
-                    );
-                  }
-                } catch {
-                  emitAppToast(
-                    bi('Unable to reach Telegram endpoint.', 'មិនអាចភ្ជាប់ទៅ Telegram បានទេ។', lang),
-                    'error'
-                  );
-                } finally {
-                  setSendingTelegram(false);
-                }
-              }}
+              onClick={() => void handleSendTelegram()}
               className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <Send className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
               <span>{sendingTelegram ? '…' : bi('Telegram', 'ផ្ញើ Telegram', lang)}</span>
             </button>
 
@@ -455,7 +549,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Print A4 Report', 'ព្រីនរបាយការណ៍ A4', lang)}</span>
+              <span>{bi('Print A4', 'ព្រីន A4', lang)}</span>
             </button>
           </div>
         </div>
@@ -669,18 +763,44 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
           </div>
 
           {viewTab !== 'SESSIONS' && (
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={bi('Search ticket, buyer, #...', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ...', lang)}
-                className="h-9 w-52 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              {viewTab === 'WINNERS' && archiveStats.winners.length > 0 && (
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
+                  {(
+                    [
+                      { id: 'ALL' as const, en: 'All', km: 'ទាំងអស់' },
+                      { id: 'UNPAID' as const, en: 'Unpaid', km: 'មិនទាន់បើក' },
+                      { id: 'PAID' as const, en: 'Paid', km: 'ទូទាត់រួច' },
+                    ] as const
+                  ).map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setWinnerStatusFilter(chip.id)}
+                      className={`km-label h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                        winnerStatusFilter === chip.id
+                          ? 'bg-[var(--bg-surface)] text-[#0265DC] shadow-xs'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {bi(chip.en, chip.km, lang)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={bi('Search ticket, buyer, #...', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ...', lang)}
+                  className="h-9 w-52 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -987,8 +1107,8 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
         )}
       </section>
 
-      {/* Dedicated A4 Print Hard-Copy Portal */}
-      <PrintPortal active={printActive} target="invoice" preset="a4">
+      {/* Dedicated A4 Print Hard-Copy Portal — mounted whenever scopedOrders exist so window.print() never races React state */}
+      <PrintPortal active={scopedOrders.length > 0} target="session-ledger" preset="a4">
         <div className="text-black bg-white p-2 space-y-4">
           <div className="border-b-2 border-black pb-2 flex items-baseline justify-between">
             <div>

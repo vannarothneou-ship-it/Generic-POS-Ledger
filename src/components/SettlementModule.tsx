@@ -70,6 +70,7 @@ interface SettlementModuleProps {
   onRolloverToEvening: (settlement: OrderSettlement) => void;
   onViewInvoice?: (order: BatchOrder) => void;
   onUpdateSettings?: (patch: Partial<AppSettings>) => void;
+  summarySlot?: React.ReactNode;
 }
 
 type MobileTab = 'GRID' | 'POSTS' | 'SETTLE';
@@ -150,6 +151,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   onRolloverToEvening,
   onViewInvoice,
   onUpdateSettings: _onUpdateSettings,
+  summarySlot,
 }) => {
   const lang = settings.languageMode;
   const rate = settings.exchangeRateKHRPerUSD;
@@ -1041,6 +1043,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             onUnmarkSettlementCleared={onUnmarkSettlementCleared}
             onRolloverToEvening={onRolloverToEvening}
             onViewInvoice={onViewInvoice}
+            summarySlot={summarySlot}
           />
         </div>
       ) : (
@@ -1129,6 +1132,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
             onUnmarkSettlementCleared={onUnmarkSettlementCleared}
             onRolloverToEvening={onRolloverToEvening}
             onViewInvoice={onViewInvoice}
+            summarySlot={summarySlot}
           />
         </div>
       </div>
