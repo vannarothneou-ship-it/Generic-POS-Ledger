@@ -2179,9 +2179,17 @@ var MAX_RATE_BUCKETS = 1e3;
 var rateBuckets = /* @__PURE__ */ new Map();
 var terminalAutoPostCache = /* @__PURE__ */ new Map();
 var TERMINAL_CACHE_TTL_MS = 10 * 6e4;
+var STORAGE_STATE_BUCKET = "telegram-bot-state";
+var STORAGE_FALLBACK_TTL_MS = 6e4;
+var ensuredStorageBuckets = /* @__PURE__ */ new Set();
+var sqlConfigFallbackUntil = /* @__PURE__ */ new Map();
+var sqlDrawsFallbackUntil = /* @__PURE__ */ new Map();
 function clearTelegramBotRateLimits() {
   rateBuckets.clear();
   terminalAutoPostCache.clear();
+  ensuredStorageBuckets.clear();
+  sqlConfigFallbackUntil.clear();
+  sqlDrawsFallbackUntil.clear();
 }
 function getClientIp(req) {
   const fwd = req.headers["x-forwarded-for"];
@@ -2335,12 +2343,216 @@ function isMissingSchemaError(err) {
     msg
   );
 }
-async function sbRequest(sb, fetchImpl, pathAndQuery, init = {}) {
+function sbAuthHeaders(sb) {
   const isOpaqueSecretKey = sb.serviceRoleKey.startsWith("sb_secret_");
-  const headers = {
+  return {
     apikey: sb.serviceRoleKey,
     ...isOpaqueSecretKey ? {} : { Authorization: `Bearer ${sb.serviceRoleKey}` }
   };
+}
+function safeStorageSegment(raw) {
+  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, "_");
+  return cleaned || "default";
+}
+function encodeStorageObjectPath(objectPath) {
+  return objectPath.split("/").filter(Boolean).map((seg) => encodeURIComponent(seg)).join("/");
+}
+function drawFolderPrefix(drawDate, channelId) {
+  return `draws/${safeStorageSegment(drawDate)}/${safeStorageSegment(channelId)}`;
+}
+function drawObjectPath(drawDate, channelId, sessionId) {
+  return `${drawFolderPrefix(drawDate, channelId)}/${safeStorageSegment(sessionId)}.json`;
+}
+function claimLockPath(drawDate, channelId, sessionId, attempt) {
+  return `locks/${safeStorageSegment(drawDate)}/${safeStorageSegment(channelId)}/${safeStorageSegment(sessionId)}_claim_${attempt}.lock`;
+}
+function isStorageNotFound(status, bodyText) {
+  return status === 404 || status === 400 && /not[_\s-]?found|404|bucket not found|object not found/i.test(bodyText);
+}
+function isStorageAlreadyExists(status, bodyText) {
+  return status === 409 || status === 400 && /duplicate|already exists|409/i.test(bodyText);
+}
+async function ensureStorageBucketStrict(sb, fetchImpl) {
+  const cacheKey = `${sb.url}::${STORAGE_STATE_BUCKET}`;
+  if (ensuredStorageBuckets.has(cacheKey)) return;
+  let resp;
+  try {
+    resp = await fetchImpl(`${sb.url}/storage/v1/bucket/${STORAGE_STATE_BUCKET}`, {
+      method: "GET",
+      headers: sbAuthHeaders(sb),
+      signal: AbortSignal.timeout(5e3)
+    });
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase Storage check failed: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
+  if (resp.ok) {
+    ensuredStorageBuckets.add(cacheKey);
+    return;
+  }
+  const checkText = await resp.text().catch(() => "");
+  if (!isStorageNotFound(resp.status, checkText)) {
+    throw new StorageUnavailableError(
+      `Supabase Storage bucket HTTP ${resp.status}: ${checkText.slice(0, 160)}`
+    );
+  }
+  let createResp;
+  try {
+    createResp = await fetchImpl(`${sb.url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: {
+        ...sbAuthHeaders(sb),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        id: STORAGE_STATE_BUCKET,
+        name: STORAGE_STATE_BUCKET,
+        public: false
+      }),
+      signal: AbortSignal.timeout(5e3)
+    });
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase Storage bucket create failed: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
+  if (createResp.ok) {
+    ensuredStorageBuckets.add(cacheKey);
+    return;
+  }
+  const createText = await createResp.text().catch(() => "");
+  if (isStorageAlreadyExists(createResp.status, createText)) {
+    ensuredStorageBuckets.add(cacheKey);
+    return;
+  }
+  throw new StorageUnavailableError(
+    `Supabase Storage bucket create HTTP ${createResp.status}: ${createText.slice(0, 160)}`
+  );
+}
+async function storageReadJson(sb, fetchImpl, objectPath) {
+  await ensureStorageBucketStrict(sb, fetchImpl);
+  let resp;
+  try {
+    resp = await fetchImpl(
+      `${sb.url}/storage/v1/object/${STORAGE_STATE_BUCKET}/${encodeStorageObjectPath(objectPath)}`,
+      {
+        method: "GET",
+        headers: {
+          ...sbAuthHeaders(sb),
+          "Cache-Control": "no-store"
+        },
+        signal: AbortSignal.timeout(5e3)
+      }
+    );
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase Storage read failed: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
+  if (resp.ok) {
+    const text = await resp.text();
+    if (!text.trim()) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  }
+  const errText = await resp.text().catch(() => "");
+  if (isStorageNotFound(resp.status, errText)) {
+    return null;
+  }
+  throw new StorageUnavailableError(
+    `Supabase Storage read HTTP ${resp.status}: ${errText.slice(0, 160)}`
+  );
+}
+async function storageWriteJson(sb, fetchImpl, objectPath, payload, upsert) {
+  await ensureStorageBucketStrict(sb, fetchImpl);
+  let resp;
+  try {
+    resp = await fetchImpl(
+      `${sb.url}/storage/v1/object/${STORAGE_STATE_BUCKET}/${encodeStorageObjectPath(objectPath)}`,
+      {
+        method: "POST",
+        headers: {
+          ...sbAuthHeaders(sb),
+          "Content-Type": "application/json",
+          "x-upsert": upsert ? "true" : "false",
+          "cache-control": "0"
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(5e3)
+      }
+    );
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase Storage write failed: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
+  if (resp.ok) {
+    return true;
+  }
+  const errText = await resp.text().catch(() => "");
+  if (!upsert && isStorageAlreadyExists(resp.status, errText)) {
+    return false;
+  }
+  throw new StorageUnavailableError(
+    `Supabase Storage write HTTP ${resp.status}: ${errText.slice(0, 160)}`
+  );
+}
+async function storageListJsonFiles(sb, fetchImpl, prefix) {
+  await ensureStorageBucketStrict(sb, fetchImpl);
+  let resp;
+  try {
+    resp = await fetchImpl(`${sb.url}/storage/v1/object/list/${STORAGE_STATE_BUCKET}`, {
+      method: "POST",
+      headers: {
+        ...sbAuthHeaders(sb),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ prefix, limit: 100, offset: 0 }),
+      signal: AbortSignal.timeout(5e3)
+    });
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase Storage list failed: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new StorageUnavailableError(
+      `Supabase Storage list HTTP ${resp.status}: ${errText.slice(0, 160)}`
+    );
+  }
+  const items = await resp.json().catch(() => []);
+  if (!Array.isArray(items)) return [];
+  return items.map((item) => typeof item?.name === "string" ? item.name : "").filter((name) => name.endsWith(".json")).map((name) => `${prefix}/${name}`);
+}
+async function withSqlOrStorageFallback(cache2, sb, fetchImpl, sqlOp, storageOp) {
+  const nowMs = Date.now();
+  const cachedUntil = cache2.get(sb.url) ?? 0;
+  if (cachedUntil > nowMs) {
+    return storageOp();
+  }
+  try {
+    return await sqlOp();
+  } catch (sqlErr) {
+    if (!isMissingSchemaError(sqlErr)) {
+      throw sqlErr;
+    }
+    try {
+      await ensureStorageBucketStrict(sb, fetchImpl);
+      const result = await storageOp();
+      cache2.set(sb.url, nowMs + STORAGE_FALLBACK_TTL_MS);
+      return result;
+    } catch {
+      throw sqlErr;
+    }
+  }
+}
+async function sbRequest(sb, fetchImpl, pathAndQuery, init = {}) {
+  const headers = sbAuthHeaders(sb);
   if (init.body !== void 0) {
     headers["Content-Type"] = "application/json";
   }
@@ -2387,14 +2599,8 @@ function defaultBotConfig(env) {
     admin_user_ids: []
   };
 }
-async function fetchBotConfigStrict(sb, fetchImpl, env) {
+function normalizeBotConfig(row, env) {
   const fallbackChannel = env.TELEGRAM_CHANNEL_ID?.trim() || DEFAULT_TELEGRAM_CHANNEL;
-  const rows = await sbRequest(
-    sb,
-    fetchImpl,
-    "telegram_bot_config?id=eq.default&limit=1"
-  );
-  const row = Array.isArray(rows) ? rows[0] : void 0;
   return {
     id: "default",
     channel_id: row?.channel_id?.trim() || fallbackChannel,
@@ -2408,71 +2614,302 @@ async function fetchBotConfigStrict(sb, fetchImpl, env) {
     admin_user_ids: Array.isArray(row?.admin_user_ids) ? row.admin_user_ids.map((id) => String(id).trim().toLowerCase()).filter(Boolean) : []
   };
 }
-async function patchBotConfigStrict(sb, fetchImpl, patch) {
-  const updated = await sbRequest(
+async function fetchBotConfigStrict(sb, fetchImpl, env) {
+  return withSqlOrStorageFallback(
+    sqlConfigFallbackUntil,
     sb,
     fetchImpl,
-    "telegram_bot_config?id=eq.default",
-    {
-      method: "PATCH",
-      body: patch,
-      prefer: "return=representation"
+    async () => {
+      const rows = await sbRequest(
+        sb,
+        fetchImpl,
+        "telegram_bot_config?id=eq.default&limit=1"
+      );
+      const row = Array.isArray(rows) ? rows[0] : void 0;
+      return normalizeBotConfig(row, env);
+    },
+    async () => {
+      const stored = await storageReadJson(
+        sb,
+        fetchImpl,
+        "config.json"
+      );
+      return normalizeBotConfig(stored, env);
     }
   );
-  if (Array.isArray(updated) && updated.length === 0) {
-    await sbRequest(sb, fetchImpl, "telegram_bot_config?on_conflict=id", {
-      method: "POST",
-      body: { id: "default", ...patch },
-      prefer: "resolution=merge-duplicates,return=minimal"
-    });
-  }
+}
+async function patchBotConfigStrict(sb, fetchImpl, patch) {
+  return withSqlOrStorageFallback(
+    sqlConfigFallbackUntil,
+    sb,
+    fetchImpl,
+    async () => {
+      const updated = await sbRequest(
+        sb,
+        fetchImpl,
+        "telegram_bot_config?id=eq.default",
+        {
+          method: "PATCH",
+          body: patch,
+          prefer: "return=representation"
+        }
+      );
+      if (Array.isArray(updated) && updated.length === 0) {
+        await sbRequest(sb, fetchImpl, "telegram_bot_config?on_conflict=id", {
+          method: "POST",
+          body: { id: "default", ...patch },
+          prefer: "resolution=merge-duplicates,return=minimal"
+        });
+      }
+    },
+    async () => {
+      const existing = await storageReadJson(
+        sb,
+        fetchImpl,
+        "config.json"
+      );
+      await storageWriteJson(
+        sb,
+        fetchImpl,
+        "config.json",
+        { id: "default", ...existing ?? {}, ...patch },
+        true
+      );
+    }
+  );
+}
+async function claimFirstAdminStrict(sb, fetchImpl, userId, nowIso) {
+  return withSqlOrStorageFallback(
+    sqlConfigFallbackUntil,
+    sb,
+    fetchImpl,
+    async () => {
+      const claimed = await sbRequest(
+        sb,
+        fetchImpl,
+        "telegram_bot_config?id=eq.default&admin_user_ids=eq.%7B%7D",
+        {
+          method: "PATCH",
+          body: {
+            admin_user_ids: [userId],
+            updated_at: nowIso
+          },
+          prefer: "return=representation"
+        }
+      );
+      return Array.isArray(claimed) && claimed.length > 0;
+    },
+    async () => {
+      const existing = await storageReadJson(
+        sb,
+        fetchImpl,
+        "config.json"
+      );
+      if (Array.isArray(existing?.admin_user_ids) && existing.admin_user_ids.length > 0) {
+        return false;
+      }
+      const wonLock = await storageWriteJson(
+        sb,
+        fetchImpl,
+        "admin-claim.lock",
+        { userId, claimedAt: nowIso },
+        false
+      );
+      if (!wonLock) {
+        return false;
+      }
+      await storageWriteJson(
+        sb,
+        fetchImpl,
+        "config.json",
+        { id: "default", ...existing ?? {}, admin_user_ids: [userId], updated_at: nowIso },
+        true
+      );
+      return true;
+    }
+  );
+}
+function sortDrawsDesc(rows) {
+  return [...rows].sort((a, b) => {
+    const ta = Date.parse(a.updated_at || a.posted_at || "") || 0;
+    const tb = Date.parse(b.updated_at || b.posted_at || "") || 0;
+    return tb - ta;
+  });
+}
+async function storageRecordRecentDraw(sb, fetchImpl, record) {
+  const existing = await storageReadJson(sb, fetchImpl, "recent.json") ?? [];
+  const key = `${record.draw_date}|${record.session_id}|${record.channel_id}`;
+  const filtered = Array.isArray(existing) ? existing.filter((r) => `${r.draw_date}|${r.session_id}|${r.channel_id}` !== key) : [];
+  const next = sortDrawsDesc([record, ...filtered]).slice(0, 40);
+  await storageWriteJson(sb, fetchImpl, "recent.json", next, true);
 }
 async function fetchDrawsForDateStrict(sb, fetchImpl, drawDate, channelId) {
-  const qs = new URLSearchParams({
-    draw_date: `eq.${drawDate}`,
-    channel_id: `eq.${channelId}`
-  });
-  const rows = await sbRequest(
+  return withSqlOrStorageFallback(
+    sqlDrawsFallbackUntil,
     sb,
     fetchImpl,
-    `telegram_posted_draws?${qs.toString()}`
+    async () => {
+      const qs = new URLSearchParams({
+        draw_date: `eq.${drawDate}`,
+        channel_id: `eq.${channelId}`
+      });
+      const rows = await sbRequest(
+        sb,
+        fetchImpl,
+        `telegram_posted_draws?${qs.toString()}`
+      );
+      return Array.isArray(rows) ? rows : [];
+    },
+    async () => {
+      const paths = await storageListJsonFiles(
+        sb,
+        fetchImpl,
+        drawFolderPrefix(drawDate, channelId)
+      );
+      if (paths.length === 0) return [];
+      const loaded = await Promise.all(
+        paths.map((p) => storageReadJson(sb, fetchImpl, p))
+      );
+      return loaded.filter(
+        (r) => Boolean(r && r.draw_date === drawDate && r.channel_id === channelId)
+      );
+    }
   );
-  return Array.isArray(rows) ? rows : [];
 }
 async function fetchRecentDrawsStrict(sb, fetchImpl) {
-  const rows = await sbRequest(
+  return withSqlOrStorageFallback(
+    sqlDrawsFallbackUntil,
     sb,
     fetchImpl,
-    "telegram_posted_draws?order=updated_at.desc.nullslast,posted_at.desc.nullslast&limit=40"
+    async () => {
+      const rows = await sbRequest(
+        sb,
+        fetchImpl,
+        "telegram_posted_draws?order=updated_at.desc.nullslast,posted_at.desc.nullslast&limit=40"
+      );
+      return Array.isArray(rows) ? rows : [];
+    },
+    async () => {
+      const rows = await storageReadJson(sb, fetchImpl, "recent.json");
+      return Array.isArray(rows) ? sortDrawsDesc(rows).slice(0, 40) : [];
+    }
   );
-  return Array.isArray(rows) ? rows : [];
 }
 async function insertDrawIfAbsentStrict(sb, fetchImpl, row) {
-  const rows = await sbRequest(
+  return withSqlOrStorageFallback(
+    sqlDrawsFallbackUntil,
     sb,
     fetchImpl,
-    "telegram_posted_draws?on_conflict=draw_date,session_id,channel_id",
-    {
-      method: "POST",
-      body: row,
-      prefer: "resolution=ignore-duplicates,return=representation"
+    async () => {
+      const rows = await sbRequest(
+        sb,
+        fetchImpl,
+        "telegram_posted_draws?on_conflict=draw_date,session_id,channel_id",
+        {
+          method: "POST",
+          body: row,
+          prefer: "resolution=ignore-duplicates,return=representation"
+        }
+      );
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    },
+    async () => {
+      const drawDate = String(row.draw_date ?? "");
+      const sessionId = String(row.session_id ?? "");
+      const channelId = String(row.channel_id ?? "");
+      if (!drawDate || !sessionId || !channelId) return null;
+      const record = {
+        id: `${drawDate}_${sessionId}_${safeStorageSegment(channelId)}`,
+        draw_date: drawDate,
+        session_id: sessionId,
+        channel_id: channelId,
+        status: row.status || "observing",
+        attempts: typeof row.attempts === "number" ? row.attempts : 0,
+        payload_hash: typeof row.payload_hash === "string" ? row.payload_hash : null,
+        result_detected_at: typeof row.result_detected_at === "string" ? row.result_detected_at : null,
+        telegram_message_id: typeof row.telegram_message_id === "string" ? row.telegram_message_id : null,
+        caption_used: typeof row.caption_used === "string" ? row.caption_used : null,
+        posted_at: typeof row.posted_at === "string" ? row.posted_at : null,
+        latency_ms: typeof row.latency_ms === "number" ? row.latency_ms : null,
+        last_error: typeof row.last_error === "string" ? row.last_error : null,
+        next_retry_at: typeof row.next_retry_at === "string" ? row.next_retry_at : null,
+        partial_alerted_at: typeof row.partial_alerted_at === "string" ? row.partial_alerted_at : null,
+        updated_at: typeof row.updated_at === "string" ? row.updated_at : (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const created = await storageWriteJson(
+        sb,
+        fetchImpl,
+        drawObjectPath(drawDate, channelId, sessionId),
+        record,
+        false
+      );
+      if (!created) return null;
+      await storageRecordRecentDraw(sb, fetchImpl, record).catch(() => void 0);
+      return record;
     }
   );
-  return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 async function conditionalPatchDrawStrict(sb, fetchImpl, filters, patch) {
-  const qs = new URLSearchParams(filters);
-  const rows = await sbRequest(
+  return withSqlOrStorageFallback(
+    sqlDrawsFallbackUntil,
     sb,
     fetchImpl,
-    `telegram_posted_draws?${qs.toString()}`,
-    {
-      method: "PATCH",
-      body: patch,
-      prefer: "return=representation"
+    async () => {
+      const qs = new URLSearchParams(filters);
+      const rows = await sbRequest(
+        sb,
+        fetchImpl,
+        `telegram_posted_draws?${qs.toString()}`,
+        {
+          method: "PATCH",
+          body: patch,
+          prefer: "return=representation"
+        }
+      );
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    },
+    async () => {
+      const stripEq = (val) => val?.startsWith("eq.") ? val.slice(3) : val ?? "";
+      const drawDate = stripEq(filters.draw_date);
+      const sessionId = stripEq(filters.session_id);
+      const channelId = stripEq(filters.channel_id);
+      if (!drawDate || !sessionId || !channelId) return null;
+      const objPath = drawObjectPath(drawDate, channelId, sessionId);
+      const current = await storageReadJson(sb, fetchImpl, objPath);
+      if (!current) return null;
+      for (const [field, rawExpr] of Object.entries(filters)) {
+        const expected = stripEq(rawExpr);
+        const actual = current[field];
+        if (String(actual ?? "") !== expected) {
+          return null;
+        }
+      }
+      const isClaimAcquisition = patch.status === "claiming" || filters.status === "eq.claiming" && typeof patch.attempts === "number";
+      if (isClaimAcquisition) {
+        const attemptNum = typeof patch.attempts === "number" ? patch.attempts : (current.attempts ?? 0) + 1;
+        const wonLock = await storageWriteJson(
+          sb,
+          fetchImpl,
+          claimLockPath(drawDate, channelId, sessionId, attemptNum),
+          {
+            attempt: attemptNum,
+            claimedAt: typeof patch.updated_at === "string" ? patch.updated_at : (/* @__PURE__ */ new Date()).toISOString()
+          },
+          false
+        );
+        if (!wonLock) {
+          return null;
+        }
+      }
+      const updated = {
+        ...current,
+        ...patch
+      };
+      await storageWriteJson(sb, fetchImpl, objPath, updated, true);
+      await storageRecordRecentDraw(sb, fetchImpl, updated).catch(() => void 0);
+      return updated;
     }
   );
-  return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 function getAdminAllowList(env) {
   const raw = env.TELEGRAM_ADMIN_USER_IDS?.trim() || "";
@@ -3166,11 +3603,16 @@ function createTelegramResultBotHandler(deps = {}) {
         const config = await fetchBotConfigStrict(sb2, fetchImpl, env);
         let recentPosts = [];
         let schemaNeedsMigration = false;
+        let schemaErrorDetail;
         try {
           recentPosts = await fetchRecentDrawsStrict(sb2, fetchImpl);
         } catch (recentErr) {
           if (isMissingSchemaError(recentErr)) {
             schemaNeedsMigration = true;
+            schemaErrorDetail = scrubSecrets(
+              recentErr instanceof Error ? recentErr.message : String(recentErr ?? ""),
+              botToken
+            );
             try {
               const legacyRows = await sbRequest(
                 sb2,
@@ -3191,7 +3633,7 @@ function createTelegramResultBotHandler(deps = {}) {
           cronSecretConfigured: Boolean(env.TELEGRAM_CRON_SECRET?.trim()),
           ownerAlertConfigured: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim()),
           storageConfigured: !schemaNeedsMigration,
-          ...schemaNeedsMigration ? { schemaNeedsMigration: true } : {},
+          ...schemaNeedsMigration ? { schemaNeedsMigration: true, schemaErrorDetail } : {},
           envChecklist,
           deliveryMode: {
             serverCron: "text_only",
@@ -3212,6 +3654,7 @@ function createTelegramResultBotHandler(deps = {}) {
             ownerAlertConfigured: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim()),
             storageConfigured: false,
             schemaNeedsMigration: true,
+            schemaErrorDetail: scrubSecrets(raw, botToken),
             envChecklist,
             deliveryMode: {
               serverCron: "text_only",
@@ -3266,20 +3709,13 @@ function createTelegramResultBotHandler(deps = {}) {
         return;
       }
       try {
-        const claimed = await sbRequest(
+        const claimed = await claimFirstAdminStrict(
           sb,
           fetchImpl,
-          "telegram_bot_config?id=eq.default&admin_user_ids=eq.%7B%7D",
-          {
-            method: "PATCH",
-            body: {
-              admin_user_ids: [verified.userId],
-              updated_at: now.toISOString()
-            },
-            prefer: "return=representation"
-          }
+          verified.userId,
+          now.toISOString()
         );
-        if (!Array.isArray(claimed) || claimed.length === 0) {
+        if (!claimed) {
           sendJson(res, 403, {
             ok: false,
             error: "Admin access has already been claimed by another account."

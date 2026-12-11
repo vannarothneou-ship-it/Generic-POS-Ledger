@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  ExternalLink,
   Image as ImageIcon,
   Lock,
   MessageSquareText,
@@ -122,6 +123,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
   const [storageConfigured, setStorageConfigured] = useState(true);
   const [schemaNeedsMigration, setSchemaNeedsMigration] = useState(false);
+  const [schemaErrorDetail, setSchemaErrorDetail] = useState<string | undefined>(undefined);
   const [authStatus, setAuthStatus] = useState<TelegramBotStatusResult['authStatus']>('ok');
   const [authError, setAuthError] = useState<string | undefined>(undefined);
   const [needsAdminClaim, setNeedsAdminClaim] = useState(false);
@@ -134,6 +136,16 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   const isDirtyRef = React.useRef(false);
   isDirtyRef.current = isDirty;
 
+  const supabaseSqlEditorUrl = useMemo(() => {
+    const rawUrl = String(
+      (import.meta as ImportMeta & { env?: Record<string, unknown> }).env?.VITE_SUPABASE_URL ?? ''
+    ).trim();
+    const match = rawUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
+    return match
+      ? `https://supabase.com/dashboard/project/${match[1]}/sql/new`
+      : 'https://supabase.com/dashboard/projects';
+  }, []);
+
   const refreshStatus = async (preserveDraft = false) => {
     setLoading(true);
     try {
@@ -142,6 +154,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       setCronSecretConfigured(res.cronSecretConfigured);
       setStorageConfigured(res.storageConfigured);
       setSchemaNeedsMigration(Boolean(res.schemaNeedsMigration));
+      setSchemaErrorDetail(res.schemaErrorDetail);
       setAuthStatus(res.authStatus);
       setAuthError(res.authError);
       setNeedsAdminClaim(Boolean(res.needsAdminClaim));
@@ -355,8 +368,13 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       `alter table public.telegram_posted_draws alter column posted_at drop not null, alter column posted_at drop default;`,
       `alter table public.telegram_bot_config enable row level security;`,
       `alter table public.telegram_posted_draws enable row level security;`,
+      `drop policy if exists "authenticated_read_telegram_bot_config" on public.telegram_bot_config;`,
+      `drop policy if exists "authenticated_write_telegram_bot_config" on public.telegram_bot_config;`,
+      `drop policy if exists "authenticated_read_telegram_posted_draws" on public.telegram_posted_draws;`,
+      `drop policy if exists "authenticated_write_telegram_posted_draws" on public.telegram_posted_draws;`,
       `revoke all on table public.telegram_bot_config from anon, authenticated;`,
       `revoke all on table public.telegram_posted_draws from anon, authenticated;`,
+      `grant usage on schema public to service_role;`,
       `grant all on table public.telegram_bot_config to service_role;`,
       `grant all on table public.telegram_posted_draws to service_role;`,
       `notify pgrst, 'reload schema';`,
@@ -682,8 +700,8 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               <p className="km-label opacity-90">
                 {schemaNeedsMigration
                   ? bi(
-                      'All 4 server variables are ready! You can push to Telegram manually right now. Run the SQL script in Supabase SQL Editor once to enable template saving and 24/7 auto-post dedupe.',
-                      'អថេរម៉ាស៊ីនមេទាំង ៤ រួចរាល់ហើយ! អ្នកអាចចុចផ្សាយទៅ Telegram ដោយដៃបានភ្លាមៗ។ សូមចម្លង SQL ទៅ Run ម្តងក្នុង Supabase SQL Editor ដើម្បីបើកផ្សាយស្វ័យប្រវត្តិ 24/7។',
+                      'All 4 server variables are ready! Step 1: Tap Copy Supabase SQL. Step 2: Tap Open Supabase SQL Editor, paste, and tap Run. Step 3: Return here and tap Refresh.',
+                      'អថេរម៉ាស៊ីនមេទាំង ៤ រួចរាល់ហើយ! ជំហានទី១៖ ចុច «ចម្លង SQL»។ ជំហានទី២៖ ចុច «បើក Supabase SQL Editor» រួច Paste និងចុច Run។ ជំហានទី៣៖ ត្រឡប់មកវិញ រួចចុច «ផ្ទុកឡើងវិញ»។',
                       lang
                     )
                   : bi(
@@ -692,26 +710,42 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
                       lang
                     )}
               </p>
+              {schemaNeedsMigration && schemaErrorDetail && (
+                <p className="mt-1 rounded-lg bg-amber-100/80 dark:bg-black/30 px-2 py-1 font-mono-digits text-[10.5px] text-amber-900 dark:text-amber-200 break-all">
+                  {schemaErrorDetail}
+                </p>
+              )}
             </div>
           </div>
 
           {schemaNeedsMigration && (
-            <button
-              type="button"
-              onClick={() => void handleCopyMigrationSql()}
-              className="apple-btn-primary km-label inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
-            >
-              {copiedSql ? (
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {copiedSql
-                  ? bi('Copied SQL', 'បានចម្លង SQL', lang)
-                  : bi('Copy Supabase SQL', 'ចម្លង SQL សម្រាប់ Supabase', lang)}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyMigrationSql()}
+                className="apple-btn-primary km-label inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+              >
+                {copiedSql ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {copiedSql
+                    ? bi('Copied SQL', 'បានចម្លង SQL', lang)
+                    : bi('Copy Supabase SQL', 'ចម្លង SQL សម្រាប់ Supabase', lang)}
+                </span>
+              </button>
+              <a
+                href={supabaseSqlEditorUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="apple-btn-press km-label inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/80 bg-white/90 dark:border-amber-700/70 dark:bg-amber-950/60 px-3.5 text-xs font-bold text-amber-950 dark:text-amber-100"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Open Supabase SQL Editor', 'បើក Supabase SQL Editor', lang)}</span>
+              </a>
+            </div>
           )}
         </div>
       )}

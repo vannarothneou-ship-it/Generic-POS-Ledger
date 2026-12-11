@@ -90,6 +90,11 @@ class MockBotEnvironment {
     attemptIdx: number
   ) => Response | Promise<Response>;
   supabaseFailStatus: number | null = null;
+  sqlTablesMissing = false;
+  enableStorageApi = false;
+  storageBuckets = new Map<string, { public: boolean }>();
+  storageObjects = new Map<string, string>();
+  storageAuthHeadersSeen: Array<{ apikey: string | null; authorization: string | null }> = [];
   authUsers: Record<string, { id: string; email?: string }> = {
     'valid-admin-jwt': { id: 'admin-uuid-1', email: 'owner@example.com' },
     'valid-user-jwt': { id: 'regular-user-uuid', email: 'staff@example.com' },
@@ -158,6 +163,15 @@ class MockBotEnvironment {
           return new Response(JSON.stringify({ message: 'Simulated DB outage' }), {
             status: this.supabaseFailStatus,
           });
+        }
+        if (this.sqlTablesMissing) {
+          return new Response(
+            JSON.stringify({
+              code: 'PGRST205',
+              message: "Could not find the table 'public.telegram_bot_config' in the schema cache",
+            }),
+            { status: 404 }
+          );
         }
 
         const table = u.pathname.replace('/rest/v1/', '');
@@ -244,6 +258,102 @@ class MockBotEnvironment {
               updated.push({ ...row });
             }
             return new Response(JSON.stringify(updated), { status: 200 });
+          }
+        }
+      }
+
+      // 2b. Supabase Storage API (opt-in simulation for zero-SQL private bucket fallback)
+      if (this.enableStorageApi && u.origin === 'https://mock.supabase.co' && u.pathname.startsWith('/storage/v1/')) {
+        const apikey = headers.get('apikey');
+        const authorization = headers.get('authorization');
+        this.storageAuthHeadersSeen.push({ apikey, authorization });
+        if (apikey !== this.env.SUPABASE_SERVICE_ROLE_KEY) {
+          return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 });
+        }
+        if (this.env.SUPABASE_SERVICE_ROLE_KEY?.startsWith('sb_secret_') && authorization) {
+          return new Response(
+            JSON.stringify({ error: 'Invalid JWT: Authorization header must not be sent with sb_secret_ keys' }),
+            { status: 400 }
+          );
+        }
+
+        // GET /storage/v1/bucket/:id
+        const bucketGetMatch = u.pathname.match(/^\/storage\/v1\/bucket\/([^/]+)$/);
+        if (bucketGetMatch && method === 'GET') {
+          const bucketId = decodeURIComponent(bucketGetMatch[1]);
+          const bucket = this.storageBuckets.get(bucketId);
+          if (!bucket) {
+            return new Response(JSON.stringify({ statusCode: '404', error: 'Bucket not found' }), {
+              status: 400,
+            });
+          }
+          return new Response(JSON.stringify({ id: bucketId, name: bucketId, public: bucket.public }), {
+            status: 200,
+          });
+        }
+
+        // POST /storage/v1/bucket
+        if (u.pathname === '/storage/v1/bucket' && method === 'POST') {
+          const body = JSON.parse(String(init?.body || '{}')) as { id?: string; name?: string; public?: boolean };
+          const id = body.id || body.name || '';
+          if (this.storageBuckets.has(id)) {
+            return new Response(JSON.stringify({ statusCode: '409', error: 'Duplicate' }), { status: 409 });
+          }
+          this.storageBuckets.set(id, { public: Boolean(body.public) });
+          return new Response(JSON.stringify({ name: id }), { status: 200 });
+        }
+
+        // POST /storage/v1/object/list/:bucket
+        const listMatch = u.pathname.match(/^\/storage\/v1\/object\/list\/([^/]+)$/);
+        if (listMatch && method === 'POST') {
+          const bucketId = decodeURIComponent(listMatch[1]);
+          if (!this.storageBuckets.has(bucketId)) {
+            return new Response(JSON.stringify({ statusCode: '404', error: 'Bucket not found' }), { status: 400 });
+          }
+          const body = JSON.parse(String(init?.body || '{}')) as { prefix?: string };
+          const prefix = (body.prefix || '').replace(/^\/+|\/+$/g, '');
+          const needle = prefix ? `${bucketId}/${prefix}/` : `${bucketId}/`;
+          const names: Array<{ name: string }> = [];
+          for (const key of this.storageObjects.keys()) {
+            if (key.startsWith(needle)) {
+              const rest = key.slice(needle.length);
+              if (rest && !rest.includes('/')) {
+                names.push({ name: rest });
+              }
+            }
+          }
+          return new Response(JSON.stringify(names), { status: 200 });
+        }
+
+        // GET / POST /storage/v1/object/:bucket/:path...
+        const objMatch = u.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/);
+        if (objMatch) {
+          const bucketId = decodeURIComponent(objMatch[1]);
+          const objPath = objMatch[2]
+            .split('/')
+            .map((s) => decodeURIComponent(s))
+            .join('/');
+          if (!this.storageBuckets.has(bucketId)) {
+            return new Response(JSON.stringify({ statusCode: '404', error: 'Bucket not found' }), { status: 400 });
+          }
+          const fullKey = `${bucketId}/${objPath}`;
+          if (method === 'GET') {
+            const val = this.storageObjects.get(fullKey);
+            if (val === undefined) {
+              return new Response(JSON.stringify({ statusCode: '404', error: 'not_found' }), { status: 400 });
+            }
+            return new Response(val, { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          if (method === 'POST') {
+            const upsert = (headers.get('x-upsert') || '').toLowerCase() === 'true';
+            if (!upsert && this.storageObjects.has(fullKey)) {
+              return new Response(
+                JSON.stringify({ statusCode: '409', error: 'Duplicate', message: 'The resource already exists' }),
+                { status: 409 }
+              );
+            }
+            this.storageObjects.set(fullKey, String(init?.body ?? ''));
+            return new Response(JSON.stringify({ Key: fullKey }), { status: 200 });
           }
         }
       }
@@ -1632,6 +1742,188 @@ test('13. Table-driven maybeAutoPostCompletedResult posts once after 2-poll fres
   assert.equal(s3, 'already_posted');
   assert.equal(mock.telegramCalls.length, 1);
 });
+
+test('14. Zero-SQL automatic private Supabase Storage fallback: provisions private bucket, syncs templates across devices, supports sb_secret_ keys, and atomically dedupes concurrent posts', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:32:00'));
+  mock.sqlTablesMissing = true;
+  mock.enableStorageApi = true;
+  mock.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_mock_opaque_service_key_xyz';
+
+  const vn1530 = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530');
+  const kh1545 = makeCompleteKhRecord('2026-12-11', 'KH_NEW_1545');
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => ({
+      status: session === 'VN_1530' ? 'LIVE' : 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt: mock.now.toISOString(),
+      sourceLabel: session,
+      provider: 'mock',
+      cached: false,
+      complete: session === 'VN_1530',
+      record: session === 'VN_1530' ? vn1530 : undefined,
+    }),
+  });
+
+  // 14a. GET ?action=status with missing SQL tables auto-provisions private bucket -> storageConfigured=true, NO SQL banner!
+  const rStatus1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rStatus1.res
+  );
+  assert.equal(rStatus1.res.statusCode, 200);
+  assert.equal(rStatus1.getJson().storageConfigured, true);
+  assert.equal(rStatus1.getJson().schemaNeedsMigration, undefined);
+  assert.deepEqual(mock.storageBuckets.get('telegram-bot-state'), { public: false });
+  assert.ok(
+    mock.storageAuthHeadersSeen.length > 0 &&
+      mock.storageAuthHeadersSeen.every((h) => h.apikey === 'sb_secret_mock_opaque_service_key_xyz' && !h.authorization),
+    'sb_secret_ key must send apikey only without Authorization header on Storage API'
+  );
+
+  // 14b. Desktop saves custom VN/KH premade descriptions -> Mobile reads exact same templates from private Storage
+  const syncedVn = 'ZERO_SQL_VN_HEADER · {session_kh} · {date_kh}';
+  const syncedKh = 'ZERO_SQL_KH_HEADER · {session_kh} · {date_kh}';
+  const rSave = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'save-config',
+        channel_id: '@vnresult168',
+        enabled: true,
+        image_layout: '4up',
+        vn_caption_template: syncedVn,
+        kh_caption_template: syncedKh,
+      },
+    }),
+    rSave.res
+  );
+  assert.equal(rSave.res.statusCode, 200);
+
+  const rMobileStatus = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rMobileStatus.res
+  );
+  assert.equal(rMobileStatus.res.statusCode, 200);
+  const mobileCfg = rMobileStatus.getJson().config as TelegramBotConfigRecord;
+  assert.equal(mobileCfg.vn_caption_template, syncedVn);
+  assert.equal(mobileCfg.kh_caption_template, syncedKh);
+
+  // 14c. Auto-tick Poll #1 observes VN_1530
+  const rTick1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: { action: 'auto-tick', session: 'VN_1530' },
+    }),
+    rTick1.res
+  );
+  assert.equal(rTick1.res.statusCode, 200);
+  assert.deepEqual(rTick1.getJson().observing, ['VN_1530']);
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // 14d. Two CONCURRENT Poll #2 runners race after 15s -> atomic .lock (x-upsert: false) ensures EXACTLY ONE Telegram message!
+  mock.advanceSeconds(15);
+  const rRaceA = makeMockRes();
+  const rRaceB = makeMockRes();
+  await Promise.all([
+    handler(
+      makeReq({
+        method: 'POST',
+        url: '/api/telegram-result-bot?action=cron',
+        headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+        ip: '10.0.9.1',
+      }),
+      rRaceA.res
+    ),
+    handler(
+      makeReq({
+        method: 'POST',
+        url: '/api/telegram-result-bot',
+        headers: { authorization: 'Bearer valid-admin-jwt' },
+        body: { action: 'auto-tick', session: 'VN_1530' },
+        ip: '10.0.9.2',
+      }),
+      rRaceB.res
+    ),
+  ]);
+  assert.equal(mock.telegramCalls.length, 1, 'Concurrent Poll #2 runners must never double-post in Storage mode');
+  assert.ok(mock.telegramCalls[0].text.includes('ZERO_SQL_VN_HEADER'));
+
+  // 14e. Status reflects recentPosts and live last_cron_at
+  const rAfter = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rAfter.res
+  );
+  assert.equal(rAfter.res.statusCode, 200);
+  const recent = rAfter.getJson().recentPosts as TelegramPostedDrawRecord[];
+  const vn1530Row = recent.find((r) => r.session_id === 'VN_1530');
+  assert.ok(vn1530Row, 'VN_1530 should be recorded in recentPosts');
+  assert.equal(vn1530Row.status, 'posted');
+  assert.ok(recent.some((r) => r.status === 'skipped_late'), 'Earlier past-window sessions marked skipped_late');
+  assert.ok((rAfter.getJson().config as TelegramBotConfigRecord).last_cron_at);
+
+  // 14f. Table-driven maybeAutoPostCompletedResult also works end-to-end in Zero-SQL Storage mode
+  mock.now = phnomPenhDate('2026-12-11', '15:46:00');
+  const khPayload: OfficialResultsApiResponse = {
+    status: 'LIVE',
+    drawDate: '2026-12-11',
+    session: 'KH_NEW_1545',
+    fetchedAt: mock.now.toISOString(),
+    sourceLabel: 'Khmer 3:45 PM',
+    provider: 'mock',
+    cached: false,
+    complete: true,
+    record: kh1545,
+  };
+  const kh1 = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1545',
+    payload: khPayload,
+    fetchImpl: mock.createFetch(),
+    getResults: async () => khPayload,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(kh1, 'observing');
+  mock.advanceSeconds(12);
+  const kh2 = await maybeAutoPostCompletedResult({
+    date: '2026-12-11',
+    session: 'KH_NEW_1545',
+    payload: khPayload,
+    fetchImpl: mock.createFetch(),
+    getResults: async () => khPayload,
+    now: () => mock.now,
+    env: mock.env,
+  });
+  assert.equal(kh2, 'posted');
+  assert.equal(mock.telegramCalls.length, 2);
+  assert.ok(mock.telegramCalls[1].text.includes('ZERO_SQL_KH_HEADER'));
+});
+
 
 
 

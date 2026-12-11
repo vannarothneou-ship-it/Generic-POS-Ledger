@@ -34,6 +34,7 @@ export interface TelegramBotStatusResult {
   ownerAlertConfigured: boolean;
   storageConfigured: boolean;
   schemaNeedsMigration?: boolean;
+  schemaErrorDetail?: string;
   authStatus: 'ok' | 'unauthenticated' | 'forbidden' | 'unavailable';
   authError?: string;
   needsAdminClaim?: boolean;
@@ -126,6 +127,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       ownerAlertConfigured?: boolean;
       storageConfigured?: boolean;
       schemaNeedsMigration?: boolean;
+      schemaErrorDetail?: string;
       deliveryMode?: { serverCron: 'text_only'; openAppManual: '4up' | 'single' };
       config?: TelegramBotConfigRecord;
       recentPosts?: TelegramPostedDrawRecord[];
@@ -154,6 +156,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
         ownerAlertConfigured: Boolean(json.ownerAlertConfigured),
         storageConfigured: json.storageConfigured !== false,
         schemaNeedsMigration: Boolean(json.schemaNeedsMigration),
+        schemaErrorDetail: json.schemaErrorDetail,
         authStatus: 'ok',
         envChecklist: json.envChecklist,
         deliveryMode: json.deliveryMode ?? {
