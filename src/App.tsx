@@ -489,9 +489,9 @@ export default function App() {
         >
           <button
             type="button"
-            onClick={triggerLiveSessionRefresh}
-            title={bi('Click PL logo to refresh live session & sync', 'ចុចលើ PL ដើម្បីធ្វើបច្ចុប្បន្នភាព និងផ្ទុកម៉ោងបច្ចុប្បន្ន', lang)}
-            aria-label={bi('Refresh live session', 'ធ្វើបច្ចុប្បន្នភាព', lang)}
+            onClick={() => window.location.reload()}
+            title={bi('Click PL logo to refresh page', 'ចុចលើ PL ដើម្បីផ្ទុកទំព័រឡើងវិញ', lang)}
+            aria-label={bi('Refresh page', 'ផ្ទុកទំព័រឡើងវិញ', lang)}
             className="apple-btn-press flex items-center gap-2.5 min-w-0 text-left group"
           >
             <div
@@ -706,7 +706,12 @@ export default function App() {
             className="drawer-slide-in relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3.5">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                aria-label={bi('Refresh page', 'ផ្ទុកទំព័រឡើងវិញ', lang)}
+                className="apple-btn-press flex items-center gap-2.5 min-w-0 text-left"
+              >
                 <div
                   aria-hidden="true"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0265DC] dark:bg-[#d4b170] text-white dark:text-[#0b0e14] font-mono-digits text-xs font-bold"
@@ -719,7 +724,7 @@ export default function App() {
                 >
                   {brandTitle}
                 </h2>
-              </div>
+              </button>
               <button
                 ref={mobileNavCloseButtonRef}
                 type="button"
