@@ -4,25 +4,23 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
-  Copy,
-  Download,
   Eye,
+  Layers,
   Printer,
   Receipt,
   Search,
-  Send,
+  TrendingUp,
   Trophy,
+  Wallet,
+  X,
 } from 'lucide-react';
-import { emitAppToast } from './ToastHost';
 import {
   AppSettings,
   BatchOrder,
   getSessionGameMode,
-  KH_NEW_SESSIONS,
   OrderSettlement,
   SESSION_CONFIGS,
   SessionId,
-  VN_ALL_SESSIONS,
   WindowReferenceRecord,
 } from '../types/pos';
 import {
@@ -35,8 +33,8 @@ import {
 import { triggerPrint } from '../utils/printEngine';
 import { getWindowKey, settleSession } from '../utils/settlementEngine';
 import { PrintPortal } from './PrintPortal';
+import { AllTicketsA4PrintModal } from './pos/AllTicketsA4PrintModal';
 
-type GameFilter = 'ALL' | 'VN' | 'KH';
 type RangePreset = 'TODAY' | 'YESTERDAY' | '1W' | '1M' | 'PREV_M' | '3M' | 'ALL';
 type ArchiveViewTab = 'SESSIONS' | 'WINNERS' | 'TICKETS';
 
@@ -106,23 +104,23 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   const rate = settings.exchangeRateKHRPerUSD;
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
-  const [gameFilter, setGameFilter] = useState<GameFilter>('ALL');
   const [rangePreset, setRangePreset] = useState<RangePreset>('TODAY');
   const [sessionFilter, setSessionFilter] = useState<SessionId | 'ALL'>('ALL');
   const [viewTab, setViewTab] = useState<ArchiveViewTab>('SESSIONS');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [winnerStatusFilter, setWinnerStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
-  const [sendingTelegram, setSendingTelegram] = useState(false);
+  const [hardCopyTarget, setHardCopyTarget] = useState<{
+    date: string;
+    session: SessionId;
+    orders: BatchOrder[];
+  } | null>(null);
 
-  // Sync top-bar VN/KH mode changes smoothly when the user switches market in the top bar
-  const topBarMode = selectedSession ? getSessionGameMode(selectedSession) : null;
+  // Follow top-navigation market (VN or KH) automatically — no duplicate filter inside card
+  const activeMarket: 'VN' | 'KH' = selectedSession ? getSessionGameMode(selectedSession) : 'VN';
   useEffect(() => {
-    if (topBarMode && gameFilter !== 'ALL' && gameFilter !== topBarMode) {
-      setGameFilter(topBarMode);
-      setSessionFilter('ALL');
-    }
-  }, [topBarMode]);
+    setSessionFilter('ALL');
+  }, [activeMarket]);
 
   // 180ms debounced search for zero typing jitter on large lists
   useEffect(() => {
@@ -143,24 +141,18 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
     return { from: '2000-01-01', to: '2099-12-31' };
   }, [rangePreset, selectedDate]);
 
-  const availableSessionsForFilter = useMemo<SessionId[]>(() => {
-    if (gameFilter === 'VN') return [...VN_ALL_SESSIONS];
-    if (gameFilter === 'KH') return [...KH_NEW_SESSIONS];
-    return [...VN_ALL_SESSIONS, ...KH_NEW_SESSIONS];
-  }, [gameFilter]);
-
-  // Filter active orders by date range, game mode (VN/KH/ALL), and session
+  // Filter active orders by date range, top-nav market (VN/KH), and optional clicked session
   const scopedOrders = useMemo(() => {
     return orders.filter((o) => {
       if (!o || o.status !== 'ACTIVE') return false;
       if (!(o.session in SESSION_CONFIGS)) return false;
       if (o.date < dateBounds.from || o.date > dateBounds.to) return false;
       const mode = getSessionGameMode(o.session);
-      if (gameFilter !== 'ALL' && mode !== gameFilter) return false;
+      if (mode !== activeMarket) return false;
       if (sessionFilter !== 'ALL' && o.session !== sessionFilter) return false;
       return true;
     });
-  }, [orders, dateBounds, gameFilter, sessionFilter]);
+  }, [orders, dateBounds, activeMarket, sessionFilter]);
 
   // Group orders by date_session and compute exact verified settlement & P&L per session
   const archiveStats = useMemo(() => {
@@ -350,130 +342,27 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
     await triggerPrint('session-ledger', 'a4');
   };
 
-  const buildClosingShareText = (): string => {
-    const dateLabel =
-      dateBounds.from === dateBounds.to
-        ? dateBounds.from
-        : `${dateBounds.from} → ${dateBounds.to}`;
-    const sessionLabel =
-      sessionFilter === 'ALL'
-        ? gameFilter === 'ALL'
-          ? 'VN + ខ្មែរ'
-          : gameFilter
-        : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
-    const sign = archiveStats.grandProfitKHR >= 0 ? '+' : '';
-    const emoji = archiveStats.grandProfitKHR >= 0 ? '🟢' : '🔴';
-    return [
-      `📊 របាយការណ៍បិទបញ្ជី · Daily Closing`,
-      `📅 ${dateLabel} · ${sessionLabel}`,
-      `────────────────────`,
-      `🧾 សំបុត្រសរុប: ${scopedOrders.length} (ត្រូវរង្វាន់: ${archiveStats.winners.length})`,
-      `💵 លក់ដើម (Gross): ${formatKHR(archiveStats.grandGrossKHR)} (${formatUSD(archiveStats.grandGrossKHR, rate)})`,
-      `💰 លក់សុទ្ធ (Net): ${formatKHR(archiveStats.grandNetSalesKHR)} (${formatUSD(archiveStats.grandNetSalesKHR, rate)})`,
-      `🏆 សងរង្វាន់ (Payout): ${formatKHR(archiveStats.grandPayoutKHR)} (${archiveStats.payoutRatioPct}%)`,
-      `${emoji} ចំណេញ/ខាតសុទ្ធ: ${sign}${formatKHR(archiveStats.grandProfitKHR)} (${sign}${formatUSD(archiveStats.grandProfitKHR, rate)})`,
-    ].join('\n');
-  };
-
-  const handleCopySummary = async () => {
-    const text = buildClosingShareText();
-    try {
-      await navigator.clipboard.writeText(text);
-      emitAppToast(bi('Summary copied to clipboard!', 'បានចម្លងរបាយការណ៍សង្ខេបរួចរាល់!', lang), 'success');
-    } catch {
-      emitAppToast(bi('Clipboard access blocked by browser.', 'កម្មវិធីអ៊ីនធឺណិតមិនអនុញ្ញាតឱ្យចម្លងទេ។', lang), 'error');
-    }
-  };
-
-  const handleExportCsv = () => {
-    const header = ['TicketID', 'Date', 'Session', 'Buyer', 'PaymentMode', 'NetKHR', 'PayoutKHR', 'NetDeltaKHR', 'Settled'];
-    const rows = scopedOrders.map((o) => {
-      const win = archiveStats.orderWinMap.get(o.id) ?? 0;
-      const delta = o.netTotalKHR - win;
-      return [
-        o.id,
-        o.date,
-        SESSION_CONFIGS[o.session]?.windowTimeLabel ?? o.session,
-        `"${o.buyerName.replace(/"/g, '""')}"`,
-        o.paymentMode,
-        o.netTotalKHR,
-        win,
-        delta,
-        o.settlementCleared ? 'YES' : 'NO',
-      ].join(',');
-    });
-    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `archive-report-${dateBounds.from}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    emitAppToast(bi('CSV exported!', 'បានទាញយកឯកសារ CSV រួចរាល់!', lang), 'success');
-  };
-
-  const handleSendTelegram = async () => {
-    setSendingTelegram(true);
-    const text = buildClosingShareText();
-    const dateLabel =
-      dateBounds.from === dateBounds.to
-        ? dateBounds.from
-        : `${dateBounds.from} → ${dateBounds.to}`;
-    const sessionLabel =
-      sessionFilter === 'ALL'
-        ? gameFilter === 'ALL'
-          ? 'VN + ខ្មែរ'
-          : gameFilter
-        : SESSION_CONFIGS[sessionFilter]?.windowTimeLabel ?? sessionFilter;
-
-    try {
-      const resp = await fetch('/api/telegram-closing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: dateLabel,
-          sessionLabel,
-          grossKHR: archiveStats.grandGrossKHR,
-          netKHR: archiveStats.grandNetSalesKHR,
-          payoutKHR: archiveStats.grandPayoutKHR,
-          profitKHR: archiveStats.grandProfitKHR,
-          ticketCount: scopedOrders.length,
-          winnerCount: archiveStats.winners.length,
-          rateKHRPerUSD: settings.exchangeRateKHRPerUSD,
-        }),
-      });
-      if (resp.ok) {
-        emitAppToast(
-          bi('Closing summary sent to Telegram Bot!', 'បានផ្ញើរបាយការណ៍ទៅ Telegram ជោគជ័យ!', lang),
-          'success'
-        );
-        return;
-      }
-    } catch {
-      // Fall through to instant client Telegram share + clipboard copy
-    } finally {
-      setSendingTelegram(false);
-    }
-
-    // Fallback when Bot Token is not configured: copy to clipboard + open Telegram Share directly!
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Ignore clipboard failure
-    }
-    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(text)}`;
-    window.open(shareUrl, '_blank', 'noopener,noreferrer');
-    emitAppToast(
-      bi(
-        'Copied report & opened Telegram! Select a chat to send.',
-        'បានចម្លងរបាយការណ៍ និងបើក Telegram! សូមជ្រើសរើសក្រុមដើម្បីផ្ញើ។',
-        lang
-      ),
-      'success'
+  const openSessionHardCopyA4 = (date: string, session: SessionId) => {
+    const sessionList = orders.filter(
+      (o) => o && o.status === 'ACTIVE' && o.date === date && o.session === session
     );
+    if (sessionList.length === 0) return;
+    setHardCopyTarget({ date, session, orders: sessionList });
+  };
+
+  const openCurrentScopedHardCopyA4 = () => {
+    if (scopedOrders.length === 0) return;
+    const targetSession =
+      sessionFilter !== 'ALL'
+        ? sessionFilter
+        : selectedSession ?? scopedOrders[0].session;
+    const targetDate =
+      dateBounds.from === dateBounds.to ? dateBounds.from : scopedOrders[0].date;
+    setHardCopyTarget({
+      date: targetDate,
+      session: targetSession,
+      orders: scopedOrders,
+    });
   };
 
   const rangeLabelMap: Record<RangePreset, { en: string; km: string }> = {
@@ -509,88 +398,19 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={scopedOrders.length === 0}
-              onClick={() => void handleCopySummary()}
-              title={bi('Copy summary text', 'ចម្លងរបាយការណ៍សង្ខេប', lang)}
-              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
-            >
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{bi('Copy', 'ចម្លង', lang)}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={scopedOrders.length === 0}
-              onClick={handleExportCsv}
-              title={bi('Export CSV spreadsheet', 'ទាញយកឯកសារ CSV', lang)}
-              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>CSV</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={scopedOrders.length === 0 || sendingTelegram}
-              onClick={() => void handleSendTelegram()}
-              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
-              <span>{sendingTelegram ? '…' : bi('Telegram', 'ផ្ញើ Telegram', lang)}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={scopedOrders.length === 0}
-              onClick={() => void handlePrintArchiveA4()}
-              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-            >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Print A4', 'ព្រីន A4', lang)}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={scopedOrders.length === 0}
+            onClick={() => void handlePrintArchiveA4()}
+            className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
+          >
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{bi('Print A4', 'ព្រីន A4', lang)}</span>
+          </button>
         </div>
 
-        {/* Filter Row: VN/KH Toggle + Date Range Pills + Session Selector */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Game Mode: ALL | VN | KH */}
-          <div
-            role="group"
-            aria-label={bi('Game mode filter', 'ច្រោះប្រភេទឆ្នោត', lang)}
-            className="inline-flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-xs font-bold"
-          >
-            {(
-              [
-                { id: 'ALL', label: bi('VN + KH', 'VN + ខ្មែរ', lang) },
-                { id: 'VN', label: 'VN' },
-                { id: 'KH', label: bi('KH', 'ខ្មែរ', lang) },
-              ] as const
-            ).map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                aria-pressed={gameFilter === g.id}
-                onClick={() => {
-                  setGameFilter(g.id);
-                  setSessionFilter('ALL');
-                }}
-                className={`apple-btn-press km-label h-8 rounded-lg px-3 transition-colors ${
-                  gameFilter === g.id
-                    ? g.id === 'KH'
-                      ? 'bg-[#DC2626] text-white shadow-xs'
-                      : 'bg-[#0265DC] text-white shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Date Range Presets */}
+        {/* Simplified Filter Row: Date Range Presets only (Market VN/KH follows top navigation) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             role="group"
             aria-label={bi('Date range', 'ចន្លោះពេល', lang)}
@@ -615,27 +435,28 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             )}
           </div>
 
-          {/* Specific Time Session Dropdown */}
-          <select
-            aria-label={bi('Filter by time session', 'ច្រោះតាមម៉ោងវគ្គ', lang)}
-            value={sessionFilter}
-            onChange={(e) => setSessionFilter(e.target.value as SessionId | 'ALL')}
-            className="km-label lottery-digits h-9 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-xs font-semibold text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
-          >
-            <option value="ALL">{bi('All Time Sessions', 'គ្រប់ម៉ោងវគ្គទាំងអស់', lang)}</option>
-            {availableSessionsForFilter.map((sId) => (
-              <option key={sId} value={sId}>
-                {getSessionGameMode(sId)} · {SESSION_CONFIGS[sId].windowTimeLabel}
-              </option>
-            ))}
-          </select>
+          {sessionFilter !== 'ALL' && (
+            <button
+              type="button"
+              onClick={() => setSessionFilter('ALL')}
+              className="km-label inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-2.5 text-xs font-semibold text-[#0265DC] dark:text-blue-300"
+            >
+              <span>{SESSION_CONFIGS[sessionFilter]?.windowTimeLabel}</span>
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {/* 2. Equal-Height 4-Card KPI Strip (Arial Weight 500 Tabular Numerals + Dual-Tone VN/KH Split) */}
+        {/* 2. Simplified Icon-Led 4-Card KPI Strip (Arial Weight 500 Tabular Numerals) */}
         <div className="bento-stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="min-h-[108px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
-              {bi('Total Net Sales', 'លក់សុទ្ធសរុប', lang)}
+          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+                {bi('Total Net Sales', 'លក់សុទ្ធសរុប', lang)}
+              </span>
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0265DC]/10 text-[#0265DC]">
+                <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </div>
             <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandNetSalesKHR)}
@@ -646,22 +467,38 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          <div className="min-h-[108px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
-              {bi('Total Win Payout', 'សរុបប្រាក់សងរង្វាន់', lang)}
+          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+                {bi('Total Win Payout', 'សរុបប្រាក់សងរង្វាន់', lang)}
+              </span>
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </div>
             <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandPayoutKHR)}
             </div>
             <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
-              {archiveStats.winners.length} {bi('winning tickets', 'សំបុត្រត្រូវ', lang)} ·{' '}
+              {archiveStats.winners.length} {bi('winners', 'សំបុត្រត្រូវ', lang)} ·{' '}
               {archiveStats.payoutRatioPct}%
             </div>
           </div>
 
-          <div className="min-h-[108px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
-              {bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}
+          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+                {bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}
+              </span>
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                  archiveStats.grandProfitKHR >= 0
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </div>
             <div
               className={`mt-1 numeric-arial-500 text-xl ${
@@ -679,29 +516,24 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          {/* VN (#2563EB) vs KH (#F59E0B) Dual-Tone Split Card with Ticket Counts */}
-          <div className="min-h-[108px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)]">
-              <span className="km-label">{bi('VN vs KH Split', 'សមាមាត្រ VN / ខ្មែរ', lang)}</span>
-              <span className="numeric-arial-500">
-                VN {archiveStats.vnSharePct}% · KH {archiveStats.khSharePct}%
+          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+                {bi('Active Sessions', 'វគ្គមានសំបុត្រ', lang)}
+              </span>
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300">
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="my-2 relative h-2.5 w-full overflow-hidden rounded-full bg-[#F59E0B]/25">
-              <div
-                className="motion-bar-scale absolute inset-y-0 left-0 w-full rounded-full bg-[#2563EB]"
-                style={{ transform: `scaleX(${archiveStats.vnSharePct / 100})` }}
-              />
+            <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
+              {archiveStats.sessionRows.length}{' '}
+              <span className="km-label text-xs font-medium text-[var(--text-muted)]">
+                {bi('sessions', 'វគ្គ', lang)} ({activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : 'VN'})
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-1 numeric-arial-500 text-[11px] text-[var(--text-secondary)]">
-              <span className="truncate">
-                <span className="inline-block h-2 w-2 rounded-full bg-[#2563EB] mr-1" />
-                VN: {formatCompactKHR(archiveStats.vnNetSalesKHR)} ({archiveStats.vnTicketCount})
-              </span>
-              <span className="truncate">
-                <span className="inline-block h-2 w-2 rounded-full bg-[#F59E0B] mr-1" />
-                KH: {formatCompactKHR(archiveStats.khNetSalesKHR)} ({archiveStats.khTicketCount})
-              </span>
+            <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
+              {bi('Cash', 'សាច់ប្រាក់', lang)}: {formatCompactKHR(archiveStats.grandCashKHR)} ·{' '}
+              {bi('Credit', 'ជំពាក់', lang)}: {formatCompactKHR(archiveStats.grandCreditKHR)}
             </div>
           </div>
         </div>
@@ -762,53 +594,66 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             })}
           </div>
 
-          {viewTab !== 'SESSIONS' && (
-            <div className="flex flex-wrap items-center gap-2">
-              {viewTab === 'WINNERS' && archiveStats.winners.length > 0 && (
-                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
-                  {(
-                    [
-                      { id: 'ALL' as const, en: 'All', km: 'ទាំងអស់' },
-                      { id: 'UNPAID' as const, en: 'Unpaid', km: 'មិនទាន់បើក' },
-                      { id: 'PAID' as const, en: 'Paid', km: 'ទូទាត់រួច' },
-                    ] as const
-                  ).map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() => setWinnerStatusFilter(chip.id)}
-                      className={`km-label h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
-                        winnerStatusFilter === chip.id
-                          ? 'bg-[var(--bg-surface)] text-[#0265DC] shadow-xs'
-                          : 'text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {bi(chip.en, chip.km, lang)}
-                    </button>
-                  ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {viewTab !== 'SESSIONS' && (
+              <>
+                {viewTab === 'WINNERS' && archiveStats.winners.length > 0 && (
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
+                    {(
+                      [
+                        { id: 'ALL' as const, en: 'All', km: 'ទាំងអស់' },
+                        { id: 'UNPAID' as const, en: 'Unpaid', km: 'មិនទាន់បើក' },
+                        { id: 'PAID' as const, en: 'Paid', km: 'ទូទាត់រួច' },
+                      ] as const
+                    ).map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setWinnerStatusFilter(chip.id)}
+                        className={`km-label h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                          winnerStatusFilter === chip.id
+                            ? 'bg-[var(--bg-surface)] text-[#0265DC] shadow-xs'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {bi(chip.en, chip.km, lang)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder={bi('Search ticket, buyer, #...', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ...', lang)}
+                    className="h-9 w-48 sm:w-52 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
+                  />
                 </div>
-              )}
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={bi('Search ticket, buyer, #...', 'ស្វែងរកសំបុត្រ អតិថិជន ឬលេខ...', lang)}
-                  className="h-9 w-52 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
-                />
-              </div>
-            </div>
-          )}
+              </>
+            )}
+
+            <button
+              type="button"
+              disabled={scopedOrders.length === 0}
+              onClick={openCurrentScopedHardCopyA4}
+              title={bi('Print All Tickets A4 (Hard Copy)', 'ព្រីនបញ្ជីសំបុត្រសរុប A4 (Hard Copy)', lang)}
+              className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
+              <span>{bi('Print Tickets A4', 'ព្រីនសំបុត្រ A4', lang)}</span>
+            </button>
+          </div>
         </div>
 
         {/* TAB A: Per-Session P&L Breakdown */}
         {viewTab === 'SESSIONS' && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead>
                 <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-2 pr-3">{bi('Date & Session', 'ថ្ងៃ និងម៉ោងវគ្គ', lang)}</th>
@@ -816,13 +661,14 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                   <th className="py-2 px-2 text-right">{bi('Net Sales', 'លក់សុទ្ធ', lang)}</th>
                   <th className="py-2 px-2 text-right">{bi('Win Payout', 'សងរង្វាន់', lang)}</th>
                   <th className="py-2 px-2 text-right">{bi('Gain / Loss', 'ចំណេញ / ខាត', lang)}</th>
-                  <th className="py-2 pl-2 text-right">{bi('Winners', 'ត្រូវ', lang)}</th>
+                  <th className="py-2 px-2 text-right">{bi('Winners', 'ត្រូវ', lang)}</th>
+                  <th className="py-2 pl-2 text-right">{bi('Print A4', 'ព្រីន A4', lang)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
                 {archiveStats.sessionRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="km-label py-10 text-center text-[var(--text-muted)]">
+                    <td colSpan={7} className="km-label py-10 text-center text-[var(--text-muted)]">
                       {bi('No ticket records found for this filter.', 'គ្មានទិន្នន័យសំបុត្រសម្រាប់ចន្លោះនេះទេ។', lang)}
                     </td>
                   </tr>
@@ -874,7 +720,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                           ? `${row.netProfitKHR >= 0 ? '+' : ''}${formatKHR(row.netProfitKHR)}`
                           : '—'}
                       </td>
-                      <td className="py-2.5 pl-2 text-right lottery-digits font-bold">
+                      <td className="py-2.5 px-2 text-right lottery-digits font-bold">
                         {row.winnerCount > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 text-[11px] text-[#0265DC] dark:text-blue-300">
                             <Trophy className="h-3 w-3" aria-hidden="true" />
@@ -883,6 +729,20 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                         ) : (
                           <span className="text-[var(--text-muted)]">0</span>
                         )}
+                      </td>
+                      <td
+                        className="py-2.5 pl-2 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openSessionHardCopyA4(row.date, row.session)}
+                          title={bi('Print all tickets in this session (A4 Hard Copy)', 'ព្រីនសំបុត្រទាំងអស់ក្នុងវគ្គនេះ (A4 Hard Copy)', lang)}
+                          className="apple-btn-press inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[#0265DC] hover:text-[#0265DC]"
+                        >
+                          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="hidden sm:inline">A4</span>
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -1116,7 +976,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 {bi('Master Archive & P&L Hard Copy', 'របាយការណ៍សរុបសំបុត្រ & ចំណេញខាត (A4)', lang)}
               </h1>
               <div className="lottery-digits text-xs">
-                {settings.hostName} · {dateBounds.from} → {dateBounds.to} · {gameFilter}
+                {settings.hostName} · {dateBounds.from} → {dateBounds.to} · {activeMarket}
               </div>
             </div>
             <div className="lottery-digits text-xs font-bold text-right">
@@ -1217,6 +1077,19 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
           )}
         </div>
       </PrintPortal>
+
+      {/* Per-Session & Scoped Hard Copy A4 Modal (exact 2-col ticket grid with auto win highlighting) */}
+      {hardCopyTarget && (
+        <AllTicketsA4PrintModal
+          isOpen={Boolean(hardCopyTarget)}
+          onClose={() => setHardCopyTarget(null)}
+          selectedDate={hardCopyTarget.date}
+          selectedSession={hardCopyTarget.session}
+          orders={hardCopyTarget.orders}
+          windowResult={windowResults[getWindowKey(hardCopyTarget.date, hardCopyTarget.session)]}
+          settings={settings}
+        />
+      )}
     </div>
   );
 };
