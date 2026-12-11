@@ -14,5 +14,5 @@ jobs:
         run: |
           curl -sS --fail-with-body \
             -H "x-cron-secret: ${{ secrets.TELEGRAM_CRON_SECRET }}" \
-            "https://hobby-2123-psi.vercel.app/api/telegram-result-bot?action=cron"
+            "https://v4n8m2b9c7x1z5l3k6j8h4g2f9d1.vercel.app/api/telegram-result-bot?action=cron"
           echo ""
