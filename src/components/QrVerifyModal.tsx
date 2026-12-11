@@ -30,6 +30,7 @@ import {
 } from '../utils/invoiceFormatter';
 import {
   verifyInvoiceQrPayload,
+  verifyServerInvoiceSeal,
   type InvoiceVerificationResult,
 } from '../utils/invoiceSecurity';
 import { AccessibleModal } from './AccessibleModal';
@@ -153,6 +154,12 @@ export const QrVerifyModal: React.FC<QrVerifyModalProps> = ({
       }
       const verified = verifyInvoiceQrPayload(trimmed, orders, { claimWindowHours });
       setResult(verified);
+      if (trimmed.startsWith('GPL2|')) {
+        void verifyServerInvoiceSeal(trimmed).then((serverHmacValid) => {
+          if (serverHmacValid === null) return;
+          setResult(verifyInvoiceQrPayload(trimmed, orders, { claimWindowHours, serverHmacValid }));
+        });
+      }
     },
     [orders, claimWindowHours]
   );

@@ -25,6 +25,7 @@ import type {
 } from '../types/pos';
 import { bi, formatCompactKHR, formatKHR, formatUSD } from '../utils/formatters';
 import { computeHistoricalDrawAnalytics } from '../utils/historicalAnalytics';
+import { supabaseBrowserRuntime } from '../services/supabaseBrowser';
 import {
   buildDeterministicDailyBrief,
   computeRollingLedgerInsights,
@@ -150,9 +151,22 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
     setBriefLoading(true);
     const fallback = buildDeterministicDailyBrief(insights, lang);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const sb = supabaseBrowserRuntime.client;
+      if (sb) {
+        try {
+          const { data: sessionData } = await sb.auth.getSession();
+          const token = sessionData.session?.access_token;
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+          }
+        } catch {
+          // Proceed without auth header; server falls back cleanly
+        }
+      }
       const response = await fetch('/api/ai-summary', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           lang,
           selectedDate,

@@ -283,7 +283,20 @@ export function useLedgerWorkspace() {
     root.style.setProperty('--ui-scale-px', getDisplayScalePx(settings.displayScale));
     root.style.setProperty('--lottery-digit-weight', String(settings.lotteryDigitWeight ?? 500));
     root.classList.toggle('high-contrast', Boolean(settings.highContrast));
-    root.classList.toggle('dark', settings.themeMode === 'dark');
+    const isDark = settings.themeMode === 'dark';
+    root.classList.toggle('dark', isDark);
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', isDark ? '#0b0e14' : '#f8fafc');
+    }
+    try {
+      window.localStorage.setItem(
+        'pos_theme_v1',
+        JSON.stringify({ mode: settings.themeMode, highContrast: Boolean(settings.highContrast) })
+      );
+    } catch {
+      // Ignore storage quota / private-browsing errors
+    }
   }, [settings.displayScale, settings.lotteryDigitWeight, settings.highContrast, settings.themeMode]);
 
   const sessionOrders = useMemo(

@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  clearResultsCache,
+  computeResultsCacheControl,
+  getOfficialResults,
+  isDateInAllowedRange,
+} from '../server/officialResultsService.ts';
+import {
+  clearAiSummaryRateLimits,
+  createAiSummaryHandler,
+} from '../server/aiSummaryHandler.ts';
+import {
+  clearInvoiceSealRateLimits,
+  computeHmacSealHex,
+  createInvoiceSealHandler,
+  verifyHmacSealHex,
+} from '../server/invoiceSealHandler.ts';
+import {
+  buildInvoiceVerificationPayload,
+  buildServerSealBody,
+  verifyInvoiceQrPayload,
+} from '../src/utils/invoiceSecurity.ts';
+import type { BatchOrder } from '../src/types/pos.ts';
+
+function makeMockRes() {
+  const headers: Record<string, string> = {};
+  let body = '';
+  const res = {
+    statusCode: 200,
+    setHeader(k: string, v: string) {
+      headers[k.toLowerCase()] = String(v);
+    },
+    end(chunk?: string) {
+      if (chunk) body += chunk;
+    },
+  } as unknown as ServerResponse;
+  return {
+    res,
+    headers,
+    getJson: () => JSON.parse(body) as Record<string, unknown>,
+  };
+}
+
+function makeSampleOrder(overrides: Partial<BatchOrder> = {}): BatchOrder {
+  return {
+    id: 'VN0930-261211-1',
+    date: '2026-12-11',
+    session: 'VN_0930',
+    buyerId: 'walk-in',
+    buyerName: 'Walk-in Cash',
+    discountPercent: 0,
+    rateFactorT2: 75,
+    rateFactorT3: 650,
+    paymentMode: 'CASH',
+    lines: [
+      {
+        id: 'line-1',
+        rawInput: '73=10000',
+        normalizedCode: '73',
+        skuTier: 'TIER_2',
+        allocationMode: 'CHANNEL',
+        isVariantSet: false,
+        isSequence: false,
+        posts: ['A'],
+        expandedNumbers: ['73'],
+        originalAmount: 10000,
+        currency: 'KHR',
+        unitRateKHR: 10000,
+        lineGrossKHR: 10000,
+      },
+    ],
+    totalExpandedEntries: 1,
+    grossTotalKHR: 10000,
+    discountAmountKHR: 0,
+    netTotalKHR: 10000,
+    paidAmountKHR: 10000,
+    status: 'ACTIVE',
+    version: 1,
+    revisions: [],
+    createdAt: '2026-12-11T02:00:00.000Z',
+    updatedAt: '2026-12-11T02:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test('S-3: isDateInAllowedRange clamps dates to [today-400d, today+1d]', () => {
+  const now = new Date('2026-12-11T05:00:00.000Z');
+  assert.equal(isDateInAllowedRange('2026-12-11', now), true);
+  assert.equal(isDateInAllowedRange('2026-12-12', now), true);
+  assert.equal(isDateInAllowedRange('2026-12-13', now), false);
+  assert.equal(isDateInAllowedRange('2025-11-06', now), true);
+  assert.equal(isDateInAllowedRange('2024-01-01', now), false);
+  assert.equal(isDateInAllowedRange('0001-01-01', now), false);
+  assert.equal(isDateInAllowedRange('9999-12-31', now), false);
+});
+
+test('S-3: computeResultsCacheControl returns state-specific CDN cache headers', () => {
+  const now = new Date('2026-12-11T09:30:00.000Z');
+  const base = {
+    status: 'LIVE' as const,
+    drawDate: '2026-12-11',
+    session: 'PM_1630' as const,
+    fetchedAt: now.toISOString(),
+    sourceLabel: 'XSMN',
+    provider: 'test',
+    cached: false,
+  };
+  assert.match(computeResultsCacheControl({ ...base, complete: false }, '2026-12-11', now), /s-maxage=3/);
+  assert.match(computeResultsCacheControl({ ...base, complete: true }, '2026-12-11', now), /s-maxage=600/);
+  assert.match(computeResultsCacheControl({ ...base, complete: true }, '2026-12-10', now), /s-maxage=86400/);
+});
+
+test('S-3: getOfficialResults deduplicates concurrent in-flight requests', async () => {
+  clearResultsCache();
+  let fetchCalls = 0;
+  const mockFetch = async () => {
+    fetchCalls += 1;
+    await new Promise((r) => setTimeout(r, 25));
+    return JSON.stringify({ success: false });
+  };
+  const now = new Date('2026-12-11T03:00:00.000Z');
+  const [a, b, c] = await Promise.all([
+    getOfficialResults({ date: '2026-12-11', session: 'VN_0930', fetchText: mockFetch, now }),
+    getOfficialResults({ date: '2026-12-11', session: 'VN_0930', fetchText: mockFetch, now }),
+    getOfficialResults({ date: '2026-12-11', session: 'VN_0930', fetchText: mockFetch, now }),
+  ]);
+  assert.equal(a.drawDate, '2026-12-11');
+  assert.equal(b.drawDate, '2026-12-11');
+  assert.equal(c.drawDate, '2026-12-11');
+  // VN_0930 has 2 candidates (tc, mn); single-flight ensures all 3 concurrent callers share 1 pass (2 calls, not 6)
+  assert.equal(fetchCalls, 2);
+});
+
+test('S-2: aiSummaryHandler validates schema and returns 400 on malformed body', async () => {
+  clearAiSummaryRateLimits();
+  const handler = createAiSummaryHandler();
+  const { res, getJson } = makeMockRes();
+  const req = {
+    method: 'POST',
+    headers: {},
+    socket: { remoteAddress: '127.0.0.1' },
+    body: { lang: 'INVALID_LANG', insights: { windowDays: -5 } },
+  } as unknown as IncomingMessage & { body?: unknown };
+  await handler(req, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal((getJson().error as { code: string }).code, 'INVALID_BODY');
+});
+
+test('S-2: aiSummaryHandler enforces rate limits with 429', async () => {
+  clearAiSummaryRateLimits();
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const handler = createAiSummaryHandler({ nowMs: () => 1_700_000_000_000 });
+    for (let i = 0; i < 12; i++) {
+      const { res } = makeMockRes();
+      const req = {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '203.0.113.10' },
+        body: { lang: 'KM' },
+      } as unknown as IncomingMessage & { body?: unknown };
+      await handler(req, res);
+      assert.equal(res.statusCode, 200);
+    }
+    const { res, headers, getJson } = makeMockRes();
+    const req = {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '203.0.113.10' },
+      body: { lang: 'KM' },
+    } as unknown as IncomingMessage & { body?: unknown };
+    await handler(req, res);
+    assert.equal(res.statusCode, 429);
+    assert.equal((getJson().error as { code: string }).code, 'RATE_LIMITED');
+    assert.ok(Number(headers['retry-after']) >= 1);
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('S-1: invoiceSealHandler signs and verifies GPL2 HMAC-SHA256 seals', async () => {
+  clearInvoiceSealRateLimits();
+  const secret = 'test-super-secret-hmac-key-2026-xyz';
+  const handler = createInvoiceSealHandler({ getSecret: () => secret });
+  const order = makeSampleOrder();
+  const { body } = buildServerSealBody(order);
+
+  // Sign
+  const signMock = makeMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.1' },
+      body: { action: 'sign', body },
+    } as unknown as IncomingMessage & { body?: unknown },
+    signMock.res
+  );
+  assert.equal(signMock.res.statusCode, 200);
+  const signJson = signMock.getJson();
+  assert.equal(signJson.ok, true);
+  assert.equal(signJson.algorithm, 'HMAC-SHA256');
+  const sealCode = String(signJson.sealCode);
+  assert.equal(sealCode, computeHmacSealHex(body, secret));
+  assert.equal(verifyHmacSealHex(body, sealCode, secret), true);
+  assert.equal(verifyHmacSealHex(body, '0000000000000000', secret), false);
+
+  // Verify via handler
+  const verifyMock = makeMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.1' },
+      body: { action: 'verify', payload: String(signJson.payload) },
+    } as unknown as IncomingMessage & { body?: unknown },
+    verifyMock.res
+  );
+  assert.equal(verifyMock.res.statusCode, 200);
+  assert.equal(verifyMock.getJson().valid, true);
+
+  // Verify client integration for GPL2 (server-signed) and GPL1 (offline-local)
+  const signedOrder = makeSampleOrder({ serverSealCode: sealCode });
+  const built = buildInvoiceVerificationPayload(signedOrder);
+  assert.equal(built.isServerSigned, true);
+  assert.ok(built.payload.startsWith('GPL2|'));
+
+  const verifiedServer = verifyInvoiceQrPayload(built.payload, [signedOrder], {
+    nowMs: Date.parse('2026-12-11T05:00:00.000Z'),
+    serverHmacValid: true,
+  });
+  assert.equal(verifiedServer.status, 'AUTHENTIC');
+  assert.equal(verifiedServer.verificationTier, 'SERVER_HMAC');
+
+  const forgedServer = verifyInvoiceQrPayload(built.payload, [signedOrder], {
+    nowMs: Date.parse('2026-12-11T05:00:00.000Z'),
+    serverHmacValid: false,
+  });
+  assert.equal(forgedServer.status, 'TAMPERED');
+
+  // Offline GPL1 match is clearly labeled OFFLINE_LOCAL and works on VN_0930
+  const offlineBuilt = buildInvoiceVerificationPayload(order);
+  assert.equal(offlineBuilt.isServerSigned, false);
+  const offlineRes = verifyInvoiceQrPayload(offlineBuilt.payload, [order], {
+    nowMs: Date.parse('2026-12-11T05:00:00.000Z'),
+  });
+  assert.equal(offlineRes.status, 'AUTHENTIC');
+  assert.equal(offlineRes.verificationTier, 'OFFLINE_LOCAL');
+});
