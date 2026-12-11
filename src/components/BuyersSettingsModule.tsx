@@ -25,6 +25,7 @@ import { SUPABASE_SCHEMA_SQL } from '../types/supabase';
 import { bi, formatKHR } from '../utils/formatters';
 import { playKeyClick } from '../utils/soundFeedback';
 import { BuyerEditorModal } from './BuyerEditorModal';
+import { TelegramBotSettingsCard } from './TelegramBotSettingsCard';
 
 interface BuyersSettingsModuleProps {
   buyers: BuyerProfile[];
@@ -817,6 +818,9 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         </div>
       </section>
       )}
+
+      {/* Telegram Auto-Post Bot (@vnresult168) */}
+      {settingsCategory === 'data' && <TelegramBotSettingsCard lang={lang} />}
 
       {/* Supabase-Ready Schema & Demo Data Reset */}
       {settingsCategory === 'data' && (

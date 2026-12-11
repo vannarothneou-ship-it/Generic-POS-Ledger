@@ -1,5 +1,6 @@
 import React from 'react';
-import { Camera, CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Send, Sparkles } from 'lucide-react';
+import { postResultOptionAToTelegram } from '../../services/telegramResultBot';
 import { copyPngBlobForTelegram } from '../../utils/resultScreenshot';
 import { emitAppToast } from '../ToastHost';
 import {
@@ -193,6 +194,42 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
           >
             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{bi('Copy Image', 'ចម្លងរូប', lang)}</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await postResultOptionAToTelegram({
+                  slipOpts: {
+                    selectedDate,
+                    selectedSession,
+                    effectivePosts: derivedPosts,
+                    regionsForm: {},
+                    resolvedMainRegionId: 'S1',
+                    slipBottomPosts: [...ABCD_POSTS],
+                  },
+                  posts: derivedPosts,
+                });
+                if (res.ok) {
+                  emitAppToast(
+                    bi(
+                      `Posted Khmer result to ${res.channelId ?? '@vnresult168'}!`,
+                      `បានផ្សាយលទ្ធផលខ្មែរទៅ ${res.channelId ?? '@vnresult168'} រួចរាល់!`,
+                      lang
+                    ),
+                    'success'
+                  );
+                } else {
+                  emitAppToast(res.error || bi('Telegram post failed.', 'ផ្សាយទៅ Telegram បរាជ័យ។', lang), 'error');
+                }
+              } catch {
+                emitAppToast(bi('Telegram post failed.', 'ផ្សាយទៅ Telegram បរាជ័យ។', lang), 'error');
+              }
+            }}
+            className="apple-btn-press km-label h-9 inline-flex items-center gap-1.5 rounded-xl border border-sky-300 dark:border-sky-700/60 bg-sky-50/80 dark:bg-sky-950/40 px-3 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:border-sky-500"
+          >
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Telegram</span>
           </button>
           {onFetchLive && (
             <button
