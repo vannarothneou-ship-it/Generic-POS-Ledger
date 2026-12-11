@@ -58,17 +58,17 @@ export function useLedgerWorkspace() {
           ...fresh,
           settings: loaded.settings ?? DEFAULT_SETTINGS,
         };
-        ledgerDataApi.saveState(refreshed);
         void indexedDbStore.clearOutbox().catch(() => {});
         window.localStorage.setItem(SEED_MIGRATION_KEY, '1');
-        return { snapshot: refreshed, error: null as Error | null };
+        return { snapshot: refreshed, error: null as Error | null, needsInitialPersist: true };
       }
-      return { snapshot: loaded, error: null as Error | null };
+      return { snapshot: loaded, error: null as Error | null, needsInitialPersist: false };
     } catch (error) {
       const seed = createSeedDataset();
       return {
         snapshot: { ...seed, settings: DEFAULT_SETTINGS } as AppStateSnapshot,
         error: error instanceof Error ? error : new Error('Unable to load saved application data.'),
+        needsInitialPersist: false,
       };
     }
   });
@@ -106,7 +106,7 @@ export function useLedgerWorkspace() {
   const [activeCloudEntityId, setActiveCloudEntityIdState] = useState<string | null>(() =>
     getActiveCloudEntityId()
   );
-  const skipFirstSave = useRef(true);
+  const skipFirstSave = useRef(!initialLoad.needsInitialPersist);
   const isPullingRemoteRef = useRef(false);
 
   /** Apply a new snapshot synchronously so handlers can chain safely. */
@@ -242,34 +242,72 @@ export function useLedgerWorkspace() {
   }, [flushCloudOutbox, pullRemoteCloudUpdates, queue]);
 
   // Persist every change through the queue (coalesced: latest snapshot wins).
+  // If another tab or mobile PWA wake advanced the localStorage revision, merge
+  // deterministically instead of locking the screen into a read-only error wall.
   useEffect(() => {
     if (loadError) return;
     if (skipFirstSave.current) {
       skipFirstSave.current = false;
       return;
     }
+    const snapshotToSave = appState;
     void queue.enqueue('save-state', 'Save ledger state', async () => {
-      await ledgerDataApi.saveState(appState);
-      void indexedDbStore.saveSnapshot(appState).catch(() => {});
+      try {
+        await ledgerDataApi.saveState(snapshotToSave);
+        void indexedDbStore.saveSnapshot(snapshotToSave).catch(() => {});
+      } catch (err) {
+        if (err instanceof RepositoryStorageError && err.operation === 'conflict') {
+          const disk = ledgerDataApi.loadState();
+          const mergedOrders = mergeOrdersDeterministic(disk.orders, snapshotToSave.orders);
+          const buyerMap = new Map(disk.buyers.map((b) => [b.id, b]));
+          for (const b of snapshotToSave.buyers) buyerMap.set(b.id, b);
+          const paymentMap = new Map(disk.payments.map((p) => [p.id, p]));
+          for (const p of snapshotToSave.payments) paymentMap.set(p.id, p);
+          const merged: AppStateSnapshot = {
+            buyers: Array.from(buyerMap.values()),
+            orders: mergedOrders,
+            windowResults: { ...disk.windowResults, ...snapshotToSave.windowResults },
+            payments: Array.from(paymentMap.values()),
+            settings: { ...disk.settings, ...snapshotToSave.settings },
+          };
+          await ledgerDataApi.saveState(merged);
+          void indexedDbStore.saveSnapshot(merged).catch(() => {});
+          skipFirstSave.current = true;
+          commit(merged);
+          setConflictError(null);
+          return;
+        }
+        throw err;
+      }
     });
-  }, [appState, loadError, queue]);
+  }, [appState, commit, loadError, queue]);
 
-  // Another browser tab changed the snapshot: pause writes to avoid overwriting newer data.
+  // Another browser tab changed the snapshot: hot-reload the latest state seamlessly
+  // instead of locking the user out of the app on mobile/tablet/multi-tab sessions.
   const [conflictError, setConflictError] = useState<Error | null>(null);
   useEffect(() => {
     const handleExternalStorageChange = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return;
       if (event.key === STORAGE_KEY && event.newValue === event.oldValue) return;
-      setConflictError(
-        new RepositoryStorageError(
-          'conflict',
-          'Another browser tab changed the saved application data. This tab is paused to prevent overwriting newer transactions. Reload to continue with the latest snapshot.'
-        )
-      );
+      try {
+        const latest = ledgerDataApi.loadState();
+        skipFirstSave.current = true;
+        commit(latest);
+        setConflictError(null);
+      } catch (err) {
+        setConflictError(
+          err instanceof Error
+            ? err
+            : new RepositoryStorageError(
+                'conflict',
+                'Another browser tab changed the saved application data. Reload to continue with the latest snapshot.'
+              )
+        );
+      }
     };
     window.addEventListener('storage', handleExternalStorageChange);
     return () => window.removeEventListener('storage', handleExternalStorageChange);
-  }, []);
+  }, [commit]);
 
   const { buyers, orders, windowResults, payments, settings } = appState;
 

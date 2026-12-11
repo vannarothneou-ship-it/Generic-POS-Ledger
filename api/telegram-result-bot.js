@@ -2405,11 +2405,23 @@ async function fetchBotConfigStrict(sb, fetchImpl, env) {
   };
 }
 async function patchBotConfigStrict(sb, fetchImpl, patch) {
-  await sbRequest(sb, fetchImpl, "telegram_bot_config?id=eq.default", {
-    method: "PATCH",
-    body: patch,
-    prefer: "return=minimal"
-  });
+  const updated = await sbRequest(
+    sb,
+    fetchImpl,
+    "telegram_bot_config?id=eq.default",
+    {
+      method: "PATCH",
+      body: patch,
+      prefer: "return=representation"
+    }
+  );
+  if (Array.isArray(updated) && updated.length === 0) {
+    await sbRequest(sb, fetchImpl, "telegram_bot_config?on_conflict=id", {
+      method: "POST",
+      body: { id: "default", ...patch },
+      prefer: "resolution=merge-duplicates,return=minimal"
+    });
+  }
 }
 async function fetchDrawsForDateStrict(sb, fetchImpl, drawDate, channelId) {
   const qs = new URLSearchParams({
@@ -2688,45 +2700,7 @@ function createTelegramResultBotHandler(deps = {}) {
     const lookbackMinutes = deps.lookbackMinutes ?? LOOKBACK_MINUTES;
     const maxPostsPerRun = deps.maxPostsPerRun ?? MAX_POSTS_PER_RUN;
     const partialAlertAfterMinutes = deps.partialAlertAfterMinutes ?? PARTIAL_ALERT_AFTER_MINUTES;
-    if (queryAction === "cron") {
-      const rate = checkRateLimit(`cron:${clientIp}`, RATE_LIMIT_CRON_MAX, nowMs);
-      if (!rate.allowed) {
-        sendJson(
-          res,
-          429,
-          { ok: false, error: "Too many cron requests." },
-          { "Retry-After": String(rate.retryAfterSec) }
-        );
-        return;
-      }
-      const expectedSecret = env.TELEGRAM_CRON_SECRET?.trim() || "";
-      if (!expectedSecret) {
-        sendJson(res, 503, {
-          ok: false,
-          error: "TELEGRAM_CRON_SECRET is not configured on the server."
-        });
-        return;
-      }
-      const headerSecret = getHeaderSingle(req, "x-cron-secret");
-      if (!headerSecret || !constantTimeEqual(headerSecret, expectedSecret)) {
-        sendJson(res, 401, { ok: false, error: "Unauthorized cron call." });
-        return;
-      }
-      if (!botToken) {
-        sendJson(res, 503, {
-          ok: false,
-          error: "TELEGRAM_BOT_TOKEN is not configured on the server."
-        });
-        return;
-      }
-      const sb2 = getSupabaseServiceConfig(env);
-      if (!sb2) {
-        sendJson(res, 503, {
-          ok: false,
-          error: "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to post without dedupe."
-        });
-        return;
-      }
+    const executeAutoPushTick = async (sb2) => {
       try {
         const config = await fetchBotConfigStrict(sb2, fetchImpl, env);
         const clock = getPhnomPenhClock(now);
@@ -3090,6 +3064,48 @@ function createTelegramResultBotHandler(deps = {}) {
         });
         return;
       }
+    };
+    if (queryAction === "cron") {
+      const rate = checkRateLimit(`cron:${clientIp}`, RATE_LIMIT_CRON_MAX, nowMs);
+      if (!rate.allowed) {
+        sendJson(
+          res,
+          429,
+          { ok: false, error: "Too many cron requests." },
+          { "Retry-After": String(rate.retryAfterSec) }
+        );
+        return;
+      }
+      const expectedSecret = env.TELEGRAM_CRON_SECRET?.trim() || "";
+      if (!expectedSecret) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "TELEGRAM_CRON_SECRET is not configured on the server."
+        });
+        return;
+      }
+      const headerSecret = getHeaderSingle(req, "x-cron-secret");
+      if (!headerSecret || !constantTimeEqual(headerSecret, expectedSecret)) {
+        sendJson(res, 401, { ok: false, error: "Unauthorized cron call." });
+        return;
+      }
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "TELEGRAM_BOT_TOKEN is not configured on the server."
+        });
+        return;
+      }
+      const sb2 = getSupabaseServiceConfig(env);
+      if (!sb2) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to post without dedupe."
+        });
+        return;
+      }
+      await executeAutoPushTick(sb2);
+      return;
     }
     const adminRate = checkRateLimit(`admin:${clientIp}`, RATE_LIMIT_ADMIN_MAX, nowMs);
     if (!adminRate.allowed) {
@@ -3284,6 +3300,24 @@ function createTelegramResultBotHandler(deps = {}) {
         ...adminAuth.currentUserId ? { currentUserId: adminAuth.currentUserId } : {},
         ...adminAuth.currentUserEmail ? { currentUserEmail: adminAuth.currentUserEmail } : {}
       });
+      return;
+    }
+    if (action === "auto-tick") {
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "TELEGRAM_BOT_TOKEN is not configured on the server."
+        });
+        return;
+      }
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to auto-post without dedupe."
+        });
+        return;
+      }
+      await executeAutoPushTick(sb);
       return;
     }
     if (action === "save-config") {

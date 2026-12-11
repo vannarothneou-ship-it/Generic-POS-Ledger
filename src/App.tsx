@@ -25,6 +25,7 @@ import { SaveStatusBadge } from './components/SaveStatusBadge';
 import { SessionHeaderBar } from './components/SessionHeaderBar';
 import { emitAppToast, ToastHost } from './components/ToastHost';
 import { useLedgerWorkspace } from './hooks/useLedgerWorkspace';
+import { useTelegramAutoPush } from './hooks/useTelegramAutoPush';
 import { BatchOrder, getSessionGameMode, LanguageMode, SESSION_CONFIGS } from './types/pos';
 import { getCurrentOrNextSession } from './utils/drawSchedule';
 import { bi, formatWholeNumber, getTodayISO } from './utils/formatters';
@@ -110,6 +111,8 @@ export default function App() {
     handleSaveBuyer,
     pullRemoteCloudUpdates,
   } = useLedgerWorkspace();
+
+  useTelegramAutoPush();
 
   const [activeModule, setActiveModuleRaw] = useState<NavModule>(() => {
     try {

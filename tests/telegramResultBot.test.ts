@@ -81,6 +81,7 @@ interface MockTelegramCall {
 class MockBotEnvironment {
   now: Date;
   config: TelegramBotConfigRecord;
+  configRowExists = true;
   draws: TelegramPostedDrawRecord[] = [];
   telegramCalls: MockTelegramCall[] = [];
   telegramHandler?: (
@@ -162,10 +163,15 @@ class MockBotEnvironment {
 
         if (table === 'telegram_bot_config') {
           if (method === 'GET') {
-            return new Response(JSON.stringify([this.config]), { status: 200 });
+            return new Response(JSON.stringify(this.configRowExists ? [this.config] : []), { status: 200 });
           }
           if (method === 'PATCH') {
             const prefer = headers.get('prefer') || '';
+            if (!this.configRowExists) {
+              return new Response(prefer.includes('return=representation') ? JSON.stringify([]) : null, {
+                status: prefer.includes('return=representation') ? 200 : 204,
+              });
+            }
             const adminFilter = u.searchParams.get('admin_user_ids');
             if (adminFilter === 'eq.{}' && (this.config.admin_user_ids?.length ?? 0) > 0) {
               return new Response(JSON.stringify([]), { status: 200 });
@@ -176,6 +182,12 @@ class MockBotEnvironment {
               return new Response(JSON.stringify([this.config]), { status: 200 });
             }
             return new Response(null, { status: 204 });
+          }
+          if (method === 'POST') {
+            const payload = JSON.parse(String(init?.body || '{}')) as Partial<TelegramBotConfigRecord>;
+            this.config = { ...this.config, ...payload, id: 'default' };
+            this.configRowExists = true;
+            return new Response(JSON.stringify([this.config]), { status: 201 });
           }
         }
 
@@ -1374,6 +1386,143 @@ test('11. Supports Supabase sb_secret_ keys without Bearer JWT header and surfac
     rCronBlocked.res
   );
   assert.equal(rCronBlocked.res.statusCode, 503);
+  assert.equal(mock.telegramCalls.length, 1);
+});
+
+test('12. Admin auto-tick runs 18-session deduped auto-push and save-config upserts premade caption templates across devices', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+  // Simulate a fresh Supabase table where telegram_bot_config default row was never seeded
+  mock.configRowExists = false;
+
+  const vn1530 = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530');
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => ({
+      status: session === 'VN_1530' ? 'LIVE' : 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt: mock.now.toISOString(),
+      sourceLabel: session,
+      provider: 'mock',
+      cached: false,
+      complete: session === 'VN_1530',
+      record: session === 'VN_1530' ? vn1530 : undefined,
+    }),
+  });
+
+  // 12a. Anonymous & non-admin callers cannot trigger auto-tick
+  const rAnonTick = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      body: { action: 'auto-tick' },
+    }),
+    rAnonTick.res
+  );
+  assert.equal(rAnonTick.res.statusCode, 401);
+
+  const rNonAdminTick = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-user-jwt' },
+      body: { action: 'auto-tick' },
+    }),
+    rNonAdminTick.res
+  );
+  assert.equal(rNonAdminTick.res.statusCode, 403);
+
+  // 12b. Admin saves custom premade descriptions on Desktop even when default row was missing -> upserts cleanly
+  const customVnTemplate = 'DESKTOP_MOBILE_SYNC_VN {{time}} {{date}}\n{{results_block}}';
+  const customKhTemplate = 'DESKTOP_MOBILE_SYNC_KH {{time}} {{date}}\n{{results_block}}';
+  const rSave = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'save-config',
+        channel_id: '@vnresult168',
+        enabled: true,
+        image_layout: 'single',
+        vn_caption_template: customVnTemplate,
+        kh_caption_template: customKhTemplate,
+      },
+    }),
+    rSave.res
+  );
+  assert.equal(rSave.res.statusCode, 200);
+  assert.equal(mock.configRowExists, true);
+
+  // Mobile/Tablet loads status -> gets the exact same premade templates & layout
+  const rStatus = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rStatus.res
+  );
+  assert.equal(rStatus.res.statusCode, 200);
+  const loadedCfg = rStatus.getJson().config as TelegramBotConfigRecord;
+  assert.equal(loadedCfg.vn_caption_template, customVnTemplate);
+  assert.equal(loadedCfg.kh_caption_template, customKhTemplate);
+  assert.equal(loadedCfg.image_layout, 'single');
+
+  // 12c. Verified Admin auto-tick Poll 1 observes VN_1530 (does not post before stability)
+  const rTick1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: { action: 'auto-tick' },
+    }),
+    rTick1.res
+  );
+  assert.equal(rTick1.res.statusCode, 200);
+  assert.deepEqual(rTick1.getJson().posted, []);
+  assert.equal(mock.telegramCalls.length, 0);
+  assert.ok(mock.config.last_cron_at, 'auto-tick updates heartbeat timestamp');
+
+  // Poll 2 (+15s): hash stabilized -> posts ONCE using the synced custom premade description!
+  mock.advanceSeconds(15);
+  const rTick2 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: { action: 'auto-tick' },
+    }),
+    rTick2.res
+  );
+  assert.equal(rTick2.res.statusCode, 200);
+  assert.deepEqual(rTick2.getJson().posted, ['VN_1530']);
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.ok(mock.telegramCalls[0].text.includes('DESKTOP_MOBILE_SYNC_VN'));
+
+  // Poll 3 (+15s): already posted -> strictly deduped, never posts twice
+  mock.advanceSeconds(15);
+  const rTick3 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: { action: 'auto-tick' },
+    }),
+    rTick3.res
+  );
+  assert.equal(rTick3.res.statusCode, 200);
+  assert.deepEqual(rTick3.getJson().posted, []);
   assert.equal(mock.telegramCalls.length, 1);
 });
 

@@ -370,11 +370,23 @@ async function patchBotConfigStrict(
   fetchImpl: typeof fetch,
   patch: Record<string, unknown>
 ): Promise<void> {
-  await sbRequest<unknown>(sb, fetchImpl, 'telegram_bot_config?id=eq.default', {
-    method: 'PATCH',
-    body: patch,
-    prefer: 'return=minimal',
-  });
+  const updated = await sbRequest<TelegramBotConfigRecord[]>(
+    sb,
+    fetchImpl,
+    'telegram_bot_config?id=eq.default',
+    {
+      method: 'PATCH',
+      body: patch,
+      prefer: 'return=representation',
+    }
+  );
+  if (Array.isArray(updated) && updated.length === 0) {
+    await sbRequest<unknown>(sb, fetchImpl, 'telegram_bot_config?on_conflict=id', {
+      method: 'POST',
+      body: { id: 'default', ...patch },
+      prefer: 'resolution=merge-duplicates,return=minimal',
+    });
+  }
 }
 
 async function fetchDrawsForDateStrict(
@@ -819,54 +831,11 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
     const partialAlertAfterMinutes =
       deps.partialAlertAfterMinutes ?? PARTIAL_ALERT_AFTER_MINUTES;
 
-    // ── 1. CRON TRIGGER ──────────────────────────────────────────────────────
-    if (queryAction === 'cron') {
-      const rate = checkRateLimit(`cron:${clientIp}`, RATE_LIMIT_CRON_MAX, nowMs);
-      if (!rate.allowed) {
-        sendJson(
-          res,
-          429,
-          { ok: false, error: 'Too many cron requests.' },
-          { 'Retry-After': String(rate.retryAfterSec) }
-        );
-        return;
-      }
-
-      // Fail closed if TELEGRAM_CRON_SECRET is missing; header-only; constant-time compare.
-      const expectedSecret = env.TELEGRAM_CRON_SECRET?.trim() || '';
-      if (!expectedSecret) {
-        sendJson(res, 503, {
-          ok: false,
-          error: 'TELEGRAM_CRON_SECRET is not configured on the server.',
-        });
-        return;
-      }
-
-      // Reject query-string secrets explicitly — only x-cron-secret header is accepted.
-      const headerSecret = getHeaderSingle(req, 'x-cron-secret');
-      if (!headerSecret || !constantTimeEqual(headerSecret, expectedSecret)) {
-        sendJson(res, 401, { ok: false, error: 'Unauthorized cron call.' });
-        return;
-      }
-
-      if (!botToken) {
-        sendJson(res, 503, {
-          ok: false,
-          error: 'TELEGRAM_BOT_TOKEN is not configured on the server.',
-        });
-        return;
-      }
-
-      // Fail closed if Supabase service-role storage is unavailable (NEVER anon key!).
-      const sb = getSupabaseServiceConfig(env);
-      if (!sb) {
-        sendJson(res, 503, {
-          ok: false,
-          error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to post without dedupe.',
-        });
-        return;
-      }
-
+    /**
+     * Shared fail-closed, atomic-dedupe auto-push tick covering all 18 VN & KH sessions.
+     * Invoked by both external 24/7 cron (`action=cron`) and verified Admin open-app poller (`action=auto-tick`).
+     */
+    const executeAutoPushTick = async (sb: SupabaseServiceConfig): Promise<void> => {
       try {
         const config = await fetchBotConfigStrict(sb, fetchImpl, env);
         const clock = getPhnomPenhClock(now);
@@ -1293,6 +1262,58 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
         });
         return;
       }
+    };
+
+    // ── 1. CRON TRIGGER ──────────────────────────────────────────────────────
+    if (queryAction === 'cron') {
+      const rate = checkRateLimit(`cron:${clientIp}`, RATE_LIMIT_CRON_MAX, nowMs);
+      if (!rate.allowed) {
+        sendJson(
+          res,
+          429,
+          { ok: false, error: 'Too many cron requests.' },
+          { 'Retry-After': String(rate.retryAfterSec) }
+        );
+        return;
+      }
+
+      // Fail closed if TELEGRAM_CRON_SECRET is missing; header-only; constant-time compare.
+      const expectedSecret = env.TELEGRAM_CRON_SECRET?.trim() || '';
+      if (!expectedSecret) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_CRON_SECRET is not configured on the server.',
+        });
+        return;
+      }
+
+      // Reject query-string secrets explicitly — only x-cron-secret header is accepted.
+      const headerSecret = getHeaderSingle(req, 'x-cron-secret');
+      if (!headerSecret || !constantTimeEqual(headerSecret, expectedSecret)) {
+        sendJson(res, 401, { ok: false, error: 'Unauthorized cron call.' });
+        return;
+      }
+
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_BOT_TOKEN is not configured on the server.',
+        });
+        return;
+      }
+
+      // Fail closed if Supabase service-role storage is unavailable (NEVER anon key!).
+      const sb = getSupabaseServiceConfig(env);
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to post without dedupe.',
+        });
+        return;
+      }
+
+      await executeAutoPushTick(sb);
+      return;
     }
 
     // ── Admin Rate Limit for status / post-now / save-config ─────────────────
@@ -1508,6 +1529,27 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
         ...(adminAuth.currentUserId ? { currentUserId: adminAuth.currentUserId } : {}),
         ...(adminAuth.currentUserEmail ? { currentUserEmail: adminAuth.currentUserEmail } : {}),
       });
+      return;
+    }
+
+    // ── 2c. ADMIN AUTO-TICK (runs the exact same deduped 18-session auto-push engine) ─
+    if (action === 'auto-tick') {
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_BOT_TOKEN is not configured on the server.',
+        });
+        return;
+      }
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error:
+            'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to auto-post without dedupe.',
+        });
+        return;
+      }
+      await executeAutoPushTick(sb);
       return;
     }
 

@@ -262,6 +262,47 @@ export async function saveTelegramBotConfig(
   }
 }
 
+export interface TelegramAutoTickResult {
+  ok: boolean;
+  date?: string;
+  channelId?: string;
+  skipped?: boolean;
+  reason?: string;
+  posted?: string[];
+  observing?: string[];
+  skippedLate?: string[];
+  partialAlerted?: string[];
+  failed?: Array<{ session: string; error: string }>;
+  error?: string;
+}
+
+export async function triggerTelegramAutoPushTick(): Promise<TelegramAutoTickResult> {
+  const auth = await getAuthBearer();
+  if (!auth) {
+    return { ok: false, error: 'Admin sign-in is required to trigger auto-push.' };
+  }
+  try {
+    const resp = await fetch('/api/telegram-result-bot', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: auth,
+      },
+      body: JSON.stringify({ action: 'auto-tick' }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as TelegramAutoTickResult;
+    if (!resp.ok || !json.ok) {
+      return { ok: false, error: json.error || `HTTP ${resp.status}` };
+    }
+    return json;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error triggering auto-push.',
+    };
+  }
+}
+
 export async function postResultOptionAToTelegram(params: {
   slipOpts: A4SlipPdfOptions;
   posts?: ChannelMatrixMap;
@@ -274,7 +315,23 @@ export async function postResultOptionAToTelegram(params: {
   latencyMs?: number;
   error?: string;
 }> {
-  const cfg = readLocalBotConfig();
+  const auth = await getAuthBearer();
+  if (!auth) {
+    return { ok: false, error: 'Admin sign-in is required to post results to Telegram.' };
+  }
+
+  // Always pull the latest saved premade description & image layout from Supabase
+  // so Desktop, Mobile, and Tablet produce the exact same description & layout.
+  let cfg = readLocalBotConfig();
+  try {
+    const live = await loadTelegramBotStatus();
+    if (live.authStatus === 'ok' && live.config) {
+      cfg = live.config;
+    }
+  } catch {
+    // Fall back to cached local config if status lookup temporarily fails
+  }
+
   const session: SessionId = params.slipOpts.selectedSession;
   const template = isKhmerSession(session) ? cfg.kh_caption_template : cfg.vn_caption_template;
   const caption =
@@ -290,11 +347,6 @@ export async function postResultOptionAToTelegram(params: {
   const imageBase64 = useSingle
     ? await renderOptionASingleTablePngBase64(params.slipOpts)
     : await renderOptionB4UpPngBase64(params.slipOpts);
-  const auth = await getAuthBearer();
-
-  if (!auth) {
-    return { ok: false, error: 'Admin sign-in is required to post results to Telegram.' };
-  }
 
   // Note: channelId is intentionally NOT sent in the request body;
   // the server resolves the target channel strictly from server-side config/env.

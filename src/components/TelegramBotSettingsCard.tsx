@@ -27,9 +27,11 @@ import {
   getDefaultBotConfig,
   loadTelegramBotStatus,
   saveTelegramBotConfig,
+  triggerTelegramAutoPushTick,
   type TelegramBotStatusResult,
   type TelegramServerEnvChecklist,
 } from '../services/telegramResultBot';
+import { supabaseBrowserRuntime } from '../services/supabaseBrowser';
 import { emitAppToast } from './ToastHost';
 
 interface TelegramBotSettingsCardProps {
@@ -111,7 +113,9 @@ function statusBadgeStyle(status?: TelegramDrawPostStatus): { text: string; cls:
 export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = ({ lang }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [runningAutoTick, setRunningAutoTick] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [botConfigured, setBotConfigured] = useState(false);
@@ -127,8 +131,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   const [config, setConfig] = useState<TelegramBotConfigRecord>(getDefaultBotConfig);
   const [recentPosts, setRecentPosts] = useState<TelegramPostedDrawRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'VN' | 'KH'>('VN');
+  const isDirtyRef = React.useRef(false);
+  isDirtyRef.current = isDirty;
 
-  const refreshStatus = async () => {
+  const refreshStatus = async (preserveDraft = false) => {
     setLoading(true);
     try {
       const res = await loadTelegramBotStatus();
@@ -142,7 +148,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       setCurrentUserId(res.currentUserId);
       setCurrentUserEmail(res.currentUserEmail ?? null);
       setEnvChecklist(res.envChecklist);
-      setConfig(res.config);
+      if (!preserveDraft || !isDirtyRef.current) {
+        setConfig(res.config);
+        setIsDirty(false);
+      }
       setRecentPosts(res.recentPosts);
     } finally {
       setLoading(false);
@@ -150,8 +159,77 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   };
 
   useEffect(() => {
-    void refreshStatus();
+    void refreshStatus(false);
+
+    // Re-sync saved premade descriptions from Supabase whenever auth hydrates
+    // on mobile/tablet OR when returning to this device after editing on another.
+    const client = supabaseBrowserRuntime.client;
+    const authSub = client?.auth.onAuthStateChange(() => {
+      void refreshStatus(true);
+    });
+    const handleFocusOrResume = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshStatus(true);
+      }
+    };
+    window.addEventListener('focus', handleFocusOrResume);
+    document.addEventListener('visibilitychange', handleFocusOrResume);
+
+    return () => {
+      authSub?.data.subscription.unsubscribe();
+      window.removeEventListener('focus', handleFocusOrResume);
+      document.removeEventListener('visibilitychange', handleFocusOrResume);
+    };
   }, []);
+
+  const handleRunAutoTick = async () => {
+    setRunningAutoTick(true);
+    try {
+      const res = await triggerTelegramAutoPushTick();
+      if (!res.ok) {
+        emitAppToast(
+          res.error ||
+            bi('Auto-push check failed.', 'ការពិនិត្យផ្សាយស្វ័យប្រវត្តិបរាជ័យ។', lang),
+          'error'
+        );
+      } else if (res.skipped) {
+        emitAppToast(
+          bi('Auto-post is paused. Turn it ON and save first.', 'ការផ្សាយស្វ័យប្រវត្តិកំពុងផ្អាក។ សូមបើក និងរក្សាទុកជាមុនសិន។', lang),
+          'info'
+        );
+      } else if (res.posted && res.posted.length > 0) {
+        emitAppToast(
+          bi(
+            `Auto-posted ${res.posted.join(', ')} to ${res.channelId ?? '@vnresult168'}!`,
+            `បានផ្សាយស្វ័យប្រវត្តិ ${res.posted.join(', ')} ទៅ ${res.channelId ?? '@vnresult168'} រួចរាល់!`,
+            lang
+          ),
+          'success'
+        );
+      } else if (res.observing && res.observing.length > 0) {
+        emitAppToast(
+          bi(
+            `Verifying complete result for ${res.observing.join(', ')} — will auto-post after 2nd check (~15s).`,
+            `កំពុងផ្ទៀងផ្ទាត់លទ្ធផល ${res.observing.join(', ')} — នឹងផ្សាយស្វ័យប្រវត្តិក្នុង ~១៥ វិនាទីទៀត។`,
+            lang
+          ),
+          'info'
+        );
+      } else {
+        emitAppToast(
+          bi(
+            'Checked all 18 sessions — no new completed draw waiting right now.',
+            'បានពិនិត្យគ្រប់ ១៨ វគ្គរួចរាល់ — មិនទាន់មានលទ្ធផលថ្មីពេញលេញត្រូវផ្សាយនៅឡើយទេ។',
+            lang
+          ),
+          'success'
+        );
+      }
+      await refreshStatus(true);
+    } finally {
+      setRunningAutoTick(false);
+    }
+  };
 
   const handleClaimAdmin = async () => {
     setClaiming(true);
@@ -285,10 +363,11 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       const res = await saveTelegramBotConfig(config);
       if (res.ok) {
         setConfig(res.config);
+        setIsDirty(false);
         emitAppToast(
           bi(
-            'Saved Telegram bot caption & settings to server.',
-            'បានរក្សាទុកអត្ថបទ និងការកំណត់ Telegram Bot ទៅម៉ាស៊ីនមេរួចរាល់។',
+            'Saved Telegram bot caption & settings to server (synced across all devices).',
+            'បានរក្សាទុកអត្ថបទ និងការកំណត់ Telegram Bot ទៅម៉ាស៊ីនមេ (ធ្វើសមកាលកម្មគ្រប់ឧបករណ៍)។',
             lang
           ),
           'success'
@@ -310,6 +389,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   };
 
   const insertPlaceholder = (token: string) => {
+    setIsDirty(true);
     if (activeTab === 'VN') {
       setConfig((prev) => ({
         ...prev,
@@ -397,15 +477,32 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void refreshStatus()}
-          disabled={loading}
-          className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-secondary)]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          <span className="km-label">{bi('Refresh', 'ផ្ទុកឡើងវិញ', lang)}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canEdit && botConfigured && storageConfigured && (
+            <button
+              type="button"
+              onClick={() => void handleRunAutoTick()}
+              disabled={runningAutoTick || loading}
+              className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-300 dark:border-sky-700/60 bg-sky-50/80 dark:bg-sky-950/40 px-2.5 text-xs font-semibold text-sky-700 dark:text-sky-300 disabled:opacity-60"
+            >
+              <Send className={`h-3.5 w-3.5 ${runningAutoTick ? 'animate-pulse' : ''}`} aria-hidden="true" />
+              <span className="km-label">
+                {runningAutoTick
+                  ? bi('Checking…', 'កំពុងពិនិត្យ…', lang)
+                  : bi('Check & Push Now', 'ពិនិត្យ & ផ្សាយឥឡូវ', lang)}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void refreshStatus(false)}
+            disabled={loading}
+            className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span className="km-label">{bi('Refresh', 'ផ្ទុកឡើងវិញ', lang)}</span>
+          </button>
+        </div>
       </div>
 
       {/* Admin Auth / First-Run Claim Notice */}
@@ -600,12 +697,12 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
           <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           <div>
             <div className="km-label font-bold text-[var(--text-primary)]">
-              {bi('24/7 Server Auto-Post: Text Only', 'ផ្សាយស្វ័យប្រវត្តិ 24/7៖ អត្ថបទពេញលេញ (Text Only)', lang)}
+              {bi('Auto-Post All 18 Sessions: Text Only', 'ផ្សាយស្វ័យប្រវត្តិគ្រប់ ១៨ វគ្គ៖ អត្ថបទពេញលេញ', lang)}
             </div>
             <p className="km-label text-[11px] text-[var(--text-muted)]">
               {bi(
-                'Cloudflare Worker triggers every 15s during live windows; server sends caption + full A–Z & Lo text automatically.',
-                'Cloudflare Worker ពិនិត្យរៀងរាល់ ១៥ វិនាទី ហើយម៉ាស៊ីនមេផ្ញើអត្ថបទពេញ A–Z និង ឡូ ដោយស្វ័យប្រវត្តិ។',
+                'Auto-checks every 15s during live draw windows while any Admin app is open (plus 24/7 via Cloudflare Worker / GitHub Actions cron).',
+                'ពិនិត្យស្វ័យប្រវត្តិរៀងរាល់ ១៥ វិនាទីពេលបើកកម្មវិធីលើឧបករណ៍ Admin ណាមួយ (និង 24/7 តាម Cloudflare Worker / Cron)។',
                 lang
               )}
             </p>
@@ -642,7 +739,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
             type="text"
             value={config.channel_id}
             disabled={!canEdit}
-            onChange={(e) => setConfig((prev) => ({ ...prev, channel_id: e.target.value }))}
+            onChange={(e) => {
+              setIsDirty(true);
+              setConfig((prev) => ({ ...prev, channel_id: e.target.value }));
+            }}
             placeholder="@vnresult168"
             className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 font-mono-digits text-sm font-semibold text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none disabled:opacity-60"
           />
@@ -657,7 +757,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               type="button"
               disabled={!canEdit}
               aria-pressed={(config.image_layout ?? '4up') === '4up'}
-              onClick={() => setConfig((prev) => ({ ...prev, image_layout: '4up' }))}
+              onClick={() => {
+                setIsDirty(true);
+                setConfig((prev) => ({ ...prev, image_layout: '4up' }));
+              }}
               className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-60 ${
                 (config.image_layout ?? '4up') === '4up'
                   ? 'bg-[#0265DC] text-white shadow-xs'
@@ -670,7 +773,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               type="button"
               disabled={!canEdit}
               aria-pressed={config.image_layout === 'single'}
-              onClick={() => setConfig((prev) => ({ ...prev, image_layout: 'single' }))}
+              onClick={() => {
+                setIsDirty(true);
+                setConfig((prev) => ({ ...prev, image_layout: 'single' }));
+              }}
               className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-60 ${
                 config.image_layout === 'single'
                   ? 'bg-[#0265DC] text-white shadow-xs'
@@ -687,7 +793,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
             type="button"
             disabled={!canEdit}
             aria-pressed={config.enabled}
-            onClick={() => setConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
+            onClick={() => {
+              setIsDirty(true);
+              setConfig((prev) => ({ ...prev, enabled: !prev.enabled }));
+            }}
             className={`apple-btn-press km-label h-9 w-full inline-flex items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors disabled:opacity-60 ${
               config.enabled
                 ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
@@ -750,6 +859,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
           value={activeTab === 'VN' ? config.vn_caption_template : config.kh_caption_template}
           onChange={(e) => {
             const val = e.target.value;
+            setIsDirty(true);
             setConfig((prev) =>
               activeTab === 'VN'
                 ? { ...prev, vn_caption_template: val }
