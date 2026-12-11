@@ -89,9 +89,10 @@ function buildOrder(params: {
   voidedAt?: string;
   createdAtOffsetMin?: number;
 }): BatchOrder {
-  const lines = params.entries.map((e) =>
-    buildLine(e.raw, e.posts, params.session, e.allocationMode ?? 'CHANNEL')
-  );
+  const lines = params.entries.map((e, idx) => ({
+    ...buildLine(e.raw, e.posts, params.session, e.allocationMode ?? 'CHANNEL'),
+    id: `${params.id}_L${idx}`,
+  }));
   const totalExpandedEntries = lines.reduce(
     (s, l) =>
       s +

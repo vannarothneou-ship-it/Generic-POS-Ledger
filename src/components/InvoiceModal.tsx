@@ -270,7 +270,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           {lineGroups.map((group) => (
             <div key={group.key} className="py-2.5 first:pt-1 last:pb-1">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="km-label lottery-digits text-sm sm:text-[15px] font-bold tracking-wide text-[var(--text-secondary)] dark:text-[#C9A86A]">
+                <span className="lottery-digits text-[20px] sm:text-[22px] leading-snug font-bold tracking-wide text-[var(--text-primary)]">
                   {group.headerLabel}
                 </span>
               </div>
@@ -514,7 +514,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="space-y-2">
             {lineGroups.map((group) => (
               <section key={group.key} className="print-avoid-break pb-1.5 border-b border-dashed border-slate-300">
-                <div className="km-label lottery-digits text-xs font-bold mb-1">
+                <div className="lottery-digits text-[15px] font-bold leading-snug mb-1 text-black">
                   {group.headerLabel}
                 </div>
                 {group.lines.map((line) => (
