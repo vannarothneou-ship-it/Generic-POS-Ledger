@@ -217,6 +217,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   const prevSlipSnapshotRef = useRef<Map<string, string>>(new Map());
   const revealClearTimerRef = useRef<number | undefined>(undefined);
   const autoFetchedKeyRef = useRef<string | null>(null);
+  const fetchRequestIdRef = useRef(0);
 
   useEffect(() => {
     setRegionsForm(windowResult?.regions ?? createEmptyRegions(selectedSession));
@@ -229,8 +230,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
     setSelectedPost(null);
   }, [windowResult, selectedDate, selectedSession]);
 
-  // Reset reveal tracking when switching date or session; auto-enable Live Watch on today's unconfirmed session
+  // Reset reveal tracking & invalidate any in-flight fetch when switching date or session
   useEffect(() => {
+    fetchRequestIdRef.current += 1;
+    setIsFetchingOfficial(false);
     prevSlipSnapshotRef.current = new Map();
     setRecentlyRevealedKeys(new Set());
     setLiveWatchManual(selectedDate === getTodayISO() && windowResult?.status !== 'CONFIRMED');
@@ -576,12 +579,16 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
   };
 
   const handleFetchOfficialResults = async (refresh: boolean = false) => {
+    const reqId = ++fetchRequestIdRef.current;
+    const reqDate = selectedDate;
+    const reqSession = selectedSession;
     setIsFetchingOfficial(true);
     setFetchErrorWarning(null);
     try {
-      const res = await fetchOfficialDrawResults(selectedDate, selectedSession, { refresh });
+      const res = await fetchOfficialDrawResults(reqDate, reqSession, { refresh });
+      if (reqId !== fetchRequestIdRef.current) return;
       if (res.record && res.status !== 'UNAVAILABLE') {
-        const nextRegions = res.record.regions ?? createEmptyRegions(selectedSession);
+        const nextRegions = res.record.regions ?? createEmptyRegions(reqSession);
         const nextMainRegion = res.record.activeMainRegionId ?? 'S1';
         setRegionsForm(nextRegions);
         setActiveMainRegionId(nextMainRegion);
@@ -600,7 +607,7 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         }
         onSaveWindowResult({
           ...res.record,
-          activeMainRegionId: selectedSession === 'PM_1630' ? nextMainRegion : 'S1',
+          activeMainRegionId: reqSession === 'PM_1630' ? nextMainRegion : 'S1',
           status: windowResult?.status === 'CONFIRMED' ? 'CONFIRMED' : 'DRAFT',
           confirmedAt: windowResult?.confirmedAt,
         });
@@ -622,7 +629,9 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
         );
       }
     } finally {
-      setIsFetchingOfficial(false);
+      if (reqId === fetchRequestIdRef.current) {
+        setIsFetchingOfficial(false);
+      }
     }
   };
 
