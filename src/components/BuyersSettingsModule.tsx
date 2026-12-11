@@ -23,6 +23,7 @@ import {
 } from '../types/pos';
 import { SUPABASE_SCHEMA_SQL } from '../types/supabase';
 import { bi, formatKHR } from '../utils/formatters';
+import { playKeyClick } from '../utils/soundFeedback';
 import { BuyerEditorModal } from './BuyerEditorModal';
 
 interface BuyersSettingsModuleProps {
@@ -31,8 +32,8 @@ interface BuyersSettingsModuleProps {
   onSaveBuyer: (buyer: BuyerProfile) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onResetDemoData: () => void;
-  onExportBackup: () => void;
-  onImportBackup: (raw: string) => Promise<void>;
+  onExportBackup: (passphrase?: string) => void | Promise<void>;
+  onImportBackup: (raw: string, passphrase?: string) => Promise<void>;
   cloudAccessPanel?: React.ReactNode;
 }
 
@@ -55,6 +56,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
+  const [backupPassphrase, setBackupPassphrase] = useState('');
   const [exchangeRateDraft, setExchangeRateDraft] = useState<string>(
     String(settings.exchangeRateKHRPerUSD)
   );
@@ -599,6 +601,44 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
               {bi('Tab opened automatically when refreshing the app.', 'ទំព័រដែលបើកដោយស្វ័យប្រវត្តិពេលផ្ទុកកម្មវិធីឡើងវិញ។', lang)}
             </p>
           </div>
+
+          {/* Optional Web Audio Numpad / Order Commit Sound */}
+          <div>
+            <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
+              {bi('POS Sound Feedback', 'សំឡេងបញ្ជាក់ការលក់ (POS)', lang)}
+            </span>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#f4f6f9] dark:bg-[#1E232D] p-0.5">
+              {(
+                [
+                  { id: false, en: 'Off', km: 'បិទ' },
+                  { id: true, en: 'On', km: 'បើក' },
+                ] as const
+              ).map((opt) => {
+                const active = Boolean(settings.soundFeedbackEnabled) === opt.id;
+                return (
+                  <button
+                    key={String(opt.id)}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onUpdateSettings({ soundFeedbackEnabled: opt.id });
+                      if (opt.id) playKeyClick();
+                    }}
+                    className={`apple-btn-press km-label h-8 rounded-md text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0265DC] text-white dark:bg-[rgba(201,168,106,0.2)] dark:text-[#C9A86A]'
+                        : 'text-[#374151] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {bi(opt.en, opt.km, lang)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="km-label mt-1 text-[10.5px] text-[#505056] dark:text-[#9CA3AF]">
+              {bi('Plays a subtle chime when tickets are saved.', 'បន្លឺសំឡេងស្រាលៗពេលរក្សាទុកសំបុត្រជោគជ័យ។', lang)}
+            </p>
+          </div>
         </div>
 
         {/* Install as Full-Screen App (iPhone / iPad / Android Home Screen) */}
@@ -812,6 +852,32 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             </div>
           </div>
 
+          <div className="mb-3 max-w-md">
+            <label
+              htmlFor="backup-passphrase-input"
+              className="km-label mb-1 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]"
+            >
+              {bi(
+                'Optional Encryption Passphrase (AES-256-GCM)',
+                'ពាក្យសម្ងាត់អ៊ិនគ្រីបបម្រុងទុក (ស្រេចចិត្ត · AES-256-GCM)',
+                lang
+              )}
+            </label>
+            <input
+              id="backup-passphrase-input"
+              type="password"
+              autoComplete="new-password"
+              value={backupPassphrase}
+              onChange={(e) => setBackupPassphrase(e.target.value)}
+              placeholder={bi(
+                'Leave blank for SHA-256 JSON, or enter ≥6 chars to encrypt',
+                'ទុកទទេសម្រាប់ JSON (SHA-256) ឬបញ្ចូល ≥៦ តួអក្សរដើម្បីអ៊ិនគ្រីប',
+                lang
+              )}
+              className="h-9 w-full rounded-[6px] border border-[var(--border-strong)] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] px-3 text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#0071e3] dark:focus:border-[#C9A86A] focus:outline-none"
+            />
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <label
               htmlFor="backup-restore-file"
@@ -855,7 +921,7 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
                 setRestoreBusy(true);
                 try {
                   const raw = await file.text();
-                  await onImportBackup(raw);
+                  await onImportBackup(raw, backupPassphrase || undefined);
                   setRestoreMessage(
                     bi(
                       `Backup restored successfully from ${file.name}.`,
@@ -880,11 +946,39 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
             />
             <button
               type="button"
-              onClick={onExportBackup}
+              onClick={async () => {
+                setRestoreMessage(null);
+                try {
+                  await onExportBackup(backupPassphrase || undefined);
+                  setRestoreMessage(
+                    backupPassphrase.trim().length >= 6
+                      ? bi(
+                          'Encrypted AES-256-GCM backup exported.',
+                          'បានទាញយកឯកសារបម្រុងអ៊ិនគ្រីប AES-256-GCM ដោយជោគជ័យ។',
+                          lang
+                        )
+                      : bi(
+                          'SHA-256 verified JSON backup exported.',
+                          'បានទាញយកឯកសារបម្រុង JSON (SHA-256) ដោយជោគជ័យ។',
+                          lang
+                        )
+                  );
+                } catch (err) {
+                  setRestoreMessage(
+                    err instanceof Error
+                      ? err.message
+                      : bi('Export failed.', 'មិនអាចទាញយកបម្រុងទុកបានទេ។', lang)
+                  );
+                }
+              }}
               className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Export Data Backup', 'ទាញយកទិន្នន័យបម្រុង', lang)}</span>
+              <span>
+                {backupPassphrase.trim().length > 0
+                  ? bi('Export Encrypted Backup', 'ទាញយកបម្រុងទុកអ៊ិនគ្រីប', lang)
+                  : bi('Export Data Backup', 'ទាញយកទិន្នន័យបម្រុង', lang)}
+              </span>
             </button>
             {restoreMessage && (
               <p

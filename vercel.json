@@ -8,6 +8,7 @@
     "api/ai-summary.js": { "maxDuration": 10 },
     "api/invoice-seal.js": { "maxDuration": 5 },
     "api/fx-rate.js": { "maxDuration": 5 },
+    "api/telegram-closing.js": { "maxDuration": 10 },
     "api/health.js": { "maxDuration": 5 }
   },
   "headers": [

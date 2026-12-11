@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSeedDataset, DEFAULT_SETTINGS } from '../data/seedData';
 import {
+  decryptBackupWithPassphrase,
+  encryptBackupWithPassphrase,
+  serializeVerifiedBackup,
+  verifyAndParseBackup,
+} from '../services/backup';
+import {
   getActiveCloudEntityId,
   subscribeActiveCloudEntity,
 } from '../services/cloudSyncBridge';
@@ -334,8 +340,17 @@ export function useLedgerWorkspace() {
     [commit]
   );
 
-  const handleExportBackup = useCallback(() => {
-    const { filename, content } = ledgerDataApi.createBackupPayload(appStateRef.current);
+  const handleExportBackup = useCallback(async (passphrase?: string): Promise<void> => {
+    const trimmedPass = passphrase?.trim() ?? '';
+    let content: string;
+    let filename: string;
+    if (trimmedPass.length > 0) {
+      content = await encryptBackupWithPassphrase(appStateRef.current, trimmedPass);
+      filename = `pos-lottery-ledger-backup-${getTodayISO()}.enc.json`;
+    } else {
+      content = await serializeVerifiedBackup(appStateRef.current);
+      filename = `pos-lottery-ledger-backup-${getTodayISO()}.json`;
+    }
     const blob = new Blob([content], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -348,8 +363,21 @@ export function useLedgerWorkspace() {
   }, []);
 
   const handleImportBackup = useCallback(
-    async (raw: string): Promise<void> => {
-      const restored = await ledgerDataApi.restoreBackup(raw);
+    async (raw: string, passphrase?: string): Promise<void> => {
+      let verifiedRaw = raw;
+      if (raw.includes('"generic-pos-ledger-backup-encrypted"')) {
+        const trimmedPass = passphrase?.trim() ?? '';
+        if (!trimmedPass) {
+          throw new TypeError(
+            'This backup is encrypted. Enter the backup passphrase above before restoring.'
+          );
+        }
+        const decrypted = await decryptBackupWithPassphrase(raw, trimmedPass);
+        verifiedRaw = JSON.stringify(decrypted);
+      } else {
+        await verifyAndParseBackup(raw);
+      }
+      const restored = await ledgerDataApi.restoreBackup(verifiedRaw);
       skipFirstSave.current = true;
       commit(restored);
       setLoadError(null);

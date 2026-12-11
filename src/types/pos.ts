@@ -573,6 +573,7 @@ export interface AppSettings {
   claimWindowHours?: 48 | 72;
   liveReelSpeed?: 'slow' | 'normal' | 'off';
   defaultStartModule?: 'settlement' | 'pos';
+  soundFeedbackEnabled?: boolean;
   loRuleConfig?: LoRuleConfig;
   loRuleBySession?: Partial<Record<SessionId, LoRuleConfig>>;
 }

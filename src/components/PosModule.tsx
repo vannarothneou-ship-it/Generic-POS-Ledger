@@ -27,6 +27,7 @@ import {
   WindowReferenceRecord,
 } from '../types/pos';
 import { bi, formatKHR } from '../utils/formatters';
+import { playConfirmChime, playErrorBuzz } from '../utils/soundFeedback';
 import { detectDraftAnomalies } from '../utils/entryAnomalyGuard';
 import {
   computeBatchBreakdownTotals,
@@ -784,6 +785,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         rolloverFromOrderId: rolloverSourceId,
       });
     } catch (error) {
+      if (settings.soundFeedbackEnabled) playErrorBuzz();
       submissionGateRef.current.release();
       setIsSubmitting(false);
       setDraftNotice(
@@ -797,6 +799,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       );
       return;
     }
+    if (settings.soundFeedbackEnabled) playConfirmChime();
     if (!editingOrderId) {
       recordSubmittedRecoveryMarker(saved);
     }
