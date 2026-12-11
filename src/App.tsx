@@ -133,6 +133,25 @@ export default function App() {
   const [analyticsInitialTab, setAnalyticsInitialTab] = useState<'ai' | 'exposure' | 'simulator'>('ai');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y <= 28) {
+        setHeaderHidden(false);
+      } else if (y - lastY > 10 && y > 72) {
+        setHeaderHidden(true);
+      } else if (lastY - y > 6) {
+        setHeaderHidden(false);
+      }
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Pull-to-refresh state (drag down at top of viewport to snap to live/current session & refresh)
   const [pullDistance, setPullDistance] = useState(0);
@@ -847,8 +866,12 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Simplified Clean 2-Row Command Bar: Row 1 [Menu + Title + Date & VN/KH | QR + Display], Row 2 [Session Time Bar] */}
-        <header className="app-top-bar glass-bar sticky top-0 z-30 px-3 py-2 sm:px-5 sm:py-2.5 no-print">
+        {/* Auto-Hiding 2-Row Command Bar: glides out on scroll down, reappears smoothly on scroll up */}
+        <header
+          className={`app-top-bar glass-bar sticky top-0 z-30 px-3 py-2 sm:px-5 sm:py-2.5 no-print transition-transform duration-200 ease-out will-change-transform ${
+            headerHidden && !mobileNavOpen ? '-translate-y-full pointer-events-none' : 'translate-y-0'
+          }`}
+        >
           <div className="mx-auto max-w-[1440px] flex flex-col gap-2">
             {/* Row 1: Left [Menu + Title + Merged Date & VN/KH] | Right [QR + Display] */}
             <div className="flex items-center justify-between gap-2 min-w-0">

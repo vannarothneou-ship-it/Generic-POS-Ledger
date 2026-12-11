@@ -367,18 +367,18 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         </div>
       </div>
 
-      {/* Broadcast Table Frame (Image 2 style: bold crimson header, crisp borders, oversized bold numbers) */}
-      <div className="overflow-x-auto rounded-[12px] border border-[#cbd5e1] dark:border-[#334155] bg-white dark:bg-[#111622] shadow-xs">
+      {/* Broadcast Table Frame (fit-to-screen responsive width & height across Mobile, Tablet, Desktop) */}
+      <div className="overflow-hidden rounded-[12px] border border-[#cbd5e1] dark:border-[#334155] bg-white dark:bg-[#111622] shadow-xs">
         {/* Top Crimson Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] dark:bg-[#8f181f] px-4 py-2.5 text-white">
-          <div className="font-mono-digits text-sm sm:text-base font-extrabold tracking-wide">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 bg-[#b91c1c] dark:bg-[#8f181f] px-3 py-2 sm:px-4 sm:py-2.5 text-white">
+          <div className="font-mono-digits text-xs sm:text-base font-extrabold tracking-wide truncate">
             {selectedSession === 'PM_1630'
               ? `KẾT QUẢ XỔ SỐ MIỀN NAM — ${ddMmYyyy}`
               : selectedSession === 'EV_1830'
                 ? `KẾT QUẢ XỔ SỐ MIỀN BẮC — ${ddMmYyyy}`
                 : `${SESSION_CONFIGS[selectedSession].sourceName.toUpperCase()} — ${ddMmYyyy}`}
           </div>
-          <div className="km-label text-xs font-semibold text-white/95">
+          <div className="km-label text-[11px] sm:text-xs font-semibold text-white/95 shrink-0">
             {selectedSession === 'PM_1630'
               ? `${viWeekday} · ${weekdayStationCount} ${bi('Provinces', 'ប៉ុស្តិ៍ខេត្ត', lang)}`
               : isDaytimeVnSession(selectedSession)
@@ -388,14 +388,22 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
         </div>
 
         {isDaytimeVnSession(selectedSession) ? (
-          <table className="w-full min-w-[540px] border-collapse text-center">
+          <table className="w-full table-fixed border-collapse text-center">
             <thead>
               <tr className="border-b border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#171e2c]">
-                <th className="w-[104px] sm:w-[122px] border-r border-[#cbd5e1] dark:border-[#334155] px-2 py-2.5 text-center align-middle">
-                  <div className="text-xs font-bold text-[#991b1b] dark:text-rose-400">
+                <th
+                  className={`${
+                    visiblePmStations.length === 1
+                      ? 'w-[84px] sm:w-[120px]'
+                      : visiblePmStations.length >= 4
+                        ? 'w-[50px] sm:w-[98px]'
+                        : 'w-[58px] sm:w-[108px]'
+                  } border-r border-[#cbd5e1] dark:border-[#334155] px-1 sm:px-2 py-1.5 sm:py-2 text-center align-middle`}
+                >
+                  <div className="text-[10.5px] sm:text-xs font-bold text-[#991b1b] dark:text-rose-400 truncate">
                     {viWeekday}
                   </div>
-                  <div className="font-mono-digits text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  <div className="font-mono-digits text-[9.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 truncate">
                     {ddMmYyyy}
                   </div>
                 </th>
@@ -406,10 +414,11 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                   const stationName = getStationDisplayName(rid, idx);
                   const isUnscheduledEmptyS4 =
                     rid === 'S4' && weekdayStationCount < 4 && !s4HasData;
+                  const isMulti = visiblePmStations.length > 1;
                   return (
                     <th
                       key={rid}
-                      className="border-r last:border-r-0 border-[#cbd5e1] dark:border-[#334155] px-2 py-2.5 align-middle"
+                      className="border-r last:border-r-0 border-[#cbd5e1] dark:border-[#334155] px-1 sm:px-2 py-1.5 sm:py-2 align-middle"
                     >
                       {editMode ? (
                         <input
@@ -420,9 +429,15 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                           className="w-full max-w-[160px] rounded-[6px] border border-[var(--border-strong)] bg-white dark:bg-[#0f172a] px-2 py-1 text-center text-sm font-bold text-[#0265dc] dark:text-[#60a5fa] focus:border-[var(--focus-ring)] focus:outline-none"
                         />
                       ) : (
-                        <div className="text-[15px] sm:text-[17px] font-extrabold tracking-tight text-[#0265dc] dark:text-[#60a5fa]">
+                        <div
+                          className={`${
+                            isMulti
+                              ? 'text-[11px] sm:text-[15px] leading-tight truncate'
+                              : 'text-[14px] sm:text-[17px]'
+                          } font-extrabold tracking-tight text-[#0265dc] dark:text-[#60a5fa]`}
+                        >
                           {isUnscheduledEmptyS4
-                            ? bi('No 4th Draw (Sat Only)', 'គ្មានខេត្តទី ៤ (ថ្ងៃសៅរ៍)', lang)
+                            ? bi('Sat Only', 'ថ្ងៃសៅរ៍', lang)
                             : stationName}
                         </div>
                       )}
@@ -431,18 +446,21 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                           type="button"
                           onClick={() => onSetActiveMainRegion(rid)}
                           aria-pressed={isMain}
-                          className={`apple-btn-press km-label inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                          className={`apple-btn-press km-label inline-flex items-center gap-0.5 sm:gap-1 rounded-[5px] sm:rounded-[6px] border px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[11px] font-bold transition-colors ${
                             isMain
                               ? 'border-[#991b1b] bg-[#991b1b] text-white dark:border-rose-500 dark:bg-rose-600'
                               : 'border-[#cbd5e1] bg-white text-slate-700 hover:border-[#0265dc] hover:text-[#0265dc] dark:border-slate-600 dark:bg-[#1e2636] dark:text-slate-200'
                           }`}
                         >
                           <span className="font-mono-digits">{rid}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>
+                          <span aria-hidden="true" className="hidden sm:inline">·</span>
+                          <span className="hidden sm:inline">
                             {isMain
                               ? bi('Main (A–D)', 'មេ (A–D)', lang)
                               : `${bi('Post', 'ប៉ុស្តិ៍', lang)} ${postRole}`}
+                          </span>
+                          <span className="sm:hidden">
+                            {isMain ? 'A-D' : postRole}
                           </span>
                         </button>
                       </div>
@@ -461,6 +479,8 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                   : tierIdx % 2 === 1
                     ? 'bg-[#f8fafc] dark:bg-[#141a26]'
                     : 'bg-white dark:bg-[#111622]';
+                const isMulti = visiblePmStations.length > 1;
+                const isFourCol = visiblePmStations.length >= 4;
 
                 return (
                   <tr
@@ -469,10 +489,12 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                   >
                     <th
                       scope="row"
-                      className="border-r border-[#cbd5e1] dark:border-[#334155] px-2.5 py-2 text-left align-middle"
+                      className="border-r border-[#cbd5e1] dark:border-[#334155] px-1.5 sm:px-2.5 py-1 sm:py-1.5 text-left align-middle"
                     >
                       <div
-                        className={`text-xs sm:text-[13px] font-bold ${
+                        className={`${
+                          isMulti ? 'text-[10px] sm:text-[13px]' : 'text-[11px] sm:text-[13px]'
+                        } font-bold leading-tight truncate ${
                           isCrimsonTier
                             ? 'text-[#991b1b] dark:text-rose-400'
                             : 'text-slate-800 dark:text-slate-200'
@@ -480,7 +502,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                       >
                         {labelMeta.vi}
                       </div>
-                      <div className="km-label text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                      <div className="km-label text-[9px] sm:text-[10px] font-medium text-slate-600 dark:text-slate-400 truncate">
                         {labelMeta.km}
                       </div>
                     </th>
@@ -492,9 +514,9 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                       return (
                         <td
                           key={`${rid}_${tier.key}`}
-                          className="border-r last:border-r-0 border-[#cbd5e1] dark:border-[#334155] px-2 py-2 align-middle"
+                          className="border-r last:border-r-0 border-[#cbd5e1] dark:border-[#334155] px-0.5 sm:px-2 py-1 sm:py-1.5 align-middle"
                         >
-                          <div className="flex flex-col items-center justify-center gap-0.5">
+                          <div className="flex flex-col items-center justify-center gap-0">
                             {Array.from({ length: tier.count }, (_, slotIdx) => {
                               const val = values[slotIdx] ?? '';
                               const revealed = isCellRevealed(rid, tier.key, slotIdx);
@@ -532,12 +554,23 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                                 );
                               }
 
-                              const numberClass =
-                                tier.key === 'tier8'
-                                  ? 'text-[32px] sm:text-[38px] font-extrabold leading-[1.12] tracking-tight text-[#991b1b] dark:text-rose-400'
+                              const numberClass = isFourCol
+                                ? tier.key === 'tier8'
+                                  ? 'text-[19px] sm:text-[32px] font-extrabold leading-[1.12] tracking-tight text-[#991b1b] dark:text-rose-400'
                                   : tier.key === 'primary'
-                                    ? 'text-[22px] sm:text-[28px] font-extrabold leading-[1.15] tracking-wide text-[#991b1b] dark:text-rose-400'
-                                    : 'text-[18px] sm:text-[22px] font-bold leading-[1.28] tracking-wider text-slate-950 dark:text-slate-50';
+                                    ? 'text-[12px] sm:text-[23px] font-extrabold leading-[1.18] tracking-tight sm:tracking-wide text-[#991b1b] dark:text-rose-400'
+                                    : 'text-[11.5px] sm:text-[19px] font-bold leading-[1.2] tracking-tight sm:tracking-wider text-slate-950 dark:text-slate-50'
+                                : isMulti
+                                  ? tier.key === 'tier8'
+                                    ? 'text-[22px] sm:text-[34px] font-extrabold leading-[1.12] tracking-tight text-[#991b1b] dark:text-rose-400'
+                                    : tier.key === 'primary'
+                                      ? 'text-[14px] sm:text-[25px] font-extrabold leading-[1.18] tracking-tight sm:tracking-wide text-[#991b1b] dark:text-rose-400'
+                                      : 'text-[13px] sm:text-[20px] font-bold leading-[1.2] tracking-normal sm:tracking-wider text-slate-950 dark:text-slate-50'
+                                  : tier.key === 'tier8'
+                                    ? 'text-[26px] sm:text-[34px] font-extrabold leading-[1.1] tracking-tight text-[#991b1b] dark:text-rose-400'
+                                    : tier.key === 'primary'
+                                      ? 'text-[21px] sm:text-[26px] font-extrabold leading-[1.15] tracking-wide text-[#991b1b] dark:text-rose-400'
+                                      : 'text-[16px] sm:text-[20px] font-bold leading-[1.2] tracking-wider text-slate-950 dark:text-slate-50';
 
                               const isRollingNow =
                                 !val &&
@@ -547,7 +580,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                               return (
                                 <div
                                   key={slotIdx}
-                                  className={`lottery-digits w-full rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
+                                  className={`lottery-digits w-full rounded-[5px] px-0.5 sm:px-1.5 py-[1px] sm:py-0.5 tabular-nums ${numberClass} ${
                                     isRollingNow
                                       ? 'bg-amber-50/90 dark:bg-amber-950/35 text-amber-600 dark:text-amber-400'
                                       : !val
@@ -581,8 +614,8 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
             </tbody>
           </table>
         ) : (
-          /* 6:30 PM XSMB Official Table */
-          <table className="w-full min-w-[420px] border-collapse text-center">
+          /* 6:30 PM XSMB Official Table (Fit-to-screen responsive width & height) */
+          <table className="w-full table-fixed border-collapse text-center">
             <tbody>
               {schema.map((tier, tierIdx) => {
                 const isCrimsonTier = tier.key === 'primary' || tier.key === 'tier7';
@@ -611,10 +644,10 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                   >
                     <th
                       scope="row"
-                      className="w-[118px] border-r border-[#cbd5e1] dark:border-[#334155] px-3 py-2.5 text-left align-middle"
+                      className="w-[78px] sm:w-[118px] border-r border-[#cbd5e1] dark:border-[#334155] px-2 sm:px-3 py-1.5 sm:py-2 text-left align-middle"
                     >
                       <div
-                        className={`text-xs sm:text-[13px] font-bold ${
+                        className={`text-[11px] sm:text-[13px] font-bold leading-tight truncate ${
                           isCrimsonTier
                             ? 'text-[#991b1b] dark:text-rose-400'
                             : 'text-slate-800 dark:text-slate-200'
@@ -622,12 +655,12 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                       >
                         {labelMeta.vi}
                       </div>
-                      <div className="km-label text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                      <div className="km-label text-[9.5px] sm:text-[10px] font-medium text-slate-600 dark:text-slate-400 truncate">
                         {labelMeta.km}
                       </div>
                     </th>
-                    <td className="px-3 py-2 align-middle">
-                      <div className={`grid ${gridCols} gap-x-4 gap-y-1.5 items-center`}>
+                    <td className="px-1.5 sm:px-3 py-1.5 sm:py-2 align-middle">
+                      <div className={`grid ${gridCols} gap-x-1.5 sm:gap-x-4 gap-y-1 items-center`}>
                         {Array.from({ length: tier.count }, (_, slotIdx) => {
                           const val = values[slotIdx] ?? '';
                           const revealed = isCellRevealed('S1', tier.key, slotIdx);
@@ -659,10 +692,10 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
 
                           const numberClass =
                             tier.key === 'primary'
-                              ? 'text-[28px] sm:text-[34px] font-extrabold leading-tight tracking-wider text-[#991b1b] dark:text-rose-400'
+                              ? 'text-[23px] sm:text-[32px] font-extrabold leading-tight tracking-wider text-[#991b1b] dark:text-rose-400'
                               : tier.key === 'tier7'
-                                ? 'text-[26px] sm:text-[32px] font-extrabold leading-tight tracking-wide text-[#991b1b] dark:text-rose-400'
-                                : 'text-[19px] sm:text-[23px] font-bold leading-snug tracking-wider text-slate-950 dark:text-slate-50';
+                                ? 'text-[21px] sm:text-[28px] font-extrabold leading-tight tracking-wide text-[#991b1b] dark:text-rose-400'
+                                : 'text-[14.5px] sm:text-[20px] font-bold leading-snug tracking-normal sm:tracking-wider text-slate-950 dark:text-slate-50';
 
                           const isRollingNow =
                             !val && activeRollingSlotByRegion.get('S1') === `${tier.key}:${slotIdx}`;
@@ -670,7 +703,7 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
                           return (
                             <div
                               key={slotIdx}
-                              className={`lottery-digits rounded-[6px] px-1.5 py-0.5 tabular-nums ${numberClass} ${
+                              className={`lottery-digits rounded-[5px] px-1 py-0.5 tabular-nums ${numberClass} ${
                                 isRollingNow
                                   ? 'bg-amber-50/90 dark:bg-amber-950/35 text-amber-600 dark:text-amber-400'
                                   : !val
