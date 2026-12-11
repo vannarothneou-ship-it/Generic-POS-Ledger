@@ -20,6 +20,20 @@ import {
 
 const LOCAL_CONFIG_KEY = 'pos_telegram_bot_config_v1';
 
+export interface TelegramBotStatusResult {
+  botConfigured: boolean;
+  cronSecretConfigured: boolean;
+  ownerAlertConfigured: boolean;
+  authStatus: 'ok' | 'unauthenticated' | 'forbidden' | 'unavailable';
+  authError?: string;
+  deliveryMode: {
+    serverCron: 'text_only';
+    openAppManual: '4up' | 'single';
+  };
+  config: TelegramBotConfigRecord;
+  recentPosts: TelegramPostedDrawRecord[];
+}
+
 export function getDefaultBotConfig(): TelegramBotConfigRecord {
   return {
     id: 'default',
@@ -28,6 +42,7 @@ export function getDefaultBotConfig(): TelegramBotConfigRecord {
     image_layout: '4up',
     vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
     kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
+    last_cron_at: null,
   };
 }
 
@@ -57,41 +72,69 @@ async function getAuthBearer(): Promise<string | undefined> {
   return data.session?.access_token ? `Bearer ${data.session.access_token}` : undefined;
 }
 
-export async function loadTelegramBotStatus(): Promise<{
-  botConfigured: boolean;
-  config: TelegramBotConfigRecord;
-  recentPosts: TelegramPostedDrawRecord[];
-}> {
+export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> {
   const localCfg = readLocalBotConfig();
   const auth = await getAuthBearer();
-  try {
-    const resp = await fetch('/api/telegram-result-bot?action=status', {
-      headers: auth ? { Authorization: auth } : undefined,
-    });
-    if (resp.ok) {
-      const json = (await resp.json()) as {
-        ok?: boolean;
-        botConfigured?: boolean;
-        config?: TelegramBotConfigRecord;
-        recentPosts?: TelegramPostedDrawRecord[];
-      };
-      if (json.ok && json.config) {
-        writeLocalBotConfig(json.config);
-        return {
-          botConfigured: Boolean(json.botConfigured),
-          config: json.config,
-          recentPosts: Array.isArray(json.recentPosts) ? json.recentPosts : [],
-        };
-      }
-    }
-  } catch {
-    // fallback to local config
-  }
-  return {
+  const fallback: TelegramBotStatusResult = {
     botConfigured: false,
+    cronSecretConfigured: false,
+    ownerAlertConfigured: false,
+    authStatus: auth ? 'unavailable' : 'unauthenticated',
+    deliveryMode: {
+      serverCron: 'text_only',
+      openAppManual: localCfg.image_layout === 'single' ? 'single' : '4up',
+    },
     config: localCfg,
     recentPosts: [],
   };
+
+  if (!auth) {
+    return {
+      ...fallback,
+      authError: 'Sign in with an allow-listed admin account to view and manage Telegram bot settings.',
+    };
+  }
+
+  try {
+    const resp = await fetch('/api/telegram-result-bot?action=status', {
+      headers: { Authorization: auth },
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      botConfigured?: boolean;
+      cronSecretConfigured?: boolean;
+      ownerAlertConfigured?: boolean;
+      deliveryMode?: { serverCron: 'text_only'; openAppManual: '4up' | 'single' };
+      config?: TelegramBotConfigRecord;
+      recentPosts?: TelegramPostedDrawRecord[];
+    };
+
+    if (resp.status === 401) {
+      return { ...fallback, authStatus: 'unauthenticated', authError: json.error };
+    }
+    if (resp.status === 403) {
+      return { ...fallback, authStatus: 'forbidden', authError: json.error };
+    }
+    if (resp.ok && json.ok && json.config) {
+      writeLocalBotConfig(json.config);
+      return {
+        botConfigured: Boolean(json.botConfigured),
+        cronSecretConfigured: Boolean(json.cronSecretConfigured),
+        ownerAlertConfigured: Boolean(json.ownerAlertConfigured),
+        authStatus: 'ok',
+        deliveryMode: json.deliveryMode ?? {
+          serverCron: 'text_only',
+          openAppManual: json.config.image_layout === 'single' ? 'single' : '4up',
+        },
+        config: json.config,
+        recentPosts: Array.isArray(json.recentPosts) ? json.recentPosts : [],
+      };
+    }
+    return { ...fallback, authStatus: 'unavailable', authError: json.error };
+  } catch {
+    return fallback;
+  }
 }
 
 export async function saveTelegramBotConfig(
@@ -106,33 +149,63 @@ export async function saveTelegramBotConfig(
   };
   writeLocalBotConfig(merged);
 
-  const client = supabaseBrowserRuntime.client;
-  if (!client) {
-    return { ok: true, config: merged };
+  const auth = await getAuthBearer();
+  if (!auth) {
+    return {
+      ok: false,
+      config: merged,
+      error: 'Admin sign-in is required to save Telegram bot settings to the server.',
+    };
   }
-  const { error } = await client.from('telegram_bot_config').upsert(
-    {
-      id: 'default',
-      channel_id: merged.channel_id,
-      enabled: merged.enabled,
-      image_layout: merged.image_layout ?? '4up',
-      vn_caption_template: merged.vn_caption_template,
-      kh_caption_template: merged.kh_caption_template,
-      updated_at: merged.updated_at,
-    },
-    { onConflict: 'id' }
-  );
-  if (error) {
-    return { ok: false, config: merged, error: error.message };
+
+  try {
+    const resp = await fetch('/api/telegram-result-bot', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: auth,
+      },
+      body: JSON.stringify({
+        action: 'save-config',
+        channel_id: merged.channel_id,
+        enabled: merged.enabled,
+        image_layout: merged.image_layout ?? '4up',
+        vn_caption_template: merged.vn_caption_template,
+        kh_caption_template: merged.kh_caption_template,
+      }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      config?: TelegramBotConfigRecord;
+      error?: string;
+    };
+    if (!resp.ok || !json.ok) {
+      return { ok: false, config: merged, error: json.error || `HTTP ${resp.status}` };
+    }
+    const saved = json.config ?? merged;
+    writeLocalBotConfig(saved);
+    return { ok: true, config: saved };
+  } catch (err) {
+    return {
+      ok: false,
+      config: merged,
+      error: err instanceof Error ? err.message : 'Network error saving bot settings.',
+    };
   }
-  return { ok: true, config: merged };
 }
 
 export async function postResultOptionAToTelegram(params: {
   slipOpts: A4SlipPdfOptions;
   posts?: ChannelMatrixMap;
   captionOverride?: string;
-}): Promise<{ ok: boolean; channelId?: string; messageId?: string | null; error?: string }> {
+  force?: boolean;
+}): Promise<{
+  ok: boolean;
+  channelId?: string;
+  messageId?: string | null;
+  latencyMs?: number;
+  error?: string;
+}> {
   const cfg = readLocalBotConfig();
   const session: SessionId = params.slipOpts.selectedSession;
   const template = isKhmerSession(session) ? cfg.kh_caption_template : cfg.vn_caption_template;
@@ -151,29 +224,41 @@ export async function postResultOptionAToTelegram(params: {
     : await renderOptionB4UpPngBase64(params.slipOpts);
   const auth = await getAuthBearer();
 
+  if (!auth) {
+    return { ok: false, error: 'Admin sign-in is required to post results to Telegram.' };
+  }
+
+  // Note: channelId is intentionally NOT sent in the request body;
+  // the server resolves the target channel strictly from server-side config/env.
   const resp = await fetch('/api/telegram-result-bot', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(auth ? { Authorization: auth } : {}),
+      Authorization: auth,
     },
     body: JSON.stringify({
       action: 'post-now',
       date: params.slipOpts.selectedDate,
       session,
-      channelId: cfg.channel_id,
       caption,
       imageBase64,
+      force: Boolean(params.force),
     }),
   });
   const json = (await resp.json().catch(() => ({}))) as {
     ok?: boolean;
     channelId?: string;
     messageId?: string | null;
+    latencyMs?: number;
     error?: string;
   };
   if (!resp.ok || !json.ok) {
     return { ok: false, error: json.error || `HTTP ${resp.status}` };
   }
-  return { ok: true, channelId: json.channelId, messageId: json.messageId };
+  return {
+    ok: true,
+    channelId: json.channelId,
+    messageId: json.messageId,
+    latencyMs: json.latencyMs,
+  };
 }

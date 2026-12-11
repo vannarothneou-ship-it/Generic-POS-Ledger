@@ -1,0 +1,20 @@
+name = "telegram-result-bot-cron"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[triggers]
+# Fires every minute; inside active draw windows the worker executes 15s sub-minute ticks
+# so complete results post ASAP (~10-25s after appearing, with 2-poll hash stability).
+crons = ["* * * * *"]
+
+[vars]
+# Set to your deployed API endpoint (no query string).
+BOT_ENDPOINT_URL = "https://your-deployment.vercel.app/api/telegram-result-bot"
+# Number of ticks per minute during active draw windows (4 = every 15s: 0s, 15s, 30s, 45s).
+ACTIVE_TICKS_PER_MINUTE = "4"
+
+# Set secrets via Wrangler CLI (never commit secrets here):
+#   wrangler secret put TELEGRAM_CRON_SECRET
+# Optional independent outage alert (if the app origin itself is unreachable):
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put TELEGRAM_OWNER_CHAT_ID

@@ -1,17 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, RefreshCw, Send, Sparkles } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Check,
+  Image as ImageIcon,
+  Lock,
+  MessageSquareText,
+  RefreshCw,
+  Send,
+  Sparkles,
+} from 'lucide-react';
 import type { LanguageMode } from '../types/pos';
 import { bi, getTodayISO } from '../utils/formatters';
 import {
   CAPTION_PLACEHOLDERS,
   formatTelegramCaption,
   type TelegramBotConfigRecord,
+  type TelegramDrawPostStatus,
   type TelegramPostedDrawRecord,
 } from '../utils/telegramCaption';
 import {
   getDefaultBotConfig,
   loadTelegramBotStatus,
   saveTelegramBotConfig,
+  type TelegramBotStatusResult,
 } from '../services/telegramResultBot';
 import { emitAppToast } from './ToastHost';
 
@@ -19,10 +31,85 @@ interface TelegramBotSettingsCardProps {
   lang: LanguageMode;
 }
 
+function formatPhnomPenhTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Phnom_Penh',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
+function formatLatency(latencyMs?: number | null): string {
+  if (latencyMs == null || !Number.isFinite(latencyMs)) return '—';
+  if (latencyMs < 1000) return `${Math.round(latencyMs)}ms`;
+  const sec = latencyMs / 1000;
+  return sec < 60 ? `${sec.toFixed(1)}s` : `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`;
+}
+
+function formatRelativeAge(iso?: string | null): { label: string; stale: boolean } {
+  if (!iso) return { label: 'Never', stale: true };
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return { label: 'Just now', stale: false };
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return { label: `${sec}s ago`, stale: false };
+  const min = Math.floor(sec / 60);
+  if (min < 60) return { label: `${min}m ago`, stale: min > 10 };
+  const hrs = Math.floor(min / 60);
+  return { label: `${hrs}h ${min % 60}m ago`, stale: true };
+}
+
+function statusBadgeStyle(status?: TelegramDrawPostStatus): { text: string; cls: string } {
+  switch (status) {
+    case 'posted':
+      return {
+        text: 'POSTED',
+        cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+      };
+    case 'observing':
+      return {
+        text: 'VERIFYING',
+        cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
+      };
+    case 'claiming':
+      return {
+        text: 'SENDING',
+        cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300',
+      };
+    case 'failed':
+      return {
+        text: 'RETRYING',
+        cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
+      };
+    case 'skipped_late':
+      return {
+        text: 'SKIPPED LATE',
+        cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+      };
+    case 'partial_alerted':
+      return {
+        text: 'PARTIAL ALERT',
+        cls: 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
+      };
+    default:
+      return {
+        text: 'POSTED',
+        cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+      };
+  }
+}
+
 export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = ({ lang }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [botConfigured, setBotConfigured] = useState(false);
+  const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
+  const [authStatus, setAuthStatus] = useState<TelegramBotStatusResult['authStatus']>('ok');
+  const [authError, setAuthError] = useState<string | undefined>(undefined);
   const [config, setConfig] = useState<TelegramBotConfigRecord>(getDefaultBotConfig);
   const [recentPosts, setRecentPosts] = useState<TelegramPostedDrawRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'VN' | 'KH'>('VN');
@@ -32,6 +119,9 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
     try {
       const res = await loadTelegramBotStatus();
       setBotConfigured(res.botConfigured);
+      setCronSecretConfigured(res.cronSecretConfigured);
+      setAuthStatus(res.authStatus);
+      setAuthError(res.authError);
       setConfig(res.config);
       setRecentPosts(res.recentPosts);
     } finally {
@@ -48,10 +138,11 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
     try {
       const res = await saveTelegramBotConfig(config);
       if (res.ok) {
+        setConfig(res.config);
         emitAppToast(
           bi(
-            'Saved Telegram bot caption & settings to Cloud.',
-            'បានរក្សាទុកអត្ថបទ និងការកំណត់ Telegram Bot ទៅ Cloud រួចរាល់។',
+            'Saved Telegram bot caption & settings to server.',
+            'បានរក្សាទុកអត្ថបទ និងការកំណត់ Telegram Bot ទៅម៉ាស៊ីនមេរួចរាល់។',
             lang
           ),
           'success'
@@ -59,8 +150,12 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       } else {
         emitAppToast(
           res.error ||
-            bi('Saved locally (sign in to Cloud to sync).', 'បានរក្សាទុកក្នុងម៉ាស៊ីន (សូមចូល Cloud ដើម្បីសមកាលកម្ម)។', lang),
-          'info'
+            bi(
+              'Admin sign-in required to sync Telegram bot settings.',
+              'ត្រូវការគណនី Admin ដើម្បីរក្សាទុកការកំណត់ Telegram Bot។',
+              lang
+            ),
+          'error'
         );
       }
     } finally {
@@ -100,10 +195,13 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
     return formatTelegramCaption({
       template: activeTab === 'VN' ? config.vn_caption_template : config.kh_caption_template,
       dateISO: today,
-      session: activeTab === 'VN' ? 'VN_1314' : 'KH_NEW_1300',
+      session: activeTab === 'VN' ? 'VN_1530' : 'KH_NEW_1300',
       posts: samplePosts,
     });
   }, [activeTab, config.vn_caption_template, config.kh_caption_template]);
+
+  const heartbeat = formatRelativeAge(config.last_cron_at);
+  const canEdit = authStatus === 'ok';
 
   return (
     <div className="ledger-card rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
@@ -119,20 +217,34 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               </h3>
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
-                  botConfigured
+                  botConfigured && cronSecretConfigured
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                     : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                 }`}
               >
-                {botConfigured
-                  ? bi('Bot Token Ready', 'ភ្ជាប់ Bot រួចរាល់', lang)
-                  : bi('Needs TELEGRAM_BOT_TOKEN on Vercel', 'ត្រូវបន្ថែម TELEGRAM_BOT_TOKEN លើ Vercel', lang)}
+                {botConfigured && cronSecretConfigured
+                  ? bi('Bot & Cron Ready', 'ភ្ជាប់ Bot & Cron រួចរាល់', lang)
+                  : bi('Check Server Env Vars', 'ពិនិត្យការកំណត់ Server Env', lang)}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-digits text-[10.5px] font-bold ${
+                  !heartbeat.stale
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                }`}
+                title={config.last_cron_at ? `Last cron ping: ${config.last_cron_at}` : 'No scheduler ping recorded yet'}
+              >
+                <Activity className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {bi('Last Ping:', 'Cron ចុងក្រោយ៖', lang)} {heartbeat.label}
+                  {config.last_cron_at ? ` (${formatPhnomPenhTime(config.last_cron_at)})` : ''}
+                </span>
               </span>
             </div>
             <p className="km-label mt-0.5 text-xs text-[var(--text-muted)]">
               {bi(
-                'Automatically posts crisp 1-table Arial results for all 17 VN & KH sessions to your Telegram channel with your editable caption.',
-                'ផ្សាយរូបភាពតារាងលទ្ធផលធំច្បាស់ (Arial) ដោយស្វ័យប្រវត្តិគ្រប់ ១៨ វគ្គ យួន & ខ្មែរ ទៅកាន់ Channel Telegram ជាមួយអត្ថបទដែលអ្នកអាចកែបាន។',
+                'Posts each VN & KH session once immediately after full results stabilize (2 identical polls, atomic dedupe, 20m late-skip guard).',
+                'ផ្សាយលទ្ធផលគ្រប់វគ្គ យួន & ខ្មែរ ម្តងគត់ភ្លាមៗបន្ទាប់ពីលេខចេញពេញលេញ និងស្ថិរភាព (ផ្ទៀងផ្ទាត់ ២ ដងជាប់គ្នា)។',
                 lang
               )}
             </p>
@@ -150,7 +262,67 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </button>
       </div>
 
-      {/* Channel ID + Image Format (Option A vs Option B 4-Up A4) + Auto-Post Switch */}
+      {/* Admin Auth Notice when signed out / non-admin */}
+      {authStatus !== 'ok' && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <div className="km-label font-bold">
+              {authStatus === 'forbidden'
+                ? bi('Admin Access Required', 'ត្រូវការសិទ្ធិ Admin', lang)
+                : bi('Sign In Required for Live Status', 'ត្រូវចូលគណនី Admin ដើម្បីមើលស្ថានភាពពិត', lang)}
+            </div>
+            <p className="opacity-90">
+              {authError ||
+                bi(
+                  'Only allow-listed admin accounts (TELEGRAM_ADMIN_USER_IDS) can view templates, scheduler logs, or change bot settings.',
+                  'មានតែគណនី Admin ដែលបានអនុញ្ញាតប៉ុណ្ណោះទើបអាចមើល និងកែការកំណត់ Telegram Bot បាន។',
+                  lang
+                )}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Active Delivery Mode Banner (Gate 5 Clarity) */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-2.5 text-xs">
+          <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+          <div>
+            <div className="km-label font-bold text-[var(--text-primary)]">
+              {bi('24/7 Server Auto-Post: Text Only', 'ផ្សាយស្វ័យប្រវត្តិ 24/7៖ អត្ថបទពេញលេញ (Text Only)', lang)}
+            </div>
+            <p className="km-label text-[11px] text-[var(--text-muted)]">
+              {bi(
+                'Cloudflare Worker triggers every 15s during live windows; server sends caption + full A–Z & Lo text automatically.',
+                'Cloudflare Worker ពិនិត្យរៀងរាល់ ១៥ វិនាទី ហើយម៉ាស៊ីនមេផ្ញើអត្ថបទពេញ A–Z និង ឡូ ដោយស្វ័យប្រវត្តិ។',
+                lang
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-2.5 text-xs">
+          <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+          <div>
+            <div className="km-label font-bold text-[var(--text-primary)]">
+              {bi(
+                `Open App Manual Post: ${(config.image_layout ?? '4up') === 'single' ? '1-Table PNG' : '4-Up A4 PNG'}`,
+                `ផ្សាយដោយដៃពីកម្មវិធី៖ ${(config.image_layout ?? '4up') === 'single' ? 'រូបភាព ១ តារាងធំ' : 'រូបភាព ៤ តារាង A4'}`,
+                lang
+              )}
+            </div>
+            <p className="km-label text-[11px] text-[var(--text-muted)]">
+              {bi(
+                'Image layout applies only when you click Post to Telegram inside the open app (preserves exact Khmer shaping).',
+                'ទម្រង់រូបភាពប្រើតែពេលអ្នកចុចផ្សាយដោយផ្ទាល់ពីកម្មវិធីប៉ុណ្ណោះ (រក្សាអក្សរខ្មែរច្បាស់ស្អាត)។',
+                lang
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Channel ID + Open-App Image Layout + Auto-Post Switch */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
@@ -159,22 +331,24 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
           <input
             type="text"
             value={config.channel_id}
+            disabled={!canEdit}
             onChange={(e) => setConfig((prev) => ({ ...prev, channel_id: e.target.value }))}
             placeholder="@vnresult168"
-            className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 font-mono-digits text-sm font-semibold text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
+            className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 font-mono-digits text-sm font-semibold text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none disabled:opacity-60"
           />
         </div>
 
         <div>
           <span className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-            {bi('Telegram Image Layout', 'ទម្រង់រូបភាពផ្សាយ Telegram', lang)}
+            {bi('Open-App Image Layout', 'ទម្រង់រូបភាព (ផ្សាយពីកម្មវិធី)', lang)}
           </span>
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
             <button
               type="button"
+              disabled={!canEdit}
               aria-pressed={(config.image_layout ?? '4up') === '4up'}
               onClick={() => setConfig((prev) => ({ ...prev, image_layout: '4up' }))}
-              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors ${
+              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-60 ${
                 (config.image_layout ?? '4up') === '4up'
                   ? 'bg-[#0265DC] text-white shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -184,9 +358,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
             </button>
             <button
               type="button"
+              disabled={!canEdit}
               aria-pressed={config.image_layout === 'single'}
               onClick={() => setConfig((prev) => ({ ...prev, image_layout: 'single' }))}
-              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors ${
+              className={`km-label h-8 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-60 ${
                 config.image_layout === 'single'
                   ? 'bg-[#0265DC] text-white shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -200,9 +375,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         <div className="flex items-end">
           <button
             type="button"
+            disabled={!canEdit}
             aria-pressed={config.enabled}
             onClick={() => setConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
-            className={`apple-btn-press km-label h-9 w-full inline-flex items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
+            className={`apple-btn-press km-label h-9 w-full inline-flex items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors disabled:opacity-60 ${
               config.enabled
                 ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                 : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
@@ -247,9 +423,10 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               <button
                 key={p.token}
                 type="button"
+                disabled={!canEdit}
                 onClick={() => insertPlaceholder(p.token)}
                 title={bi(p.en, p.km, lang)}
-                className="apple-btn-press rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-digits text-[10.5px] font-bold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC]"
+                className="apple-btn-press rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-digits text-[10.5px] font-bold text-[#0265DC] dark:text-blue-300 hover:border-[#0265DC] disabled:opacity-50"
               >
                 {p.token}
               </button>
@@ -259,6 +436,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
 
         <textarea
           rows={4}
+          disabled={!canEdit}
           value={activeTab === 'VN' ? config.vn_caption_template : config.kh_caption_template}
           onChange={(e) => {
             const val = e.target.value;
@@ -268,7 +446,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
                 : { ...prev, kh_caption_template: val }
             );
           }}
-          className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-sm leading-relaxed text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none"
+          className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-sm leading-relaxed text-[var(--text-primary)] focus:border-[#0265DC] focus:outline-none disabled:opacity-60"
         />
 
         {/* Live Caption Preview */}
@@ -285,7 +463,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         <div className="flex justify-end">
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !canEdit}
             onClick={() => void handleSave()}
             className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-60"
           >
@@ -299,26 +477,61 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </div>
       </div>
 
-      {/* Recent Auto-Posted Draws Log */}
+      {/* Per-Session Observability Table */}
       {recentPosts.length > 0 && (
-        <div className="border-t border-[var(--border-hairline)] pt-3 space-y-1.5">
-          <div className="km-label text-xs font-bold text-[var(--text-secondary)]">
-            {bi('Recent Channel Posts', 'ប្រវត្តិការផ្សាយទៅ Channel ថ្មីៗ', lang)} ({recentPosts.length})
+        <div className="border-t border-[var(--border-hairline)] pt-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="km-label text-xs font-bold text-[var(--text-secondary)]">
+              {bi('Per-Session Post Status & Latency', 'ស្ថានភាព និងល្បឿនផ្សាយតាមវគ្គនីមួយៗ', lang)} ({recentPosts.length})
+            </div>
+            <span className="font-mono-digits text-[10.5px] text-[var(--text-muted)]">UTC+7</span>
           </div>
-          <div className="max-h-36 overflow-y-auto divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50">
-            {recentPosts.slice(0, 8).map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-mono-digits"
-              >
-                <span className="font-bold text-[var(--text-primary)]">
-                  {item.draw_date} · {item.session_id}
-                </span>
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  {item.channel_id} · ✓
-                </span>
-              </div>
-            ))}
+          <div className="max-h-60 overflow-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50">
+            <table className="w-full text-left text-xs font-mono-digits">
+              <thead className="sticky top-0 bg-[var(--bg-subtle)] text-[10.5px] uppercase text-[var(--text-muted)] border-b border-[var(--border-hairline)]">
+                <tr>
+                  <th className="px-2.5 py-1.5">{bi('Session', 'វគ្គ', lang)}</th>
+                  <th className="px-2.5 py-1.5">{bi('Status', 'ស្ថានភាព', lang)}</th>
+                  <th className="px-2.5 py-1.5">{bi('Detected', 'រកឃើញ', lang)}</th>
+                  <th className="px-2.5 py-1.5">{bi('Posted', 'បានផ្សាយ', lang)}</th>
+                  <th className="px-2.5 py-1.5 text-right">{bi('Latency', 'រយៈពេល', lang)}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {recentPosts.slice(0, 20).map((item) => {
+                  const badge = statusBadgeStyle(item.status);
+                  return (
+                    <tr key={item.id} className="hover:bg-[var(--bg-surface)]/70">
+                      <td className="px-2.5 py-1.5">
+                        <div className="font-bold text-[var(--text-primary)]">{item.session_id}</div>
+                        <div className="text-[10px] text-[var(--text-muted)]">{item.draw_date}</div>
+                      </td>
+                      <td className="px-2.5 py-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${badge.cls}`}
+                          title={item.last_error || undefined}
+                        >
+                          {item.status === 'failed' && (
+                            <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                          )}
+                          {badge.text}
+                          {item.attempts && item.attempts > 1 ? ` ×${item.attempts}` : ''}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-[var(--text-secondary)]">
+                        {formatPhnomPenhTime(item.result_detected_at)}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-[var(--text-secondary)]">
+                        {formatPhnomPenhTime(item.posted_at)}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-semibold text-[var(--text-primary)]">
+                        {formatLatency(item.latency_ms)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

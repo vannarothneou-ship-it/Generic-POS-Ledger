@@ -1148,6 +1148,60 @@ function isLiveDrawWindow(drawDate, session, now = /* @__PURE__ */ new Date()) {
   return clock.minutes >= w.start && clock.minutes <= w.end;
 }
 
+// src/utils/telegramCaption.ts
+function extractOrderedLoNumbers(record, session) {
+  if (isKhmerSession(session)) return [];
+  const tiers = record.regions?.S1?.tiers;
+  if (!tiers) return [];
+  if (isEveningTemplateSession(session)) {
+    const t5 = tiers.tier5 ?? [];
+    const t4 = tiers.tier4 ?? [];
+    const t3 = tiers.tier3 ?? [];
+    const t2 = tiers.tier2 ?? [];
+    const t1 = tiers.tier1 ?? [];
+    return [
+      t5[5] ?? "",
+      t5[4] ?? "",
+      t5[3] ?? "",
+      t5[2] ?? "",
+      t5[1] ?? "",
+      t5[0] ?? "",
+      t4[3] ?? "",
+      t4[2] ?? "",
+      t4[1] ?? "",
+      t4[0] ?? "",
+      t3[5] ?? "",
+      t3[4] ?? "",
+      t3[3] ?? "",
+      t3[2] ?? "",
+      t3[1] ?? "",
+      t3[0] ?? "",
+      t2[1] ?? "",
+      t2[0] ?? "",
+      t1[0] ?? ""
+    ].map((v) => v.trim());
+  }
+  const ordered = [
+    tiers.tier6?.[0] ?? "",
+    tiers.tier6?.[1] ?? "",
+    tiers.tier6?.[2] ?? "",
+    tiers.tier5?.[0] ?? "",
+    tiers.tier4?.[0] ?? "",
+    tiers.tier4?.[1] ?? "",
+    tiers.tier4?.[2] ?? "",
+    tiers.tier4?.[3] ?? "",
+    tiers.tier4?.[4] ?? "",
+    tiers.tier4?.[5] ?? "",
+    tiers.tier4?.[6] ?? "",
+    tiers.tier3?.[0] ?? "",
+    tiers.tier3?.[1] ?? "",
+    tiers.tier2?.[0] ?? "",
+    tiers.tier1?.[0] ?? ""
+  ].map((v) => v.trim());
+  const count = isSession12Lo(session) ? 12 : 15;
+  return ordered.slice(0, count);
+}
+
 // server/officialResultsService.ts
 var LIVE_JSON_TIMEOUT_MS = 3500;
 var FALLBACK_TIMEOUT_MS = 4500;
@@ -1291,6 +1345,7 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
     if (parsedCount === 0) return null;
     return {
       parsedCount,
+      loCount: 0,
       record: {
         key: `${date}_${session}`,
         date,
@@ -1358,8 +1413,10 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
         }
       }
     };
+    const loCount = loBySeq.filter(Boolean).length;
     return {
       parsedCount,
+      loCount,
       record: {
         key: `${date}_${session}`,
         date,
@@ -1468,6 +1525,7 @@ function parseBkhlotteryJson(body, date, session, candidate, fetchedAt) {
   }
   return {
     parsedCount,
+    loCount: loList.length,
     record: {
       key: `${date}_${session}`,
       date,
@@ -1656,6 +1714,80 @@ function isResultComplete(result, date, session) {
   if (regions.length < expected) return false;
   return filledSlots(result) >= perStation * expected;
 }
+function isTwoDigit(val) {
+  return typeof val === "string" && /^\d{2}$/.test(val.trim());
+}
+function isThreeDigit(val) {
+  return typeof val === "string" && /^\d{3}$/.test(val.trim());
+}
+function hasAllRequiredPosts(record, requiredPosts) {
+  for (const p of requiredPosts) {
+    const entry = record.posts?.[p];
+    if (!entry || !isTwoDigit(entry.twoDigit) || !isThreeDigit(entry.threeDigit)) {
+      return false;
+    }
+  }
+  return true;
+}
+function isSessionRecordComplete(record, date, session, observedLoCount) {
+  if (!record) return false;
+  if (isKhmerSession(session)) {
+    return hasAllRequiredPosts(record, ["A", "B", "C", "D"]);
+  }
+  const s1Tiers = record.regions?.S1?.tiers;
+  if (isEveningTemplateSession(session)) {
+    const postA = record.posts?.A;
+    const a2Count = (postA?.twoDigits ?? []).filter(isTwoDigit).length;
+    const a3Count = (postA?.threeDigits ?? []).filter(isThreeDigit).length;
+    const tier7Count = (s1Tiers?.tier7 ?? []).filter(isTwoDigit).length;
+    const tier6Count = (s1Tiers?.tier6 ?? []).filter(isThreeDigit).length;
+    const hasA = (a2Count >= 4 || tier7Count >= 4) && (a3Count >= 3 || tier6Count >= 3);
+    if (!hasA) return false;
+    if (!hasAllRequiredPosts(record, ["B", "C", "D"])) return false;
+    const primary2 = s1Tiers?.primary?.[0]?.trim() ?? "";
+    if (!/^\d{4,6}$/.test(primary2)) return false;
+    const loNumbers2 = extractOrderedLoNumbers(record, session);
+    const filledLo2 = loNumbers2.filter((v) => /^\d{3,6}$/.test(v)).length;
+    if (filledLo2 < 19) return false;
+    if (observedLoCount !== void 0 && observedLoCount < 19) return false;
+    return true;
+  }
+  if (session === "PM_1630") {
+    const perStation = getCycleTierSchema("PM_1630").reduce((sum, t) => sum + t.count, 0);
+    const expectedStations = getExpectedStationCount(date, "PM_1630");
+    const regionValues = Object.values(record.regions ?? {});
+    const allStationsFull = regionValues.length >= expectedStations && regionValues.slice(0, expectedStations).every((col) => {
+      const count = Object.values(col?.tiers ?? {}).reduce(
+        (sum, arr) => sum + (arr ?? []).filter((v) => v && v.trim() !== "").length,
+        0
+      );
+      return count >= perStation;
+    });
+    if (allStationsFull && hasAllRequiredPosts(record, ["A", "B", "C", "D", "F", "I", "N"])) {
+      return true;
+    }
+    const primary2 = s1Tiers?.primary?.[0]?.trim() ?? "";
+    if (!/^\d{5,6}$/.test(primary2)) return false;
+    if (!hasAllRequiredPosts(record, ["A", "B", "C", "D", "F", "I", "N", "K", "P", "O", "Z"])) {
+      return false;
+    }
+    const loNumbers2 = extractOrderedLoNumbers(record, session);
+    const filledLo2 = loNumbers2.filter((v) => /^\d{3,6}$/.test(v)).length;
+    if (filledLo2 < 15) return false;
+    if (observedLoCount !== void 0 && observedLoCount < 15) return false;
+    return true;
+  }
+  const requiredPosts = getSessionPosts(session);
+  if (!hasAllRequiredPosts(record, requiredPosts)) return false;
+  const primary = s1Tiers?.primary?.[0]?.trim() ?? "";
+  if (!/^\d{5,6}$/.test(primary)) return false;
+  const expectedLo = isSession12Lo(session) ? 12 : 15;
+  const loNumbers = extractOrderedLoNumbers(record, session);
+  const filledLo = loNumbers.filter((v) => /^\d{3,6}$/.test(v)).length;
+  if (filledLo < expectedLo) return false;
+  if (observedLoCount !== void 0 && observedLoCount < expectedLo) return false;
+  return true;
+}
 var cache = /* @__PURE__ */ new Map();
 var inFlight = /* @__PURE__ */ new Map();
 function setCacheEntry(key, entry) {
@@ -1746,6 +1878,7 @@ async function fetchOfficialResultsUncached(opts, now, key) {
       const record = parseKhmerLotteryHtml(html, date, session, fetchedAt);
       if (record) {
         khSourcesTried.push({ provider: "khmerlottery.cc", outcome: "parsed A-D live" });
+        const isComplete = isSessionRecordComplete(record, date, session);
         const payload2 = {
           status: "LIVE",
           drawDate: date,
@@ -1754,10 +1887,12 @@ async function fetchOfficialResultsUncached(opts, now, key) {
           sourceLabel: record.sourceLabel ?? cfg.sourceName,
           provider: "Khmer New Official (khmerlottery.cc)",
           cached: false,
+          complete: isComplete,
           record,
           sourcesTried: khSourcesTried
         };
-        setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload: payload2 });
+        const ttl2 = isComplete ? FINAL_CACHE_TTL_MS : LIVE_CACHE_TTL_MS;
+        setCacheEntry(key, { expiresAt: now.getTime() + ttl2, payload: payload2 });
         return payload2;
       }
       khSourcesTried.push({ provider: "khmerlottery.cc", outcome: `no ${cfg.windowTimeLabel} row yet` });
@@ -1780,6 +1915,7 @@ async function fetchOfficialResultsUncached(opts, now, key) {
         const hit = parseBkhlotteryJson(body, date, session, bkhCandidate, fetchedAt);
         if (hit) {
           khSourcesTried.push({ provider: "bkhlottery.cc (kh)", outcome: `parsed ${hit.parsedCount} values` });
+          const isComplete = isSessionRecordComplete(hit.record, date, session, hit.loCount);
           const payload2 = {
             status: "LIVE",
             drawDate: date,
@@ -1789,11 +1925,12 @@ async function fetchOfficialResultsUncached(opts, now, key) {
             provider: bkhCandidate.label,
             cached: false,
             parsedCount: hit.parsedCount,
-            complete: hit.parsedCount >= 8,
+            complete: isComplete,
             record: hit.record,
             sourcesTried: khSourcesTried
           };
-          setCacheEntry(key, { expiresAt: now.getTime() + FINAL_CACHE_TTL_MS, payload: payload2 });
+          const ttl2 = isComplete ? FINAL_CACHE_TTL_MS : LIVE_CACHE_TTL_MS;
+          setCacheEntry(key, { expiresAt: now.getTime() + ttl2, payload: payload2 });
           return payload2;
         }
         khSourcesTried.push({ provider: "bkhlottery.cc (kh)", outcome: "no result yet" });
@@ -1829,9 +1966,9 @@ async function fetchOfficialResultsUncached(opts, now, key) {
         const hit = parseBkhlotteryJson(body, date, session, cand, fetchedAt);
         if (hit) {
           extraSourcesTried.push({ provider: cand.label, outcome: `parsed ${hit.parsedCount} values` });
-          const hasPrimary = Boolean(hit.record.regions?.S1?.tiers?.primary?.[0]);
-          const hasAllCorePosts = Boolean(hit.record.posts.A?.twoDigit) && Boolean(hit.record.posts.B?.twoDigit) && Boolean(hit.record.posts.C?.twoDigit) && Boolean(hit.record.posts.D?.twoDigit);
-          const isComplete = session === "VN_1915" || session === "VN_2030" ? hasAllCorePosts && hit.parsedCount >= 12 : hasPrimary && hasAllCorePosts && hit.parsedCount >= 24;
+          const isComplete = isSessionRecordComplete(hit.record, date, session, hit.loCount);
+          const expectedLo = isEveningTemplateSession(session) ? 19 : isSession12Lo(session) ? 12 : 15;
+          const expectedPostsCount = isEveningTemplateSession(session) ? 13 : getSessionPosts(session).length * 2;
           const payload2 = {
             status: "LIVE",
             drawDate: date,
@@ -1842,7 +1979,7 @@ async function fetchOfficialResultsUncached(opts, now, key) {
             cached: false,
             regionLabel: cfg.sourceName,
             parsedCount: hit.parsedCount,
-            totalSlots: 35,
+            totalSlots: expectedPostsCount + expectedLo,
             stationCount: 1,
             expectedStationCount: 1,
             complete: isComplete,
@@ -1911,8 +2048,7 @@ async function fetchOfficialResultsUncached(opts, now, key) {
         const hit = parseBkhlotteryJson(body, date, session, cand, fetchedAt);
         if (hit) {
           sourcesTried.push({ provider: cand.label, outcome: `parsed ${hit.parsedCount} values (fallback)` });
-          const hasPrimary = Boolean(hit.record.regions?.S1?.tiers?.primary?.[0]);
-          const isComplete = hasPrimary && hit.parsedCount >= 24;
+          const isComplete = isSessionRecordComplete(hit.record, date, session, hit.loCount);
           const payload2 = {
             status: "LIVE",
             drawDate: date,
@@ -1923,7 +2059,7 @@ async function fetchOfficialResultsUncached(opts, now, key) {
             cached: false,
             regionLabel: session === "PM_1630" ? "XSMN \xB7 4:30 PM" : "XSMB \xB7 6:30 PM",
             parsedCount: hit.parsedCount,
-            totalSlots: session === "PM_1630" ? 35 : 27,
+            totalSlots: session === "PM_1630" ? 37 : 32,
             stationCount: 1,
             expectedStationCount: 1,
             complete: isComplete,

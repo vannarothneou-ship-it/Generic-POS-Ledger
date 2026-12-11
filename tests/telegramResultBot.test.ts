@@ -1,0 +1,1080 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  clearResultsCache,
+  getOfficialResults,
+  isSessionRecordComplete,
+  type GetResultsOptions,
+} from '../server/officialResultsService.ts';
+import {
+  clearTelegramBotRateLimits,
+  createTelegramResultBotHandler,
+  MAX_SEND_ATTEMPTS,
+} from '../server/telegramResultBotHandler.ts';
+import { LIVE_WINDOWS } from '../src/utils/drawSchedule.ts';
+import {
+  DEFAULT_KH_CAPTION_TEMPLATE,
+  DEFAULT_VN_CAPTION_TEMPLATE,
+  type TelegramBotConfigRecord,
+  type TelegramPostedDrawRecord,
+} from '../src/utils/telegramCaption.ts';
+import type { OfficialResultsApiResponse } from '../src/utils/officialResultsParser.ts';
+import type { ChannelMatrixMap, PostId, SessionId, WindowReferenceRecord } from '../src/types/pos.ts';
+import { createEmptyChannelMatrixMap } from '../src/utils/settlementEngine.ts';
+
+// ── Test Harness (Fake Clock + Mocked Supabase CAS + Mocked Telegram + Auth) ─
+
+function phnomPenhDate(dateISO: string, hhmmss: string): Date {
+  return new Date(`${dateISO}T${hhmmss}+07:00`);
+}
+
+function makeMockRes() {
+  const headers: Record<string, string> = {};
+  let body = '';
+  const res = {
+    statusCode: 200,
+    setHeader(name: string, val: string) {
+      headers[name.toLowerCase()] = String(val);
+    },
+    getHeader(name: string) {
+      return headers[name.toLowerCase()];
+    },
+    end(chunk?: string) {
+      if (chunk) body += chunk;
+    },
+  };
+  return {
+    res: res as unknown as ServerResponse,
+    headers,
+    getBody: () => body,
+    getJson: () => JSON.parse(body || '{}') as Record<string, unknown>,
+  };
+}
+
+function makeReq(opts: {
+  method?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  ip?: string;
+}): IncomingMessage & { body?: unknown } {
+  const lowered: Record<string, string> = {};
+  for (const [k, v] of Object.entries(opts.headers ?? {})) {
+    lowered[k.toLowerCase()] = v;
+  }
+  return {
+    method: opts.method ?? 'GET',
+    url: opts.url ?? '/api/telegram-result-bot',
+    headers: lowered,
+    body: opts.body,
+    socket: { remoteAddress: opts.ip ?? '10.0.0.1' },
+  } as unknown as IncomingMessage & { body?: unknown };
+}
+
+interface MockTelegramCall {
+  method: 'sendMessage' | 'sendPhoto';
+  chatId: string;
+  text: string;
+}
+
+class MockBotEnvironment {
+  now: Date;
+  config: TelegramBotConfigRecord;
+  draws: TelegramPostedDrawRecord[] = [];
+  telegramCalls: MockTelegramCall[] = [];
+  telegramHandler?: (
+    call: MockTelegramCall,
+    attemptIdx: number
+  ) => Response | Promise<Response>;
+  supabaseFailStatus: number | null = null;
+  authUsers: Record<string, string> = {
+    'valid-admin-jwt': 'admin-uuid-1',
+    'valid-user-jwt': 'regular-user-uuid',
+  };
+  env: NodeJS.ProcessEnv;
+  private nextId = 1;
+  private nextMsgId = 1000;
+
+  constructor(initialNow: Date) {
+    this.now = initialNow;
+    this.config = {
+      id: 'default',
+      channel_id: '@vnresult168',
+      enabled: true,
+      image_layout: '4up',
+      vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
+      kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
+      last_cron_at: null,
+      last_heartbeat_alert_at: null,
+    };
+    this.env = {
+      SUPABASE_URL: 'https://mock.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'mock-service-role-key',
+      TELEGRAM_BOT_TOKEN: '123456:MOCK_SECRET_TOKEN_XYZ',
+      TELEGRAM_CRON_SECRET: 'super-secret-cron-token-32bytes',
+      TELEGRAM_ADMIN_USER_IDS: 'admin-uuid-1,admin-uuid-2',
+      TELEGRAM_CHANNEL_ID: '@vnresult168',
+      TELEGRAM_OWNER_CHAT_ID: '999000111',
+      TELEGRAM_STABILITY_MS: '10000',
+    };
+  }
+
+  advanceSeconds(sec: number) {
+    this.now = new Date(this.now.getTime() + sec * 1000);
+  }
+
+  advanceMinutes(min: number) {
+    this.advanceSeconds(min * 60);
+  }
+
+  createFetch(): typeof fetch {
+    return (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const u = new URL(urlStr);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const headers = new Headers(init?.headers);
+
+      // 1. Supabase Auth verification
+      if (u.origin === 'https://mock.supabase.co' && u.pathname === '/auth/v1/user') {
+        const auth = headers.get('authorization') || '';
+        const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+        const userId = this.authUsers[token];
+        if (!userId) {
+          return new Response(JSON.stringify({ error: 'invalid_jwt' }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ id: userId }), { status: 200 });
+      }
+
+      // 2. Supabase REST (must use service role key!)
+      if (u.origin === 'https://mock.supabase.co' && u.pathname.startsWith('/rest/v1/')) {
+        if (headers.get('apikey') !== this.env.SUPABASE_SERVICE_ROLE_KEY) {
+          return new Response(JSON.stringify({ message: 'Forbidden: anon not allowed' }), { status: 403 });
+        }
+        if (this.supabaseFailStatus) {
+          return new Response(JSON.stringify({ message: 'Simulated DB outage' }), {
+            status: this.supabaseFailStatus,
+          });
+        }
+
+        const table = u.pathname.replace('/rest/v1/', '');
+
+        if (table === 'telegram_bot_config') {
+          if (method === 'GET') {
+            return new Response(JSON.stringify([this.config]), { status: 200 });
+          }
+          if (method === 'PATCH') {
+            const patch = JSON.parse(String(init?.body || '{}')) as Partial<TelegramBotConfigRecord>;
+            this.config = { ...this.config, ...patch };
+            return new Response(null, { status: 204 });
+          }
+        }
+
+        if (table === 'telegram_posted_draws') {
+          if (method === 'GET') {
+            const filtered = this.filterRows(u.searchParams);
+            return new Response(JSON.stringify(filtered), { status: 200 });
+          }
+          if (method === 'POST') {
+            const payload = JSON.parse(String(init?.body || '{}')) as Partial<TelegramPostedDrawRecord>;
+            const prefer = headers.get('prefer') || '';
+            const existingIdx = this.draws.findIndex(
+              (r) =>
+                r.draw_date === payload.draw_date &&
+                r.session_id === payload.session_id &&
+                r.channel_id === payload.channel_id
+            );
+            if (existingIdx >= 0 && prefer.includes('ignore-duplicates')) {
+              return new Response(JSON.stringify([]), { status: 201 });
+            }
+            const row: TelegramPostedDrawRecord = {
+              id: `row-${this.nextId++}`,
+              draw_date: String(payload.draw_date),
+              session_id: String(payload.session_id),
+              channel_id: String(payload.channel_id),
+              status: payload.status ?? 'observing',
+              attempts: payload.attempts ?? 0,
+              next_retry_at: payload.next_retry_at ?? null,
+              last_error: payload.last_error ?? null,
+              payload_hash: payload.payload_hash ?? null,
+              result_detected_at: payload.result_detected_at ?? null,
+              telegram_message_id: payload.telegram_message_id ?? null,
+              caption_used: payload.caption_used ?? null,
+              posted_at: payload.posted_at ?? null,
+              latency_ms: payload.latency_ms ?? null,
+              partial_alerted_at: payload.partial_alerted_at ?? null,
+              updated_at: payload.updated_at ?? this.now.toISOString(),
+            };
+            if (existingIdx >= 0) {
+              this.draws[existingIdx] = row;
+            } else {
+              this.draws.push(row);
+            }
+            return new Response(JSON.stringify([row]), { status: 201 });
+          }
+          if (method === 'PATCH') {
+            // Atomic synchronous filter + update (models Postgres row-level locking)
+            const matched = this.filterRows(u.searchParams);
+            const patch = JSON.parse(String(init?.body || '{}')) as Partial<TelegramPostedDrawRecord>;
+            const updated: TelegramPostedDrawRecord[] = [];
+            for (const row of matched) {
+              Object.assign(row, patch);
+              updated.push({ ...row });
+            }
+            return new Response(JSON.stringify(updated), { status: 200 });
+          }
+        }
+      }
+
+      // 3. Telegram Bot API
+      if (u.origin === 'https://api.telegram.org') {
+        const isPhoto = u.pathname.endsWith('/sendPhoto');
+        let chatId = '';
+        let text = '';
+        if (isPhoto && init?.body instanceof FormData) {
+          chatId = String(init.body.get('chat_id') ?? '');
+          text = String(init.body.get('caption') ?? '');
+        } else {
+          const body = JSON.parse(String(init?.body || '{}')) as { chat_id?: string; text?: string };
+          chatId = String(body.chat_id ?? '');
+          text = String(body.text ?? '');
+        }
+        const call: MockTelegramCall = {
+          method: isPhoto ? 'sendPhoto' : 'sendMessage',
+          chatId,
+          text,
+        };
+        const idx = this.telegramCalls.length;
+        this.telegramCalls.push(call);
+        if (this.telegramHandler) {
+          return this.telegramHandler(call, idx);
+        }
+        return new Response(
+          JSON.stringify({ ok: true, result: { message_id: this.nextMsgId++ } }),
+          { status: 200 }
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL in mock test: ${urlStr}`);
+    }) as typeof fetch;
+  }
+
+  private filterRows(params: URLSearchParams): TelegramPostedDrawRecord[] {
+    return this.draws.filter((row) => {
+      for (const [k, raw] of params.entries()) {
+        if (k === 'order' || k === 'limit' || k === 'on_conflict') continue;
+        if (!raw.startsWith('eq.')) continue;
+        const expected = raw.slice(3);
+        const actual = (row as unknown as Record<string, unknown>)[k];
+        if (String(actual ?? '') !== expected) return false;
+      }
+      return true;
+    });
+  }
+}
+
+// ── Synthetic Complete / Partial Record Builders ─────────────────────────────
+
+function makeCompleteVnDaytimeRecord(
+  date: string,
+  session: SessionId,
+  opts: { loCount?: number; omitPost?: PostId; variant?: string } = {}
+): WindowReferenceRecord {
+  const posts: ChannelMatrixMap = createEmptyChannelMatrixMap();
+  const v = opts.variant ?? '0';
+  const allDayPosts: PostId[] = ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'];
+  allDayPosts.forEach((p, idx) => {
+    if (p === opts.omitPost) return;
+    posts[p] = {
+      twoDigit: String(idx).padStart(2, '0'),
+      threeDigit: `${v}${String(idx).padStart(2, '0')}`,
+    };
+  });
+  const totalLo = opts.loCount ?? (session === 'VN_1314' ? 12 : 15);
+  const lo = Array.from({ length: 15 }, (_, i) =>
+    i < totalLo ? `0${String(i + 1).padStart(2, '0')}${v}` : ''
+  );
+  return {
+    key: `${date}_${session}`,
+    date,
+    session,
+    status: 'DRAFT',
+    posts,
+    postOverrides: {},
+    activeMainRegionId: 'S1',
+    regions: {
+      S1: {
+        id: 'S1',
+        name: `${session} · S1`,
+        tiers: {
+          tier8: [posts.A.twoDigit],
+          tier7: [posts.A.threeDigit],
+          tier6: [lo[0], lo[1], lo[2]],
+          tier5: [lo[3]],
+          tier4: [lo[4], lo[5], lo[6], lo[7], lo[8], lo[9], lo[10]],
+          tier3: [lo[11], lo[12]],
+          tier2: [lo[13]],
+          tier1: [lo[14]],
+          primary: [`0${v}1234`],
+        },
+      },
+    },
+  };
+}
+
+function makeCompleteKhRecord(date: string, session: SessionId, variant = '0'): WindowReferenceRecord {
+  const posts = createEmptyChannelMatrixMap();
+  (['A', 'B', 'C', 'D'] as const).forEach((p, idx) => {
+    posts[p] = {
+      twoDigit: `0${idx}`,
+      threeDigit: `${variant}0${idx}`,
+    };
+  });
+  return {
+    key: `${date}_${session}`,
+    date,
+    session,
+    status: 'DRAFT',
+    posts,
+    postOverrides: {},
+  };
+}
+
+function makeBkhlotteryDaytimeJson(opts: {
+  includePoz: boolean;
+  loCount: number;
+  omitPost?: string;
+}): string {
+  const groups: Record<string, { result_2d?: string; result_3d?: string; result_lo?: string }> = {};
+  const postKeys = opts.includePoz
+    ? ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z']
+    : ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K'];
+  postKeys.forEach((p, i) => {
+    if (p === opts.omitPost) return;
+    groups[p] = {
+      result_2d: String(i).padStart(2, '0'),
+      result_3d: `0${String(i).padStart(2, '0')}`,
+    };
+  });
+  for (let i = 1; i <= opts.loCount; i++) {
+    groups[`LO${i}`] = { result_lo: `00${String(i).padStart(2, '0')}` };
+  }
+  return JSON.stringify({ success: true, groups });
+}
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+test('1. On-time ASAP delivery: posts once immediately after 2 identical complete polls (>= 10s apart) with latency', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:32:00'));
+  const vn1530 = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530');
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => {
+      if (session === 'VN_1530') {
+        return {
+          status: 'LIVE',
+          drawDate: date,
+          session,
+          fetchedAt: mock.now.toISOString(),
+          sourceLabel: 'Thinhnam 3:30 PM',
+          provider: 'bkhlottery.cc',
+          cached: false,
+          complete: true,
+          record: vn1530,
+        };
+      }
+      return {
+        status: 'UNAVAILABLE',
+        drawDate: date,
+        session,
+        fetchedAt: mock.now.toISOString(),
+        sourceLabel: session,
+        provider: 'mock',
+        cached: false,
+      };
+    },
+  });
+
+  // Poll 1 at 15:32:00: detects complete result, enters 'observing' (0 Telegram posts yet)
+  const r1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r1.res
+  );
+  assert.equal(r1.res.statusCode, 200);
+  assert.deepEqual(r1.getJson().posted, []);
+  assert.deepEqual(r1.getJson().observing, ['VN_1530']);
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // Poll 2 at 15:32:15 (15s later >= 10s stability): confirms hash, posts ONCE with 15s latency!
+  mock.advanceSeconds(15);
+  const r2 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r2.res
+  );
+  assert.equal(r2.res.statusCode, 200);
+  assert.deepEqual(r2.getJson().posted, ['VN_1530']);
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].chatId, '@vnresult168');
+  // Full A-Z + 15 Lo text with leading zeros preserved
+  assert.match(mock.telegramCalls[0].text, /A: 00 - 000/);
+  assert.match(mock.telegramCalls[0].text, /Z: 10 - 010/);
+  assert.match(mock.telegramCalls[0].text, /Lo \(15\):/);
+  assert.match(mock.telegramCalls[0].text, /0010/);
+
+  const row = mock.draws.find((d) => d.session_id === 'VN_1530');
+  assert.equal(row?.status, 'posted');
+  assert.equal(row?.latency_ms, 15_000);
+
+  // Poll 3 at 15:32:30: already posted -> zero additional sends
+  mock.advanceSeconds(15);
+  const r3 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r3.res
+  );
+  assert.deepEqual(r3.getJson().posted, []);
+  assert.equal(mock.telegramCalls.length, 1);
+});
+
+test('2. Scheduler outage then recovery: late sessions (>20m past window) are skipped_late with zero upstream fetch, no burst', async () => {
+  clearTelegramBotRateLimits();
+  // Recovery at 13:35 UTC+7: KH_NEW_0845, VN_0930, VN_1030, KH_NEW_1035, VN_1130, VN_1230 are all >20m past end!
+  // Only KH_NEW_1300 (ends 13:20 -> within 20m lookback) and VN_1314 (13:15-13:50 -> open) should be polled!
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '13:35:00'));
+  const fetchedSessions: SessionId[] = [];
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => {
+      fetchedSessions.push(session);
+      const record = session.startsWith('KH_')
+        ? makeCompleteKhRecord(date, session)
+        : makeCompleteVnDaytimeRecord(date, session);
+      return {
+        status: 'LIVE',
+        drawDate: date,
+        session,
+        fetchedAt: mock.now.toISOString(),
+        sourceLabel: session,
+        provider: 'mock',
+        cached: false,
+        complete: true,
+        record,
+      };
+    },
+  });
+
+  const r1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r1.res
+  );
+  const body1 = r1.getJson();
+  const skippedLate = body1.skippedLate as string[];
+  assert.ok(skippedLate.includes('KH_NEW_0845'));
+  assert.ok(skippedLate.includes('VN_0930'));
+  assert.ok(skippedLate.includes('VN_1030'));
+  assert.ok(skippedLate.includes('VN_1130'));
+  assert.ok(skippedLate.includes('VN_1230'));
+  // Zero upstream fetches for late or future sessions!
+  assert.deepEqual(fetchedSessions.sort(), ['KH_NEW_1300', 'VN_1314']);
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // Confirm after 15s: only KH_NEW_1300 and VN_1314 post (<= 2 per run, separate KH and VN posts!)
+  mock.advanceSeconds(15);
+  const r2 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r2.res
+  );
+  assert.deepEqual((r2.getJson().posted as string[]).sort(), ['KH_NEW_1300', 'VN_1314']);
+  assert.equal(mock.telegramCalls.length, 2);
+});
+
+test('3. Two concurrent cron calls: atomic claim ensures exactly ONE Telegram send per session', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+  const vn1530 = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530');
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => ({
+      status: session === 'VN_1530' ? 'LIVE' : 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt: mock.now.toISOString(),
+      sourceLabel: session,
+      provider: 'mock',
+      cached: false,
+      complete: session === 'VN_1530',
+      record: session === 'VN_1530' ? vn1530 : undefined,
+    }),
+  });
+
+  // First poll observes
+  const rObs = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rObs.res
+  );
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // Advance 15s and fire TWO overlapping cron runs concurrently!
+  mock.advanceSeconds(15);
+  const rA = makeMockRes();
+  const rB = makeMockRes();
+  await Promise.all([
+    handler(
+      makeReq({
+        method: 'POST',
+        url: '/api/telegram-result-bot?action=cron',
+        headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+        ip: '10.0.0.10',
+      }),
+      rA.res
+    ),
+    handler(
+      makeReq({
+        method: 'POST',
+        url: '/api/telegram-result-bot?action=cron',
+        headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+        ip: '10.0.0.11',
+      }),
+      rB.res
+    ),
+  ]);
+
+  assert.equal(mock.telegramCalls.length, 1, 'Exactly one Telegram send across concurrent cron calls');
+  const totalPosted =
+    (rA.getJson().posted as string[]).length + (rB.getJson().posted as string[]).length;
+  assert.equal(totalPosted, 1);
+});
+
+test('4. Fail-closed dedupe: missing service-role key or Supabase error returns 503 with zero posts', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+
+  // Case A: service-role key missing (even when anon key IS set!)
+  const envNoServiceKey: NodeJS.ProcessEnv = {
+    ...mock.env,
+    SUPABASE_SERVICE_ROLE_KEY: '',
+    SUPABASE_ANON_KEY: 'anon-key-must-never-be-used',
+    VITE_SUPABASE_ANON_KEY: 'anon-key-must-never-be-used',
+  };
+  const hNoKey = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: envNoServiceKey,
+  });
+  const rNoKey = makeMockRes();
+  await hNoKey(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rNoKey.res
+  );
+  assert.equal(rNoKey.res.statusCode, 503);
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // Case B: Supabase REST returns 500
+  mock.supabaseFailStatus = 500;
+  const hDbErr = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+  });
+  const rDbErr = makeMockRes();
+  await hDbErr(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rDbErr.res
+  );
+  assert.equal(rDbErr.res.statusCode, 503);
+  assert.equal(mock.telegramCalls.length, 0);
+});
+
+test('5. Partial results never post; changing hash resets stability; stuck partial alerts owner once after 15m', async () => {
+  clearTelegramBotRateLimits();
+  // VN_1530 window ends at 15:50 -> 15m after end is 16:05
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:40:00'));
+  let currentRecord = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530', { loCount: 14 });
+  let currentComplete = false;
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => {
+      if (session !== 'VN_1530') {
+        return {
+          status: 'UNAVAILABLE',
+          drawDate: date,
+          session,
+          fetchedAt: mock.now.toISOString(),
+          sourceLabel: session,
+          provider: 'mock',
+          cached: false,
+        };
+      }
+      return {
+        status: 'LIVE',
+        drawDate: date,
+        session,
+        fetchedAt: mock.now.toISOString(),
+        sourceLabel: 'VN_1530',
+        provider: 'mock',
+        cached: false,
+        complete: currentComplete,
+        record: currentRecord,
+      };
+    },
+  });
+
+  // 14 of 15 Lo numbers: strict completeness rejects it even though > 24 slots are filled!
+  assert.equal(isSessionRecordComplete(currentRecord, '2026-12-11', 'VN_1530'), false);
+
+  const rPartial = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rPartial.res
+  );
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // Advance to 16:06 (16m past 15:50 window end, scheduler healthy) while still partial -> alerts OWNER once, NOT channel!
+  mock.now = phnomPenhDate('2026-12-11', '16:06:00');
+  mock.config.last_cron_at = phnomPenhDate('2026-12-11', '16:05:45').toISOString();
+  const rAlert1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rAlert1.res
+  );
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].chatId, '999000111', 'Alert goes to owner chat, not channel');
+  assert.match(mock.telegramCalls[0].text, /Partial result alert/i);
+
+  // Second poll while still partial -> does NOT spam owner again
+  mock.advanceSeconds(30);
+  const rAlert2 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rAlert2.res
+  );
+  assert.equal(mock.telegramCalls.length, 1);
+
+  // Now complete result arrives (variant A), then mutates to variant B before stabilizing -> must wait!
+  currentRecord = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530', { loCount: 15, variant: '1' });
+  currentComplete = true;
+  mock.advanceSeconds(15);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(mock.telegramCalls.length, 1);
+
+  // Variant mutates on next poll -> resets hash timer, still no channel post!
+  currentRecord = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530', { loCount: 15, variant: '2' });
+  mock.advanceSeconds(15);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(mock.telegramCalls.length, 1);
+
+  // Variant B holds steady for 15s -> NOW posts to channel!
+  mock.advanceSeconds(15);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(mock.telegramCalls.length, 2);
+  assert.equal(mock.telegramCalls[1].chatId, '@vnresult168');
+});
+
+test('6. VN_1530 (11 posts + 15 Lo) & VN_1314 (8 posts + 12 Lo) strict completeness & LIVE_WINDOWS via officialResultsService', async () => {
+  clearResultsCache();
+  assert.deepEqual(LIVE_WINDOWS.VN_1530, { start: 15 * 60 + 15, end: 15 * 60 + 50 });
+
+  const requestedUrls: string[] = [];
+  // VN_1530 with only 14 Lo (even though > 24 total parsed values!) -> incomplete
+  const partial1530 = await getOfficialResults({
+    date: '2026-12-11',
+    session: 'VN_1530',
+    refresh: true,
+    fetchText: async (url) => {
+      requestedUrls.push(url);
+      return makeBkhlotteryDaytimeJson({ includePoz: true, loCount: 14 });
+    },
+  });
+  assert.ok(requestedUrls[0].includes('code=tc&slot=03%3A30%20PM'), 'VN_1530 queries 03:30 PM tc slot');
+  assert.equal(partial1530.complete, false, 'VN_1530 with 14/15 Lo must be incomplete');
+
+  // VN_1530 with 11 posts + 15 Lo -> complete!
+  const full1530 = await getOfficialResults({
+    date: '2026-12-11',
+    session: 'VN_1530',
+    refresh: true,
+    fetchText: async () => makeBkhlotteryDaytimeJson({ includePoz: true, loCount: 15 }),
+  });
+  assert.equal(full1530.complete, true, 'VN_1530 with 11 posts + 15 Lo must be complete');
+
+  // VN_1314 with 11/12 Lo -> incomplete; with 12/12 Lo -> complete!
+  const partial1314 = await getOfficialResults({
+    date: '2026-12-11',
+    session: 'VN_1314',
+    refresh: true,
+    fetchText: async () => makeBkhlotteryDaytimeJson({ includePoz: false, loCount: 11 }),
+  });
+  assert.equal(partial1314.complete, false, 'VN_1314 with 11/12 Lo must be incomplete');
+
+  const full1314 = await getOfficialResults({
+    date: '2026-12-11',
+    session: 'VN_1314',
+    refresh: true,
+    fetchText: async () => makeBkhlotteryDaytimeJson({ includePoz: false, loCount: 12 }),
+  });
+  assert.equal(full1314.complete, true, 'VN_1314 with 8 posts + 12 Lo must be complete');
+});
+
+test('7. Security: fail-closed cron secret, header-only, admin JWT allow-list, channelId override ignored, size caps', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+
+  // 7a. Cron fails closed (503) if TELEGRAM_CRON_SECRET is missing
+  const hNoSecret = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: { ...mock.env, TELEGRAM_CRON_SECRET: '' },
+  });
+  const rNoSecret = makeMockRes();
+  await hNoSecret(makeReq({ method: 'GET', url: '/api/telegram-result-bot?action=cron' }), rNoSecret.res);
+  assert.equal(rNoSecret.res.statusCode, 503);
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+  });
+
+  // 7b. Cron rejects query-string ?secret= (must be header-only!)
+  const rQuerySecret = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: `/api/telegram-result-bot?action=cron&secret=${mock.env.TELEGRAM_CRON_SECRET}`,
+    }),
+    rQuerySecret.res
+  );
+  assert.equal(rQuerySecret.res.statusCode, 401);
+
+  // 7c. Cron rejects wrong header secret
+  const rWrongSecret = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': 'wrong-secret' },
+    }),
+    rWrongSecret.res
+  );
+  assert.equal(rWrongSecret.res.statusCode, 401);
+
+  // 7d. Anonymous GET ?action=status rejected (401; templates not leaked)
+  const rAnonStatus = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/telegram-result-bot?action=status' }), rAnonStatus.res);
+  assert.equal(rAnonStatus.res.statusCode, 401);
+  assert.equal(rAnonStatus.getJson().config, undefined);
+
+  // 7e. Valid non-admin JWT rejected (403)
+  const rNonAdminStatus = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-user-jwt' },
+    }),
+    rNonAdminStatus.res
+  );
+  assert.equal(rNonAdminStatus.res.statusCode, 403);
+
+  // 7f. Anonymous POST post-now rejected (401)
+  const rAnonPost = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      body: { action: 'post-now', session: 'VN_1530', date: '2026-12-11', channelId: '@evil' },
+    }),
+    rAnonPost.res
+  );
+  assert.equal(rAnonPost.res.statusCode, 401);
+  assert.equal(mock.telegramCalls.length, 0);
+
+  // 7g. Admin POST post-now IGNORES body.channelId override and sends strictly to server config channel
+  const rAdminPost = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'post-now',
+        session: 'VN_1530',
+        date: '2026-12-11',
+        channelId: '@attacker_hijack_channel',
+        caption: 'Manual test post',
+      },
+    }),
+    rAdminPost.res
+  );
+  assert.equal(rAdminPost.res.statusCode, 200);
+  assert.equal(rAdminPost.getJson().channelId, '@vnresult168');
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].chatId, '@vnresult168');
+
+  // 7h. Oversized caption & invalid image rejected
+  const rHugeCaption = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'post-now',
+        session: 'VN_1530',
+        date: '2026-12-11',
+        caption: 'x'.repeat(4001),
+        force: true,
+      },
+    }),
+    rHugeCaption.res
+  );
+  assert.equal(rHugeCaption.res.statusCode, 400);
+
+  const rBadImg = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'post-now',
+        session: 'VN_1530',
+        date: '2026-12-11',
+        caption: 'Hi',
+        imageBase64: Buffer.from('not-a-png-file').toString('base64'),
+        force: true,
+      },
+    }),
+    rBadImg.res
+  );
+  assert.equal(rBadImg.res.statusCode, 400);
+});
+
+test('8. Telegram 429 retry_after, 5xx bounded retries, and heartbeat >10m gap alert', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:32:00'));
+  // Simulate a 15-minute scheduler gap prior to this cron run
+  mock.config.last_cron_at = phnomPenhDate('2026-12-11', '15:17:00').toISOString();
+
+  const vn1530 = makeCompleteVnDaytimeRecord('2026-12-11', 'VN_1530');
+  let channelAttempts = 0;
+
+  mock.telegramHandler = (call) => {
+    if (call.chatId === '999000111') {
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 9001 } }), { status: 200 });
+    }
+    channelAttempts += 1;
+    if (channelAttempts === 1) {
+      return new Response(
+        JSON.stringify({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 45 } }),
+        { status: 429 }
+      );
+    }
+    if (channelAttempts === 2) {
+      return new Response(JSON.stringify({ ok: false, description: 'Bad Gateway' }), { status: 502 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 2001 } }), { status: 200 });
+  };
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: mock.env,
+    getResults: async ({ date, session }) => ({
+      status: session === 'VN_1530' ? 'LIVE' : 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt: mock.now.toISOString(),
+      sourceLabel: session,
+      provider: 'mock',
+      cached: false,
+      complete: session === 'VN_1530',
+      record: session === 'VN_1530' ? vn1530 : undefined,
+    }),
+  });
+
+  // Poll 1: triggers heartbeat alert to owner + observes VN_1530
+  const r1 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r1.res
+  );
+  assert.equal(r1.getJson().heartbeatAlertSent, true);
+
+  // Poll 2 (+15s): sends -> hits Telegram 429 retry_after=45s
+  mock.advanceSeconds(15);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(channelAttempts, 1);
+  assert.equal(mock.draws.find((d) => d.session_id === 'VN_1530')?.status, 'failed');
+
+  // Poll 3 (+20s, BEFORE 45s retry_after expires): must NOT retry yet!
+  mock.advanceSeconds(20);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(channelAttempts, 1, 'Honors Telegram 429 retry_after before retrying');
+
+  // Poll 4 (+30s, total 50s > 45s): retries -> hits 502 (attempt 2, schedules backoff)
+  mock.advanceSeconds(30);
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    makeMockRes().res
+  );
+  assert.equal(channelAttempts, 2);
+
+  // Poll 5 (+40s, past 30s exponential backoff): retries -> succeeds!
+  mock.advanceSeconds(40);
+  const r5 = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    r5.res
+  );
+  assert.equal(channelAttempts, 3);
+  assert.deepEqual(r5.getJson().posted, ['VN_1530']);
+  assert.equal(mock.draws.find((d) => d.session_id === 'VN_1530')?.status, 'posted');
+
+  // Bounded retries check: permanent 502s stop after MAX_SEND_ATTEMPTS
+  clearTelegramBotRateLimits();
+  const mockBound = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:36:00'));
+  let failCalls = 0;
+  mockBound.telegramHandler = () => {
+    failCalls += 1;
+    return new Response(JSON.stringify({ ok: false, description: 'Internal error' }), { status: 500 });
+  };
+  const hBound = createTelegramResultBotHandler({
+    fetchImpl: mockBound.createFetch(),
+    now: () => mockBound.now,
+    env: mockBound.env,
+    getResults: async ({ date, session }: GetResultsOptions) => ({
+      status: session === 'KH_NEW_1545' ? 'LIVE' : 'UNAVAILABLE',
+      drawDate: date,
+      session,
+      fetchedAt: mockBound.now.toISOString(),
+      sourceLabel: session,
+      provider: 'mock',
+      cached: false,
+      complete: session === 'KH_NEW_1545',
+      record: session === 'KH_NEW_1545' ? makeCompleteKhRecord(date, 'KH_NEW_1545') : undefined,
+    }),
+  });
+  for (let i = 0; i < MAX_SEND_ATTEMPTS + 4; i++) {
+    await hBound(
+      makeReq({
+        method: 'POST',
+        url: '/api/telegram-result-bot?action=cron',
+        headers: { 'x-cron-secret': mockBound.env.TELEGRAM_CRON_SECRET! },
+        ip: `10.0.1.${i}`,
+      }),
+      makeMockRes().res
+    );
+    mockBound.advanceMinutes(6);
+  }
+  assert.equal(failCalls, MAX_SEND_ATTEMPTS, 'Stops retrying after MAX_SEND_ATTEMPTS');
+});

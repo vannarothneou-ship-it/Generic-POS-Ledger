@@ -4,7 +4,7 @@ import {
   VN_ALL_SESSIONS,
   type LotteryGameMode,
   type SessionId,
-} from '../types/pos';
+} from '../types/pos.ts';
 
 /** Cambodia / Vietnam share UTC+7 with no daylight saving. */
 const OFFSET_MINUTES = 7 * 60;
@@ -14,7 +14,12 @@ const OFFSET_MINUTES = 7 * 60;
  * the broadcast (XSMN ~16:10, XSMB ~18:15) and run past the usual finish so late
  * stations and the final special prize are still picked up.
  */
-const LIVE_WINDOWS: Partial<Record<SessionId, { start: number; end: number }>> = {
+export interface DrawWindow {
+  start: number;
+  end: number;
+}
+
+export const LIVE_WINDOWS: Partial<Record<SessionId, DrawWindow>> = {
   PM_1630: { start: 16 * 60 + 5, end: 17 * 60 + 15 },
   EV_1830: { start: 18 * 60 + 5, end: 19 * 60 + 15 },
   VN_0930: { start: 9 * 60 + 15, end: 9 * 60 + 50 },

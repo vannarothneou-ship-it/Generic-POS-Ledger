@@ -1,8 +1,10 @@
-name: Telegram Result Auto-Poster (@vnresult168)
+name: Telegram Result Auto-Poster Fallback (@vnresult168)
 
 on:
   schedule:
-    # Runs every 5 minutes during Cambodia draw hours (08:35 - 21:10 UTC+7 = 01:35 - 14:10 UTC)
+    # SLOW FALLBACK ONLY (primary scheduler is the Cloudflare Workers 1-min / 15s-tick Cron Trigger).
+    # Note: '*/5 1-14 * * *' runs every 5 minutes from 01:00 to 14:55 UTC = 08:00 to 21:55 UTC+7 (Phnom Penh).
+    # Safe to run concurrently with Cloudflare Workers thanks to atomic claim-first dedupe.
     - cron: '*/5 1-14 * * *'
   workflow_dispatch:
 
@@ -10,9 +12,17 @@ jobs:
   post-completed-draws:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Telegram Auto-Post API
+      - name: Trigger Telegram Auto-Post API (Header-Only Secret)
+        env:
+          ENDPOINT_URL: ${{ vars.TELEGRAM_BOT_ENDPOINT_URL || 'https://v4n8m2b9c7x1z5l3k6j8h4g2f9d1.vercel.app/api/telegram-result-bot' }}
+          CRON_SECRET: ${{ secrets.TELEGRAM_CRON_SECRET }}
         run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "TELEGRAM_CRON_SECRET is not configured in GitHub Actions secrets." >&2
+            exit 1
+          fi
           curl -sS --fail-with-body \
-            -H "x-cron-secret: ${{ secrets.TELEGRAM_CRON_SECRET }}" \
-            "https://v4n8m2b9c7x1z5l3k6j8h4g2f9d1.vercel.app/api/telegram-result-bot?action=cron"
+            -X POST \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            "${ENDPOINT_URL}?action=cron"
           echo ""

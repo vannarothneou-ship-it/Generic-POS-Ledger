@@ -1,411 +1,1532 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   ALL_SESSIONS,
+  getSessionPosts,
+  isEveningTemplateSession,
   isKhmerSession,
   SESSION_CONFIGS,
   type SessionId,
   type WindowReferenceRecord,
 } from '../src/types/pos.ts';
+import { getPhnomPenhClock, LIVE_WINDOWS } from '../src/utils/drawSchedule.ts';
 import {
+  buildTelegramFullResultText,
   DEFAULT_KH_CAPTION_TEMPLATE,
   DEFAULT_TELEGRAM_CHANNEL,
   DEFAULT_VN_CAPTION_TEMPLATE,
+  extractOrderedLoNumbers,
   formatTelegramCaption,
   type TelegramBotConfigRecord,
+  type TelegramDrawPostStatus,
+  type TelegramImageLayout,
+  type TelegramPostedDrawRecord,
 } from '../src/utils/telegramCaption.ts';
-import { getOfficialResults, todayPhnomPenh } from './officialResultsService.ts';
+import type { OfficialResultsApiResponse } from '../src/utils/officialResultsParser.ts';
+import {
+  getOfficialResults,
+  isSessionRecordComplete,
+  todayPhnomPenh,
+  type GetResultsOptions,
+} from './officialResultsService.ts';
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+// ── Operational Constants ────────────────────────────────────────────────────
+export const LOOKBACK_MINUTES = 20; // Gate 2: skip_late if > 20 min past window end
+export const MAX_POSTS_PER_RUN = 2; // Gate 2: never post more than 2 sessions per cron tick
+export const PARTIAL_ALERT_AFTER_MINUTES = 15; // Gate 3: owner alert only after 15 min partial
+export const DEFAULT_STABILITY_MS = 10_000; // ASAP posting (~10–25s with 15s CF ticks) while verifying 2 identical polls
+export const HEARTBEAT_GAP_MS = 10 * 60_000; // Alert owner if > 10 min gap during 08:00–21:30 UTC+7
+export const HEARTBEAT_ALERT_COOLDOWN_MS = 30 * 60_000;
+export const HEARTBEAT_START_MINUTES = 8 * 60; // 08:00 Phnom Penh
+export const HEARTBEAT_END_MINUTES = 21 * 60 + 30; // 21:30 Phnom Penh
+export const STALE_CLAIM_MS = 2 * 60_000;
+export const MAX_SEND_ATTEMPTS = 4;
+
+const MAX_BODY_BYTES = 4_500_000;
+const MAX_IMAGE_DECODED_BYTES = 3_000_000; // 3 MB cap on decoded PNG/JPEG
+const MAX_PHOTO_CAPTION_CHARS = 1024;
+const MAX_TEXT_CAPTION_CHARS = 4000;
+const MAX_TEMPLATE_CHARS = 900;
+const CHANNEL_ID_REGEX = /^(@[A-Za-z0-9_]{5,64}|-100\d{5,20})$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+// ── Rate Limiting (matches aiSummaryHandler pattern) ─────────────────────────
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_CRON_MAX = 24;
+const RATE_LIMIT_ADMIN_MAX = 15;
+const MAX_RATE_BUCKETS = 1_000;
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateBuckets = new Map<string, RateBucket>();
+
+export function clearTelegramBotRateLimits(): void {
+  rateBuckets.clear();
+}
+
+function getClientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+  if (raw && raw.trim()) {
+    return raw.split(',')[0]?.trim() || 'unknown';
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  nowMs: number
+): { allowed: boolean; retryAfterSec: number } {
+  const existing = rateBuckets.get(bucketKey);
+  if (!existing || existing.resetAt <= nowMs) {
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldest = rateBuckets.keys().next().value;
+      if (oldest !== undefined) rateBuckets.delete(oldest);
+    }
+    rateBuckets.set(bucketKey, { count: 1, resetAt: nowMs + RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000)),
+    };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+// ── Helpers & Secret Hygiene ─────────────────────────────────────────────────
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders?: Record<string, string>
+): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      res.setHeader(k, v);
+    }
+  }
   res.end(JSON.stringify(body));
 }
 
-async function readJsonBody(req: IncomingMessage, maxBytes = 4_500_000): Promise<Record<string, unknown>> {
-  const preParsed = (req as IncomingMessage & { body?: unknown }).body;
-  if (preParsed && typeof preParsed === 'object' && !Buffer.isBuffer(preParsed)) {
-    return preParsed as Record<string, unknown>;
+function scrubSecrets(message: string, botToken?: string): string {
+  let clean = message;
+  if (botToken && botToken.length > 4) {
+    clean = clean.split(botToken).join('[REDACTED]');
   }
-  if (typeof preParsed === 'string' && preParsed.trim()) {
-    return JSON.parse(preParsed) as Record<string, unknown>;
+  return clean.replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[REDACTED]').slice(0, 300);
+}
+
+/** Constant-time equality via SHA-256 digests so length differences never leak timing. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a, 'utf8').digest();
+  const hb = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(ha, hb);
+}
+
+async function readJsonBody(
+  req: IncomingMessage & { body?: unknown },
+  maxBytes = MAX_BODY_BYTES
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const preParsed = req.body;
+  if (preParsed !== undefined) {
+    if (typeof preParsed === 'string') {
+      if (Buffer.byteLength(preParsed, 'utf8') > maxBytes) {
+        return { ok: false, status: 413, error: 'Request payload too large.' };
+      }
+      if (!preParsed.trim()) return { ok: true, data: {} };
+      try {
+        const parsed = JSON.parse(preParsed) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return { ok: false, status: 400, error: 'Expected a JSON object body.' };
+        }
+        return { ok: true, data: parsed as Record<string, unknown> };
+      } catch {
+        return { ok: false, status: 400, error: 'Malformed JSON body.' };
+      }
+    }
+    if (preParsed && typeof preParsed === 'object' && !Buffer.isBuffer(preParsed) && !Array.isArray(preParsed)) {
+      const serialized = JSON.stringify(preParsed);
+      if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
+        return { ok: false, status: 413, error: 'Request payload too large.' };
+      }
+      return { ok: true, data: preParsed as Record<string, unknown> };
+    }
+    return { ok: false, status: 400, error: 'Expected a JSON object body.' };
   }
+
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
     if (total > maxBytes) {
-      throw new Error('Request payload too large.');
+      return { ok: false, status: 413, error: 'Request payload too large.' };
     }
     chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
-  if (!raw) return {};
-  return JSON.parse(raw) as Record<string, unknown>;
+  if (!raw) return { ok: true, data: {} };
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'Expected a JSON object body.' };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, error: 'Malformed JSON body.' };
+  }
 }
 
-function getSupabaseRestConfig(): { url: string; serviceKey: string } | null {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
-  const serviceKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
+function getHeaderSingle(req: IncomingMessage, name: string): string {
+  const val = req.headers[name.toLowerCase()];
+  if (Array.isArray(val)) return (val[0] ?? '').trim();
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+function isValidPngOrJpeg(buf: Buffer): boolean {
+  if (buf.length < 8) return false;
+  const isPng =
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  return isPng || isJpeg;
+}
+
+/** Deterministic SHA-256 digest of a session's canonical result payload for stability checks. */
+export function computeResultPayloadHash(
+  record: WindowReferenceRecord,
+  session: SessionId
+): string {
+  const postKeys =
+    session === 'PM_1630'
+      ? (['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'] as const)
+      : getSessionPosts(session);
+
+  const canonicalPosts = postKeys.map((p) => {
+    const c = record.posts?.[p];
+    if (p === 'A' && isEveningTemplateSession(session)) {
+      return [p, c?.twoDigits ?? [], c?.threeDigits ?? []];
+    }
+    return [p, c?.twoDigit ?? '', c?.threeDigit ?? ''];
+  });
+
+  const canonicalLo = extractOrderedLoNumbers(record, session);
+  const canonicalPrimary = record.regions?.S1?.tiers?.primary?.[0] ?? '';
+
+  const stationEntries =
+    session === 'PM_1630' && record.regions
+      ? Object.entries(record.regions)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([rid, col]) => [rid, col?.tiers ?? {}])
+      : [];
+
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        session,
+        posts: canonicalPosts,
+        primary: canonicalPrimary,
+        lo: canonicalLo,
+        stations: stationEntries,
+      }),
+      'utf8'
+    )
+    .digest('hex');
+}
+
+// ── Strict Service-Role Supabase Storage (NEVER falls back to anon!) ─────────
+interface SupabaseServiceConfig {
+  url: string;
+  serviceRoleKey: string;
+}
+
+function getSupabaseServiceConfig(env: NodeJS.ProcessEnv): SupabaseServiceConfig | null {
+  const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!url || !serviceRoleKey) return null;
+  return { url, serviceRoleKey };
+}
+
+class StorageUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageUnavailableError';
+  }
+}
+
+async function sbRequest<T>(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  pathAndQuery: string,
+  init: {
+    method?: string;
+    body?: unknown;
+    prefer?: string;
+  } = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    apikey: sb.serviceRoleKey,
+    Authorization: `Bearer ${sb.serviceRoleKey}`,
+  };
+  if (init.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (init.prefer) {
+    headers.Prefer = init.prefer;
+  }
+
+  let resp: Response;
+  try {
+    resp = await fetchImpl(`${sb.url}/rest/v1/${pathAndQuery}`, {
+      method: init.method ?? 'GET',
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch (err) {
+    throw new StorageUnavailableError(
+      `Supabase request failed: ${err instanceof Error ? err.message : 'network error'}`
+    );
+  }
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new StorageUnavailableError(
+      `Supabase HTTP ${resp.status}: ${errText.slice(0, 160)}`
+    );
+  }
+
+  if (resp.status === 204) {
+    return undefined as T;
+  }
+  const text = await resp.text();
+  if (!text.trim()) return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+async function fetchBotConfigStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  env: NodeJS.ProcessEnv
+): Promise<TelegramBotConfigRecord> {
+  const fallbackChannel = env.TELEGRAM_CHANNEL_ID?.trim() || DEFAULT_TELEGRAM_CHANNEL;
+  const rows = await sbRequest<TelegramBotConfigRecord[]>(
+    sb,
+    fetchImpl,
+    'telegram_bot_config?id=eq.default&limit=1'
+  );
+  const row = Array.isArray(rows) ? rows[0] : undefined;
+  return {
+    id: 'default',
+    channel_id: row?.channel_id?.trim() || fallbackChannel,
+    enabled: row?.enabled ?? true,
+    image_layout: row?.image_layout === 'single' ? 'single' : '4up',
+    vn_caption_template: row?.vn_caption_template || DEFAULT_VN_CAPTION_TEMPLATE,
+    kh_caption_template: row?.kh_caption_template || DEFAULT_KH_CAPTION_TEMPLATE,
+    updated_at: row?.updated_at,
+    last_cron_at: row?.last_cron_at ?? null,
+    last_heartbeat_alert_at: row?.last_heartbeat_alert_at ?? null,
+  };
+}
+
+async function patchBotConfigStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  patch: Record<string, unknown>
+): Promise<void> {
+  await sbRequest<unknown>(sb, fetchImpl, 'telegram_bot_config?id=eq.default', {
+    method: 'PATCH',
+    body: patch,
+    prefer: 'return=minimal',
+  });
+}
+
+async function fetchDrawsForDateStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  drawDate: string,
+  channelId: string
+): Promise<TelegramPostedDrawRecord[]> {
+  const qs = new URLSearchParams({
+    draw_date: `eq.${drawDate}`,
+    channel_id: `eq.${channelId}`,
+  });
+  const rows = await sbRequest<TelegramPostedDrawRecord[]>(
+    sb,
+    fetchImpl,
+    `telegram_posted_draws?${qs.toString()}`
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function fetchRecentDrawsStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch
+): Promise<TelegramPostedDrawRecord[]> {
+  const rows = await sbRequest<TelegramPostedDrawRecord[]>(
+    sb,
+    fetchImpl,
+    'telegram_posted_draws?order=updated_at.desc.nullslast,posted_at.desc.nullslast&limit=40'
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
+/**
+ * Atomic INSERT ... ON CONFLICT (draw_date, session_id, channel_id) DO NOTHING RETURNING *.
+ * Returns the inserted row if we won the insert, or null if a row already existed.
+ */
+async function insertDrawIfAbsentStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  row: Record<string, unknown>
+): Promise<TelegramPostedDrawRecord | null> {
+  const rows = await sbRequest<TelegramPostedDrawRecord[]>(
+    sb,
+    fetchImpl,
+    'telegram_posted_draws?on_conflict=draw_date,session_id,channel_id',
+    {
+      method: 'POST',
+      body: row,
+      prefer: 'resolution=ignore-duplicates,return=representation',
+    }
+  );
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+/**
+ * Atomic compare-and-swap UPDATE ... WHERE <filters> RETURNING *.
+ * Returns the updated row ONLY if the row still matched the expected status/guard.
+ */
+async function conditionalPatchDrawStrict(
+  sb: SupabaseServiceConfig,
+  fetchImpl: typeof fetch,
+  filters: Record<string, string>,
+  patch: Record<string, unknown>
+): Promise<TelegramPostedDrawRecord | null> {
+  const qs = new URLSearchParams(filters);
+  const rows = await sbRequest<TelegramPostedDrawRecord[]>(
+    sb,
+    fetchImpl,
+    `telegram_posted_draws?${qs.toString()}`,
+    {
+      method: 'PATCH',
+      body: patch,
+      prefer: 'return=representation',
+    }
+  );
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+// ── Admin JWT Verification (Gate 1: Supabase JWT + Admin User ID Allow-List) ─
+function getAdminAllowList(env: NodeJS.ProcessEnv): Set<string> {
+  const raw = env.TELEGRAM_ADMIN_USER_IDS?.trim() || '';
+  if (!raw) return new Set();
+  return new Set(
+    raw
+      .split(/[\s,]+/)
+      .map((id) => id.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+async function verifyAdminJwt(
+  req: IncomingMessage,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch
+): Promise<{ ok: true; userId: string } | { ok: false; status: number; error: string }> {
+  const allowList = getAdminAllowList(env);
+  if (allowList.size === 0) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Admin allow-list (TELEGRAM_ADMIN_USER_IDS) is not configured on the server.',
+    };
+  }
+
+  const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const apiKey = (
+    env.SUPABASE_SERVICE_ROLE_KEY ||
+    env.SUPABASE_ANON_KEY ||
+    env.VITE_SUPABASE_ANON_KEY ||
     ''
   ).trim();
-  if (!url || !serviceKey) return null;
-  return { url, serviceKey };
-}
-
-async function fetchBotConfig(authHeader?: string): Promise<TelegramBotConfigRecord> {
-  const fallback: TelegramBotConfigRecord = {
-    id: 'default',
-    channel_id: process.env.TELEGRAM_CHANNEL_ID?.trim() || DEFAULT_TELEGRAM_CHANNEL,
-    enabled: true,
-    vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
-    kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
-  };
-  const sb = getSupabaseRestConfig();
-  if (!sb) return fallback;
-  try {
-    const headers: Record<string, string> = {
-      apikey: sb.serviceKey,
-      Authorization: authHeader || `Bearer ${sb.serviceKey}`,
-    };
-    const r = await fetch(`${sb.url}/rest/v1/telegram_bot_config?id=eq.default&limit=1`, {
-      headers,
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!r.ok) return fallback;
-    const rows = (await r.json()) as TelegramBotConfigRecord[];
-    if (Array.isArray(rows) && rows[0]) {
-      return {
-        ...fallback,
-        ...rows[0],
-        channel_id: rows[0].channel_id?.trim() || fallback.channel_id,
-      };
-    }
-    return fallback;
-  } catch {
-    return fallback;
+  if (!supabaseUrl || !apiKey) {
+    return { ok: false, status: 503, error: 'Supabase auth verification is not configured.' };
   }
-}
 
-async function fetchRecentPosts(authHeader?: string) {
-  const sb = getSupabaseRestConfig();
-  if (!sb) return [];
-  try {
-    const r = await fetch(
-      `${sb.url}/rest/v1/telegram_posted_draws?order=posted_at.desc&limit=25`,
-      {
-        headers: {
-          apikey: sb.serviceKey,
-          Authorization: authHeader || `Bearer ${sb.serviceKey}`,
-        },
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-    if (!r.ok) return [];
-    return (await r.json()) as Array<Record<string, unknown>>;
-  } catch {
-    return [];
+  const authHeader = getHeaderSingle(req, 'authorization');
+  if (!authHeader.startsWith('Bearer ')) {
+    return { ok: false, status: 401, error: 'Missing Authorization Bearer token.' };
   }
-}
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token || token.length > 4096) {
+    return { ok: false, status: 401, error: 'Invalid Bearer token.' };
+  }
 
-async function recordPostedDraw(
-  params: {
-    drawDate: string;
-    sessionId: string;
-    channelId: string;
-    messageId: string | null;
-    caption: string;
-  },
-  authHeader?: string
-): Promise<void> {
-  const sb = getSupabaseRestConfig();
-  if (!sb) return;
   try {
-    await fetch(`${sb.url}/rest/v1/telegram_posted_draws?on_conflict=draw_date,session_id,channel_id`, {
-      method: 'POST',
+    const resp = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
+      method: 'GET',
       headers: {
-        apikey: sb.serviceKey,
-        Authorization: authHeader || `Bearer ${sb.serviceKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates',
+        Authorization: `Bearer ${token}`,
+        apikey: apiKey,
       },
-      body: JSON.stringify({
-        draw_date: params.drawDate,
-        session_id: params.sessionId,
-        channel_id: params.channelId,
-        telegram_message_id: params.messageId,
-        caption_used: params.caption,
-        posted_at: new Date().toISOString(),
-      }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(4_000),
     });
+    if (!resp.ok) {
+      return { ok: false, status: 401, error: 'Invalid or expired Supabase session.' };
+    }
+    const user = (await resp.json().catch(() => null)) as { id?: string } | null;
+    const userId = typeof user?.id === 'string' ? user.id.trim().toLowerCase() : '';
+    if (!userId) {
+      return { ok: false, status: 401, error: 'Unable to resolve user identity.' };
+    }
+    if (!allowList.has(userId)) {
+      return { ok: false, status: 403, error: 'Forbidden: user is not a Telegram bot admin.' };
+    }
+    return { ok: true, userId };
   } catch {
-    // Non-fatal logging error
+    return { ok: false, status: 503, error: 'Auth verification service unavailable.' };
   }
 }
 
-async function sendTelegramPhoto(params: {
-  botToken: string;
-  channelId: string;
-  pngBuffer: Buffer;
-  filename: string;
-  caption: string;
-}): Promise<{ ok: boolean; messageId: string | null; error?: string }> {
+// ── Telegram Bot API Calls (with 429 retry_after & 5xx classification) ───────
+interface TelegramSendOutcome {
+  ok: boolean;
+  messageId: string | null;
+  statusCode: number;
+  retryable: boolean;
+  retryAfterSec: number | null;
+  error?: string;
+}
+
+function parseTelegramResponse(
+  resp: Response,
+  data: {
+    ok?: boolean;
+    description?: string;
+    result?: { message_id?: number };
+    parameters?: { retry_after?: number };
+  },
+  botToken: string
+): TelegramSendOutcome {
+  if (resp.ok && data.ok) {
+    return {
+      ok: true,
+      messageId: data.result?.message_id != null ? String(data.result.message_id) : null,
+      statusCode: resp.status,
+      retryable: false,
+      retryAfterSec: null,
+    };
+  }
+  const headerRetryAfter = Number(resp.headers.get('retry-after') || '');
+  const bodyRetryAfter = Number(data.parameters?.retry_after ?? '');
+  const retryAfterSec =
+    Number.isFinite(bodyRetryAfter) && bodyRetryAfter > 0
+      ? Math.ceil(bodyRetryAfter)
+      : Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
+        ? Math.ceil(headerRetryAfter)
+        : null;
+  const retryable = resp.status === 429 || resp.status >= 500;
+  return {
+    ok: false,
+    messageId: null,
+    statusCode: resp.status,
+    retryable,
+    retryAfterSec,
+    error: scrubSecrets(data.description || `Telegram HTTP ${resp.status}`, botToken),
+  };
+}
+
+async function sendTelegramPhoto(
+  fetchImpl: typeof fetch,
+  params: {
+    botToken: string;
+    channelId: string;
+    imageBuffer: Buffer;
+    filename: string;
+    caption: string;
+  }
+): Promise<TelegramSendOutcome> {
   const form = new FormData();
   form.append('chat_id', params.channelId);
   form.append('caption', params.caption);
-  const blob = new Blob([new Uint8Array(params.pngBuffer)], { type: 'image/png' });
+  const mime =
+    params.imageBuffer[0] === 0xff && params.imageBuffer[1] === 0xd8 ? 'image/jpeg' : 'image/png';
+  const blob = new Blob([new Uint8Array(params.imageBuffer)], { type: mime });
   form.append('photo', blob, params.filename);
 
-  const resp = await fetch(`https://api.telegram.org/bot${params.botToken}/sendPhoto`, {
-    method: 'POST',
-    body: form,
-    signal: AbortSignal.timeout(12_000),
-  });
-  const data = (await resp.json().catch(() => ({}))) as {
-    ok?: boolean;
-    description?: string;
-    result?: { message_id?: number };
-  };
-  if (!resp.ok || !data.ok) {
-    return {
-      ok: false,
-      messageId: null,
-      error: data.description || `Telegram HTTP ${resp.status}`,
-    };
-  }
-  return {
-    ok: true,
-    messageId: data.result?.message_id != null ? String(data.result.message_id) : null,
-  };
-}
-
-async function sendTelegramMessage(params: {
-  botToken: string;
-  channelId: string;
-  text: string;
-}): Promise<{ ok: boolean; messageId: string | null; error?: string }> {
-  const resp = await fetch(`https://api.telegram.org/bot${params.botToken}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: params.channelId,
-      text: params.text,
-      disable_web_page_preview: true,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const data = (await resp.json().catch(() => ({}))) as {
-    ok?: boolean;
-    description?: string;
-    result?: { message_id?: number };
-  };
-  if (!resp.ok || !data.ok) {
-    return {
-      ok: false,
-      messageId: null,
-      error: data.description || `Telegram HTTP ${resp.status}`,
-    };
-  }
-  return {
-    ok: true,
-    messageId: data.result?.message_id != null ? String(data.result.message_id) : null,
-  };
-}
-
-function buildTextResultFallback(record: WindowReferenceRecord, caption: string): string {
-  const lines: string[] = [caption, ''];
-  for (const p of ['A', 'B', 'C', 'D', 'F', 'I', 'N', 'K', 'P', 'O', 'Z'] as const) {
-    const c = record.posts?.[p];
-    if (c && (c.twoDigit || c.threeDigit)) {
-      lines.push(`${p}: ${c.twoDigit || '••'} - ${c.threeDigit || '•••'}`);
-    }
-  }
-  return lines.join('\n').slice(0, 4000);
-}
-
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url ?? '/', 'http://localhost');
-  const queryAction = url.searchParams.get('action') || '';
-  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
-  const authHeader =
-    typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
-
-  if (req.method === 'GET' && queryAction === 'status') {
-    const config = await fetchBotConfig(authHeader);
-    const recentPosts = await fetchRecentPosts(authHeader);
-    sendJson(res, 200, {
-      ok: true,
-      botConfigured: Boolean(botToken),
-      config,
-      recentPosts,
+  try {
+    const resp = await fetchImpl(`https://api.telegram.org/bot${params.botToken}/sendPhoto`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(12_000),
     });
-    return;
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      description?: string;
+      result?: { message_id?: number };
+      parameters?: { retry_after?: number };
+    };
+    return parseTelegramResponse(resp, data, params.botToken);
+  } catch (err) {
+    return {
+      ok: false,
+      messageId: null,
+      statusCode: 0,
+      retryable: true,
+      retryAfterSec: null,
+      error: scrubSecrets(
+        err instanceof Error ? err.message : 'Telegram network error',
+        params.botToken
+      ),
+    };
   }
+}
 
-  // Cron trigger (used by GitHub Actions / Vercel Cron for 24/7 auto-posting)
-  if (queryAction === 'cron') {
-    const expectedSecret = process.env.TELEGRAM_CRON_SECRET?.trim() || process.env.CRON_SECRET?.trim();
-    const providedSecret =
-      (typeof req.headers['x-cron-secret'] === 'string' ? req.headers['x-cron-secret'] : '') ||
-      url.searchParams.get('secret') ||
-      '';
-    if (expectedSecret && providedSecret !== expectedSecret) {
-      sendJson(res, 401, { ok: false, error: 'Unauthorized cron call.' });
-      return;
-    }
-    if (!botToken) {
-      sendJson(res, 503, { ok: false, error: 'TELEGRAM_BOT_TOKEN is not configured on Vercel.' });
-      return;
-    }
-    const config = await fetchBotConfig();
-    if (!config.enabled) {
-      sendJson(res, 200, { ok: true, skipped: true, reason: 'Bot is paused in settings.' });
-      return;
-    }
-    const today = todayPhnomPenh();
-    const recent = await fetchRecentPosts();
-    const alreadyPosted = new Set(
-      recent
-        .filter((r) => r.draw_date === today && r.channel_id === config.channel_id)
-        .map((r) => String(r.session_id))
-    );
+async function sendTelegramMessage(
+  fetchImpl: typeof fetch,
+  params: {
+    botToken: string;
+    channelId: string;
+    text: string;
+  }
+): Promise<TelegramSendOutcome> {
+  try {
+    const resp = await fetchImpl(`https://api.telegram.org/bot${params.botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: params.channelId,
+        text: params.text,
+        disable_web_page_preview: true,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      description?: string;
+      result?: { message_id?: number };
+      parameters?: { retry_after?: number };
+    };
+    return parseTelegramResponse(resp, data, params.botToken);
+  } catch (err) {
+    return {
+      ok: false,
+      messageId: null,
+      statusCode: 0,
+      retryable: true,
+      retryAfterSec: null,
+      error: scrubSecrets(
+        err instanceof Error ? err.message : 'Telegram network error',
+        params.botToken
+      ),
+    };
+  }
+}
 
-    const posted: string[] = [];
-    for (const session of ALL_SESSIONS) {
-      if (alreadyPosted.has(session)) continue;
-      const result = await getOfficialResults({ date: today, session, refresh: false });
-      if (!result.record || result.status === 'UNAVAILABLE' || !result.complete) continue;
-      const template = isKhmerSession(session)
-        ? config.kh_caption_template
-        : config.vn_caption_template;
-      const caption = formatTelegramCaption({
-        template,
-        dateISO: today,
-        session,
-        posts: result.record.posts,
-      });
-      const sent = await sendTelegramMessage({
-        botToken,
-        channelId: config.channel_id,
-        text: buildTextResultFallback(result.record, caption),
-      });
-      if (sent.ok) {
-        posted.push(session);
-        await recordPostedDraw({
-          drawDate: today,
-          sessionId: session,
-          channelId: config.channel_id,
-          messageId: sent.messageId,
-          caption,
+async function sendOwnerAlert(
+  fetchImpl: typeof fetch,
+  env: NodeJS.ProcessEnv,
+  botToken: string,
+  text: string
+): Promise<boolean> {
+  const ownerChatId = env.TELEGRAM_OWNER_CHAT_ID?.trim();
+  if (!ownerChatId || !botToken) return false;
+  const res = await sendTelegramMessage(fetchImpl, {
+    botToken,
+    channelId: ownerChatId,
+    text: text.slice(0, 1000),
+  });
+  return res.ok;
+}
+
+function computeNextRetryAt(now: Date, attempts: number, retryAfterSec: number | null): string {
+  const delayMs =
+    retryAfterSec && retryAfterSec > 0
+      ? retryAfterSec * 1000
+      : Math.min(300_000, 15_000 * 2 ** Math.max(0, attempts - 1));
+  return new Date(now.getTime() + delayMs).toISOString();
+}
+
+// Chronological session ordering by draw window start
+const CHRONOLOGICAL_SESSIONS: SessionId[] = [...ALL_SESSIONS].sort((a, b) => {
+  const wa = LIVE_WINDOWS[a]?.start ?? 9999;
+  const wb = LIVE_WINDOWS[b]?.start ?? 9999;
+  return wa - wb;
+});
+
+// ── Handler Factory (Dependency-Injectable for Fake Clock & Mocks) ───────────
+export interface TelegramBotHandlerDeps {
+  fetchImpl?: typeof fetch;
+  getResults?: (opts: GetResultsOptions) => Promise<OfficialResultsApiResponse>;
+  now?: () => Date;
+  env?: NodeJS.ProcessEnv;
+  stabilityMs?: number;
+  lookbackMinutes?: number;
+  maxPostsPerRun?: number;
+  partialAlertAfterMinutes?: number;
+}
+
+export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}) {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const getResults = deps.getResults ?? getOfficialResults;
+  const getNow = deps.now ?? (() => new Date());
+
+  return async function handler(
+    req: IncomingMessage & { body?: unknown },
+    res: ServerResponse
+  ): Promise<void> {
+    const env = deps.env ?? process.env;
+    const now = getNow();
+    const nowMs = now.getTime();
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const queryAction = url.searchParams.get('action') || '';
+    const botToken = env.TELEGRAM_BOT_TOKEN?.trim() || '';
+    const clientIp = getClientIp(req);
+
+    const parsedEnvStability = Number(env.TELEGRAM_STABILITY_MS);
+    const stabilityMs =
+      deps.stabilityMs ??
+      (Number.isFinite(parsedEnvStability) && parsedEnvStability >= 0
+        ? parsedEnvStability
+        : DEFAULT_STABILITY_MS);
+    const lookbackMinutes = deps.lookbackMinutes ?? LOOKBACK_MINUTES;
+    const maxPostsPerRun = deps.maxPostsPerRun ?? MAX_POSTS_PER_RUN;
+    const partialAlertAfterMinutes =
+      deps.partialAlertAfterMinutes ?? PARTIAL_ALERT_AFTER_MINUTES;
+
+    // ── 1. CRON TRIGGER ──────────────────────────────────────────────────────
+    if (queryAction === 'cron') {
+      const rate = checkRateLimit(`cron:${clientIp}`, RATE_LIMIT_CRON_MAX, nowMs);
+      if (!rate.allowed) {
+        sendJson(
+          res,
+          429,
+          { ok: false, error: 'Too many cron requests.' },
+          { 'Retry-After': String(rate.retryAfterSec) }
+        );
+        return;
+      }
+
+      // Fail closed if TELEGRAM_CRON_SECRET is missing; header-only; constant-time compare.
+      const expectedSecret = env.TELEGRAM_CRON_SECRET?.trim() || '';
+      if (!expectedSecret) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_CRON_SECRET is not configured on the server.',
         });
+        return;
+      }
+
+      // Reject query-string secrets explicitly — only x-cron-secret header is accepted.
+      const headerSecret = getHeaderSingle(req, 'x-cron-secret');
+      if (!headerSecret || !constantTimeEqual(headerSecret, expectedSecret)) {
+        sendJson(res, 401, { ok: false, error: 'Unauthorized cron call.' });
+        return;
+      }
+
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_BOT_TOKEN is not configured on the server.',
+        });
+        return;
+      }
+
+      // Fail closed if Supabase service-role storage is unavailable (NEVER anon key!).
+      const sb = getSupabaseServiceConfig(env);
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured; refusing to post without dedupe.',
+        });
+        return;
+      }
+
+      try {
+        const config = await fetchBotConfigStrict(sb, fetchImpl, env);
+        const clock = getPhnomPenhClock(now);
+        const today = clock.dateISO;
+
+        // Heartbeat gap check (08:00–21:30 Phnom Penh time, > 10 min gap)
+        let heartbeatAlertSent = false;
+        const inOperatingHours =
+          clock.minutes >= HEARTBEAT_START_MINUTES && clock.minutes <= HEARTBEAT_END_MINUTES;
+        if (inOperatingHours && config.last_cron_at) {
+          const gapMs = nowMs - Date.parse(config.last_cron_at);
+          const lastAlertMs = config.last_heartbeat_alert_at
+            ? Date.parse(config.last_heartbeat_alert_at)
+            : 0;
+          if (
+            Number.isFinite(gapMs) &&
+            gapMs > HEARTBEAT_GAP_MS &&
+            nowMs - lastAlertMs > HEARTBEAT_ALERT_COOLDOWN_MS
+          ) {
+            const gapMin = Math.round(gapMs / 60_000);
+            heartbeatAlertSent = await sendOwnerAlert(
+              fetchImpl,
+              env,
+              botToken,
+              `⚠️ Telegram Result Bot Heartbeat Gap: no cron ping for ${gapMin} min (date ${today}). Scheduler has resumed.`
+            );
+            if (heartbeatAlertSent) {
+              await patchBotConfigStrict(sb, fetchImpl, {
+                last_heartbeat_alert_at: now.toISOString(),
+              });
+            }
+          }
+        }
+
+        // Record scheduler heartbeat timestamp even when bot is paused.
+        await patchBotConfigStrict(sb, fetchImpl, {
+          last_cron_at: now.toISOString(),
+        });
+
+        if (!config.enabled) {
+          sendJson(res, 200, {
+            ok: true,
+            date: today,
+            skipped: true,
+            reason: 'Bot is paused in settings.',
+            heartbeatAlertSent,
+            posted: [],
+          });
+          return;
+        }
+
+        const existingRows = await fetchDrawsForDateStrict(sb, fetchImpl, today, config.channel_id);
+        const rowBySession = new Map<string, TelegramPostedDrawRecord>();
+        for (const r of existingRows) {
+          rowBySession.set(r.session_id, r);
+        }
+
+        const posted: string[] = [];
+        const observing: string[] = [];
+        const skippedLate: string[] = [];
+        const partialAlerted: string[] = [];
+        const failed: Array<{ session: string; error: string }> = [];
+
+        for (const session of CHRONOLOGICAL_SESSIONS) {
+          const win = LIVE_WINDOWS[session];
+          if (!win) continue;
+
+          // 1. Not open yet -> skip with ZERO upstream fetch
+          if (clock.minutes < win.start) continue;
+
+          const existing = rowBySession.get(session);
+          const existingStatus = existing?.status;
+
+          // 2. Terminal states -> skip with ZERO upstream fetch
+          if (existingStatus === 'posted' || existingStatus === 'skipped_late') {
+            continue;
+          }
+
+          // 3. Active in-flight claim by another concurrent runner -> skip
+          if (existingStatus === 'claiming') {
+            const updatedMs = existing?.updated_at ? Date.parse(existing.updated_at) : 0;
+            if (Number.isFinite(updatedMs) && nowMs - updatedMs < STALE_CLAIM_MS) {
+              continue;
+            }
+          }
+
+          // 4. Failed row waiting for retry_after / backoff or retries exhausted -> skip
+          if (existingStatus === 'failed') {
+            const attempts = existing?.attempts ?? 0;
+            if (attempts >= MAX_SEND_ATTEMPTS) continue;
+            const retryAtMs = existing?.next_retry_at ? Date.parse(existing.next_retry_at) : 0;
+            if (Number.isFinite(retryAtMs) && retryAtMs > nowMs) continue;
+          }
+
+          // 5. Late/Backlog Gate (Gate 2: skip if > LOOKBACK_MINUTES past window end)
+          if (clock.minutes > win.end + lookbackMinutes) {
+            if (!existing) {
+              await insertDrawIfAbsentStrict(sb, fetchImpl, {
+                draw_date: today,
+                session_id: session,
+                channel_id: config.channel_id,
+                status: 'skipped_late' satisfies TelegramDrawPostStatus,
+                attempts: 0,
+                updated_at: now.toISOString(),
+              });
+            } else {
+              await conditionalPatchDrawStrict(
+                sb,
+                fetchImpl,
+                {
+                  draw_date: `eq.${today}`,
+                  session_id: `eq.${session}`,
+                  channel_id: `eq.${config.channel_id}`,
+                  status: `eq.${existing.status}`,
+                },
+                {
+                  status: 'skipped_late' satisfies TelegramDrawPostStatus,
+                  updated_at: now.toISOString(),
+                }
+              );
+            }
+            skippedLate.push(session);
+            continue;
+          }
+
+          // 6. Cap posts per run to prevent bursts
+          if (posted.length >= maxPostsPerRun) {
+            continue;
+          }
+
+          // 7. Fetch fresh upstream result for eligible window
+          const result = await getResults({
+            date: today,
+            session,
+            refresh: true,
+            now,
+          });
+
+          if (!result.record || result.status === 'UNAVAILABLE') {
+            continue;
+          }
+
+          const complete =
+            result.complete === true && isSessionRecordComplete(result.record, today, session);
+
+          // 8. Partial result handling (Gate 3: owner alert only after M=15 min past window end)
+          if (!complete) {
+            if (
+              clock.minutes >= win.end + partialAlertAfterMinutes &&
+              !existing?.partial_alerted_at
+            ) {
+              const cfg = SESSION_CONFIGS[session];
+              const alerted = await sendOwnerAlert(
+                fetchImpl,
+                env,
+                botToken,
+                `⚠️ Partial result alert: ${cfg.enName} (${session}) on ${today} is still incomplete ${partialAlertAfterMinutes}+ min after its draw window ended. Not posted to channel.`
+              );
+              const alertIso = now.toISOString();
+              if (!existing) {
+                await insertDrawIfAbsentStrict(sb, fetchImpl, {
+                  draw_date: today,
+                  session_id: session,
+                  channel_id: config.channel_id,
+                  status: 'partial_alerted' satisfies TelegramDrawPostStatus,
+                  attempts: 0,
+                  partial_alerted_at: alertIso,
+                  updated_at: alertIso,
+                });
+              } else {
+                await conditionalPatchDrawStrict(
+                  sb,
+                  fetchImpl,
+                  {
+                    draw_date: `eq.${today}`,
+                    session_id: `eq.${session}`,
+                    channel_id: `eq.${config.channel_id}`,
+                    status: `eq.${existing.status}`,
+                  },
+                  {
+                    status: 'partial_alerted' satisfies TelegramDrawPostStatus,
+                    partial_alerted_at: alertIso,
+                    updated_at: alertIso,
+                  }
+                );
+              }
+              if (alerted || true) {
+                partialAlerted.push(session);
+              }
+            }
+            continue;
+          }
+
+          // 9. Strict 2-poll hash stability check
+          const payloadHash = computeResultPayloadHash(result.record, session);
+          let claimedRow: TelegramPostedDrawRecord | null = null;
+          let detectedAtIso = existing?.result_detected_at || now.toISOString();
+
+          if (!existing || existingStatus === 'partial_alerted') {
+            // First time seeing a complete result: record hash & result_detected_at, wait for confirmation poll
+            const iso = now.toISOString();
+            if (!existing) {
+              await insertDrawIfAbsentStrict(sb, fetchImpl, {
+                draw_date: today,
+                session_id: session,
+                channel_id: config.channel_id,
+                status: 'observing' satisfies TelegramDrawPostStatus,
+                attempts: 0,
+                payload_hash: payloadHash,
+                result_detected_at: iso,
+                updated_at: iso,
+              });
+            } else {
+              await conditionalPatchDrawStrict(
+                sb,
+                fetchImpl,
+                {
+                  draw_date: `eq.${today}`,
+                  session_id: `eq.${session}`,
+                  channel_id: `eq.${config.channel_id}`,
+                  status: `eq.${existing.status}`,
+                },
+                {
+                  status: 'observing' satisfies TelegramDrawPostStatus,
+                  payload_hash: payloadHash,
+                  result_detected_at: iso,
+                  updated_at: iso,
+                }
+              );
+            }
+            observing.push(session);
+            continue;
+          }
+
+          if (existingStatus === 'observing') {
+            if (existing.payload_hash !== payloadHash) {
+              // Result changed between polls — reset detection clock and observe again
+              const iso = now.toISOString();
+              await conditionalPatchDrawStrict(
+                sb,
+                fetchImpl,
+                {
+                  draw_date: `eq.${today}`,
+                  session_id: `eq.${session}`,
+                  channel_id: `eq.${config.channel_id}`,
+                  status: 'eq.observing',
+                },
+                {
+                  payload_hash: payloadHash,
+                  result_detected_at: iso,
+                  updated_at: iso,
+                }
+              );
+              observing.push(session);
+              continue;
+            }
+
+            const detectedMs = existing.result_detected_at
+              ? Date.parse(existing.result_detected_at)
+              : nowMs;
+            const elapsedMs = nowMs - detectedMs;
+            if (!Number.isFinite(elapsedMs) || elapsedMs < stabilityMs) {
+              observing.push(session);
+              continue;
+            }
+
+            // Two consecutive identical polls >= stabilityMs apart -> ATOMIC CLAIM!
+            detectedAtIso = existing.result_detected_at || now.toISOString();
+            claimedRow = await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${today}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${config.channel_id}`,
+                status: 'eq.observing',
+                payload_hash: `eq.${payloadHash}`,
+              },
+              {
+                status: 'claiming' satisfies TelegramDrawPostStatus,
+                attempts: (existing.attempts ?? 0) + 1,
+                updated_at: now.toISOString(),
+              }
+            );
+          } else if (existingStatus === 'failed') {
+            // Bounded retry after 429 retry_after or 5xx backoff -> ATOMIC CLAIM!
+            detectedAtIso = existing.result_detected_at || now.toISOString();
+            claimedRow = await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${today}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${config.channel_id}`,
+                status: 'eq.failed',
+                attempts: `eq.${existing.attempts ?? 0}`,
+              },
+              {
+                status: 'claiming' satisfies TelegramDrawPostStatus,
+                attempts: (existing.attempts ?? 0) + 1,
+                payload_hash: payloadHash,
+                updated_at: now.toISOString(),
+              }
+            );
+          } else if (existingStatus === 'claiming') {
+            // Stale claim takeover (> STALE_CLAIM_MS) -> ATOMIC CLAIM!
+            detectedAtIso = existing.result_detected_at || now.toISOString();
+            const staleFilters: Record<string, string> = {
+              draw_date: `eq.${today}`,
+              session_id: `eq.${session}`,
+              channel_id: `eq.${config.channel_id}`,
+              status: 'eq.claiming',
+            };
+            if (existing.updated_at) {
+              staleFilters.updated_at = `eq.${existing.updated_at}`;
+            }
+            claimedRow = await conditionalPatchDrawStrict(sb, fetchImpl, staleFilters, {
+              attempts: (existing.attempts ?? 0) + 1,
+              updated_at: now.toISOString(),
+            });
+          }
+
+          if (!claimedRow) {
+            // Lost race to another concurrent scheduler — do NOT send!
+            continue;
+          }
+
+          // 10. Claim won -> send separate KH / VN full-text message to Telegram
+          const template = isKhmerSession(session)
+            ? config.kh_caption_template
+            : config.vn_caption_template;
+          const caption = formatTelegramCaption({
+            template,
+            dateISO: today,
+            session,
+            posts: result.record.posts,
+          });
+          const fullText = buildTelegramFullResultText(result.record, session, caption);
+
+          const sent = await sendTelegramMessage(fetchImpl, {
+            botToken,
+            channelId: config.channel_id,
+            text: fullText,
+          });
+
+          const finishNow = getNow();
+          if (sent.ok) {
+            const latencyMs = Math.max(0, finishNow.getTime() - Date.parse(detectedAtIso));
+            await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${today}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${config.channel_id}`,
+                status: 'eq.claiming',
+              },
+              {
+                status: 'posted' satisfies TelegramDrawPostStatus,
+                telegram_message_id: sent.messageId,
+                caption_used: fullText,
+                posted_at: finishNow.toISOString(),
+                latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
+                last_error: null,
+                next_retry_at: null,
+                updated_at: finishNow.toISOString(),
+              }
+            );
+            posted.push(session);
+          } else {
+            const attemptsNow = claimedRow.attempts ?? 1;
+            const nextAttempts = sent.retryable ? attemptsNow : MAX_SEND_ATTEMPTS;
+            const nextRetryAt =
+              sent.retryable && attemptsNow < MAX_SEND_ATTEMPTS
+                ? computeNextRetryAt(finishNow, attemptsNow, sent.retryAfterSec)
+                : null;
+            await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${today}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${config.channel_id}`,
+                status: 'eq.claiming',
+              },
+              {
+                status: 'failed' satisfies TelegramDrawPostStatus,
+                attempts: nextAttempts,
+                next_retry_at: nextRetryAt,
+                last_error: sent.error || 'Telegram send failed',
+                updated_at: finishNow.toISOString(),
+              }
+            );
+            failed.push({ session, error: sent.error || 'Telegram send failed' });
+          }
+        }
+
+        sendJson(res, 200, {
+          ok: true,
+          date: today,
+          channelId: config.channel_id,
+          posted,
+          observing,
+          skippedLate,
+          partialAlerted,
+          failed,
+          heartbeatAlertSent,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof StorageUnavailableError) {
+          sendJson(res, 503, {
+            ok: false,
+            error: 'Dedupe storage unavailable; zero posts sent.',
+          });
+          return;
+        }
+        sendJson(res, 500, {
+          ok: false,
+          error: scrubSecrets(
+            err instanceof Error ? err.message : 'Unexpected cron error.',
+            botToken
+          ),
+        });
+        return;
       }
     }
-    sendJson(res, 200, { ok: true, date: today, channelId: config.channel_id, posted });
-    return;
-  }
 
-  if (req.method !== 'POST') {
-    sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
-    return;
-  }
+    // ── Admin Rate Limit for status / post-now / save-config ─────────────────
+    const adminRate = checkRateLimit(`admin:${clientIp}`, RATE_LIMIT_ADMIN_MAX, nowMs);
+    if (!adminRate.allowed) {
+      sendJson(
+        res,
+        429,
+        { ok: false, error: 'Too many requests. Please try again shortly.' },
+        { 'Retry-After': String(adminRate.retryAfterSec) }
+      );
+      return;
+    }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await readJsonBody(req);
-  } catch (err) {
-    sendJson(res, 400, {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Invalid JSON body.',
-    });
-    return;
-  }
+    // ── 2. ADMIN STATUS (GET ?action=status) ─────────────────────────────────
+    if (req.method === 'GET' && queryAction === 'status') {
+      const auth = await verifyAdminJwt(req, env, fetchImpl);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { ok: false, error: auth.error });
+        return;
+      }
 
-  const action = String(body.action || queryAction || 'post-now');
+      const sb = getSupabaseServiceConfig(env);
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'Supabase service storage is not configured.',
+        });
+        return;
+      }
 
-  if (action === 'post-now') {
-    if (!botToken) {
+      try {
+        const config = await fetchBotConfigStrict(sb, fetchImpl, env);
+        const recentPosts = await fetchRecentDrawsStrict(sb, fetchImpl);
+        sendJson(res, 200, {
+          ok: true,
+          botConfigured: Boolean(botToken),
+          cronSecretConfigured: Boolean(env.TELEGRAM_CRON_SECRET?.trim()),
+          ownerAlertConfigured: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim()),
+          deliveryMode: {
+            serverCron: 'text_only',
+            openAppManual: config.image_layout ?? '4up',
+          },
+          config,
+          recentPosts,
+        });
+        return;
+      } catch {
+        sendJson(res, 503, { ok: false, error: 'Failed to load Telegram bot status from storage.' });
+        return;
+      }
+    }
+
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
+      return;
+    }
+
+    // All POST actions require verified Admin Supabase JWT
+    const adminAuth = await verifyAdminJwt(req, env, fetchImpl);
+    if (!adminAuth.ok) {
+      sendJson(res, adminAuth.status, { ok: false, error: adminAuth.error });
+      return;
+    }
+
+    const parsedBody = await readJsonBody(req);
+    if (!parsedBody.ok) {
+      sendJson(res, parsedBody.status, { ok: false, error: parsedBody.error });
+      return;
+    }
+    const body = parsedBody.data;
+    const action = String(body.action || queryAction || 'post-now');
+
+    const sb = getSupabaseServiceConfig(env);
+    if (!sb) {
       sendJson(res, 503, {
         ok: false,
-        error:
-          'TELEGRAM_BOT_TOKEN is not set on Vercel yet. Add TELEGRAM_BOT_TOKEN in Vercel → Settings → Environment Variables.',
+        error: 'Supabase service storage is not configured.',
       });
       return;
     }
 
-    const session = String(body.session || 'PM_1630') as SessionId;
-    const date = String(body.date || todayPhnomPenh());
-    if (!(session in SESSION_CONFIGS)) {
-      sendJson(res, 400, { ok: false, error: 'Invalid session.' });
-      return;
+    // ── 3. SAVE BOT CONFIG (Admin-authenticated server write) ────────────────
+    if (action === 'save-config') {
+      const patch: Record<string, unknown> = {
+        updated_at: now.toISOString(),
+      };
+      if (typeof body.enabled === 'boolean') {
+        patch.enabled = body.enabled;
+      }
+      if (body.image_layout !== undefined) {
+        if (body.image_layout !== '4up' && body.image_layout !== 'single') {
+          sendJson(res, 400, { ok: false, error: 'Invalid image_layout. Expected "4up" or "single".' });
+          return;
+        }
+        patch.image_layout = body.image_layout satisfies TelegramImageLayout;
+      }
+      if (body.channel_id !== undefined) {
+        const ch = typeof body.channel_id === 'string' ? body.channel_id.trim() : '';
+        if (!CHANNEL_ID_REGEX.test(ch)) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'Invalid channel_id format. Use @channel_username or -100xxxxxxxxxx.',
+          });
+          return;
+        }
+        patch.channel_id = ch;
+      }
+      if (body.vn_caption_template !== undefined) {
+        const tpl = typeof body.vn_caption_template === 'string' ? body.vn_caption_template.trim() : '';
+        if (!tpl || tpl.length > MAX_TEMPLATE_CHARS) {
+          sendJson(res, 400, {
+            ok: false,
+            error: `VN caption template must be 1–${MAX_TEMPLATE_CHARS} characters.`,
+          });
+          return;
+        }
+        patch.vn_caption_template = tpl;
+      }
+      if (body.kh_caption_template !== undefined) {
+        const tpl = typeof body.kh_caption_template === 'string' ? body.kh_caption_template.trim() : '';
+        if (!tpl || tpl.length > MAX_TEMPLATE_CHARS) {
+          sendJson(res, 400, {
+            ok: false,
+            error: `KH caption template must be 1–${MAX_TEMPLATE_CHARS} characters.`,
+          });
+          return;
+        }
+        patch.kh_caption_template = tpl;
+      }
+
+      try {
+        await patchBotConfigStrict(sb, fetchImpl, patch);
+        const updated = await fetchBotConfigStrict(sb, fetchImpl, env);
+        sendJson(res, 200, { ok: true, config: updated });
+        return;
+      } catch {
+        sendJson(res, 503, { ok: false, error: 'Failed to save Telegram bot settings.' });
+        return;
+      }
     }
 
-    const config = await fetchBotConfig(authHeader);
-    const channelId =
-      typeof body.channelId === 'string' && body.channelId.trim()
-        ? body.channelId.trim()
-        : config.channel_id;
-    const captionOverride =
-      typeof body.caption === 'string' && body.caption.trim() ? body.caption.trim() : null;
-    const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
-
-    let caption = captionOverride;
-    if (!caption) {
-      const template = isKhmerSession(session)
-        ? config.kh_caption_template
-        : config.vn_caption_template;
-      const official = await getOfficialResults({ date, session, refresh: false }).catch(() => null);
-      caption = formatTelegramCaption({
-        template,
-        dateISO: date,
-        session,
-        posts: official?.record?.posts,
-      });
-    }
-
-    const sent = imageBase64
-      ? await sendTelegramPhoto({
-          botToken,
-          channelId,
-          pngBuffer: Buffer.from(imageBase64, 'base64'),
-          filename: `result-${date}-${session}.png`,
-          caption,
-        })
-      : await sendTelegramMessage({
-          botToken,
-          channelId,
-          text: caption,
+    // ── 4. MANUAL POST-NOW (Admin-authenticated; ignores body.channelId!) ────
+    if (action === 'post-now') {
+      if (!botToken) {
+        sendJson(res, 503, {
+          ok: false,
+          error: 'TELEGRAM_BOT_TOKEN is not configured on the server.',
         });
+        return;
+      }
 
-    if (!sent.ok) {
-      sendJson(res, 502, { ok: false, error: sent.error || 'Telegram rejected the post.' });
-      return;
+      const session = String(body.session || 'PM_1630') as SessionId;
+      const date = String(body.date || todayPhnomPenh(now)).trim();
+      if (!(session in SESSION_CONFIGS)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid session.' });
+        return;
+      }
+      if (!ISO_DATE_REGEX.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) {
+        sendJson(res, 400, { ok: false, error: 'Invalid date. Expected YYYY-MM-DD.' });
+        return;
+      }
+
+      const captionOverride =
+        typeof body.caption === 'string' && body.caption.trim() ? body.caption.trim() : null;
+      const rawImageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+      const force = body.force === true;
+
+      let imageBuffer: Buffer | null = null;
+      if (rawImageBase64) {
+        const cleaned = rawImageBase64.replace(/^data:image\/(?:png|jpeg|jpg);base64,/i, '');
+        if (cleaned.length > Math.ceil((MAX_IMAGE_DECODED_BYTES * 4) / 3) + 16) {
+          sendJson(res, 413, { ok: false, error: 'Image exceeds 3 MB maximum size.' });
+          return;
+        }
+        const decoded = Buffer.from(cleaned, 'base64');
+        if (decoded.length === 0 || decoded.length > MAX_IMAGE_DECODED_BYTES) {
+          sendJson(res, 413, { ok: false, error: 'Image exceeds 3 MB maximum size.' });
+          return;
+        }
+        if (!isValidPngOrJpeg(decoded)) {
+          sendJson(res, 400, { ok: false, error: 'Invalid image payload. Expected PNG or JPEG.' });
+          return;
+        }
+        imageBuffer = decoded;
+      }
+
+      const maxCaptionLen = imageBuffer ? MAX_PHOTO_CAPTION_CHARS : MAX_TEXT_CAPTION_CHARS;
+      if (captionOverride && captionOverride.length > maxCaptionLen) {
+        sendJson(res, 400, {
+          ok: false,
+          error: `Caption exceeds maximum length of ${maxCaptionLen} characters.`,
+        });
+        return;
+      }
+
+      try {
+        // Channel comes strictly from server config/env — body.channelId is ALWAYS ignored!
+        const config = await fetchBotConfigStrict(sb, fetchImpl, env);
+        const channelId = config.channel_id;
+
+        const existingRows = await fetchDrawsForDateStrict(sb, fetchImpl, date, channelId);
+        const existing = existingRows.find((r) => r.session_id === session);
+
+        if (!force && existing?.status === 'posted' && !imageBuffer) {
+          sendJson(res, 409, {
+            ok: false,
+            error: `Session ${session} on ${date} was already posted. Pass force: true to repost.`,
+          });
+          return;
+        }
+
+        let caption = captionOverride;
+        let fullText = captionOverride;
+        if (!caption) {
+          const template = isKhmerSession(session)
+            ? config.kh_caption_template
+            : config.vn_caption_template;
+          const official = await getResults({ date, session, refresh: true, now }).catch(() => null);
+          caption = formatTelegramCaption({
+            template,
+            dateISO: date,
+            session,
+            posts: official?.record?.posts,
+          });
+          fullText = official?.record
+            ? buildTelegramFullResultText(official.record, session, caption)
+            : caption;
+        }
+
+        const detectedIso = existing?.result_detected_at || now.toISOString();
+
+        // Atomic claim before send (unless reposting an image/force over an existing row)
+        if (!existing) {
+          const claimed = await insertDrawIfAbsentStrict(sb, fetchImpl, {
+            draw_date: date,
+            session_id: session,
+            channel_id: channelId,
+            status: 'claiming' satisfies TelegramDrawPostStatus,
+            attempts: 1,
+            result_detected_at: detectedIso,
+            updated_at: now.toISOString(),
+          });
+          if (!claimed && !force) {
+            sendJson(res, 409, {
+              ok: false,
+              error: `Session ${session} on ${date} is already being posted.`,
+            });
+            return;
+          }
+        } else {
+          await conditionalPatchDrawStrict(
+            sb,
+            fetchImpl,
+            {
+              draw_date: `eq.${date}`,
+              session_id: `eq.${session}`,
+              channel_id: `eq.${channelId}`,
+            },
+            {
+              status: 'claiming' satisfies TelegramDrawPostStatus,
+              attempts: (existing.attempts ?? 0) + 1,
+              updated_at: now.toISOString(),
+            }
+          );
+        }
+
+        const sent = imageBuffer
+          ? await sendTelegramPhoto(fetchImpl, {
+              botToken,
+              channelId,
+              imageBuffer,
+              filename: `result-${date}-${session}.png`,
+              caption: caption.slice(0, MAX_PHOTO_CAPTION_CHARS),
+            })
+          : await sendTelegramMessage(fetchImpl, {
+              botToken,
+              channelId,
+              text: (fullText || caption).slice(0, MAX_TEXT_CAPTION_CHARS),
+            });
+
+        const finishNow = getNow();
+        if (!sent.ok) {
+          await conditionalPatchDrawStrict(
+            sb,
+            fetchImpl,
+            {
+              draw_date: `eq.${date}`,
+              session_id: `eq.${session}`,
+              channel_id: `eq.${channelId}`,
+            },
+            {
+              status: 'failed' satisfies TelegramDrawPostStatus,
+              last_error: sent.error || 'Telegram rejected the post.',
+              next_retry_at: sent.retryable
+                ? computeNextRetryAt(finishNow, (existing?.attempts ?? 0) + 1, sent.retryAfterSec)
+                : null,
+              updated_at: finishNow.toISOString(),
+            }
+          );
+          sendJson(res, 502, { ok: false, error: sent.error || 'Telegram rejected the post.' });
+          return;
+        }
+
+        const latencyMs = Math.max(0, finishNow.getTime() - Date.parse(detectedIso));
+        await conditionalPatchDrawStrict(
+          sb,
+          fetchImpl,
+          {
+            draw_date: `eq.${date}`,
+            session_id: `eq.${session}`,
+            channel_id: `eq.${channelId}`,
+          },
+          {
+            status: 'posted' satisfies TelegramDrawPostStatus,
+            telegram_message_id: sent.messageId,
+            caption_used: imageBuffer ? caption : fullText || caption,
+            posted_at: finishNow.toISOString(),
+            latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
+            last_error: null,
+            next_retry_at: null,
+            updated_at: finishNow.toISOString(),
+          }
+        );
+
+        sendJson(res, 200, {
+          ok: true,
+          channelId,
+          messageId: sent.messageId,
+          caption,
+          latencyMs,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof StorageUnavailableError) {
+          sendJson(res, 503, { ok: false, error: 'Dedupe storage unavailable.' });
+          return;
+        }
+        sendJson(res, 500, {
+          ok: false,
+          error: scrubSecrets(err instanceof Error ? err.message : 'Post failed.', botToken),
+        });
+        return;
+      }
     }
 
-    await recordPostedDraw(
-      {
-        drawDate: date,
-        sessionId: session,
-        channelId,
-        messageId: sent.messageId,
-        caption,
-      },
-      authHeader
-    );
-
-    sendJson(res, 200, {
-      ok: true,
-      channelId,
-      messageId: sent.messageId,
-      caption,
-    });
-    return;
-  }
-
-  sendJson(res, 400, { ok: false, error: `Unknown action: ${action}` });
+    sendJson(res, 400, { ok: false, error: `Unknown action: ${action}` });
+  };
 }
+
+export default createTelegramResultBotHandler();
