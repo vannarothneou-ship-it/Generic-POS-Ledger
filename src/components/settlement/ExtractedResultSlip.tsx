@@ -252,10 +252,19 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
    * 100% on 1 single A4 Landscape page with zero clipping.
    */
   const renderPrintSlipColumn = () => {
-    const isDenseBottom = slipBottomPosts.length > 6;
-    const prizeFontSize = isDenseBottom ? '25px' : '29px';
-    const postFontSize = isDenseBottom ? '28px' : '31px';
-    const postLabelFontSize = isDenseBottom ? '28px' : '31px';
+    const loCount = pmGroupedRows.reduce((sum, g) => sum + g.items.length, 0);
+    const totalBodyRows = isDaytimeVn ? 2 + loCount + slipBottomPosts.length : 4 + 3 + 19;
+    // Exact A4 landscape printable height (~744px at 96dpi inside 200mm box): dynamically size every row so ZERO rows ever clip (including K, P, O, Z)
+    const headerHeightPx = totalBodyRows >= 26 ? 25 : totalBodyRows >= 23 ? 27 : 30;
+    const rowHeightPx = Math.floor(((742 - headerHeightPx) / totalBodyRows) * 10) / 10;
+    const headerFontPx = totalBodyRows >= 26 ? 15 : totalBodyRows >= 23 ? 17 : 19;
+    const postAValPx = Math.min(30, Math.max(19, Math.floor(rowHeightPx * 0.8)));
+    const postALabelPx = Math.min(34, Math.max(24, Math.floor(rowHeightPx * 1.1)));
+    const prizeFontSize = `${Math.min(28, Math.max(18, Math.floor(rowHeightPx * 0.78)))}px`;
+    const postFontSize = `${postAValPx}px`;
+    const postLabelFontSize = `${postAValPx}px`;
+    const tierLabelFontSize = `${Math.min(14, Math.max(10.5, Math.floor(rowHeightPx * 0.42)))}px`;
+    const evValPx = Math.min(24, Math.max(18, Math.floor(rowHeightPx * 0.78)));
     const dateParts = selectedDate.split('-');
     const shortDateLabel =
       dateParts.length === 3
@@ -270,14 +279,20 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <col style={{ width: '81%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 11-12-26 1:30PM — large, bold, edge-to-edge */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '32px' }}>
-              <td colSpan={2} style={{ padding: '0 4px' }}>
+            {/* Header Row: 11-12-26 2:30PM — exact dynamic height so all 21-27 body rows fit 100% on 1 A4 page */}
+            <tr style={{ backgroundColor: '#f8fafc', height: `${headerHeightPx}px` }}>
+              <td colSpan={2} style={{ padding: '0 4px', height: `${headerHeightPx}px` }}>
                 <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span
+                    className="lottery-digits font-bold leading-none tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${headerFontPx}px` }}
+                  >
                     {shortDateLabel}
                   </span>
-                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span
+                    className="lottery-digits font-bold leading-none tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${headerFontPx}px` }}
+                  >
                     {sessionTimeCompact}
                   </span>
                 </div>
@@ -285,46 +300,46 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             </tr>
 
             {/* Post A (2D & 3D with crisp middle divider and centered A label) */}
-            <tr>
+            <tr style={{ height: `${rowHeightPx}px` }}>
               <td
                 rowSpan={2}
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: '34px' }}
+                style={{ fontSize: `${postALabelPx}px`, lineHeight: 1 }}
               >
                 A
               </td>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '28px' : '31px' }}
+                style={{ fontSize: `${postAValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
               >
                 {effectivePosts.A.twoDigit || '••'}
               </td>
             </tr>
-            <tr>
+            <tr style={{ height: `${rowHeightPx}px` }}>
               <td
                 className="lottery-digits font-bold text-[#0f172a]"
-                style={{ fontSize: isDenseBottom ? '28px' : '31px' }}
+                style={{ fontSize: `${postAValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
               >
                 {effectivePosts.A.threeDigit || '•••'}
               </td>
             </tr>
 
-            {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr — every prize line has explicit borders & vertical middle centering */}
+            {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr — exact row height so bottom posts K/P/O/Z never clip */}
             {pmGroupedRows.map((row) =>
               row.items.map((item, itemIdx) => (
-                <tr key={item.key}>
+                <tr key={item.key} style={{ height: `${rowHeightPx}px` }}>
                   {itemIdx === 0 && (
                     <td
                       rowSpan={row.items.length}
                       className="lottery-digits font-bold text-[#334155]"
-                      style={{ fontSize: '14px' }}
+                      style={{ fontSize: tierLabelFontSize, lineHeight: 1 }}
                     >
                       {row.label}
                     </td>
                   )}
                   <td
-                    className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
-                    style={{ fontSize: prizeFontSize }}
+                    className="lottery-digits font-bold tracking-[0.03em] text-[#0f172a]"
+                    style={{ fontSize: prizeFontSize, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {item.val || row.placeholder}
                   </td>
@@ -336,27 +351,25 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {slipBottomPosts.map((post) => {
               const code = effectivePosts[post];
               const isFin = post === 'F' || post === 'I' || post === 'N';
-              const sourceStationLabel = getSlipPostSourceLabel(post);
               return (
-                <tr key={post} style={isFin ? { backgroundColor: '#f8fafc' } : undefined}>
-                  <td>
-                    <div className="flex flex-col items-center justify-center leading-none">
-                      <span
-                        className="lottery-digits font-bold text-[#0f172a]"
-                        style={{ fontSize: postLabelFontSize }}
-                      >
-                        {POST_LABELS[post].short}
-                      </span>
-                      {sourceStationLabel && (
-                        <span className="mt-0.5 max-w-full truncate text-[8px] font-medium leading-none text-[#475569]">
-                          {sourceStationLabel}
-                        </span>
-                      )}
-                    </div>
+                <tr
+                  key={post}
+                  style={{
+                    height: `${rowHeightPx}px`,
+                    ...(isFin ? { backgroundColor: '#f8fafc' } : {}),
+                  }}
+                >
+                  <td style={{ height: `${rowHeightPx}px` }}>
+                    <span
+                      className="lottery-digits font-bold text-[#0f172a]"
+                      style={{ fontSize: postLabelFontSize, lineHeight: 1 }}
+                    >
+                      {POST_LABELS[post].short}
+                    </span>
                   </td>
                   <td
-                    className="lottery-digits whitespace-nowrap font-bold tracking-[0.03em] text-[#0f172a]"
-                    style={{ fontSize: postFontSize }}
+                    className="lottery-digits whitespace-nowrap font-bold tracking-[0.02em] text-[#0f172a]"
+                    style={{ fontSize: postFontSize, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {code.twoDigit || '••'} - {code.threeDigit || '•••'}
                   </td>
@@ -375,14 +388,20 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <col style={{ width: '39%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 11-12-26 6:30PM — large, bold, never truncated */}
-            <tr style={{ backgroundColor: '#f8fafc', height: '32px' }}>
-              <td colSpan={3} style={{ padding: '0 4px' }}>
+            {/* Header Row: 11-12-26 6:30PM — exact dynamic height */}
+            <tr style={{ backgroundColor: '#f8fafc', height: `${headerHeightPx}px` }}>
+              <td colSpan={3} style={{ padding: '0 4px', height: `${headerHeightPx}px` }}>
                 <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span
+                    className="lottery-digits font-bold leading-none tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${headerFontPx}px` }}
+                  >
                     {shortDateLabel}
                   </span>
-                  <span className="lottery-digits text-[19px] font-bold leading-none tracking-wide text-[#0f172a]">
+                  <span
+                    className="lottery-digits font-bold leading-none tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${headerFontPx}px` }}
+                  >
                     {sessionTimeCompact}
                   </span>
                 </div>
@@ -402,25 +421,25 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     ''
                   : '';
               return (
-                <tr key={`ev-a-${rowIdx}`}>
+                <tr key={`ev-a-${rowIdx}`} style={{ height: `${rowHeightPx}px` }}>
                   {rowIdx === 0 && (
                     <td
                       rowSpan={4}
                       className="lottery-digits font-bold text-[#0f172a]"
-                      style={{ fontSize: '32px' }}
+                      style={{ fontSize: '30px', lineHeight: 1 }}
                     >
                       A
                     </td>
                   )}
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '26px' }}
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {val2 || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '26px' }}
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {rowIdx < 3 ? val3 || '•••' : ''}
                   </td>
@@ -432,22 +451,22 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {slipBottomPosts.map((post) => {
               const code = effectivePosts[post];
               return (
-                <tr key={post}>
+                <tr key={post} style={{ height: `${rowHeightPx}px` }}>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '26px' }}
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {post}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '26px' }}
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {code.twoDigit || '••'}
                   </td>
                   <td
                     className="lottery-digits font-bold text-[#0f172a]"
-                    style={{ fontSize: '26px' }}
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {code.threeDigit || '•••'}
                   </td>
@@ -459,9 +478,9 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {EV_SEQUENCE_SLOTS.map((slot) => {
               const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
               return (
-                <tr key={slot.sequenceNumber}>
-                  <td style={{ padding: '0 4px' }}>
-                    <div className="flex items-center justify-between text-[11px] leading-none text-[#475569]">
+                <tr key={slot.sequenceNumber} style={{ height: `${rowHeightPx}px` }}>
+                  <td style={{ padding: '0 4px', height: `${rowHeightPx}px` }}>
+                    <div className="flex items-center justify-between text-[10.5px] leading-none text-[#475569]">
                       <span>{slot.tierLabel}</span>
                       <span className="lottery-digits font-bold text-[#0f172a]">
                         {slot.sequenceNumber}
@@ -470,8 +489,8 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                   </td>
                   <td
                     colSpan={2}
-                    className="lottery-digits font-bold tracking-[0.04em] text-[#0f172a]"
-                    style={{ fontSize: '25px' }}
+                    className="lottery-digits font-bold tracking-[0.03em] text-[#0f172a]"
+                    style={{ fontSize: `${evValPx}px`, lineHeight: 1, height: `${rowHeightPx}px` }}
                   >
                     {val || '•'.repeat(slot.digits)}
                   </td>

@@ -440,6 +440,31 @@ export function renderSingleSlipPngBlob(opts: A4SlipPdfOptions): Promise<Blob> {
 }
 
 /**
+ * Option A (Telegram Mobile-Optimized): Renders 1 single large, crystal-clear Arial result table
+ * PNG as a base64 string (without data URL prefix) ready for Telegram Bot `sendPhoto`.
+ */
+export function renderOptionASingleTablePngBase64(opts: A4SlipPdfOptions): Promise<string> {
+  const isKhmer = isKhmerSession(opts.selectedSession);
+  const W = 760;
+  const H = isKhmer ? 920 : 1580;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.reject(new Error('Canvas 2D context unavailable'));
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = 28;
+  drawSingleSlipColumn(ctx, pad, pad, W - pad * 2, H - pad * 2, opts);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return Promise.resolve(commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl);
+}
+
+/**
  * Renders a razor-sharp 200-DPI A4 Landscape 4-Up Result Sheet onto an HTML5 Canvas
  * and wraps it into a native A4 Landscape PDF (`297mm × 210mm`) so iPhone, iPad,
  * Android, and Desktop always produce identical desktop-grade landscape A4 output.

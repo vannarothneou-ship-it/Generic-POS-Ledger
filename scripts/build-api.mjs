@@ -23,6 +23,10 @@ const targets = [
     entry: 'server/telegramClosingHandler.ts',
     out: 'api/telegram-closing.js',
   },
+  {
+    entry: 'server/telegramResultBotHandler.ts',
+    out: 'api/telegram-result-bot.js',
+  },
 ];
 
 for (const target of targets) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, Eye, EyeOff, Printer } from 'lucide-react';
+import { Camera, Eye, EyeOff, Printer, Send } from 'lucide-react';
+import { postResultOptionAToTelegram } from '../../services/telegramResultBot';
 import { renderSingleSlipPngBlob } from '../../utils/a4PdfGenerator';
 import { copyOfficialBoardScreenshot, copyPngBlobForTelegram } from '../../utils/resultScreenshot';
 import { emitAppToast } from '../ToastHost';
@@ -353,6 +354,45 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{bi('Copy Image', 'ចម្លងរូប', lang)}</span>
           </button>
+          {effectivePosts && sessionPosts && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await postResultOptionAToTelegram({
+                    slipOpts: {
+                      selectedDate,
+                      selectedSession,
+                      effectivePosts,
+                      regionsForm,
+                      resolvedMainRegionId,
+                      slipBottomPosts: sessionPosts.filter((p) => p !== 'A'),
+                    },
+                    posts: effectivePosts,
+                  });
+                  if (res.ok) {
+                    emitAppToast(
+                      bi(
+                        `Posted Option A result to ${res.channelId ?? '@vnresult168'}!`,
+                        `បានផ្សាយលទ្ធផលទៅ ${res.channelId ?? '@vnresult168'} រួចរាល់!`,
+                        lang
+                      ),
+                      'success'
+                    );
+                  } else {
+                    emitAppToast(res.error || bi('Telegram post failed.', 'ផ្សាយទៅ Telegram បរាជ័យ។', lang), 'error');
+                  }
+                } catch {
+                  emitAppToast(bi('Telegram post failed.', 'ផ្សាយទៅ Telegram បរាជ័យ។', lang), 'error');
+                }
+              }}
+              title={bi('Post Option A result image to @vnresult168', 'ផ្សាយរូបលទ្ធផល ១ តារាងទៅ @vnresult168', lang)}
+              className="apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[8px] border border-sky-300 dark:border-sky-700/60 bg-sky-50/80 dark:bg-sky-950/40 px-2.5 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:border-sky-500 transition-colors"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Telegram</span>
+            </button>
+          )}
           {onPrintSlip4Up && (
             <button
               type="button"
