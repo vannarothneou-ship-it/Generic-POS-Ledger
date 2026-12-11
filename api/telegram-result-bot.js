@@ -13,6 +13,7 @@ var VN_ALL_SESSIONS = [
   "VN_1230",
   "VN_1314",
   "VN_1430",
+  "VN_1530",
   "PM_1630",
   "VN_1730",
   "EV_1830",
@@ -39,7 +40,7 @@ function isDaytimeVnSession(session) {
   return !isKhmerSession(session) && !isEveningTemplateSession(session);
 }
 function sessionHasPozPosts(session) {
-  return session === "VN_0930" || session === "VN_1230" || session === "VN_1730";
+  return session === "VN_0930" || session === "VN_1230" || session === "VN_1530" || session === "VN_1730";
 }
 function sessionHasKOnlyPost(session) {
   return session === "VN_1030" || session === "VN_1130" || session === "VN_1314" || session === "VN_1430";
@@ -149,6 +150,18 @@ var SESSION_CONFIGS = {
     sourceName: "Thinhnam \xB7 2:30 PM",
     enName: "Thinhnam 2:30 PM",
     kmName: "Thinhnam \u17E2:\u17E3\u17E0 \u179A\u179F\u17C0\u179B"
+  },
+  VN_1530: {
+    id: "VN_1530",
+    gameMode: "VN",
+    codePrefix: "T15",
+    windowTimeLabel: "3:30 PM",
+    cutoffTimeLabel: "3:20 PM",
+    cutoffHour: 15,
+    cutoffMinute: 20,
+    sourceName: "Thinhnam \xB7 3:30 PM",
+    enName: "Thinhnam 3:30 PM",
+    kmName: "Thinhnam \u17E3:\u17E3\u17E0 \u179A\u179F\u17C0\u179B"
   },
   VN_1730: {
     id: "VN_1730",
@@ -1131,6 +1144,7 @@ var LIVE_WINDOWS = {
   VN_1230: { start: 12 * 60 + 15, end: 12 * 60 + 50 },
   VN_1314: { start: 13 * 60 + 15, end: 13 * 60 + 50 },
   VN_1430: { start: 14 * 60 + 15, end: 14 * 60 + 50 },
+  VN_1530: { start: 15 * 60 + 15, end: 15 * 60 + 50 },
   VN_1730: { start: 17 * 60 + 15, end: 17 * 60 + 50 },
   VN_1915: { start: 19 * 60 + 15, end: 19 * 60 + 50 },
   VN_2030: { start: 20 * 60 + 15, end: 20 * 60 + 50 },
@@ -1211,20 +1225,24 @@ var BKHLOTTERY_VN_CANDIDATES = {
     { code: "mn", slot: "12:30 PM", label: "MN Lottery 12:30 PM (bkhlottery.cc)" }
   ],
   VN_1314: [
-    { code: "tc", slot: "01:30 PM", label: "VN 1:15 PM (bkhlottery.cc)" },
-    { code: "mn", slot: "01:30 PM", label: "MN Lottery 1:15 PM (bkhlottery.cc)" }
+    { code: "tc", slot: "01:30 PM", label: "VN 1:30 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "01:30 PM", label: "MN Lottery 1:30 PM (bkhlottery.cc)" }
   ],
   VN_1430: [
     { code: "tc", slot: "02:30 PM", label: "Thinhnam 2:30 PM (bkhlottery.cc)" },
     { code: "mn", slot: "02:30 PM", label: "MN Lottery 2:30 PM (bkhlottery.cc)" }
+  ],
+  VN_1530: [
+    { code: "tc", slot: "03:30 PM", label: "Thinhnam 3:30 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "03:30 PM", label: "MN Lottery 3:30 PM (bkhlottery.cc)" }
   ],
   VN_1730: [
     { code: "tc", slot: "05:30 PM", label: "Thinhnam 5:30 PM (bkhlottery.cc)" },
     { code: "mn", slot: "05:30 PM", label: "MN Lottery 5:30 PM (bkhlottery.cc)" }
   ],
   VN_1915: [
-    { code: "tc", slot: "07:30 PM", label: "Ph\xEDa \u0110\xF4ng 7:15 PM (bkhlottery.cc)" },
-    { code: "mn", slot: "07:30 PM", label: "MN Lottery 7:15 PM (bkhlottery.cc)" }
+    { code: "tc", slot: "07:30 PM", label: "Ph\xEDa \u0110\xF4ng 7:30 PM (bkhlottery.cc)" },
+    { code: "mn", slot: "07:30 PM", label: "MN Lottery 7:30 PM (bkhlottery.cc)" }
   ],
   VN_2030: [
     { code: "tc", slot: "08:30 PM", label: "Ph\xEDa \u0110\xF4ng 8:30 PM (bkhlottery.cc)" },

@@ -116,20 +116,24 @@ const BKHLOTTERY_VN_CANDIDATES: Partial<Record<SessionId, BkhlotteryCandidate[]>
     { code: 'mn', slot: '12:30 PM', label: 'MN Lottery 12:30 PM (bkhlottery.cc)' },
   ],
   VN_1314: [
-    { code: 'tc', slot: '01:30 PM', label: 'VN 1:15 PM (bkhlottery.cc)' },
-    { code: 'mn', slot: '01:30 PM', label: 'MN Lottery 1:15 PM (bkhlottery.cc)' },
+    { code: 'tc', slot: '01:30 PM', label: 'VN 1:30 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '01:30 PM', label: 'MN Lottery 1:30 PM (bkhlottery.cc)' },
   ],
   VN_1430: [
     { code: 'tc', slot: '02:30 PM', label: 'Thinhnam 2:30 PM (bkhlottery.cc)' },
     { code: 'mn', slot: '02:30 PM', label: 'MN Lottery 2:30 PM (bkhlottery.cc)' },
+  ],
+  VN_1530: [
+    { code: 'tc', slot: '03:30 PM', label: 'Thinhnam 3:30 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '03:30 PM', label: 'MN Lottery 3:30 PM (bkhlottery.cc)' },
   ],
   VN_1730: [
     { code: 'tc', slot: '05:30 PM', label: 'Thinhnam 5:30 PM (bkhlottery.cc)' },
     { code: 'mn', slot: '05:30 PM', label: 'MN Lottery 5:30 PM (bkhlottery.cc)' },
   ],
   VN_1915: [
-    { code: 'tc', slot: '07:30 PM', label: 'Phía Đông 7:15 PM (bkhlottery.cc)' },
-    { code: 'mn', slot: '07:30 PM', label: 'MN Lottery 7:15 PM (bkhlottery.cc)' },
+    { code: 'tc', slot: '07:30 PM', label: 'Phía Đông 7:30 PM (bkhlottery.cc)' },
+    { code: 'mn', slot: '07:30 PM', label: 'MN Lottery 7:30 PM (bkhlottery.cc)' },
   ],
   VN_2030: [
     { code: 'tc', slot: '08:30 PM', label: 'Phía Đông 8:30 PM (bkhlottery.cc)' },
