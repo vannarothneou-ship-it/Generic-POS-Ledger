@@ -1,6 +1,6 @@
 // Lightweight Service Worker for offline POS shell caching.
 // API and Supabase requests stay NetworkOnly so financial data is never served stale.
-const CACHE_NAME = 'pos-ledger-shell-v2';
+const CACHE_NAME = 'pos-ledger-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

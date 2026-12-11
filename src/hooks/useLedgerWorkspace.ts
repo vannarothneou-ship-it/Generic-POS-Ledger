@@ -48,7 +48,7 @@ export function useLedgerWorkspace() {
   const [initialLoad] = useState(() => {
     try {
       const loaded = ledgerDataApi.loadState();
-      const SEED_MIGRATION_KEY = 'pos_seed_dataset_v5_3mo_fresh_20261211';
+      const SEED_MIGRATION_KEY = 'pos_seed_dataset_v6_3mo_20261211';
       if (
         typeof window !== 'undefined' &&
         window.localStorage.getItem(SEED_MIGRATION_KEY) !== '1'
