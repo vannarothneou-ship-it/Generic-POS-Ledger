@@ -18,6 +18,7 @@ import { bi } from '../utils/formatters';
 
 export type CommandNavModule =
   | 'pos'
+  | 'archive'
   | 'exposure'
   | 'simulator'
   | 'intelligence'
