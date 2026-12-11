@@ -2362,6 +2362,20 @@ async function sbRequest(sb, fetchImpl, pathAndQuery, init = {}) {
   if (!text.trim()) return void 0;
   return JSON.parse(text);
 }
+function defaultBotConfig(env) {
+  const fallbackChannel = env.TELEGRAM_CHANNEL_ID?.trim() || DEFAULT_TELEGRAM_CHANNEL;
+  return {
+    id: "default",
+    channel_id: fallbackChannel,
+    enabled: true,
+    image_layout: "4up",
+    vn_caption_template: DEFAULT_VN_CAPTION_TEMPLATE,
+    kh_caption_template: DEFAULT_KH_CAPTION_TEMPLATE,
+    last_cron_at: null,
+    last_heartbeat_alert_at: null,
+    admin_user_ids: []
+  };
+}
 async function fetchBotConfigStrict(sb, fetchImpl, env) {
   const fallbackChannel = env.TELEGRAM_CHANNEL_ID?.trim() || DEFAULT_TELEGRAM_CHANNEL;
   const rows = await sbRequest(
@@ -2443,6 +2457,15 @@ function getAdminAllowList(env) {
   return new Set(
     raw.split(/[\s,]+/).map((id) => id.trim().toLowerCase()).filter(Boolean)
   );
+}
+function getServerEnvChecklist(env) {
+  return {
+    telegramBotToken: Boolean(env.TELEGRAM_BOT_TOKEN?.trim()),
+    supabaseServiceRoleKey: Boolean(getSupabaseServiceConfig(env)),
+    telegramAdminUserIds: getAdminAllowList(env).size > 0,
+    telegramCronSecret: Boolean(env.TELEGRAM_CRON_SECRET?.trim()),
+    telegramOwnerChatId: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim())
+  };
 }
 async function verifySupabaseUser(req, env, fetchImpl) {
   const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
@@ -3078,16 +3101,31 @@ function createTelegramResultBotHandler(deps = {}) {
           ok: false,
           error: auth.error,
           ...auth.needsAdminClaim ? { needsAdminClaim: true } : {},
-          ...auth.currentUserId ? { currentUserId: auth.currentUserId } : {},
-          ...auth.currentUserEmail ? { currentUserEmail: auth.currentUserEmail } : {}
+          ...auth.currentUserId ? {
+            currentUserId: auth.currentUserId,
+            currentUserEmail: auth.currentUserEmail ?? null,
+            envChecklist: getServerEnvChecklist(env)
+          } : {}
         });
         return;
       }
+      const envChecklist = getServerEnvChecklist(env);
       const sb2 = getSupabaseServiceConfig(env);
       if (!sb2) {
-        sendJson(res, 503, {
-          ok: false,
-          error: "Supabase service storage is not configured."
+        const fallbackConfig = defaultBotConfig(env);
+        sendJson(res, 200, {
+          ok: true,
+          botConfigured: Boolean(botToken),
+          cronSecretConfigured: Boolean(env.TELEGRAM_CRON_SECRET?.trim()),
+          ownerAlertConfigured: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim()),
+          storageConfigured: false,
+          envChecklist,
+          deliveryMode: {
+            serverCron: "text_only",
+            openAppManual: fallbackConfig.image_layout ?? "4up"
+          },
+          config: fallbackConfig,
+          recentPosts: []
         });
         return;
       }
@@ -3099,6 +3137,8 @@ function createTelegramResultBotHandler(deps = {}) {
           botConfigured: Boolean(botToken),
           cronSecretConfigured: Boolean(env.TELEGRAM_CRON_SECRET?.trim()),
           ownerAlertConfigured: Boolean(env.TELEGRAM_OWNER_CHAT_ID?.trim()),
+          storageConfigured: true,
+          envChecklist,
           deliveryMode: {
             serverCron: "text_only",
             openAppManual: config.image_layout ?? "4up"
@@ -3108,7 +3148,11 @@ function createTelegramResultBotHandler(deps = {}) {
         });
         return;
       } catch {
-        sendJson(res, 503, { ok: false, error: "Failed to load Telegram bot status from storage." });
+        sendJson(res, 503, {
+          ok: false,
+          error: "Failed to load Telegram bot status from storage.",
+          envChecklist
+        });
         return;
       }
     }
@@ -3124,17 +3168,17 @@ function createTelegramResultBotHandler(deps = {}) {
     const body = parsedBody.data;
     const action = String(body.action || queryAction || "post-now");
     const sb = getSupabaseServiceConfig(env);
-    if (!sb) {
-      sendJson(res, 503, {
-        ok: false,
-        error: "Supabase service storage is not configured."
-      });
-      return;
-    }
     if (action === "claim-admin") {
       const verified = await verifySupabaseUser(req, env, fetchImpl);
       if (!verified.ok) {
         sendJson(res, verified.status, { ok: false, error: verified.error });
+        return;
+      }
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to store the admin claim, or set TELEGRAM_ADMIN_USER_IDS directly."
+        });
         return;
       }
       if (getAdminAllowList(env).size > 0) {
@@ -3192,6 +3236,13 @@ function createTelegramResultBotHandler(deps = {}) {
       return;
     }
     if (action === "save-config") {
+      if (!sb) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to save bot templates and settings."
+        });
+        return;
+      }
       const patch = {
         updated_at: now.toISOString()
       };
@@ -3296,11 +3347,11 @@ function createTelegramResultBotHandler(deps = {}) {
         return;
       }
       try {
-        const config = await fetchBotConfigStrict(sb, fetchImpl, env);
+        const config = sb ? await fetchBotConfigStrict(sb, fetchImpl, env) : defaultBotConfig(env);
         const channelId = config.channel_id;
-        const existingRows = await fetchDrawsForDateStrict(sb, fetchImpl, date, channelId);
+        const existingRows = sb ? await fetchDrawsForDateStrict(sb, fetchImpl, date, channelId) : [];
         const existing = existingRows.find((r) => r.session_id === session);
-        if (!force && existing?.status === "posted" && !imageBuffer) {
+        if (sb && !force && existing?.status === "posted" && !imageBuffer) {
           sendJson(res, 409, {
             ok: false,
             error: `Session ${session} on ${date} was already posted. Pass force: true to repost.`
@@ -3321,38 +3372,40 @@ function createTelegramResultBotHandler(deps = {}) {
           fullText = official?.record ? buildTelegramFullResultText(official.record, session, caption) : caption;
         }
         const detectedIso = existing?.result_detected_at || now.toISOString();
-        if (!existing) {
-          const claimed = await insertDrawIfAbsentStrict(sb, fetchImpl, {
-            draw_date: date,
-            session_id: session,
-            channel_id: channelId,
-            status: "claiming",
-            attempts: 1,
-            result_detected_at: detectedIso,
-            updated_at: now.toISOString()
-          });
-          if (!claimed && !force) {
-            sendJson(res, 409, {
-              ok: false,
-              error: `Session ${session} on ${date} is already being posted.`
-            });
-            return;
-          }
-        } else {
-          await conditionalPatchDrawStrict(
-            sb,
-            fetchImpl,
-            {
-              draw_date: `eq.${date}`,
-              session_id: `eq.${session}`,
-              channel_id: `eq.${channelId}`
-            },
-            {
+        if (sb) {
+          if (!existing) {
+            const claimed = await insertDrawIfAbsentStrict(sb, fetchImpl, {
+              draw_date: date,
+              session_id: session,
+              channel_id: channelId,
               status: "claiming",
-              attempts: (existing.attempts ?? 0) + 1,
+              attempts: 1,
+              result_detected_at: detectedIso,
               updated_at: now.toISOString()
+            });
+            if (!claimed && !force) {
+              sendJson(res, 409, {
+                ok: false,
+                error: `Session ${session} on ${date} is already being posted.`
+              });
+              return;
             }
-          );
+          } else {
+            await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${date}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${channelId}`
+              },
+              {
+                status: "claiming",
+                attempts: (existing.attempts ?? 0) + 1,
+                updated_at: now.toISOString()
+              }
+            );
+          }
         }
         const sent = imageBuffer ? await sendTelegramPhoto(fetchImpl, {
           botToken,
@@ -3367,6 +3420,28 @@ function createTelegramResultBotHandler(deps = {}) {
         });
         const finishNow = getNow();
         if (!sent.ok) {
+          if (sb) {
+            await conditionalPatchDrawStrict(
+              sb,
+              fetchImpl,
+              {
+                draw_date: `eq.${date}`,
+                session_id: `eq.${session}`,
+                channel_id: `eq.${channelId}`
+              },
+              {
+                status: "failed",
+                last_error: sent.error || "Telegram rejected the post.",
+                next_retry_at: sent.retryable ? computeNextRetryAt(finishNow, (existing?.attempts ?? 0) + 1, sent.retryAfterSec) : null,
+                updated_at: finishNow.toISOString()
+              }
+            );
+          }
+          sendJson(res, 502, { ok: false, error: sent.error || "Telegram rejected the post." });
+          return;
+        }
+        const latencyMs = Math.max(0, finishNow.getTime() - Date.parse(detectedIso));
+        if (sb) {
           await conditionalPatchDrawStrict(
             sb,
             fetchImpl,
@@ -3376,41 +3451,24 @@ function createTelegramResultBotHandler(deps = {}) {
               channel_id: `eq.${channelId}`
             },
             {
-              status: "failed",
-              last_error: sent.error || "Telegram rejected the post.",
-              next_retry_at: sent.retryable ? computeNextRetryAt(finishNow, (existing?.attempts ?? 0) + 1, sent.retryAfterSec) : null,
+              status: "posted",
+              telegram_message_id: sent.messageId,
+              caption_used: imageBuffer ? caption : fullText || caption,
+              posted_at: finishNow.toISOString(),
+              latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
+              last_error: null,
+              next_retry_at: null,
               updated_at: finishNow.toISOString()
             }
           );
-          sendJson(res, 502, { ok: false, error: sent.error || "Telegram rejected the post." });
-          return;
         }
-        const latencyMs = Math.max(0, finishNow.getTime() - Date.parse(detectedIso));
-        await conditionalPatchDrawStrict(
-          sb,
-          fetchImpl,
-          {
-            draw_date: `eq.${date}`,
-            session_id: `eq.${session}`,
-            channel_id: `eq.${channelId}`
-          },
-          {
-            status: "posted",
-            telegram_message_id: sent.messageId,
-            caption_used: imageBuffer ? caption : fullText || caption,
-            posted_at: finishNow.toISOString(),
-            latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
-            last_error: null,
-            next_retry_at: null,
-            updated_at: finishNow.toISOString()
-          }
-        );
         sendJson(res, 200, {
           ok: true,
           channelId,
           messageId: sent.messageId,
           caption,
-          latencyMs
+          latencyMs,
+          storageRecorded: Boolean(sb)
         });
         return;
       } catch (err) {

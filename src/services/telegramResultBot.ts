@@ -20,15 +20,25 @@ import {
 
 const LOCAL_CONFIG_KEY = 'pos_telegram_bot_config_v1';
 
+export interface TelegramServerEnvChecklist {
+  telegramBotToken: boolean;
+  supabaseServiceRoleKey: boolean;
+  telegramAdminUserIds: boolean;
+  telegramCronSecret: boolean;
+  telegramOwnerChatId: boolean;
+}
+
 export interface TelegramBotStatusResult {
   botConfigured: boolean;
   cronSecretConfigured: boolean;
   ownerAlertConfigured: boolean;
+  storageConfigured: boolean;
   authStatus: 'ok' | 'unauthenticated' | 'forbidden' | 'unavailable';
   authError?: string;
   needsAdminClaim?: boolean;
   currentUserId?: string;
   currentUserEmail?: string | null;
+  envChecklist?: TelegramServerEnvChecklist;
   deliveryMode: {
     serverCron: 'text_only';
     openAppManual: '4up' | 'single';
@@ -82,6 +92,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
     botConfigured: false,
     cronSecretConfigured: false,
     ownerAlertConfigured: false,
+    storageConfigured: false,
     authStatus: auth ? 'unavailable' : 'unauthenticated',
     deliveryMode: {
       serverCron: 'text_only',
@@ -108,9 +119,11 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       needsAdminClaim?: boolean;
       currentUserId?: string;
       currentUserEmail?: string | null;
+      envChecklist?: TelegramServerEnvChecklist;
       botConfigured?: boolean;
       cronSecretConfigured?: boolean;
       ownerAlertConfigured?: boolean;
+      storageConfigured?: boolean;
       deliveryMode?: { serverCron: 'text_only'; openAppManual: '4up' | 'single' };
       config?: TelegramBotConfigRecord;
       recentPosts?: TelegramPostedDrawRecord[];
@@ -120,6 +133,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       needsAdminClaim: Boolean(json.needsAdminClaim),
       currentUserId: json.currentUserId,
       currentUserEmail: json.currentUserEmail ?? null,
+      envChecklist: json.envChecklist,
     };
 
     if (resp.status === 401) {
@@ -134,7 +148,9 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
         botConfigured: Boolean(json.botConfigured),
         cronSecretConfigured: Boolean(json.cronSecretConfigured),
         ownerAlertConfigured: Boolean(json.ownerAlertConfigured),
+        storageConfigured: json.storageConfigured !== false,
         authStatus: 'ok',
+        envChecklist: json.envChecklist,
         deliveryMode: json.deliveryMode ?? {
           serverCron: 'text_only',
           openAppManual: json.config.image_layout === 'single' ? 'single' : '4up',

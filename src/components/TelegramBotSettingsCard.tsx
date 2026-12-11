@@ -11,6 +11,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import type { LanguageMode } from '../types/pos';
 import { bi, getTodayISO } from '../utils/formatters';
@@ -27,6 +28,7 @@ import {
   loadTelegramBotStatus,
   saveTelegramBotConfig,
   type TelegramBotStatusResult,
+  type TelegramServerEnvChecklist,
 } from '../services/telegramResultBot';
 import { emitAppToast } from './ToastHost';
 
@@ -113,11 +115,13 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   const [copiedId, setCopiedId] = useState(false);
   const [botConfigured, setBotConfigured] = useState(false);
   const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
+  const [storageConfigured, setStorageConfigured] = useState(true);
   const [authStatus, setAuthStatus] = useState<TelegramBotStatusResult['authStatus']>('ok');
   const [authError, setAuthError] = useState<string | undefined>(undefined);
   const [needsAdminClaim, setNeedsAdminClaim] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>(undefined);
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
+  const [envChecklist, setEnvChecklist] = useState<TelegramServerEnvChecklist | undefined>(undefined);
   const [config, setConfig] = useState<TelegramBotConfigRecord>(getDefaultBotConfig);
   const [recentPosts, setRecentPosts] = useState<TelegramPostedDrawRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'VN' | 'KH'>('VN');
@@ -128,11 +132,13 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       const res = await loadTelegramBotStatus();
       setBotConfigured(res.botConfigured);
       setCronSecretConfigured(res.cronSecretConfigured);
+      setStorageConfigured(res.storageConfigured);
       setAuthStatus(res.authStatus);
       setAuthError(res.authError);
       setNeedsAdminClaim(Boolean(res.needsAdminClaim));
       setCurrentUserId(res.currentUserId);
       setCurrentUserEmail(res.currentUserEmail ?? null);
+      setEnvChecklist(res.envChecklist);
       setConfig(res.config);
       setRecentPosts(res.recentPosts);
     } finally {
@@ -404,6 +410,73 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
               )}
             </div>
           )}
+
+          {envChecklist && (
+            <div className="border-t border-amber-300/50 pt-2.5 dark:border-amber-800/50">
+              <div className="km-label mb-1.5 text-[11px] font-bold opacity-85">
+                {bi(
+                  'Server Environment Variables Status (set in Vercel / Host Settings, then redeploy):',
+                  'ស្ថានភាពអថេរម៉ាស៊ីនមេ (កំណត់ក្នុង Vercel / Server Settings រួច Redeploy)៖',
+                  lang
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {(
+                  [
+                    ['TELEGRAM_BOT_TOKEN', envChecklist.telegramBotToken],
+                    ['TELEGRAM_ADMIN_USER_IDS', envChecklist.telegramAdminUserIds],
+                    ['SUPABASE_SERVICE_ROLE_KEY', envChecklist.supabaseServiceRoleKey],
+                    ['TELEGRAM_CRON_SECRET', envChecklist.telegramCronSecret],
+                  ] as const
+                ).map(([varName, isSet]) => (
+                  <div
+                    key={varName}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-amber-300/50 bg-white/75 px-2.5 py-1.5 dark:border-amber-800/50 dark:bg-black/25"
+                  >
+                    <code className="lottery-digits text-[11px] font-semibold text-amber-950 dark:text-amber-100">
+                      {varName}
+                    </code>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10.5px] font-bold ${
+                        isSet
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {isSet ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      {isSet ? bi('SET', 'មានហើយ', lang) : bi('MISSING', 'មិនទាន់មាន', lang)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {authStatus === 'ok' && !storageConfigured && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50/75 p-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <div className="km-label font-bold">
+              {bi(
+                'Manual Push Ready · Add SUPABASE_SERVICE_ROLE_KEY for 24/7 Auto-Post',
+                'អាចចុចផ្សាយដោយដៃបានហើយ · បន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីបើកផ្សាយស្វ័យប្រវត្តិ 24/7',
+                lang
+              )}
+            </div>
+            <p className="km-label opacity-90">
+              {bi(
+                'Manual Post to Telegram uses TELEGRAM_CHANNEL_ID. Add SUPABASE_SERVICE_ROLE_KEY to save custom templates and enable 24/7 cron dedupe.',
+                'ការចុចផ្សាយដោយដៃប្រើ TELEGRAM_CHANNEL_ID។ សូមបន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីរក្សាទុកគំរូអត្ថបទ និងដំណើរការផ្សាយស្វ័យប្រវត្តិ 24/7។',
+                lang
+              )}
+            </p>
+          </div>
         </div>
       )}
 

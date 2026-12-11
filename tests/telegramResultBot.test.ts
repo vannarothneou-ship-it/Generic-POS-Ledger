@@ -1203,3 +1203,79 @@ test('9. One-time first-run admin claim locks after first user, and TELEGRAM_ADM
   assert.equal(rPrevBlocked.res.statusCode, 403);
 });
 
+test('10. Verified admin can view status & manually push without SUPABASE_SERVICE_ROLE_KEY while cron stays fail-closed; envChecklist never leaks to anonymous', async () => {
+  clearTelegramBotRateLimits();
+  const mock = new MockBotEnvironment(phnomPenhDate('2026-12-11', '15:35:00'));
+  const partialEnv: NodeJS.ProcessEnv = {
+    ...mock.env,
+    SUPABASE_SERVICE_ROLE_KEY: '',
+    SUPABASE_ANON_KEY: 'mock-anon-key',
+  };
+
+  const handler = createTelegramResultBotHandler({
+    fetchImpl: mock.createFetch(),
+    now: () => mock.now,
+    env: partialEnv,
+  });
+
+  // 10a. Anonymous status gets 401 and NEVER receives envChecklist
+  const rAnon = makeMockRes();
+  await handler(makeReq({ method: 'GET', url: '/api/telegram-result-bot?action=status' }), rAnon.res);
+  assert.equal(rAnon.res.statusCode, 401);
+  assert.equal(rAnon.getJson().envChecklist, undefined);
+
+  // 10b. Verified allow-listed admin gets 200 with storageConfigured=false & boolean envChecklist
+  const rStatus = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'GET',
+      url: '/api/telegram-result-bot?action=status',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+    }),
+    rStatus.res
+  );
+  assert.equal(rStatus.res.statusCode, 200);
+  assert.equal(rStatus.getJson().storageConfigured, false);
+  const checklist = rStatus.getJson().envChecklist as Record<string, boolean>;
+  assert.equal(checklist.telegramBotToken, true);
+  assert.equal(checklist.telegramAdminUserIds, true);
+  assert.equal(checklist.supabaseServiceRoleKey, false);
+
+  // 10c. Verified allow-listed admin CAN manually push (strictly to server TELEGRAM_CHANNEL_ID, ignoring body.channelId)
+  const rPush = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'post-now',
+        session: 'VN_1530',
+        date: '2026-12-11',
+        channelId: '@attacker_channel',
+        caption: 'Manual push without service role key',
+      },
+    }),
+    rPush.res
+  );
+  assert.equal(rPush.res.statusCode, 200);
+  assert.equal(rPush.getJson().channelId, '@vnresult168');
+  assert.equal(rPush.getJson().storageRecorded, false);
+  assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].chatId, '@vnresult168');
+
+  // 10d. 24/7 cron STILL fails closed (503, zero additional Telegram calls) without SUPABASE_SERVICE_ROLE_KEY
+  const rCron = makeMockRes();
+  await handler(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': partialEnv.TELEGRAM_CRON_SECRET! },
+    }),
+    rCron.res
+  );
+  assert.equal(rCron.res.statusCode, 503);
+  assert.equal(mock.telegramCalls.length, 1);
+});
+
+
