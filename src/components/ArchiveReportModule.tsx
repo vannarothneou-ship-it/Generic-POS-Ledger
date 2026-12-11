@@ -555,7 +555,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 {archiveStats.sessionRows.length}
               </span>
               <span className="km-label text-[11px] sm:text-xs font-medium text-[var(--text-muted)] truncate">
-                {bi('sessions', 'វគ្គ', lang)} ({activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : 'VN'})
+                {bi('sessions', 'វគ្គ', lang)} ({activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : bi('VN', 'យួន', lang)})
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-1 font-mono-digits text-[10.5px] sm:text-[11px] text-[var(--text-muted)]">
@@ -736,7 +736,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                                   : 'bg-blue-50 text-[#0265DC] dark:bg-blue-950/50 dark:text-blue-300'
                               }`}
                             >
-                              {row.gameMode}
+                              {row.gameMode === 'KH' ? bi('KH', 'ខ្មែរ', lang) : bi('VN', 'យួន', lang)}
                             </span>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
@@ -1103,7 +1103,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               </h1>
               <div className="mt-1 flex items-center gap-2 font-mono-digits text-[13px] font-semibold text-slate-700">
                 <span className="inline-block rounded bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
-                  {activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : 'VN'}
+                  {activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : bi('VN', 'យួន', lang)}
                 </span>
                 <span>
                   {dateBounds.from === dateBounds.to
@@ -1325,7 +1325,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 </h3>
                 <p className="font-mono-digits text-xs text-[var(--text-muted)]">
                   {dateBounds.from === dateBounds.to ? dateBounds.from : `${dateBounds.from} → ${dateBounds.to}`} ·{' '}
-                  {activeMarket} · {scopedOrders.length} {bi('tickets', 'សំបុត្រ', lang)}
+                  {activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : bi('VN', 'យួន', lang)} · {scopedOrders.length} {bi('tickets', 'សំបុត្រ', lang)}
                 </p>
               </div>
             </div>
@@ -1347,7 +1347,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 </div>
                 <div className="mt-1 flex items-center gap-2 font-mono-digits text-xs font-semibold text-slate-600">
                   <span className="inline-block rounded bg-slate-900 px-2 py-0.5 text-[10.5px] font-bold text-white">
-                    {activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : 'VN'}
+                    {activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : bi('VN', 'យួន', lang)}
                   </span>
                   <span>
                     {dateBounds.from === dateBounds.to ? dateBounds.from : `${dateBounds.from} → ${dateBounds.to}`}
