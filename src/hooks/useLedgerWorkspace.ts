@@ -41,7 +41,22 @@ import { emitAppToast } from '../components/ToastHost';
 export function useLedgerWorkspace() {
   const [initialLoad] = useState(() => {
     try {
-      return { snapshot: ledgerDataApi.loadState(), error: null as Error | null };
+      const loaded = ledgerDataApi.loadState();
+      const SEED_MIGRATION_KEY = 'pos_seed_dataset_v4_3mo_20261211';
+      if (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem(SEED_MIGRATION_KEY) !== '1'
+      ) {
+        const fresh = createSeedDataset();
+        const refreshed: AppStateSnapshot = {
+          ...fresh,
+          settings: loaded.settings ?? DEFAULT_SETTINGS,
+        };
+        ledgerDataApi.saveState(refreshed);
+        window.localStorage.setItem(SEED_MIGRATION_KEY, '1');
+        return { snapshot: refreshed, error: null as Error | null };
+      }
+      return { snapshot: loaded, error: null as Error | null };
     } catch (error) {
       const seed = createSeedDataset();
       return {
