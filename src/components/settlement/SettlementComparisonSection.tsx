@@ -5,11 +5,13 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronUp,
+  Printer,
   Receipt,
   RotateCcw,
   Search,
 } from 'lucide-react';
-import { BatchOrder, LanguageMode, OrderSettlement, SessionId } from '../../types/pos';
+import { AppSettings, BatchOrder, LanguageMode, OrderSettlement, SessionId, WindowReferenceRecord } from '../../types/pos';
+import { AllTicketsA4PrintModal } from '../pos/AllTicketsA4PrintModal';
 import { bi, formatKHR, formatPostBadge, formatUSD } from '../../utils/formatters';
 
 export interface ComparisonRow {
@@ -40,7 +42,10 @@ export interface CustomerPreviewRow {
 interface SettlementComparisonSectionProps {
   lang: LanguageMode;
   rate: number;
+  selectedDate?: string;
   selectedSession: SessionId;
+  settings?: AppSettings;
+  windowResult?: WindowReferenceRecord;
   mobileVisible: boolean;
   isConfirmed: boolean;
   hasAnyDigitsEntered: boolean;
@@ -67,7 +72,10 @@ function shortBuyerName(name: string): string {
 export const SettlementComparisonSection: React.FC<SettlementComparisonSectionProps> = ({
   lang,
   rate,
+  selectedDate,
   selectedSession,
+  settings,
+  windowResult,
   mobileVisible,
   isConfirmed,
   hasAnyDigitsEntered,
@@ -87,6 +95,7 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
   const [payoutFilter, setPayoutFilter] = useState<'ALL' | 'UNSETTLED'>('ALL');
   const [showAllWinners, setShowAllWinners] = useState(false);
   const [showAllTickets, setShowAllTickets] = useState(false);
+  const [printAllOpen, setPrintAllOpen] = useState(false);
   const [ticketSearch, setTicketSearch] = useState('');
   const [compareMode, setCompareMode] = useState<'HITS' | 'ALL'>('HITS');
   const [showAllCompare, setShowAllCompare] = useState(false);
@@ -408,16 +417,30 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
             </span>
           </div>
 
-          <div className="relative min-w-[170px]">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#505056] dark:text-[#8B93A1]" />
-            <input
-              type="text"
-              value={ticketSearch}
-              onChange={(e) => setTicketSearch(e.target.value)}
-              aria-label={bi('Search tickets', 'ស្វែងរកសំបុត្រ', lang)}
-              placeholder={bi('Search ticket, buyer...', 'ស្វែងរកសំបុត្រ អតិថិជន...', lang)}
-              className="h-8 w-full rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] pl-8 pr-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#2563EB] focus:outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[160px]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#505056] dark:text-[#8B93A1]" />
+              <input
+                type="text"
+                value={ticketSearch}
+                onChange={(e) => setTicketSearch(e.target.value)}
+                aria-label={bi('Search tickets', 'ស្វែងរកសំបុត្រ', lang)}
+                placeholder={bi('Search ticket, buyer...', 'ស្វែងរកសំបុត្រ អតិថិជន...', lang)}
+                className="h-8 w-full rounded-lg border border-[#dce1e8] dark:border-[#262B36] bg-[#fafbfc] dark:bg-[#1E232D] pl-8 pr-2.5 text-xs text-[#111827] dark:text-[#F3F4F6] focus:border-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            {settings && selectedDate && activeOrders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPrintAllOpen(true)}
+                title={bi('Print all tickets A4 (Hard Copy)', 'ព្រីនបញ្ជីសំបុត្រសរុប A4 (Hard Copy)', lang)}
+                className="apple-btn-secondary-pill km-label inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap"
+              >
+                <Printer className="h-3.5 w-3.5 text-[#0265DC]" aria-hidden="true" />
+                <span>{bi('Print All A4', 'ព្រីន A4 ទាំងអស់', lang)}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -721,6 +744,19 @@ export const SettlementComparisonSection: React.FC<SettlementComparisonSectionPr
 
       {/* 4. Net Sales KPI Row (ការលក់សុទ្ធ) positioned directly below Line Match Verification */}
       {summarySlot}
+
+      {/* Exact same Print All Tickets A4 Hard Copy modal as in POS */}
+      {settings && selectedDate && (
+        <AllTicketsA4PrintModal
+          isOpen={printAllOpen}
+          onClose={() => setPrintAllOpen(false)}
+          selectedDate={selectedDate}
+          selectedSession={selectedSession}
+          orders={activeOrders}
+          windowResult={windowResult}
+          settings={settings}
+        />
+      )}
     </div>
   );
 };

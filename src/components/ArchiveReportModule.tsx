@@ -32,10 +32,11 @@ import {
 } from '../utils/formatters';
 import { triggerPrint } from '../utils/printEngine';
 import { getWindowKey, settleSession } from '../utils/settlementEngine';
+import { AccessibleModal } from './AccessibleModal';
 import { PrintPortal } from './PrintPortal';
 import { AllTicketsA4PrintModal } from './pos/AllTicketsA4PrintModal';
 
-type RangePreset = 'TODAY' | 'YESTERDAY' | '1W' | '1M' | 'PREV_M' | '3M' | 'ALL';
+type RangePreset = '1D' | '7D' | '1M' | '3M' | '6M' | '1Y' | 'ALL';
 type ArchiveViewTab = 'SESSIONS' | 'WINNERS' | 'TICKETS';
 
 interface ArchiveReportModuleProps {
@@ -104,12 +105,13 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   const rate = settings.exchangeRateKHRPerUSD;
   const loRuleInput = settings.loRuleBySession ?? settings.loRuleConfig;
 
-  const [rangePreset, setRangePreset] = useState<RangePreset>('TODAY');
+  const [rangePreset, setRangePreset] = useState<RangePreset>('7D');
   const [sessionFilter, setSessionFilter] = useState<SessionId | 'ALL'>('ALL');
   const [viewTab, setViewTab] = useState<ArchiveViewTab>('SESSIONS');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [winnerStatusFilter, setWinnerStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
+  const [summaryPrintOpen, setSummaryPrintOpen] = useState(false);
   const [hardCopyTarget, setHardCopyTarget] = useState<{
     date: string;
     session: SessionId;
@@ -129,15 +131,12 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   }, [searchInput]);
 
   const dateBounds = useMemo(() => {
-    if (rangePreset === 'TODAY') return { from: selectedDate, to: selectedDate };
-    if (rangePreset === 'YESTERDAY') {
-      const y = offsetDateISO(selectedDate, -1);
-      return { from: y, to: y };
-    }
-    if (rangePreset === '1W') return { from: offsetDateISO(selectedDate, -6), to: selectedDate };
+    if (rangePreset === '1D') return { from: selectedDate, to: selectedDate };
+    if (rangePreset === '7D') return { from: offsetDateISO(selectedDate, -6), to: selectedDate };
     if (rangePreset === '1M') return { from: offsetDateISO(selectedDate, -29), to: selectedDate };
-    if (rangePreset === 'PREV_M') return getPrevMonthRange(selectedDate);
     if (rangePreset === '3M') return { from: offsetDateISO(selectedDate, -89), to: selectedDate };
+    if (rangePreset === '6M') return { from: offsetDateISO(selectedDate, -179), to: selectedDate };
+    if (rangePreset === '1Y') return { from: offsetDateISO(selectedDate, -364), to: selectedDate };
     return { from: '2000-01-01', to: '2099-12-31' };
   }, [rangePreset, selectedDate]);
 
@@ -366,29 +365,41 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
   };
 
   const rangeLabelMap: Record<RangePreset, { en: string; km: string }> = {
-    TODAY: { en: 'Today', km: 'ថ្ងៃនេះ' },
-    YESTERDAY: { en: 'Yesterday', km: 'ម្សិលមិញ' },
-    '1W': { en: '1W', km: '១ សប្តាហ៍' },
-    '1M': { en: '1M', km: '១ ខែ' },
-    PREV_M: { en: 'Prev Month', km: 'ខែមុន' },
-    '3M': { en: '3M', km: '៣ ខែ' },
-    ALL: { en: 'All', km: 'ទាំងអស់' },
+    '1D': { en: '1D', km: 'ថ្ងៃនេះ' },
+    '7D': { en: '7D', km: '7D' },
+    '1M': { en: '1M', km: '1M' },
+    '3M': { en: '3M', km: '3M' },
+    '6M': { en: '6M', km: '6M' },
+    '1Y': { en: '1Y', km: '1Y' },
+    ALL: { en: 'ALL', km: 'ALL' },
   };
 
   return (
     <div className="space-y-4">
-      {/* 1. Master Filter & Control Bar */}
-      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3.5">
+      {/* 1. Master Executive Header + Standard Timeframe Switch + 4-Card KPI Strip */}
+      <section className="ledger-card rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0265DC]/10 text-[#0265DC]">
               <ClipboardList className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)]">
-                {bi('Master Ticket Archive & P&L', 'បញ្ជីសរុបសំបុត្រ & ប្រវត្តិចំណេញខាត', lang)}
-              </h2>
-              <p className="km-label text-xs text-[var(--text-muted)]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="apple-display km-label text-base sm:text-lg font-bold text-[var(--text-primary)] truncate">
+                  {bi('Master Ticket Archive & P&L', 'បញ្ជីសរុបសំបុត្រ & ប្រវត្តិចំណេញខាត', lang)}
+                </h2>
+                {sessionFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setSessionFilter('ALL')}
+                    className="km-label inline-flex h-6 items-center gap-1 rounded-full border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-2 text-[11px] font-semibold text-[#0265DC] dark:text-blue-300"
+                  >
+                    <span>{SESSION_CONFIGS[sessionFilter]?.windowTimeLabel}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <p className="km-label numeric-arial-500 text-xs text-[var(--text-muted)]">
                 {dateBounds.from === dateBounds.to
                   ? dateBounds.from
                   : `${dateBounds.from} → ${dateBounds.to}`}{' '}
@@ -398,110 +409,109 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={scopedOrders.length === 0}
-            onClick={() => void handlePrintArchiveA4()}
-            className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-          >
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{bi('Print A4', 'ព្រីន A4', lang)}</span>
-          </button>
-        </div>
-
-        {/* Simplified Filter Row: Date Range Presets only (Market VN/KH follows top navigation) */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="group"
-            aria-label={bi('Date range', 'ចន្លោះពេល', lang)}
-            className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-xs font-semibold"
-          >
-            {(['TODAY', 'YESTERDAY', '1W', '1M', 'PREV_M', '3M', 'ALL'] as RangePreset[]).map(
-              (preset) => (
+          {/* Standard Timeframe Toggle (1D · 7D · 1M · 3M · 6M · 1Y · ALL) + Print A4 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label={bi('Date range', 'ចន្លោះពេល', lang)}
+              className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-0.5 text-xs"
+            >
+              {(['1D', '7D', '1M', '3M', '6M', '1Y', 'ALL'] as RangePreset[]).map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   aria-pressed={rangePreset === preset}
                   onClick={() => setRangePreset(preset)}
-                  className={`apple-btn-press km-label h-8 rounded-lg px-2.5 transition-colors whitespace-nowrap ${
+                  className={`apple-btn-press numeric-arial-500 h-8 rounded-lg px-2.5 text-[12px] transition-colors whitespace-nowrap ${
                     rangePreset === preset
-                      ? 'bg-[var(--bg-surface)] text-[#0265DC] dark:text-blue-300 shadow-xs'
+                      ? 'bg-[var(--bg-surface)] text-[#0265DC] dark:text-blue-300 shadow-xs font-semibold'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {bi(rangeLabelMap[preset].en, rangeLabelMap[preset].km, lang)}
                 </button>
-              )
-            )}
-          </div>
+              ))}
+            </div>
 
-          {sessionFilter !== 'ALL' && (
             <button
               type="button"
-              onClick={() => setSessionFilter('ALL')}
-              className="km-label inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-2.5 text-xs font-semibold text-[#0265DC] dark:text-blue-300"
+              disabled={scopedOrders.length === 0}
+              onClick={() => setSummaryPrintOpen(true)}
+              className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
             >
-              <span>{SESSION_CONFIGS[sessionFilter]?.windowTimeLabel}</span>
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bi('Print A4', 'ព្រីន A4', lang)}</span>
             </button>
-          )}
+          </div>
         </div>
 
-        {/* 2. Simplified Icon-Led 4-Card KPI Strip (Arial Weight 500 Tabular Numerals) */}
+        {/* 2. Elevated Editorial 4-Card KPI Strip (Arial Weight 500 Large Numerals) */}
         <div className="bento-stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+          <div className="min-h-[112px] flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 p-4 transition-colors hover:border-[var(--border-strong)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="km-label text-xs font-medium text-[var(--text-muted)]">
                 {bi('Total Net Sales', 'លក់សុទ្ធសរុប', lang)}
               </span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0265DC]/10 text-[#0265DC]">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0265DC]/10 text-[#0265DC]">
                 <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
+            <div className="mt-1.5 numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandNetSalesKHR)}
             </div>
-            <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
-              {formatUSD(archiveStats.grandNetSalesKHR, rate)} · {scopedOrders.length}{' '}
-              {bi('tickets', 'សំបុត្រ', lang)}
+            <div className="mt-1 flex items-center justify-between numeric-arial-500 text-[11.5px] text-[var(--text-muted)]">
+              <span>{formatUSD(archiveStats.grandNetSalesKHR, rate)}</span>
+              <span className="km-label rounded-md bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)]">
+                {scopedOrders.length} {bi('tickets', 'សំបុត្រ', lang)}
+              </span>
             </div>
           </div>
 
-          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+          <div className="min-h-[112px] flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 p-4 transition-colors hover:border-[var(--border-strong)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="km-label text-xs font-medium text-[var(--text-muted)]">
                 {bi('Total Win Payout', 'សរុបប្រាក់សងរង្វាន់', lang)}
               </span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
                 <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
+            <div className="mt-1.5 numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandPayoutKHR)}
             </div>
-            <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
-              {archiveStats.winners.length} {bi('winners', 'សំបុត្រត្រូវ', lang)} ·{' '}
-              {archiveStats.payoutRatioPct}%
+            <div className="mt-1 flex items-center justify-between numeric-arial-500 text-[11.5px] text-[var(--text-muted)]">
+              <span>
+                {archiveStats.winners.length} {bi('winners', 'សំបុត្រត្រូវ', lang)}
+              </span>
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[10.5px] ${
+                  archiveStats.payoutRatioPct > 100
+                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                }`}
+              >
+                {archiveStats.payoutRatioPct}%
+              </span>
             </div>
           </div>
 
-          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+          <div className="min-h-[112px] flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 p-4 transition-colors hover:border-[var(--border-strong)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="km-label text-xs font-medium text-[var(--text-muted)]">
                 {bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}
               </span>
               <span
-                className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                   archiveStats.grandProfitKHR >= 0
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                    ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
                 }`}
               >
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
             <div
-              className={`mt-1 numeric-arial-500 text-xl ${
+              className={`mt-1.5 numeric-arial-500 text-2xl tracking-tight ${
                 archiveStats.grandProfitKHR >= 0
                   ? 'text-[#0265DC] dark:text-blue-300'
                   : 'text-rose-600 dark:text-rose-400'
@@ -510,30 +520,44 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               {archiveStats.grandProfitKHR >= 0 ? '+' : ''}
               {formatKHR(archiveStats.grandProfitKHR)}
             </div>
-            <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
-              {formatUSD(archiveStats.grandProfitKHR, rate)} ·{' '}
-              {archiveStats.grandProfitKHR >= 0 ? bi('Gain', 'ចំណេញ', lang) : bi('Loss', 'ខាត', lang)}
+            <div className="mt-1 flex items-center justify-between numeric-arial-500 text-[11.5px] text-[var(--text-muted)]">
+              <span>{formatUSD(archiveStats.grandProfitKHR, rate)}</span>
+              <span
+                className={`km-label rounded-md px-1.5 py-0.5 text-[10.5px] ${
+                  archiveStats.grandProfitKHR >= 0
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                }`}
+              >
+                {archiveStats.grandProfitKHR >= 0 ? bi('Gain', 'ចំណេញ', lang) : bi('Loss', 'ខាត', lang)}
+              </span>
             </div>
           </div>
 
-          <div className="min-h-[104px] flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="km-label text-[11px] font-semibold text-[var(--text-muted)]">
+          <div className="min-h-[112px] flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 p-4 transition-colors hover:border-[var(--border-strong)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="km-label text-xs font-medium text-[var(--text-muted)]">
                 {bi('Active Sessions', 'វគ្គមានសំបុត្រ', lang)}
               </span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-500/12 text-slate-600 dark:text-slate-300">
                 <Layers className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-1 numeric-arial-500 text-xl text-[var(--text-primary)]">
-              {archiveStats.sessionRows.length}{' '}
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
+                {archiveStats.sessionRows.length}
+              </span>
               <span className="km-label text-xs font-medium text-[var(--text-muted)]">
                 {bi('sessions', 'វគ្គ', lang)} ({activeMarket === 'KH' ? bi('KH', 'ខ្មែរ', lang) : 'VN'})
               </span>
             </div>
-            <div className="mt-0.5 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
-              {bi('Cash', 'សាច់ប្រាក់', lang)}: {formatCompactKHR(archiveStats.grandCashKHR)} ·{' '}
-              {bi('Credit', 'ជំពាក់', lang)}: {formatCompactKHR(archiveStats.grandCreditKHR)}
+            <div className="mt-1 flex items-center justify-between gap-2 numeric-arial-500 text-[11px] text-[var(--text-muted)]">
+              <span className="truncate">
+                {bi('Cash', 'សាច់ប្រាក់', lang)}: {formatCompactKHR(archiveStats.grandCashKHR)}
+              </span>
+              <span className="truncate">
+                {bi('Credit', 'ជំពាក់', lang)}: {formatCompactKHR(archiveStats.grandCreditKHR)}
+              </span>
             </div>
           </div>
         </div>
@@ -650,19 +674,19 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
           </div>
         </div>
 
-        {/* TAB A: Per-Session P&L Breakdown */}
+        {/* TAB A: Per-Session P&L Breakdown (Sticky Header + Sticky Grand Total Footer) */}
         {viewTab === 'SESSIONS' && (
-          <div className="overflow-x-auto">
+          <div className="max-h-[480px] overflow-auto rounded-xl border border-[var(--border-hairline)]">
             <table className="w-full min-w-[720px] text-left text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)]">
                 <tr className="km-label border-b border-[var(--border-hairline)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-2 pr-3">{bi('Date & Session', 'ថ្ងៃ និងម៉ោងវគ្គ', lang)}</th>
-                  <th className="py-2 px-2 text-right">{bi('Tickets', 'សំបុត្រ', lang)}</th>
-                  <th className="py-2 px-2 text-right">{bi('Net Sales', 'លក់សុទ្ធ', lang)}</th>
-                  <th className="py-2 px-2 text-right">{bi('Win Payout', 'សងរង្វាន់', lang)}</th>
-                  <th className="py-2 px-2 text-right">{bi('Gain / Loss', 'ចំណេញ / ខាត', lang)}</th>
-                  <th className="py-2 px-2 text-right">{bi('Winners', 'ត្រូវ', lang)}</th>
-                  <th className="py-2 pl-2 text-right">{bi('Print A4', 'ព្រីន A4', lang)}</th>
+                  <th className="py-2.5 pl-3 pr-3">{bi('Date & Session', 'ថ្ងៃ និងម៉ោងវគ្គ', lang)}</th>
+                  <th className="py-2.5 px-2 text-right">{bi('Tickets', 'សំបុត្រ', lang)}</th>
+                  <th className="py-2.5 px-2 text-right">{bi('Net Sales', 'លក់សុទ្ធ', lang)}</th>
+                  <th className="py-2.5 px-2 text-right">{bi('Win Payout', 'សងរង្វាន់', lang)}</th>
+                  <th className="py-2.5 px-2 text-right">{bi('Gain / Loss', 'ចំណេញ / ខាត', lang)}</th>
+                  <th className="py-2.5 px-2 text-right">{bi('Winners', 'ត្រូវ', lang)}</th>
+                  <th className="py-2.5 pl-2 pr-3 text-right">{bi('Print A4', 'ព្រីន A4', lang)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -680,9 +704,9 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                         setSessionFilter(row.session);
                         setViewTab('TICKETS');
                       }}
-                      className="cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
+                      className="cursor-pointer hover:bg-[var(--bg-subtle)]/80 transition-colors"
                     >
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <td className="py-2.5 pl-3 pr-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
@@ -693,22 +717,22 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                           >
                             {row.gameMode}
                           </span>
-                          <span className="lottery-digits font-bold text-[var(--text-primary)]">
+                          <span className="numeric-arial-500 text-[12.5px] text-[var(--text-primary)]">
                             {row.date} · {row.sessionLabel}
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 text-right lottery-digits font-semibold text-[var(--text-secondary)]">
+                      <td className="py-2.5 px-2 text-right numeric-arial-500 text-[var(--text-secondary)]">
                         {row.ticketCount}
                       </td>
-                      <td className="py-2.5 px-2 text-right lottery-digits font-bold text-[var(--text-primary)]">
+                      <td className="py-2.5 px-2 text-right numeric-arial-500 text-[var(--text-primary)]">
                         {formatKHR(row.netSalesKHR)}
                       </td>
-                      <td className="py-2.5 px-2 text-right lottery-digits font-bold text-[var(--text-secondary)]">
+                      <td className="py-2.5 px-2 text-right numeric-arial-500 text-[var(--text-secondary)]">
                         {row.hasResults ? formatKHR(row.payoutKHR) : '—'}
                       </td>
                       <td
-                        className={`py-2.5 px-2 text-right lottery-digits font-extrabold ${
+                        className={`py-2.5 px-2 text-right numeric-arial-500 ${
                           !row.hasResults
                             ? 'text-[var(--text-muted)]'
                             : row.netProfitKHR >= 0
@@ -720,7 +744,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                           ? `${row.netProfitKHR >= 0 ? '+' : ''}${formatKHR(row.netProfitKHR)}`
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-2 text-right lottery-digits font-bold">
+                      <td className="py-2.5 px-2 text-right numeric-arial-500">
                         {row.winnerCount > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 text-[11px] text-[#0265DC] dark:text-blue-300">
                             <Trophy className="h-3 w-3" aria-hidden="true" />
@@ -731,7 +755,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                         )}
                       </td>
                       <td
-                        className="py-2.5 pl-2 text-right whitespace-nowrap"
+                        className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -748,6 +772,39 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                   ))
                 )}
               </tbody>
+              {archiveStats.sessionRows.length > 0 && (
+                <tfoot className="sticky bottom-0 z-10 border-t-2 border-[var(--border-strong)] bg-[var(--bg-subtle)]">
+                  <tr className="numeric-arial-500 text-xs">
+                    <td className="km-label py-2.5 pl-3 pr-3 font-semibold text-[var(--text-primary)]">
+                      {bi('Grand Total', 'សរុបរួម', lang)} ({archiveStats.sessionRows.length}{' '}
+                      {bi('sessions', 'វគ្គ', lang)})
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-[var(--text-primary)]">
+                      {scopedOrders.length}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-[var(--text-primary)]">
+                      {formatKHR(archiveStats.grandNetSalesKHR)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-[var(--text-primary)]">
+                      {formatKHR(archiveStats.grandPayoutKHR)}
+                    </td>
+                    <td
+                      className={`py-2.5 px-2 text-right ${
+                        archiveStats.grandProfitKHR >= 0
+                          ? 'text-[#0265DC] dark:text-blue-300'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {archiveStats.grandProfitKHR >= 0 ? '+' : ''}
+                      {formatKHR(archiveStats.grandProfitKHR)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-[#0265DC] dark:text-blue-300">
+                      {archiveStats.winners.length}
+                    </td>
+                    <td className="py-2.5 pl-2 pr-3" />
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
@@ -1077,6 +1134,132 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
           )}
         </div>
       </PrintPortal>
+
+      {/* Interactive A4 Hard-Copy Preview Modal for Archive Summary (matches AllTicketsA4PrintModal style) */}
+      <AccessibleModal
+        isOpen={summaryPrintOpen}
+        onClose={() => setSummaryPrintOpen(false)}
+        labelledBy="archive-a4-preview-title"
+        maxWidthClass="max-w-4xl"
+      >
+        <div className="flex flex-col max-h-[88vh]">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Printer className="h-4.5 w-4.5 text-[#0265DC] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 id="archive-a4-preview-title" className="km-label text-sm font-bold text-[var(--text-primary)] truncate">
+                  {bi('Print Archive Summary A4 (Hard Copy)', 'ព្រីនរបាយការណ៍សរុប A4 (Hard Copy)', lang)}
+                </h3>
+                <p className="numeric-arial-500 text-xs text-[var(--text-muted)]">
+                  {dateBounds.from} → {dateBounds.to} · {activeMarket} · {scopedOrders.length}{' '}
+                  {bi('tickets', 'សំបុត្រ', lang)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSummaryPrintOpen(false)}
+              aria-label={bi('Close', 'បិទ', lang)}
+              className="apple-btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-white text-slate-900 space-y-4">
+            <div className="flex items-baseline justify-between border-b-2 border-slate-900 pb-2">
+              <div className="km-label text-sm font-bold">
+                {bi('Archive P&L Summary A4', 'របាយការណ៍សរុបចំណេញខាត A4', lang)}{' '}
+                <span className="numeric-arial-500 font-normal text-slate-600 ml-1">
+                  {dateBounds.from === dateBounds.to ? dateBounds.from : `${dateBounds.from} → ${dateBounds.to}`} · {activeMarket}
+                </span>
+              </div>
+              <div className="numeric-arial-500 text-xs text-slate-700">
+                {scopedOrders.length} {bi('tickets', 'សំបុត្រ', lang)} · ✓ {archiveStats.winners.length}{' '}
+                {bi('won', 'ត្រូវ', lang)}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="rounded-xl border border-slate-300 p-2.5">
+                <div className="km-label text-[11px] text-slate-500">{bi('Net Sales', 'លក់សុទ្ធសរុប', lang)}</div>
+                <div className="numeric-arial-500 text-base text-slate-900">{formatKHR(archiveStats.grandNetSalesKHR)}</div>
+                <div className="numeric-arial-500 text-[11px] text-slate-500">{formatUSD(archiveStats.grandNetSalesKHR, rate)}</div>
+              </div>
+              <div className="rounded-xl border border-slate-300 p-2.5">
+                <div className="km-label text-[11px] text-slate-500">{bi('Total Payout', 'សរុបសងរង្វាន់', lang)}</div>
+                <div className="numeric-arial-500 text-base text-slate-900">{formatKHR(archiveStats.grandPayoutKHR)}</div>
+                <div className="numeric-arial-500 text-[11px] text-slate-500">{archiveStats.payoutRatioPct}%</div>
+              </div>
+              <div className="rounded-xl border border-slate-300 p-2.5">
+                <div className="km-label text-[11px] text-slate-500">{bi('Net Gain / Loss', 'ចំណេញ / ខាតសុទ្ធ', lang)}</div>
+                <div className={`numeric-arial-500 text-base ${archiveStats.grandProfitKHR >= 0 ? 'text-slate-900' : 'text-rose-700'}`}>
+                  {archiveStats.grandProfitKHR >= 0 ? '+' : ''}
+                  {formatKHR(archiveStats.grandProfitKHR)}
+                </div>
+                <div className="numeric-arial-500 text-[11px] text-slate-500">{formatUSD(archiveStats.grandProfitKHR, rate)}</div>
+              </div>
+              <div className="rounded-xl border border-slate-300 p-2.5">
+                <div className="km-label text-[11px] text-slate-500">{bi('Sessions', 'វគ្គសរុប', lang)}</div>
+                <div className="numeric-arial-500 text-base text-slate-900">{archiveStats.sessionRows.length}</div>
+                <div className="numeric-arial-500 text-[11px] text-slate-500">
+                  {bi('Cash', 'សាច់ប្រាក់', lang)}: {formatCompactKHR(archiveStats.grandCashKHR)}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-300 overflow-hidden">
+              <table className="w-full text-left text-xs numeric-arial-500">
+                <thead className="bg-slate-100 border-b border-slate-300 text-[11px] text-slate-600">
+                  <tr>
+                    <th className="py-2 px-3">{bi('Date & Session', 'ថ្ងៃ និងម៉ោងវគ្គ', lang)}</th>
+                    <th className="py-2 px-2 text-right">{bi('Tickets', 'សំបុត្រ', lang)}</th>
+                    <th className="py-2 px-2 text-right">{bi('Net Sales', 'លក់សុទ្ធ', lang)}</th>
+                    <th className="py-2 px-2 text-right">{bi('Payout', 'សងរង្វាន់', lang)}</th>
+                    <th className="py-2 px-3 text-right">{bi('Gain / Loss', 'ចំណេញ / ខាត', lang)}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {archiveStats.sessionRows.map((row) => (
+                    <tr key={row.key}>
+                      <td className="py-1.5 px-3">{row.date} · {row.sessionLabel}</td>
+                      <td className="py-1.5 px-2 text-right">{row.ticketCount}</td>
+                      <td className="py-1.5 px-2 text-right">{formatKHR(row.netSalesKHR)}</td>
+                      <td className="py-1.5 px-2 text-right">{row.hasResults ? formatKHR(row.payoutKHR) : '—'}</td>
+                      <td className={`py-1.5 px-3 text-right ${row.netProfitKHR < 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+                        {row.hasResults ? `${row.netProfitKHR >= 0 ? '+' : ''}${formatKHR(row.netProfitKHR)}` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-3">
+            <div className="numeric-arial-500 text-xs text-[var(--text-primary)]">
+              {bi('Net', 'សរុប', lang)}: {formatKHR(archiveStats.grandNetSalesKHR)} ({formatUSD(archiveStats.grandNetSalesKHR, rate)})
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSummaryPrintOpen(false)}
+                className="apple-btn-secondary-pill km-label h-9 rounded-xl px-4 text-xs font-semibold"
+              >
+                {bi('Close', 'បិទ', lang)}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePrintArchiveA4()}
+                className="apple-btn-primary km-label h-9 inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Print A4 Report', 'បោះពុម្ព A4', lang)}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </AccessibleModal>
 
       {/* Per-Session & Scoped Hard Copy A4 Modal (exact 2-col ticket grid with auto win highlighting) */}
       {hardCopyTarget && (
