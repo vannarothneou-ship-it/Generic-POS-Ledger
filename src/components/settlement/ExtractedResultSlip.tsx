@@ -23,6 +23,7 @@ import {
 import { bi, formatDdMmYyyy, formatTimeShort } from '../../utils/formatters';
 import { EV_SEQUENCE_SLOTS, getPostDerivationHint } from '../../utils/settlementEngine';
 import {
+  computeA4SlipPrintMetrics,
   isTouchMobileOrTablet,
   renderSingleSlipPngBlob,
   shareOrDownloadA4Pdf,
@@ -247,24 +248,18 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
   };
 
   /**
-   * Full-height A4 Landscape 4-Up Print Slip matching the exact clean on-screen slip style,
-   * with larger bold centered numerals and explicit CSS Grid row tracks so all 4 slips fit
-   * 100% on 1 single A4 Landscape page with zero clipping.
+   * Full-height A4 Landscape 4-Up Print Slip with border-aware fixed cell boxes (.slip-4up-cell)
+   * so Chrome/Safari/Firefox NEVER expand table rows past 1 single A4 page, keeping every row
+   * (including N / K / P / O / Z and Evening 19 -> 1) 100% intact and optically vertically centered.
    */
   const renderPrintSlipColumn = () => {
     const loCount = pmGroupedRows.reduce((sum, g) => sum + g.items.length, 0);
     const totalBodyRows = isDaytimeVn ? 2 + loCount + slipBottomPosts.length : 4 + 3 + 19;
-    // Exact A4 landscape printable height (~766px at 96dpi inside 204mm box): 150% enlarged bold Arial numerals fitting 100% on 1 page
-    const headerHeightPx = totalBodyRows >= 26 ? 26 : totalBodyRows >= 23 ? 28 : 32;
-    const rowHeightPx = Math.floor(((764 - headerHeightPx) / totalBodyRows) * 10) / 10;
-    const headerFontPx = totalBodyRows >= 26 ? 20 : totalBodyRows >= 23 ? 22 : 24;
-    const postAValPx = Math.min(44, Math.max(29, Math.round(rowHeightPx * 1.12)));
-    const postALabelPx = Math.min(52, Math.max(36, Math.round(rowHeightPx * 1.48)));
-    const prizeFontSize = `${Math.min(42, Math.max(28, Math.round(rowHeightPx * 1.08)))}px`;
-    const postFontSize = `${postAValPx}px`;
-    const postLabelFontSize = `${Math.min(40, Math.max(26, Math.round(rowHeightPx * 1.02)))}px`;
-    const tierLabelFontSize = `${Math.min(18, Math.max(13, Math.round(rowHeightPx * 0.5)))}px`;
-    const evValPx = Math.min(36, Math.max(29, Math.round(rowHeightPx * 1.08)));
+    const m = computeA4SlipPrintMetrics(totalBodyRows);
+    const cellStyle = (spanRows = 1): React.CSSProperties => {
+      const h = Math.round((m.cellInnerPx * spanRows + (spanRows - 1)) * 10) / 10;
+      return { height: `${h}px`, maxHeight: `${h}px` };
+    };
     const dateParts = selectedDate.split('-');
     const shortDateLabel =
       dateParts.length === 3
@@ -275,23 +270,26 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
       <div className="slip-4up-col bg-white text-[#0f172a]">
         <table className="slip-4up-table">
           <colgroup>
-            <col style={{ width: '17%' }} />
-            <col style={{ width: '83%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '82%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 11-12-26 2:30PM — exact dynamic height so all 21-27 body rows fit 100% on 1 A4 page */}
-            <tr style={{ backgroundColor: '#f8fafc', height: `${headerHeightPx}px` }}>
-              <td colSpan={2} style={{ padding: '0 2px', height: `${headerHeightPx}px` }}>
-                <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+            {/* Header Row */}
+            <tr style={{ backgroundColor: '#f8fafc' }}>
+              <td colSpan={2}>
+                <div
+                  className="slip-4up-cell gap-2 whitespace-nowrap"
+                  style={{ height: `${m.headerHeightPx}px`, maxHeight: `${m.headerHeightPx}px` }}
+                >
                   <span
-                    className="lottery-digits leading-none tracking-wide text-[#0f172a]"
-                    style={{ fontSize: `${headerFontPx}px`, fontWeight: 800 }}
+                    className="lottery-digits tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${m.headerFontPx}px`, fontWeight: 800, lineHeight: 1 }}
                   >
                     {shortDateLabel}
                   </span>
                   <span
-                    className="lottery-digits leading-none tracking-wide text-[#0f172a]"
-                    style={{ fontSize: `${headerFontPx}px`, fontWeight: 800 }}
+                    className="lottery-digits tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${m.headerFontPx}px`, fontWeight: 800, lineHeight: 1 }}
                   >
                     {sessionTimeCompact}
                   </span>
@@ -300,48 +298,66 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             </tr>
 
             {/* Post A (2D & 3D with crisp middle divider and centered A label) */}
-            <tr style={{ height: `${rowHeightPx}px` }}>
-              <td
-                rowSpan={2}
-                className="lottery-digits text-[#0f172a]"
-                style={{ fontSize: `${postALabelPx}px`, fontWeight: 800, lineHeight: 0.92 }}
-              >
-                A
+            <tr>
+              <td rowSpan={2}>
+                <div className="slip-4up-cell" style={cellStyle(2)}>
+                  <span
+                    className="lottery-digits text-[#0f172a]"
+                    style={{ fontSize: `${m.postALabelPx}px`, fontWeight: 800, lineHeight: 1 }}
+                  >
+                    A
+                  </span>
+                </div>
               </td>
-              <td
-                className="lottery-digits text-[#0f172a]"
-                style={{ fontSize: `${postAValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-              >
-                {effectivePosts.A.twoDigit || '••'}
+              <td>
+                <div className="slip-4up-cell" style={cellStyle(1)}>
+                  <span
+                    className="lottery-digits text-[#0f172a]"
+                    style={{ fontSize: `${m.postAValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                  >
+                    {effectivePosts.A.twoDigit || '••'}
+                  </span>
+                </div>
               </td>
             </tr>
-            <tr style={{ height: `${rowHeightPx}px` }}>
-              <td
-                className="lottery-digits text-[#0f172a]"
-                style={{ fontSize: `${postAValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-              >
-                {effectivePosts.A.threeDigit || '•••'}
+            <tr>
+              <td>
+                <div className="slip-4up-cell" style={cellStyle(1)}>
+                  <span
+                    className="lottery-digits text-[#0f172a]"
+                    style={{ fontSize: `${m.postAValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                  >
+                    {effectivePosts.A.threeDigit || '•••'}
+                  </span>
+                </div>
               </td>
             </tr>
 
-            {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr — exact row height so bottom posts K/P/O/Z never clip */}
+            {/* Grouped Prize Rows: 200N, 500N, 1,5Tr, 5Tr, 8Tr, 12Tr */}
             {pmGroupedRows.map((row) =>
               row.items.map((item, itemIdx) => (
-                <tr key={item.key} style={{ height: `${rowHeightPx}px` }}>
+                <tr key={item.key}>
                   {itemIdx === 0 && (
-                    <td
-                      rowSpan={row.items.length}
-                      className="lottery-digits text-[#334155]"
-                      style={{ fontSize: tierLabelFontSize, fontWeight: 800, lineHeight: 0.95 }}
-                    >
-                      {row.label}
+                    <td rowSpan={row.items.length}>
+                      <div className="slip-4up-cell" style={cellStyle(row.items.length)}>
+                        <span
+                          className="lottery-digits text-[#334155]"
+                          style={{ fontSize: `${m.tierLabelFontPx}px`, fontWeight: 800, lineHeight: 1 }}
+                        >
+                          {row.label}
+                        </span>
+                      </div>
                     </td>
                   )}
-                  <td
-                    className="lottery-digits tracking-[0.02em] text-[#0f172a]"
-                    style={{ fontSize: prizeFontSize, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {item.val || row.placeholder}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits tracking-[0.02em] text-[#0f172a]"
+                        style={{ fontSize: `${m.prizeFontPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {item.val || row.placeholder}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -352,26 +368,26 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               const code = effectivePosts[post];
               const isFin = post === 'F' || post === 'I' || post === 'N';
               return (
-                <tr
-                  key={post}
-                  style={{
-                    height: `${rowHeightPx}px`,
-                    ...(isFin ? { backgroundColor: '#f8fafc' } : {}),
-                  }}
-                >
-                  <td style={{ height: `${rowHeightPx}px` }}>
-                    <span
-                      className="lottery-digits text-[#0f172a]"
-                      style={{ fontSize: postLabelFontSize, fontWeight: 800, lineHeight: 0.92 }}
-                    >
-                      {POST_LABELS[post].short}
-                    </span>
+                <tr key={post} style={isFin ? { backgroundColor: '#f8fafc' } : undefined}>
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.postLabelFontPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {POST_LABELS[post].short}
+                      </span>
+                    </div>
                   </td>
-                  <td
-                    className="lottery-digits whitespace-nowrap text-[#0f172a]"
-                    style={{ fontSize: postFontSize, fontWeight: 800, lineHeight: 0.92, letterSpacing: '0em', height: `${rowHeightPx}px` }}
-                  >
-                    {code.twoDigit || '••'} - {code.threeDigit || '•••'}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits whitespace-nowrap text-[#0f172a]"
+                        style={{ fontSize: `${m.postAValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {code.twoDigit || '••'} - {code.threeDigit || '•••'}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );
@@ -388,19 +404,22 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             <col style={{ width: '42%' }} />
           </colgroup>
           <tbody>
-            {/* Header Row: 11-12-26 6:30PM — exact dynamic height */}
-            <tr style={{ backgroundColor: '#f8fafc', height: `${headerHeightPx}px` }}>
-              <td colSpan={3} style={{ padding: '0 2px', height: `${headerHeightPx}px` }}>
-                <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+            {/* Header Row: Evening VN (6:30 PM, 7:30 PM, 8:30 PM) */}
+            <tr style={{ backgroundColor: '#f8fafc' }}>
+              <td colSpan={3}>
+                <div
+                  className="slip-4up-cell gap-2 whitespace-nowrap"
+                  style={{ height: `${m.headerHeightPx}px`, maxHeight: `${m.headerHeightPx}px` }}
+                >
                   <span
-                    className="lottery-digits leading-none tracking-wide text-[#0f172a]"
-                    style={{ fontSize: `${headerFontPx}px`, fontWeight: 800 }}
+                    className="lottery-digits tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${m.headerFontPx}px`, fontWeight: 800, lineHeight: 1 }}
                   >
                     {shortDateLabel}
                   </span>
                   <span
-                    className="lottery-digits leading-none tracking-wide text-[#0f172a]"
-                    style={{ fontSize: `${headerFontPx}px`, fontWeight: 800 }}
+                    className="lottery-digits tracking-wide text-[#0f172a]"
+                    style={{ fontSize: `${m.headerFontPx}px`, fontWeight: 800, lineHeight: 1 }}
                   >
                     {sessionTimeCompact}
                   </span>
@@ -421,27 +440,38 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
                     ''
                   : '';
               return (
-                <tr key={`ev-a-${rowIdx}`} style={{ height: `${rowHeightPx}px` }}>
+                <tr key={`ev-a-${rowIdx}`}>
                   {rowIdx === 0 && (
-                    <td
-                      rowSpan={4}
-                      className="lottery-digits text-[#0f172a]"
-                      style={{ fontSize: '46px', fontWeight: 800, lineHeight: 0.92 }}
-                    >
-                      A
+                    <td rowSpan={4}>
+                      <div className="slip-4up-cell" style={cellStyle(4)}>
+                        <span
+                          className="lottery-digits text-[#0f172a]"
+                          style={{ fontSize: `${m.evPostALabelPx}px`, fontWeight: 800, lineHeight: 1 }}
+                        >
+                          A
+                        </span>
+                      </div>
                     </td>
                   )}
-                  <td
-                    className="lottery-digits text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {val2 || '••'}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {val2 || '••'}
+                      </span>
+                    </div>
                   </td>
-                  <td
-                    className="lottery-digits text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {rowIdx < 3 ? val3 || '•••' : ''}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {rowIdx < 3 ? val3 || '•••' : ''}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );
@@ -451,24 +481,36 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {slipBottomPosts.map((post) => {
               const code = effectivePosts[post];
               return (
-                <tr key={post} style={{ height: `${rowHeightPx}px` }}>
-                  <td
-                    className="lottery-digits text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {post}
+                <tr key={post}>
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {post}
+                      </span>
+                    </div>
                   </td>
-                  <td
-                    className="lottery-digits text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {code.twoDigit || '••'}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {code.twoDigit || '••'}
+                      </span>
+                    </div>
                   </td>
-                  <td
-                    className="lottery-digits text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {code.threeDigit || '•••'}
+                  <td>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {code.threeDigit || '•••'}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );
@@ -478,21 +520,32 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
             {EV_SEQUENCE_SLOTS.map((slot) => {
               const val = regionsForm.S1?.tiers?.[slot.tierKey]?.[slot.slotIndex] ?? '';
               return (
-                <tr key={slot.sequenceNumber} style={{ height: `${rowHeightPx}px` }}>
-                  <td style={{ padding: '0 3px', height: `${rowHeightPx}px` }}>
-                    <div className="flex items-center justify-between text-[13px] leading-none text-[#334155]">
-                      <span style={{ fontWeight: 700 }}>{slot.tierLabel}</span>
-                      <span className="lottery-digits text-[#0f172a]" style={{ fontWeight: 800 }}>
+                <tr key={slot.sequenceNumber}>
+                  <td>
+                    <div
+                      className="slip-4up-cell justify-between px-1 text-[#334155]"
+                      style={{ ...cellStyle(1), justifyContent: 'space-between', padding: '0 3px' }}
+                    >
+                      <span style={{ fontSize: `${m.evSeqLabelPx}px`, fontWeight: 700, lineHeight: 1 }}>
+                        {slot.tierLabel}
+                      </span>
+                      <span
+                        className="lottery-digits text-[#0f172a]"
+                        style={{ fontSize: `${m.evSeqLabelPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
                         {slot.sequenceNumber}
                       </span>
                     </div>
                   </td>
-                  <td
-                    colSpan={2}
-                    className="lottery-digits tracking-[0.02em] text-[#0f172a]"
-                    style={{ fontSize: `${evValPx}px`, fontWeight: 800, lineHeight: 0.92, height: `${rowHeightPx}px` }}
-                  >
-                    {val || '•'.repeat(slot.digits)}
+                  <td colSpan={2}>
+                    <div className="slip-4up-cell" style={cellStyle(1)}>
+                      <span
+                        className="lottery-digits tracking-[0.02em] text-[#0f172a]"
+                        style={{ fontSize: `${m.evValPx}px`, fontWeight: 800, lineHeight: 1 }}
+                      >
+                        {val || '•'.repeat(slot.digits)}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );

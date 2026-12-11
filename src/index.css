@@ -450,7 +450,7 @@ html.dark.high-contrast textarea {
 
 @page slipLandscape {
   size: 297mm 210mm landscape;
-  margin: 4mm;
+  margin: 3.5mm;
 }
 
 @page thermal80 {
@@ -517,8 +517,8 @@ html.dark.high-contrast textarea {
     position: static !important;
     width: 100% !important;
     max-width: 100% !important;
-    height: 204mm !important;
-    max-height: 204mm !important;
+    height: 198mm !important;
+    max-height: 198mm !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -535,9 +535,10 @@ html.dark.high-contrast textarea {
   body[data-print-target="slip-3up"] #printable-slip-4up {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    align-items: start !important;
     gap: 2mm !important;
     width: 100% !important;
-    height: 100% !important;
+    height: 198mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
@@ -548,7 +549,8 @@ html.dark.high-contrast textarea {
   body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-col {
     display: flex !important;
     flex-direction: column !important;
-    height: 100% !important;
+    height: auto !important;
+    max-height: 198mm !important;
     min-height: 0 !important;
     box-sizing: border-box !important;
     break-inside: avoid !important;
@@ -558,7 +560,7 @@ html.dark.high-contrast textarea {
   body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-table,
   body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-table {
     width: 100% !important;
-    height: 100% !important;
+    height: auto !important;
     border-collapse: collapse !important;
     table-layout: fixed !important;
     border: 1.5px solid #1e293b !important;
@@ -573,9 +575,21 @@ html.dark.high-contrast textarea {
     border: 1px solid #334155 !important;
     vertical-align: middle !important;
     text-align: center !important;
-    padding: 0 1px !important;
-    line-height: 0.92 !important;
+    padding: 0 !important;
+    line-height: 1 !important;
     overflow: hidden !important;
+  }
+
+  body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-cell,
+  body[data-print-target="slip-3up"] #printable-slip-4up .slip-4up-cell {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    line-height: 1 !important;
+    padding-top: 0.5px !important;
   }
 
   #print-sheet-root.print-preset--thermal80 {

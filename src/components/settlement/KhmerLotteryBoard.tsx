@@ -68,7 +68,7 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
   };
 
   const renderPrintColumn = (copyIdx: number) => (
-    <div key={copyIdx} className="slip-4up-col bg-white text-black" style={{ height: '100%' }}>
+    <div key={copyIdx} className="slip-4up-col bg-white text-black">
       <table className="slip-4up-table">
         <colgroup>
           <col style={{ width: '19%' }} />
@@ -76,23 +76,28 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
           <col style={{ width: '45%' }} />
         </colgroup>
         <tbody>
-          <tr style={{ backgroundColor: '#f8fafc', height: '72px' }}>
-            <td colSpan={3} style={{ padding: '6px 4px' }}>
+          <tr style={{ backgroundColor: '#f8fafc' }}>
+            <td colSpan={3}>
               <div
-                className="leading-tight"
-                style={{ fontSize: '21px', fontWeight: 800, color: isOld ? '#b91c1c' : '#0369a1' }}
+                className="slip-4up-cell flex-col gap-1"
+                style={{ height: '66px', maxHeight: '66px', flexDirection: 'column', padding: '0 4px' }}
               >
-                {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
-              </div>
-              <div
-                className="lottery-digits mt-1.5 leading-none text-[#0f172a]"
-                style={{ fontSize: '20px', fontWeight: 800 }}
-              >
-                {(() => {
-                  const p = selectedDate.split('-');
-                  const d = p.length === 3 ? `${p[2]}-${p[1]}-${p[0].slice(-2)}` : dateLabel;
-                  return `${d} ${cfg.windowTimeLabel.replace(/\s+/g, '')}`;
-                })()}
+                <div
+                  className="leading-tight"
+                  style={{ fontSize: '18px', fontWeight: 800, color: isOld ? '#b91c1c' : '#0369a1' }}
+                >
+                  {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
+                </div>
+                <div
+                  className="lottery-digits leading-none text-[#0f172a]"
+                  style={{ fontSize: '17px', fontWeight: 800 }}
+                >
+                  {(() => {
+                    const p = selectedDate.split('-');
+                    const d = p.length === 3 ? `${p[2]}-${p[1]}-${p[0].slice(-2)}` : dateLabel;
+                    return `${d} ${cfg.windowTimeLabel.replace(/\s+/g, '')}`;
+                  })()}
+                </div>
               </div>
             </td>
           </tr>
@@ -100,22 +105,40 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
             const c = derivedPosts[post];
             return (
               <tr key={post}>
-                <td
-                  style={{ fontSize: '38px', fontWeight: 800, color: isOld ? '#b91c1c' : '#0369a1' }}
-                >
-                  {post}
+                <td>
+                  <div className="slip-4up-cell" style={{ height: '165px', maxHeight: '165px' }}>
+                    <span
+                      className="lottery-digits"
+                      style={{
+                        fontSize: '32px',
+                        fontWeight: 800,
+                        lineHeight: 1,
+                        color: isOld ? '#b91c1c' : '#0369a1',
+                      }}
+                    >
+                      {post}
+                    </span>
+                  </div>
                 </td>
-                <td
-                  className="lottery-digits tracking-wide text-[#0f172a]"
-                  style={{ fontSize: '46px', fontWeight: 800 }}
-                >
-                  {c.twoDigit || '••'}
+                <td>
+                  <div className="slip-4up-cell" style={{ height: '165px', maxHeight: '165px' }}>
+                    <span
+                      className="lottery-digits tracking-wide text-[#0f172a]"
+                      style={{ fontSize: '39px', fontWeight: 800, lineHeight: 1 }}
+                    >
+                      {c.twoDigit || '••'}
+                    </span>
+                  </div>
                 </td>
-                <td
-                  className="lottery-digits tracking-wide text-[#0f172a]"
-                  style={{ fontSize: '46px', fontWeight: 800 }}
-                >
-                  {c.threeDigit || '•••'}
+                <td>
+                  <div className="slip-4up-cell" style={{ height: '165px', maxHeight: '165px' }}>
+                    <span
+                      className="lottery-digits tracking-wide text-[#0f172a]"
+                      style={{ fontSize: '39px', fontWeight: 800, lineHeight: 1 }}
+                    >
+                      {c.threeDigit || '•••'}
+                    </span>
+                  </div>
                 </td>
               </tr>
             );
@@ -377,11 +400,7 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
 
       {/* 4-Up A4 Landscape Print Portal for Khmer Lottery */}
       <PrintPortal active target="slip-4up" preset="a4">
-        <div
-          id="printable-slip-4up"
-          className="grid grid-cols-4 gap-2 bg-white p-2 text-black"
-          style={{ width: '100%', height: '196mm' }}
-        >
+        <div id="printable-slip-4up">
           {[0, 1, 2, 3].map((i) => renderPrintColumn(i))}
         </div>
       </PrintPortal>

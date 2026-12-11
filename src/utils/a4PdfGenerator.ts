@@ -113,6 +113,70 @@ export function base64ToUint8Array(b64: string): Uint8Array {
   return out;
 }
 
+export interface A4SlipPrintMetrics {
+  totalBodyRows: number;
+  headerHeightPx: number;
+  cellInnerPx: number;
+  borderBudgetPx: number;
+  estimatedTotalHeightPx: number;
+  headerFontPx: number;
+  postAValPx: number;
+  postALabelPx: number;
+  prizeFontPx: number;
+  postLabelFontPx: number;
+  tierLabelFontPx: number;
+  evValPx: number;
+  evPostALabelPx: number;
+  evSeqLabelPx: number;
+}
+
+/**
+ * Computes exact, border-aware row heights and 15%-reduced bold Arial font sizes
+ * for Desktop A4 Landscape 4-Up printing across every VN session row count (21–27 rows).
+ * Guarantees total rendered table height stays strictly <= 740px (195.8mm), fitting cleanly
+ * inside the 198mm print box on 1 A4 Landscape page with zero bottom clipping.
+ */
+export function computeA4SlipPrintMetrics(totalBodyRows: number): A4SlipPrintMetrics {
+  const safeRows = Math.max(1, Math.round(totalBodyRows));
+  const targetHeightPx = 738;
+  const headerHeightPx = safeRows >= 26 ? 24 : safeRows >= 23 ? 26 : 28;
+  // Border-collapse table has (safeRows + 2) horizontal 1px borders + outer 1.5px border + subpixel safety
+  const borderBudgetPx = safeRows + 5;
+  const cellInnerPx =
+    Math.floor(((targetHeightPx - headerHeightPx - borderBudgetPx) / safeRows) * 10) / 10;
+  const estimatedTotalHeightPx = Math.round(
+    (headerHeightPx + safeRows * cellInnerPx + borderBudgetPx) * 10
+  ) / 10;
+
+  // 15% smaller than previous enlarged sizes, leaving balanced white space above & below every digit
+  const headerFontPx = safeRows >= 26 ? 17 : safeRows >= 23 ? 18 : 20;
+  const postAValPx = Math.min(34, Math.max(22, Math.round(cellInnerPx * 0.96)));
+  const postALabelPx = Math.min(44, Math.max(30, Math.round(cellInnerPx * 1.28)));
+  const prizeFontPx = Math.min(33, Math.max(21, Math.round(cellInnerPx * 0.93)));
+  const postLabelFontPx = Math.min(32, Math.max(20, Math.round(cellInnerPx * 0.89)));
+  const tierLabelFontPx = Math.min(14, Math.max(10.5, Math.round(cellInnerPx * 0.42 * 2) / 2));
+  const evValPx = Math.min(30, Math.max(22, Math.round(cellInnerPx * 0.93)));
+  const evPostALabelPx = Math.min(42, Math.max(32, Math.round(cellInnerPx * 1.42)));
+  const evSeqLabelPx = Math.min(12.5, Math.max(10, Math.round(cellInnerPx * 0.41 * 2) / 2));
+
+  return {
+    totalBodyRows: safeRows,
+    headerHeightPx,
+    cellInnerPx,
+    borderBudgetPx,
+    estimatedTotalHeightPx,
+    headerFontPx,
+    postAValPx,
+    postALabelPx,
+    prizeFontPx,
+    postLabelFontPx,
+    tierLabelFontPx,
+    evValPx,
+    evPostALabelPx,
+    evSeqLabelPx,
+  };
+}
+
 function drawCenteredText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -127,8 +191,20 @@ function drawCenteredText(
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + w / 2, y + h / 2 + 2, w - 8);
+  const metrics = ctx.measureText(text);
+  const hasBox =
+    typeof metrics.actualBoundingBoxAscent === 'number' &&
+    typeof metrics.actualBoundingBoxDescent === 'number' &&
+    (metrics.actualBoundingBoxAscent > 0 || metrics.actualBoundingBoxDescent > 0);
+  if (hasBox) {
+    ctx.textBaseline = 'alphabetic';
+    const opticalBaselineY =
+      y + h / 2 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    ctx.fillText(text, x + w / 2, opticalBaselineY, w - 10);
+  } else {
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2, w - 10);
+  }
   ctx.restore();
 }
 
@@ -166,26 +242,26 @@ function drawSingleSlipColumn(
   const mainTiers = opts.regionsForm[opts.resolvedMainRegionId]?.tiers;
 
   if (isKhmer) {
-      const headerH = 166;
+      const headerH = 156;
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
       drawCenteredText(
         ctx,
         'លទ្ធផលឆ្នោតខ្មែរ',
         x0,
-        y0 + 14,
+        y0 + 12,
         colW,
-        74,
-        '800 52px "Kantumruy Pro", Arial, sans-serif',
+        70,
+        '800 44px "Kantumruy Pro", Arial, sans-serif',
         '#0369a1'
       );
       drawCenteredText(
         ctx,
         headerText,
         x0,
-        y0 + 92,
+        y0 + 84,
         colW,
-        64,
-        '800 50px Arial, sans-serif',
+        62,
+        '800 42px Arial, sans-serif',
         '#0f172a'
       );
 
@@ -200,7 +276,7 @@ function drawSingleSlipColumn(
         drawCell(ctx, x0, ry, c1, rowH);
         drawCell(ctx, x0 + c1, ry, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, ry, c3, rowH);
-        drawCenteredText(ctx, post, x0, ry, c1, rowH, '800 98px Arial, sans-serif', '#0369a1');
+        drawCenteredText(ctx, post, x0, ry, c1, rowH, '800 83px Arial, sans-serif', '#0369a1');
         drawCenteredText(
           ctx,
           code.twoDigit || '••',
@@ -208,7 +284,7 @@ function drawSingleSlipColumn(
           ry,
           c2,
           rowH,
-          '800 126px Arial, sans-serif'
+          '800 107px Arial, sans-serif'
         );
         drawCenteredText(
           ctx,
@@ -217,7 +293,7 @@ function drawSingleSlipColumn(
           ry,
           c3,
           rowH,
-          '800 126px Arial, sans-serif'
+          '800 107px Arial, sans-serif'
         );
       });
     } else if (isDaytimeVn) {
@@ -239,19 +315,19 @@ function drawSingleSlipColumn(
 
       const loCount = groups.reduce((s, g) => s + g.vals.length, 0);
       const totalRows = 1 + 2 + loCount + opts.slipBottomPosts.length;
-      const headerH = Math.round(colH * 0.044);
+      const headerH = Math.round(colH * 0.042);
       const bodyRowH = (colH - headerH) / (totalRows - 1);
-      const leftW = colW * 0.17;
+      const leftW = colW * 0.18;
       const rightW = colW - leftW;
 
-      // 150% enlarged cell-filling Arial Bold sizes — B..Z match Post A size identically
-      const headerPx = Math.min(56, Math.round(headerH * 0.78));
-      const postAPx = Math.min(118, Math.round(bodyRowH * 1.55));
-      const postAValPx = Math.min(94, Math.round(bodyRowH * 1.15));
-      const prizePx = Math.min(90, Math.round(bodyRowH * 1.12));
+      // Balanced 15%-reduced Arial Bold sizes — centered optically inside every row
+      const headerPx = Math.min(48, Math.round(headerH * 0.66));
+      const postAPx = Math.min(100, Math.round(bodyRowH * 1.32));
+      const postAValPx = Math.min(80, Math.round(bodyRowH * 0.98));
+      const prizePx = Math.min(76, Math.round(bodyRowH * 0.95));
       const postValPx = postAValPx;
-      const labelPx = Math.min(84, Math.round(bodyRowH * 1.05));
-      const tierLabelPx = Math.min(36, Math.max(26, Math.round(bodyRowH * 0.5)));
+      const labelPx = Math.min(71, Math.round(bodyRowH * 0.89));
+      const tierLabelPx = Math.min(31, Math.max(22, Math.round(bodyRowH * 0.42)));
 
       const prizeFont = `800 ${prizePx}px Arial, sans-serif`;
       const postFont = `800 ${postValPx}px Arial, sans-serif`;
@@ -330,16 +406,16 @@ function drawSingleSlipColumn(
       }
     } else {
       // Evening VN (6:30 PM, 7:30 PM, 8:30 PM): A (4x2D / 3x3D), B, C, D, 19 -> 1
-      const headerH = Math.round(colH * 0.044);
+      const headerH = Math.round(colH * 0.042);
       const totalBodyRows = 4 + 3 + 19;
       const rowH = (colH - headerH) / totalBodyRows;
       const c1 = colW * 0.21;
       const c2 = colW * 0.37;
       const c3 = colW - c1 - c2;
 
-      const evHeaderPx = Math.min(54, Math.round(headerH * 0.78));
-      const evNumPx = Math.min(72, Math.round(rowH * 1.14));
-      const evLabelPx = Math.min(34, Math.max(26, Math.round(rowH * 0.54)));
+      const evHeaderPx = Math.min(46, Math.round(headerH * 0.66));
+      const evNumPx = Math.min(61, Math.round(rowH * 0.97));
+      const evLabelPx = Math.min(29, Math.max(22, Math.round(rowH * 0.46)));
 
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
       drawCenteredText(ctx, headerText, x0, y0, colW, headerH, `800 ${evHeaderPx}px Arial, sans-serif`);
@@ -348,7 +424,7 @@ function drawSingleSlipColumn(
 
       // Post A
       drawCell(ctx, x0, cy, c1, rowH * 4);
-      drawCenteredText(ctx, 'A', x0, cy, c1, rowH * 4, '800 102px Arial, sans-serif');
+      drawCenteredText(ctx, 'A', x0, cy, c1, rowH * 4, '800 87px Arial, sans-serif');
       for (let i = 0; i < 4; i++) {
         const ry = cy + i * rowH;
         const v2 = opts.effectivePosts.A.twoDigits?.[i] ?? (i === 0 ? opts.effectivePosts.A.twoDigit : '') ?? '';
