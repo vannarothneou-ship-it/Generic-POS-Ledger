@@ -201,10 +201,10 @@ export const BuyersSettingsModule: React.FC<BuyersSettingsModuleProps> = ({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* Display Size */}
+          {/* Display Scale */}
           <div>
             <span className="km-label mb-1.5 block text-xs font-semibold text-[#374151] dark:text-[#D1D5DB]">
-              {bi('Display Size', 'ទំហំអក្សរ', lang)}
+              {bi('Display Size (Auto-Adaptive)', 'ទំហំអេក្រង់ (សមាមាត្រគ្រប់ឧបករណ៍)', lang)}
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {(

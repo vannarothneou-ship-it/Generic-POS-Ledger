@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Contrast, Eye, Moon, SlidersHorizontal, Sun } from 'lucide-react';
+import { Contrast, Eye, Minus, Moon, Plus, RotateCcw, SlidersHorizontal, Sun } from 'lucide-react';
 import type { AppSettings, DisplayScale, LanguageMode } from '../types/pos';
 import { bi } from '../utils/formatters';
 
@@ -20,6 +20,12 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lang = settings.languageMode;
   const isDark = settings.themeMode === 'dark';
+  const scaleSteps: DisplayScale[] = ['75', '100', '150', '200'];
+  const currentScaleIdx = Math.max(0, scaleSteps.indexOf(settings.displayScale));
+  const stepScale = (delta: -1 | 1) => {
+    const nextIdx = Math.min(scaleSteps.length - 1, Math.max(0, currentScaleIdx + delta));
+    onUpdateSettings({ displayScale: scaleSteps[nextIdx] });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +59,7 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
         <span className="hidden sm:inline km-label text-[11px]">
           {lang === 'KM' ? 'ខ្មែរ' : lang === 'BILINGUAL' ? 'BOTH' : 'EN'}
         </span>
-        <span className="hidden md:inline font-mono-digits text-[10px] text-[var(--text-muted)]">
+        <span className="hidden sm:inline font-mono-digits text-[10.5px] font-bold text-[var(--text-muted)]">
           {settings.displayScale}%
         </span>
       </button>
@@ -62,7 +68,7 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
         <div
           role="dialog"
           aria-label={bi('Display & language options', 'ជម្រើសអេក្រង់ និងភាសា', lang)}
-          className="popover-in absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-xl space-y-3"
+          className="popover-in absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-xl space-y-3"
         >
           <div>
             <div className="km-label mb-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
@@ -94,21 +100,54 @@ export const HeaderDisplayPopover: React.FC<HeaderDisplayPopoverProps> = ({
           </div>
 
           <div>
-            <div className="km-label mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{bi('Display Size', 'ទំហំអេក្រង់', lang)}</span>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="km-label flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{bi('Display Size', 'ទំហំអេក្រង់', lang)}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {settings.displayScale !== '100' && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ displayScale: '100' })}
+                    title={bi('Reset to 100%', 'កំណត់ 100% វិញ', lang)}
+                    className="apple-btn-press inline-flex h-6 items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 font-mono-digits text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[#0265DC]"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>100%</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={currentScaleIdx <= 0}
+                  onClick={() => stepScale(-1)}
+                  aria-label={bi('Decrease size', 'បន្ថយទំហំ', lang)}
+                  className="apple-btn-press inline-flex h-6 w-6 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] disabled:opacity-35"
+                >
+                  <Minus className="h-3 w-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={currentScaleIdx >= scaleSteps.length - 1}
+                  onClick={() => stepScale(1)}
+                  aria-label={bi('Increase size', 'បង្កើនទំហំ', lang)}
+                  className="apple-btn-press inline-flex h-6 w-6 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] disabled:opacity-35"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-inset)] p-1">
-              {(['75', '100', '150', '200'] as DisplayScale[]).map((sc) => (
+              {scaleSteps.map((sc) => (
                 <button
                   key={sc}
                   type="button"
                   aria-pressed={settings.displayScale === sc}
                   onClick={() => onUpdateSettings({ displayScale: sc })}
-                  className={`apple-btn-press min-h-[36px] rounded-lg font-mono-digits text-[11px] font-semibold tabular-nums ${
+                  className={`apple-btn-press min-h-[36px] rounded-lg font-mono-digits text-[11px] font-bold tabular-nums transition-colors ${
                     settings.displayScale === sc
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs ring-1 ring-[var(--border-hairline)]'
-                      : 'text-[var(--text-secondary)]'
+                      ? 'bg-[#0265DC] text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {sc}%
