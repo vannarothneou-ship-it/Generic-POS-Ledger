@@ -1,5 +1,7 @@
 import React from 'react';
-import { Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Camera, Printer, Radio, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { copyResultSlipScreenshot } from '../../utils/resultScreenshot';
+import { emitAppToast } from '../ToastHost';
 import {
   BatchTierKey,
   ChannelMatrixMap,
@@ -768,6 +770,34 @@ export const ExtractedResultSlip: React.FC<ExtractedResultSlipProps> = ({
               <span>KPOZ</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const outcome = await copyResultSlipScreenshot({
+                  selectedDate,
+                  selectedSession,
+                  sessionPosts,
+                  effectivePosts,
+                });
+                emitAppToast(
+                  outcome === 'copied'
+                    ? bi('Result slip screenshot copied! Paste into Telegram.', 'បានចម្លងរូបភាពក្រដាសលទ្ធផល! អាច Paste ចូល Telegram បានភ្លាម។', lang)
+                    : outcome === 'shared'
+                      ? bi('Shared result slip image.', 'បានចែករំលែករូបភាពក្រដាសលទ្ធផល។', lang)
+                      : bi('Downloaded result slip PNG.', 'បានទាញយករូបភាព PNG ក្រដាសលទ្ធផល។', lang),
+                  'success'
+                );
+              } catch {
+                emitAppToast(bi('Screenshot failed.', 'មិនអាចថតរូបភាពបានទេ។', lang), 'error');
+              }
+            }}
+            title={bi('Copy result slip image for Telegram', 'ថត និងចម្លងរូបភាពក្រដាសលទ្ធផលសម្រាប់ផ្ញើចូល Telegram', lang)}
+            className="apple-btn-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+          >
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{bi('Copy Image', 'ចម្លងរូប', lang)}</span>
+          </button>
           <button
             type="button"
             onClick={() => {

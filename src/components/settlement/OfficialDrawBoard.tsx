@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, Printer } from 'lucide-react';
+import { Camera, Eye, EyeOff, Printer } from 'lucide-react';
+import { copyOfficialBoardScreenshot } from '../../utils/resultScreenshot';
+import { emitAppToast } from '../ToastHost';
 import {
   BatchTierKey,
   isDaytimeVnSession,
@@ -294,6 +296,35 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
               )}
             </button>
           )}
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const outcome = await copyOfficialBoardScreenshot({
+                  selectedDate,
+                  selectedSession,
+                  regionsForm,
+                  stationIds: selectedSession === 'PM_1630' ? visiblePmStations : ['S1'],
+                  getStationDisplayName,
+                });
+                emitAppToast(
+                  outcome === 'copied'
+                    ? bi('Official board screenshot copied! Paste into Telegram.', 'បានចម្លងរូបភាពតារាងលទ្ធផល! អាច Paste ចូល Telegram បានភ្លាម។', lang)
+                    : outcome === 'shared'
+                      ? bi('Shared official board image.', 'បានចែករំលែករូបភាពតារាងលទ្ធផល។', lang)
+                      : bi('Downloaded official board PNG.', 'បានទាញយករូបភាព PNG តារាងលទ្ធផល។', lang),
+                  'success'
+                );
+              } catch {
+                emitAppToast(bi('Screenshot failed.', 'មិនអាចថតរូបភាពតារាងបានទេ។', lang), 'error');
+              }
+            }}
+            title={bi('Copy screenshot for Telegram', 'ថត និងចម្លងរូបភាពសម្រាប់ផ្ញើចូល Telegram', lang)}
+            className="apple-btn-press km-label h-8 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[#0265DC] hover:text-[#0265DC] transition-colors"
+          >
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{bi('Copy Image', 'ចម្លងរូប', lang)}</span>
+          </button>
           {onPrintSlip4Up && (
             <button
               type="button"

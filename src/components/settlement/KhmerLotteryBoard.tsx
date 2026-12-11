@@ -1,5 +1,7 @@
 import React from 'react';
-import { CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, DownloadCloud, Printer, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { copyResultSlipScreenshot } from '../../utils/resultScreenshot';
+import { emitAppToast } from '../ToastHost';
 import {
   ABCD_POSTS,
   ChannelMatrixMap,
@@ -157,6 +159,31 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const outcome = await copyResultSlipScreenshot({
+                  selectedDate,
+                  selectedSession,
+                  sessionPosts: [...ABCD_POSTS],
+                  effectivePosts: derivedPosts,
+                });
+                emitAppToast(
+                  outcome === 'copied'
+                    ? bi('Khmer result image copied! Paste into Telegram.', 'បានចម្លងរូបភាពលទ្ធផលខ្មែរ! អាច Paste ចូល Telegram បានភ្លាម។', lang)
+                    : bi('Saved Khmer result PNG.', 'បានរក្សាទុករូបភាព PNG លទ្ធផលខ្មែរ។', lang),
+                  'success'
+                );
+              } catch {
+                emitAppToast(bi('Screenshot failed.', 'មិនអាចថតរូបភាពបានទេ។', lang), 'error');
+              }
+            }}
+            className="apple-btn-secondary-pill km-label h-9 inline-flex items-center gap-1.5 px-3 text-xs font-semibold"
+          >
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{bi('Copy Image', 'ចម្លងរូប', lang)}</span>
+          </button>
           {onFetchLive && (
             <button
               type="button"

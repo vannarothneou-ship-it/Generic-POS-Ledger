@@ -1023,7 +1023,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           <SettlementComparisonSection
             lang={lang}
             rate={rate}
+            selectedDate={selectedDate}
             selectedSession={selectedSession}
+            settings={settings}
+            windowResult={windowResult}
             mobileVisible={true}
             isConfirmed={isConfirmed}
             hasAnyDigitsEntered={hasAnyDigitsEntered}
@@ -1112,7 +1115,10 @@ export const SettlementModule: React.FC<SettlementModuleProps> = ({
           <SettlementComparisonSection
             lang={lang}
             rate={rate}
+            selectedDate={selectedDate}
             selectedSession={selectedSession}
+            settings={settings}
+            windowResult={windowResult}
             mobileVisible={mobileTab === 'SETTLE'}
             isConfirmed={isConfirmed}
             hasAnyDigitsEntered={hasAnyDigitsEntered}
