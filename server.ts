@@ -14,6 +14,7 @@ import aiSummaryHandler from './server/aiSummaryHandler.ts';
 import invoiceSealHandler from './server/invoiceSealHandler.ts';
 import fxRateHandler from './server/fxRateHandler.ts';
 import telegramClosingHandler from './server/telegramClosingHandler.ts';
+import telegramResultBotHandler from './server/telegramResultBotHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -41,7 +42,7 @@ async function startServer() {
     );
     next();
   });
-  app.use(express.json({ limit: '512kb' }));
+  app.use(express.json({ limit: '5mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -62,6 +63,10 @@ async function startServer() {
 
   app.post('/api/telegram-closing', async (req, res) => {
     await telegramClosingHandler(req, res);
+  });
+
+  app.all('/api/telegram-result-bot', async (req, res) => {
+    await telegramResultBotHandler(req, res);
   });
 
   app.get('/api/results', async (req, res) => {
