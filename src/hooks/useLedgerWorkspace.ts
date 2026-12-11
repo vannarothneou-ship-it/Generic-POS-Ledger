@@ -206,7 +206,7 @@ export function useLedgerWorkspace() {
     const goOnline = () => {
       queue.setOnline(true);
       emitAppToast('Back online — syncing pending changes', 'success');
-      void flushCloudOutbox();
+      void flushCloudOutbox().then(() => pullRemoteCloudUpdates());
     };
     const goOffline = () => {
       queue.setOnline(false);
@@ -218,7 +218,7 @@ export function useLedgerWorkspace() {
       queue.setOnline(nowOnline);
       if (nowOnline) {
         void queue.flush();
-        void flushCloudOutbox();
+        void flushCloudOutbox().then(() => pullRemoteCloudUpdates());
       }
     };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) queue.setOnline(false);
@@ -232,7 +232,7 @@ export function useLedgerWorkspace() {
       window.removeEventListener('focus', handleResume);
       document.removeEventListener('visibilitychange', handleResume);
     };
-  }, [flushCloudOutbox, queue]);
+  }, [flushCloudOutbox, pullRemoteCloudUpdates, queue]);
 
   // Persist every change through the queue (coalesced: latest snapshot wins).
   useEffect(() => {

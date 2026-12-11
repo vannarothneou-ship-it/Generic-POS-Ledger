@@ -1052,10 +1052,12 @@ export default function App() {
               {activeModule === 'archive' && (
                 <ArchiveReportModule
                   selectedDate={selectedDate}
+                  selectedSession={selectedSession}
                   orders={orders}
                   windowResults={windowResults}
                   settings={settings}
                   onViewInvoice={setInvoiceOrder}
+                  onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
                 />
               )}
 
