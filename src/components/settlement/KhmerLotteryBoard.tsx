@@ -71,20 +71,23 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
     <div key={copyIdx} className="slip-4up-col bg-white text-black" style={{ height: '100%' }}>
       <table className="slip-4up-table">
         <colgroup>
-          <col style={{ width: '22%' }} />
+          <col style={{ width: '19%' }} />
           <col style={{ width: '36%' }} />
-          <col style={{ width: '42%' }} />
+          <col style={{ width: '45%' }} />
         </colgroup>
         <tbody>
-          <tr style={{ backgroundColor: '#f8fafc', height: '54px' }}>
-            <td colSpan={3} style={{ padding: '4px 6px' }}>
+          <tr style={{ backgroundColor: '#f8fafc', height: '72px' }}>
+            <td colSpan={3} style={{ padding: '6px 4px' }}>
               <div
-                className="font-bold leading-tight"
-                style={{ fontSize: '15px', color: isOld ? '#b91c1c' : '#0369a1' }}
+                className="leading-tight"
+                style={{ fontSize: '21px', fontWeight: 800, color: isOld ? '#b91c1c' : '#0369a1' }}
               >
                 {isOld ? 'លទ្ធផលឆ្នោតខ្មែរចាស់' : 'លទ្ធផលឆ្នោតខ្មែរថ្មី'}
               </div>
-              <div className="lottery-digits mt-1 text-[14px] font-bold leading-none text-[#0f172a]">
+              <div
+                className="lottery-digits mt-1.5 leading-none text-[#0f172a]"
+                style={{ fontSize: '20px', fontWeight: 800 }}
+              >
                 {(() => {
                   const p = selectedDate.split('-');
                   const d = p.length === 3 ? `${p[2]}-${p[1]}-${p[0].slice(-2)}` : dateLabel;
@@ -98,20 +101,19 @@ export const KhmerLotteryBoard: React.FC<KhmerLotteryBoardProps> = ({
             return (
               <tr key={post}>
                 <td
-                  className="font-extrabold"
-                  style={{ fontSize: '24px', color: isOld ? '#b91c1c' : '#0369a1' }}
+                  style={{ fontSize: '38px', fontWeight: 800, color: isOld ? '#b91c1c' : '#0369a1' }}
                 >
                   {post}
                 </td>
                 <td
-                  className="lottery-digits font-bold tracking-wider text-[#0f172a]"
-                  style={{ fontSize: '30px' }}
+                  className="lottery-digits tracking-wide text-[#0f172a]"
+                  style={{ fontSize: '46px', fontWeight: 800 }}
                 >
                   {c.twoDigit || '••'}
                 </td>
                 <td
-                  className="lottery-digits font-bold tracking-wider text-[#0f172a]"
-                  style={{ fontSize: '30px' }}
+                  className="lottery-digits tracking-wide text-[#0f172a]"
+                  style={{ fontSize: '46px', fontWeight: 800 }}
                 >
                   {c.threeDigit || '•••'}
                 </td>

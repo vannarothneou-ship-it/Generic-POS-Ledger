@@ -517,8 +517,8 @@ html.dark.high-contrast textarea {
     position: static !important;
     width: 100% !important;
     max-width: 100% !important;
-    height: 201mm !important;
-    max-height: 201mm !important;
+    height: 204mm !important;
+    max-height: 204mm !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -526,6 +526,7 @@ html.dark.high-contrast textarea {
     page-break-after: avoid !important;
     background: #ffffff !important;
     color: #000000 !important;
+    --lottery-digit-weight: 800;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -534,12 +535,13 @@ html.dark.high-contrast textarea {
   body[data-print-target="slip-3up"] #printable-slip-4up {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 2.5mm !important;
+    gap: 2mm !important;
     width: 100% !important;
     height: 100% !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
+    --lottery-digit-weight: 800;
   }
 
   body[data-print-target="slip-4up"] #printable-slip-4up .slip-4up-col,
@@ -571,8 +573,9 @@ html.dark.high-contrast textarea {
     border: 1px solid #334155 !important;
     vertical-align: middle !important;
     text-align: center !important;
-    padding: 0 2px !important;
-    line-height: 1 !important;
+    padding: 0 1px !important;
+    line-height: 0.92 !important;
+    overflow: hidden !important;
   }
 
   #print-sheet-root.print-preset--thermal80 {

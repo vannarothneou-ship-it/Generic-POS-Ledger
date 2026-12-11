@@ -1316,7 +1316,7 @@ test('11. Supports Supabase sb_secret_ keys without Bearer JWT header and surfac
     assert.equal(h.auth, null, 'sb_secret_ key must NOT be sent in Authorization Bearer header');
   }
 
-  // Missing-migration PostgREST 400 error produces actionable migration hint
+  // Missing-migration PostgREST 400 error unlocks status & manual push with schemaNeedsMigration=true while cron stays 503
   const hMissingCol = createTelegramResultBotHandler({
     fetchImpl: async (input, init) => {
       const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -1340,8 +1340,41 @@ test('11. Supports Supabase sb_secret_ keys without Bearer JWT header and surfac
     }),
     rHint.res
   );
-  assert.equal(rHint.res.statusCode, 503);
-  assert.match(String(rHint.getJson().error), /Run migrations 20261211000100 through 20261211000400/i);
+  assert.equal(rHint.res.statusCode, 200);
+  assert.equal(rHint.getJson().schemaNeedsMigration, true);
+  assert.equal(rHint.getJson().storageConfigured, false);
+  assert.equal(rHint.getJson().botConfigured, true);
+
+  const rManualPush = makeMockRes();
+  await hMissingCol(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot',
+      headers: { authorization: 'Bearer valid-admin-jwt' },
+      body: {
+        action: 'post-now',
+        session: 'VN_1530',
+        date: '2026-12-11',
+        caption: 'Manual push before migration',
+      },
+    }),
+    rManualPush.res
+  );
+  assert.equal(rManualPush.res.statusCode, 200);
+  assert.equal(rManualPush.getJson().storageRecorded, false);
+  assert.equal(mock.telegramCalls.length, 1);
+
+  const rCronBlocked = makeMockRes();
+  await hMissingCol(
+    makeReq({
+      method: 'POST',
+      url: '/api/telegram-result-bot?action=cron',
+      headers: { 'x-cron-secret': mock.env.TELEGRAM_CRON_SECRET! },
+    }),
+    rCronBlocked.res
+  );
+  assert.equal(rCronBlocked.res.statusCode, 503);
+  assert.equal(mock.telegramCalls.length, 1);
 });
 
 

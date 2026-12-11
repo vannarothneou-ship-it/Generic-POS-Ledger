@@ -55,7 +55,7 @@ function openStandalonePrintSheet(target: PrintTarget, preset: PrintPreset): boo
     preset === 'thermal80'
       ? '@page { size: 80mm auto; margin: 3mm 4mm; }'
       : isSlip4Up
-        ? '@page { size: 297mm 210mm landscape; margin: 4mm; }'
+        ? '@page { size: 297mm 210mm landscape; margin: 2.5mm; }'
         : '@page { size: A4 portrait; margin: 10mm; }';
 
   const appStyles = collectAppStylesForStandalone();
@@ -75,17 +75,17 @@ ${appStyles}
   .print-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #0f172a; color: #fff; font-size: 13px; font-family: Arial, 'Helvetica Neue', sans-serif; }
   .print-toolbar button { background: #0265dc; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
   .sheet-wrap { width: 100%; padding: 8px; background: #ffffff; }
-  #printable-slip-4up { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.5mm; width: 100%; height: 201mm; background: #fff; }
+  #printable-slip-4up { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm; width: 100%; height: 204mm; background: #fff; --lottery-digit-weight: 800; }
   .slip-4up-col { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .slip-4up-table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; border: 1.5px solid #1e293b; background: #fff; color: #0f172a; }
-  .slip-4up-table th, .slip-4up-table td { border: 1px solid #334155; vertical-align: middle; text-align: center; padding: 0 2px; line-height: 1; }
+  .slip-4up-table th, .slip-4up-table td { border: 1px solid #334155; vertical-align: middle; text-align: center; padding: 0 1px; line-height: 0.92; overflow: hidden; }
   @media print {
     .print-toolbar { display: none !important; }
     .sheet-wrap { padding: 0 !important; }
-    #printable-slip-4up { width: 100% !important; height: 201mm !important; }
+    #printable-slip-4up { width: 100% !important; height: 204mm !important; }
   }
   @media print and (orientation: portrait) {
-    #printable-slip-4up { height: 278mm !important; }
+    #printable-slip-4up { height: 282mm !important; }
   }
 </style>
 </head>
@@ -143,7 +143,7 @@ export async function triggerPrint(
     pageStyle.textContent = '@page { size: 80mm auto; margin: 3mm 4mm; }';
   } else if (target === 'slip-4up') {
     pageStyle.textContent =
-      '@page { size: 297mm 210mm landscape; margin: 4mm; } @page slipLandscape { size: 297mm 210mm landscape; margin: 4mm; }';
+      '@page { size: 297mm 210mm landscape; margin: 2.5mm; } @page slipLandscape { size: 297mm 210mm landscape; margin: 2.5mm; }';
   } else {
     pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
   }

@@ -33,6 +33,7 @@ export interface TelegramBotStatusResult {
   cronSecretConfigured: boolean;
   ownerAlertConfigured: boolean;
   storageConfigured: boolean;
+  schemaNeedsMigration?: boolean;
   authStatus: 'ok' | 'unauthenticated' | 'forbidden' | 'unavailable';
   authError?: string;
   needsAdminClaim?: boolean;
@@ -124,6 +125,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       cronSecretConfigured?: boolean;
       ownerAlertConfigured?: boolean;
       storageConfigured?: boolean;
+      schemaNeedsMigration?: boolean;
       deliveryMode?: { serverCron: 'text_only'; openAppManual: '4up' | 'single' };
       config?: TelegramBotConfigRecord;
       recentPosts?: TelegramPostedDrawRecord[];
@@ -134,6 +136,8 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       currentUserId: json.currentUserId,
       currentUserEmail: json.currentUserEmail ?? null,
       envChecklist: json.envChecklist,
+      botConfigured: Boolean(json.botConfigured),
+      cronSecretConfigured: Boolean(json.cronSecretConfigured),
     };
 
     if (resp.status === 401) {
@@ -149,6 +153,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
         cronSecretConfigured: Boolean(json.cronSecretConfigured),
         ownerAlertConfigured: Boolean(json.ownerAlertConfigured),
         storageConfigured: json.storageConfigured !== false,
+        schemaNeedsMigration: Boolean(json.schemaNeedsMigration),
         authStatus: 'ok',
         envChecklist: json.envChecklist,
         deliveryMode: json.deliveryMode ?? {

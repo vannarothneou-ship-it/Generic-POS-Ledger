@@ -113,9 +113,11 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
   const [saving, setSaving] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
   const [botConfigured, setBotConfigured] = useState(false);
   const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
   const [storageConfigured, setStorageConfigured] = useState(true);
+  const [schemaNeedsMigration, setSchemaNeedsMigration] = useState(false);
   const [authStatus, setAuthStatus] = useState<TelegramBotStatusResult['authStatus']>('ok');
   const [authError, setAuthError] = useState<string | undefined>(undefined);
   const [needsAdminClaim, setNeedsAdminClaim] = useState(false);
@@ -133,6 +135,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       setBotConfigured(res.botConfigured);
       setCronSecretConfigured(res.cronSecretConfigured);
       setStorageConfigured(res.storageConfigured);
+      setSchemaNeedsMigration(Boolean(res.schemaNeedsMigration));
       setAuthStatus(res.authStatus);
       setAuthError(res.authError);
       setNeedsAdminClaim(Boolean(res.needsAdminClaim));
@@ -194,6 +197,84 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       emitAppToast(
         bi('Could not copy automatically — select and copy the ID.', 'សូមជ្រើសរើស និងចម្លង User ID ដោយដៃ។', lang),
         'info'
+      );
+    }
+  };
+
+  const handleCopyMigrationSql = async () => {
+    const sql = [
+      `create table if not exists public.telegram_bot_config (`,
+      `  id text primary key default 'default',`,
+      `  channel_id text not null default '@vnresult168',`,
+      `  enabled boolean not null default true,`,
+      `  image_layout text not null default '4up',`,
+      `  vn_caption_template text not null default E'🔴 លទ្ធផលឆ្នោត {market} · {time}\\n📅 ថ្ងៃទី {date}\\n🏆 A: {A} | B: {B} | C: {C} | D: {D}\\n👉 តាមដានលទ្ធផលរហ័ស៖ https://t.me/vnresult168',`,
+      `  kh_caption_template text not null default E'🔵 លទ្ធផលឆ្នោតខ្មែរថ្មី · {time}\\n📅 ថ្ងៃទី {date}\\n🏆 A: {A} | B: {B} | C: {C} | D: {D}\\n👉 តាមដានលទ្ធផលរហ័ស៖ https://t.me/vnresult168',`,
+      `  updated_at timestamptz not null default now(),`,
+      `  last_cron_at timestamptz,`,
+      `  last_heartbeat_alert_at timestamptz,`,
+      `  admin_user_ids text[] not null default '{}'`,
+      `);`,
+      `alter table public.telegram_bot_config`,
+      `  add column if not exists image_layout text not null default '4up',`,
+      `  add column if not exists last_cron_at timestamptz,`,
+      `  add column if not exists last_heartbeat_alert_at timestamptz,`,
+      `  add column if not exists admin_user_ids text[] not null default '{}';`,
+      `insert into public.telegram_bot_config (id, channel_id, enabled) values ('default', '@vnresult168', true) on conflict (id) do nothing;`,
+      `create table if not exists public.telegram_posted_draws (`,
+      `  id uuid primary key default gen_random_uuid(),`,
+      `  draw_date text not null,`,
+      `  session_id text not null,`,
+      `  channel_id text not null default '@vnresult168',`,
+      `  telegram_message_id text,`,
+      `  caption_used text,`,
+      `  posted_at timestamptz,`,
+      `  status text not null default 'posted',`,
+      `  attempts integer not null default 0,`,
+      `  next_retry_at timestamptz,`,
+      `  last_error text,`,
+      `  payload_hash text,`,
+      `  result_detected_at timestamptz,`,
+      `  latency_ms integer,`,
+      `  partial_alerted_at timestamptz,`,
+      `  updated_at timestamptz not null default now(),`,
+      `  constraint telegram_posted_draws_unique unique (draw_date, session_id, channel_id)`,
+      `);`,
+      `alter table public.telegram_posted_draws`,
+      `  add column if not exists status text not null default 'posted',`,
+      `  add column if not exists attempts integer not null default 0,`,
+      `  add column if not exists next_retry_at timestamptz,`,
+      `  add column if not exists last_error text,`,
+      `  add column if not exists payload_hash text,`,
+      `  add column if not exists result_detected_at timestamptz,`,
+      `  add column if not exists latency_ms integer,`,
+      `  add column if not exists partial_alerted_at timestamptz,`,
+      `  add column if not exists updated_at timestamptz not null default now();`,
+      `alter table public.telegram_posted_draws alter column posted_at drop not null, alter column posted_at drop default;`,
+      `alter table public.telegram_bot_config enable row level security;`,
+      `alter table public.telegram_posted_draws enable row level security;`,
+      `revoke all on table public.telegram_bot_config from anon, authenticated;`,
+      `revoke all on table public.telegram_posted_draws from anon, authenticated;`,
+      `grant all on table public.telegram_bot_config to service_role;`,
+      `grant all on table public.telegram_posted_draws to service_role;`,
+      `notify pgrst, 'reload schema';`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(sql);
+      setCopiedSql(true);
+      emitAppToast(
+        bi(
+          'Copied SQL setup script. Paste and run it in Supabase SQL Editor, then click Refresh.',
+          'បានចម្លង SQL រួចរាល់។ សូមយកទៅ Run ក្នុង Supabase SQL Editor រួចចុចផ្ទុកឡើងវិញ។',
+          lang
+        ),
+        'success'
+      );
+      window.setTimeout(() => setCopiedSql(false), 3000);
+    } catch {
+      emitAppToast(
+        bi('Could not copy SQL automatically.', 'មិនអាចចម្លង SQL ដោយស្វ័យប្រវត្តិបានទេ។', lang),
+        'error'
       );
     }
   };
@@ -459,24 +540,57 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
       )}
 
       {authStatus === 'ok' && !storageConfigured && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50/75 p-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-          <div className="space-y-0.5">
-            <div className="km-label font-bold">
-              {bi(
-                'Manual Push Ready · Add SUPABASE_SERVICE_ROLE_KEY for 24/7 Auto-Post',
-                'អាចចុចផ្សាយដោយដៃបានហើយ · បន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីបើកផ្សាយស្វ័យប្រវត្តិ 24/7',
-                lang
-              )}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50/75 p-3.5 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <div className="km-label font-bold">
+                {schemaNeedsMigration
+                  ? bi(
+                      'Manual Push Ready · Run 1-Time SQL in Supabase for 24/7 Auto-Post',
+                      'អាចចុចផ្សាយដោយដៃបានហើយ · សូម Run SQL ម្តងក្នុង Supabase សម្រាប់ផ្សាយស្វ័យប្រវត្តិ 24/7',
+                      lang
+                    )
+                  : bi(
+                      'Manual Push Ready · Add SUPABASE_SERVICE_ROLE_KEY for 24/7 Auto-Post',
+                      'អាចចុចផ្សាយដោយដៃបានហើយ · បន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីបើកផ្សាយស្វ័យប្រវត្តិ 24/7',
+                      lang
+                    )}
+              </div>
+              <p className="km-label opacity-90">
+                {schemaNeedsMigration
+                  ? bi(
+                      'All 4 server variables are ready! You can push to Telegram manually right now. Run the SQL script in Supabase SQL Editor once to enable template saving and 24/7 auto-post dedupe.',
+                      'អថេរម៉ាស៊ីនមេទាំង ៤ រួចរាល់ហើយ! អ្នកអាចចុចផ្សាយទៅ Telegram ដោយដៃបានភ្លាមៗ។ សូមចម្លង SQL ទៅ Run ម្តងក្នុង Supabase SQL Editor ដើម្បីបើកផ្សាយស្វ័យប្រវត្តិ 24/7។',
+                      lang
+                    )
+                  : bi(
+                      'Manual Post to Telegram uses TELEGRAM_CHANNEL_ID. Add SUPABASE_SERVICE_ROLE_KEY to save custom templates and enable 24/7 cron dedupe.',
+                      'ការចុចផ្សាយដោយដៃប្រើ TELEGRAM_CHANNEL_ID។ សូមបន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីរក្សាទុកគំរូអត្ថបទ និងដំណើរការផ្សាយស្វ័យប្រវត្តិ 24/7។',
+                      lang
+                    )}
+              </p>
             </div>
-            <p className="km-label opacity-90">
-              {bi(
-                'Manual Post to Telegram uses TELEGRAM_CHANNEL_ID. Add SUPABASE_SERVICE_ROLE_KEY to save custom templates and enable 24/7 cron dedupe.',
-                'ការចុចផ្សាយដោយដៃប្រើ TELEGRAM_CHANNEL_ID។ សូមបន្ថែម SUPABASE_SERVICE_ROLE_KEY ដើម្បីរក្សាទុកគំរូអត្ថបទ និងដំណើរការផ្សាយស្វ័យប្រវត្តិ 24/7។',
-                lang
-              )}
-            </p>
           </div>
+
+          {schemaNeedsMigration && (
+            <button
+              type="button"
+              onClick={() => void handleCopyMigrationSql()}
+              className="apple-btn-primary km-label inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            >
+              {copiedSql ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {copiedSql
+                  ? bi('Copied SQL', 'បានចម្លង SQL', lang)
+                  : bi('Copy Supabase SQL', 'ចម្លង SQL សម្រាប់ Supabase', lang)}
+              </span>
+            </button>
+          )}
         </div>
       )}
 

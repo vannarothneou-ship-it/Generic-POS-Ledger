@@ -128,7 +128,7 @@ function drawCenteredText(
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + w / 2, y + h / 2 + 1, w - 10);
+  ctx.fillText(text, x + w / 2, y + h / 2 + 2, w - 8);
   ctx.restore();
 }
 
@@ -166,31 +166,31 @@ function drawSingleSlipColumn(
   const mainTiers = opts.regionsForm[opts.resolvedMainRegionId]?.tiers;
 
   if (isKhmer) {
-      const headerH = 148;
+      const headerH = 166;
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
       drawCenteredText(
         ctx,
         'លទ្ធផលឆ្នោតខ្មែរ',
         x0,
-        y0 + 12,
+        y0 + 14,
         colW,
-        66,
-        '700 40px "Kantumruy Pro", Arial, sans-serif',
+        74,
+        '800 52px "Kantumruy Pro", Arial, sans-serif',
         '#0369a1'
       );
       drawCenteredText(
         ctx,
         headerText,
         x0,
-        y0 + 78,
+        y0 + 92,
         colW,
-        58,
-        '700 38px Arial, sans-serif',
+        64,
+        '800 50px Arial, sans-serif',
         '#0f172a'
       );
 
       const rowH = (colH - headerH) / 4;
-      const c1 = colW * 0.21;
+      const c1 = colW * 0.19;
       const c2 = colW * 0.36;
       const c3 = colW - c1 - c2;
 
@@ -200,7 +200,7 @@ function drawSingleSlipColumn(
         drawCell(ctx, x0, ry, c1, rowH);
         drawCell(ctx, x0 + c1, ry, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, ry, c3, rowH);
-        drawCenteredText(ctx, post, x0, ry, c1, rowH, '800 68px Arial, sans-serif', '#0369a1');
+        drawCenteredText(ctx, post, x0, ry, c1, rowH, '800 98px Arial, sans-serif', '#0369a1');
         drawCenteredText(
           ctx,
           code.twoDigit || '••',
@@ -208,7 +208,7 @@ function drawSingleSlipColumn(
           ry,
           c2,
           rowH,
-          '700 84px Arial, sans-serif'
+          '800 126px Arial, sans-serif'
         );
         drawCenteredText(
           ctx,
@@ -217,7 +217,7 @@ function drawSingleSlipColumn(
           ry,
           c3,
           rowH,
-          '700 84px Arial, sans-serif'
+          '800 126px Arial, sans-serif'
         );
       });
     } else if (isDaytimeVn) {
@@ -239,33 +239,33 @@ function drawSingleSlipColumn(
 
       const loCount = groups.reduce((s, g) => s + g.vals.length, 0);
       const totalRows = 1 + 2 + loCount + opts.slipBottomPosts.length;
-      const headerH = Math.round(colH * 0.048);
+      const headerH = Math.round(colH * 0.044);
       const bodyRowH = (colH - headerH) / (totalRows - 1);
-      const leftW = colW * 0.19;
+      const leftW = colW * 0.17;
       const rightW = colW - leftW;
 
-      // Dynamic cell-filling Arial sizes — B..Z match Post A (40 / 570) size identically
-      const headerPx = Math.min(46, Math.round(headerH * 0.64));
-      const postAPx = Math.min(82, Math.round(bodyRowH * 1.15));
-      const postAValPx = Math.min(64, Math.round(bodyRowH * 0.84));
-      const prizePx = Math.min(60, Math.round(bodyRowH * 0.82));
+      // 150% enlarged cell-filling Arial Bold sizes — B..Z match Post A size identically
+      const headerPx = Math.min(56, Math.round(headerH * 0.78));
+      const postAPx = Math.min(118, Math.round(bodyRowH * 1.55));
+      const postAValPx = Math.min(94, Math.round(bodyRowH * 1.15));
+      const prizePx = Math.min(90, Math.round(bodyRowH * 1.12));
       const postValPx = postAValPx;
-      const labelPx = postAValPx;
-      const tierLabelPx = Math.min(30, Math.max(22, Math.round(bodyRowH * 0.42)));
+      const labelPx = Math.min(84, Math.round(bodyRowH * 1.05));
+      const tierLabelPx = Math.min(36, Math.max(26, Math.round(bodyRowH * 0.5)));
 
-      const prizeFont = `700 ${prizePx}px Arial, sans-serif`;
-      const postFont = `700 ${postValPx}px Arial, sans-serif`;
-      const labelFont = `700 ${labelPx}px Arial, sans-serif`;
+      const prizeFont = `800 ${prizePx}px Arial, sans-serif`;
+      const postFont = `800 ${postValPx}px Arial, sans-serif`;
+      const labelFont = `800 ${labelPx}px Arial, sans-serif`;
 
       // Header
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
-      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, `700 ${headerPx}px Arial, sans-serif`);
+      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, `800 ${headerPx}px Arial, sans-serif`);
 
       let cy = y0 + headerH;
 
       // Post A (2 rows)
       drawCell(ctx, x0, cy, leftW, bodyRowH * 2);
-      drawCenteredText(ctx, 'A', x0, cy, leftW, bodyRowH * 2, `700 ${postAPx}px Arial, sans-serif`);
+      drawCenteredText(ctx, 'A', x0, cy, leftW, bodyRowH * 2, `800 ${postAPx}px Arial, sans-serif`);
       drawCell(ctx, x0 + leftW, cy, rightW, bodyRowH);
       drawCenteredText(
         ctx,
@@ -274,7 +274,7 @@ function drawSingleSlipColumn(
         cy,
         rightW,
         bodyRowH,
-        `700 ${postAValPx}px Arial, sans-serif`
+        `800 ${postAValPx}px Arial, sans-serif`
       );
       drawCell(ctx, x0 + leftW, cy + bodyRowH, rightW, bodyRowH);
       drawCenteredText(
@@ -284,7 +284,7 @@ function drawSingleSlipColumn(
         cy + bodyRowH,
         rightW,
         bodyRowH,
-        `700 ${postAValPx}px Arial, sans-serif`
+        `800 ${postAValPx}px Arial, sans-serif`
       );
       cy += bodyRowH * 2;
 
@@ -299,7 +299,7 @@ function drawSingleSlipColumn(
           cy,
           leftW,
           gh,
-          `700 ${tierLabelPx}px Arial, sans-serif`,
+          `800 ${tierLabelPx}px Arial, sans-serif`,
           '#334155'
         );
         g.vals.forEach((v, idx) => {
@@ -330,30 +330,34 @@ function drawSingleSlipColumn(
       }
     } else {
       // Evening VN (6:30 PM, 7:30 PM, 8:30 PM): A (4x2D / 3x3D), B, C, D, 19 -> 1
-      const headerH = Math.round(colH * 0.048);
+      const headerH = Math.round(colH * 0.044);
       const totalBodyRows = 4 + 3 + 19;
       const rowH = (colH - headerH) / totalBodyRows;
-      const c1 = colW * 0.22;
-      const c2 = colW * 0.39;
+      const c1 = colW * 0.21;
+      const c2 = colW * 0.37;
       const c3 = colW - c1 - c2;
 
+      const evHeaderPx = Math.min(54, Math.round(headerH * 0.78));
+      const evNumPx = Math.min(72, Math.round(rowH * 1.14));
+      const evLabelPx = Math.min(34, Math.max(26, Math.round(rowH * 0.54)));
+
       drawCell(ctx, x0, y0, colW, headerH, '#f8fafc');
-      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, '700 42px Arial, sans-serif');
+      drawCenteredText(ctx, headerText, x0, y0, colW, headerH, `800 ${evHeaderPx}px Arial, sans-serif`);
 
       let cy = y0 + headerH;
 
       // Post A
       drawCell(ctx, x0, cy, c1, rowH * 4);
-      drawCenteredText(ctx, 'A', x0, cy, c1, rowH * 4, '700 68px Arial, sans-serif');
+      drawCenteredText(ctx, 'A', x0, cy, c1, rowH * 4, '800 102px Arial, sans-serif');
       for (let i = 0; i < 4; i++) {
         const ry = cy + i * rowH;
         const v2 = opts.effectivePosts.A.twoDigits?.[i] ?? (i === 0 ? opts.effectivePosts.A.twoDigit : '') ?? '';
         const v3 = i < 3 ? opts.effectivePosts.A.threeDigits?.[i] ?? (i === 0 ? opts.effectivePosts.A.threeDigit : '') ?? '' : '';
         drawCell(ctx, x0 + c1, ry, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, ry, c3, rowH);
-        drawCenteredText(ctx, v2 || '••', x0 + c1, ry, c2, rowH, '700 50px Arial, sans-serif');
+        drawCenteredText(ctx, v2 || '••', x0 + c1, ry, c2, rowH, `800 ${evNumPx}px Arial, sans-serif`);
         if (i < 3) {
-          drawCenteredText(ctx, v3 || '•••', x0 + c1 + c2, ry, c3, rowH, '700 50px Arial, sans-serif');
+          drawCenteredText(ctx, v3 || '•••', x0 + c1 + c2, ry, c3, rowH, `800 ${evNumPx}px Arial, sans-serif`);
         }
       }
       cy += rowH * 4;
@@ -364,9 +368,9 @@ function drawSingleSlipColumn(
         drawCell(ctx, x0, cy, c1, rowH);
         drawCell(ctx, x0 + c1, cy, c2, rowH);
         drawCell(ctx, x0 + c1 + c2, cy, c3, rowH);
-        drawCenteredText(ctx, post, x0, cy, c1, rowH, '700 50px Arial, sans-serif');
-        drawCenteredText(ctx, code.twoDigit || '••', x0 + c1, cy, c2, rowH, '700 50px Arial, sans-serif');
-        drawCenteredText(ctx, code.threeDigit || '•••', x0 + c1 + c2, cy, c3, rowH, '700 50px Arial, sans-serif');
+        drawCenteredText(ctx, post, x0, cy, c1, rowH, `800 ${evNumPx}px Arial, sans-serif`);
+        drawCenteredText(ctx, code.twoDigit || '••', x0 + c1, cy, c2, rowH, `800 ${evNumPx}px Arial, sans-serif`);
+        drawCenteredText(ctx, code.threeDigit || '•••', x0 + c1 + c2, cy, c3, rowH, `800 ${evNumPx}px Arial, sans-serif`);
         cy += rowH;
       }
 
@@ -382,8 +386,8 @@ function drawSingleSlipColumn(
           cy,
           c1,
           rowH,
-          '700 24px Arial, sans-serif',
-          '#475569'
+          `800 ${evLabelPx}px Arial, sans-serif`,
+          '#334155'
         );
         drawCenteredText(
           ctx,
@@ -392,7 +396,7 @@ function drawSingleSlipColumn(
           cy,
           c2 + c3,
           rowH,
-          '700 49px Arial, sans-serif'
+          `800 ${evNumPx}px Arial, sans-serif`
         );
         cy += rowH;
       }
@@ -420,9 +424,9 @@ export function renderSingleSlipPngBlob(opts: A4SlipPdfOptions): Promise<Blob> {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
-  const marginX = 44;
-  const marginY = 40;
-  const gap = 22;
+  const marginX = 28;
+  const marginY = 26;
+  const gap = 18;
   const colW = (W - marginX * 2 - gap * 3) / 4;
   const colH = H - marginY * 2;
 
@@ -480,9 +484,9 @@ export function renderOptionB4UpPngBase64(opts: A4SlipPdfOptions): Promise<strin
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
-  const marginX = 44;
-  const marginY = 40;
-  const gap = 22;
+  const marginX = 28;
+  const marginY = 26;
+  const gap = 18;
   const colW = (W - marginX * 2 - gap * 3) / 4;
   const colH = H - marginY * 2;
 
@@ -513,9 +517,9 @@ export function generateA4LandscapeSlipPdf(opts: A4SlipPdfOptions): Blob {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
-  const marginX = 44;
-  const marginY = 40;
-  const gap = 22;
+  const marginX = 28;
+  const marginY = 26;
+  const gap = 18;
   const colW = (W - marginX * 2 - gap * 3) / 4;
   const colH = H - marginY * 2;
 
