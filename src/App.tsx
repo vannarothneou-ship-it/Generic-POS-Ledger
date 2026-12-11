@@ -133,6 +133,7 @@ export default function App() {
   const [analyticsInitialTab, setAnalyticsInitialTab] = useState<'ai' | 'exposure' | 'simulator'>('ai');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [invoiceAutoPrint, setInvoiceAutoPrint] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
 
   useEffect(() => {
@@ -1007,7 +1008,14 @@ export default function App() {
                     onRestoreVoidedOrder={handleRestoreVoidedOrder}
                     onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
                     onQuickMarkPaid={handleQuickMarkPaid}
-                    onViewInvoice={setInvoiceOrder}
+                    onViewInvoice={(order) => {
+                      setInvoiceAutoPrint(false);
+                      setInvoiceOrder(order);
+                    }}
+                    onSaveAndPrint={(order) => {
+                      setInvoiceAutoPrint(true);
+                      setInvoiceOrder(order);
+                    }}
                     onSaveBuyer={handleSaveBuyer}
                     rapidCounterMode={rapidCounterMode}
                     windowResult={currentWindowResult}
@@ -1059,7 +1067,10 @@ export default function App() {
                       handleRolloverToEvening(os);
                       setActiveModule('pos');
                     }}
-                    onViewInvoice={setInvoiceOrder}
+                    onViewInvoice={(order) => {
+                      setInvoiceAutoPrint(false);
+                      setInvoiceOrder(order);
+                    }}
                     onUpdateSettings={updateSettings}
                     summarySlot={
                       <DashboardSummary
@@ -1215,10 +1226,13 @@ export default function App() {
             currencyDisplay={settings.currencyDisplay}
             languageMode={lang}
             claimWindowHours={settings.claimWindowHours ?? 72}
+            autoPrint={invoiceAutoPrint}
+            onAutoPrintComplete={() => setInvoiceAutoPrint(false)}
             restoreFocusSelector={activeModule === 'pos' ? '#shorthand-batch-input' : undefined}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
             onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
             onClose={() => {
+              setInvoiceAutoPrint(false);
               setInvoiceOrder(null);
             }}
           />

@@ -35,6 +35,8 @@ interface InvoiceModalProps {
   currencyDisplay: CurrencyDisplay;
   languageMode?: LanguageMode;
   claimWindowHours?: number;
+  autoPrint?: boolean;
+  onAutoPrintComplete?: () => void;
   restoreFocusSelector?: string;
   onMarkInvoiceClaimed?: (orderId: string) => void;
   onUnmarkInvoiceClaimed?: (orderId: string) => void;
@@ -48,6 +50,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   currencyDisplay,
   languageMode = 'BILINGUAL',
   claimWindowHours = DEFAULT_CLAIM_WINDOW_HOURS,
+  autoPrint = false,
+  onAutoPrintComplete,
   restoreFocusSelector,
   onMarkInvoiceClaimed,
   onUnmarkInvoiceClaimed,
@@ -58,6 +62,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [printPreset, setPrintPreset] = useState<PrintPreset>('thermal80');
   const [isPrinting, setIsPrinting] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const autoPrintedOrderIdRef = React.useRef<string | null>(null);
 
   const sessionCfg = useMemo(
     () => (order ? SESSION_CONFIGS[order.session] : null),
@@ -73,6 +78,45 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     () => (order ? buildInvoiceVerificationPayload(order) : null),
     [order]
   );
+
+  useEffect(() => {
+    if (!autoPrint || !order || !qrDataUrl) return;
+    if (autoPrintedOrderIdRef.current === order.id) return;
+    autoPrintedOrderIdRef.current = order.id;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setIsPrinting(true);
+        try {
+          if (isTouchMobileOrTablet()) {
+            await shareOrDownloadInvoicePdf({
+              order,
+              exchangeRate,
+              currencyDisplay,
+              languageMode,
+              qrDataUrl,
+              sealCode: signedQr?.sealCode,
+            });
+          } else {
+            await triggerPrint('invoice', printPreset);
+          }
+        } finally {
+          setIsPrinting(false);
+          onAutoPrintComplete?.();
+        }
+      })();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [
+    autoPrint,
+    order,
+    qrDataUrl,
+    exchangeRate,
+    currencyDisplay,
+    languageMode,
+    signedQr?.sealCode,
+    printPreset,
+    onAutoPrintComplete,
+  ]);
 
   useEffect(() => {
     let cancelled = false;

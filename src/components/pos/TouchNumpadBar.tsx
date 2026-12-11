@@ -1,11 +1,18 @@
 import React from 'react';
 import { Delete, CornerDownLeft } from 'lucide-react';
-import type { LanguageMode, SessionId } from '../../types/pos';
+import {
+  isDaytimeVnSession,
+  isKhmerSession,
+  type LanguageMode,
+  type OrderCurrency,
+  type SessionId,
+} from '../../types/pos';
 import { bi } from '../../utils/formatters';
 
 interface TouchNumpadBarProps {
   lang: LanguageMode;
   session: SessionId;
+  inputCurrency?: OrderCurrency;
   onInsert: (snippet: string) => void;
   onBackspace: () => void;
 }
@@ -17,14 +24,31 @@ interface TouchNumpadBarProps {
 export const TouchNumpadBar: React.FC<TouchNumpadBarProps> = ({
   lang,
   session,
+  inputCurrency = 'KHR',
   onInsert,
   onBackspace,
 }) => {
   const digits = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '000', '.'];
-  const postShortcuts =
-    session === 'PM_1630'
-      ? ['A', 'B', 'C', 'D', 'F', 'I', 'N', ' lo']
-      : ['A', 'B', 'C', 'D', ' lo'];
+  const quickAmounts =
+    inputCurrency === 'USD'
+      ? [
+          { label: '-$1', val: '-$1' },
+          { label: '-$2', val: '-$2' },
+          { label: '-$5', val: '-$5' },
+          { label: '-$10', val: '-$10' },
+        ]
+      : [
+          { label: '-100', val: '-100' },
+          { label: '-200', val: '-200' },
+          { label: '-500', val: '-500' },
+          { label: '-1k', val: '-1000' },
+          { label: '-5k', val: '-5000' },
+        ];
+  const postShortcuts = isKhmerSession(session)
+    ? ['A', 'B', 'C', 'D', 'ABCD']
+    : isDaytimeVnSession(session)
+      ? ['A', 'B', 'C', 'D', 'ABCD', 'BCD', 'F', 'I', 'N', 'K', ' lo']
+      : ['A', 'B', 'C', 'D', 'ABCD', 'BCD', ' lo'];
 
   return (
     <div
@@ -32,6 +56,20 @@ export const TouchNumpadBar: React.FC<TouchNumpadBarProps> = ({
       aria-label={bi('Touch numpad', 'ក្តារលេខប៉ះ', lang)}
       className="mt-2 rounded-xl border border-slate-200 dark:border-[var(--border-hairline)] bg-slate-50/90 dark:bg-[var(--surface-inset)] p-2.5 space-y-2 popover-in"
     >
+      {/* Top 1-Tap Quick Amounts */}
+      <div className="flex items-center gap-1.5">
+        {quickAmounts.map((amt) => (
+          <button
+            key={amt.label}
+            type="button"
+            onClick={() => onInsert(amt.val)}
+            className="apple-btn-press min-h-[36px] flex-1 rounded-lg border border-blue-200/80 dark:border-blue-800/60 bg-blue-50/80 dark:bg-blue-950/35 font-mono-digits text-xs font-bold text-[#0265DC] dark:text-blue-300"
+          >
+            {amt.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-4 gap-1.5">
         <div className="col-span-3 grid grid-cols-3 gap-1.5">
           {digits.map((d) => (
@@ -79,12 +117,13 @@ export const TouchNumpadBar: React.FC<TouchNumpadBarProps> = ({
         </div>
       </div>
 
+      {/* Bottom 1-Tap Posts (auto-advances to next line for rapid multi-line entry) */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80 dark:border-[var(--border-hairline)]">
         {postShortcuts.map((tok) => (
           <button
             key={tok}
             type="button"
-            onClick={() => onInsert(tok)}
+            onClick={() => onInsert(`${tok}\n`)}
             className="apple-btn-press min-h-[38px] min-w-[38px] flex-1 rounded-lg border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-surface)] px-2 font-mono-digits text-xs font-bold text-slate-700 dark:text-slate-200"
           >
             {tok.trim().toUpperCase()}

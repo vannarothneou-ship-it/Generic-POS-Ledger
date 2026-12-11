@@ -461,11 +461,63 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           </button>
         </div>
 
+        {/* Fast 1-Tap Bet & Post Speed Chips (Zero Keyboard Switching on Mobile, Tablet & Numpad) */}
+        <div className="mt-2 space-y-1.5">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+            {(inputCurrency === 'USD'
+              ? [
+                  { label: '-$1', insert: '-$1' },
+                  { label: '-$2', insert: '-$2' },
+                  { label: '-$5', insert: '-$5' },
+                  { label: '-$10', insert: '-$10' },
+                  { label: '-$20', insert: '-$20' },
+                ]
+              : [
+                  { label: '-100', insert: '-100' },
+                  { label: '-200', insert: '-200' },
+                  { label: '-500', insert: '-500' },
+                  { label: '-1k', insert: '-1000' },
+                  { label: '-2k', insert: '-2000' },
+                  { label: '-5k', insert: '-5000' },
+                ]
+            ).map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => onInsertTokenAtCursor(chip.insert)}
+                className="apple-btn-press shrink-0 h-7 rounded-md border border-blue-200/80 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 px-2 font-mono-digits text-[11px] font-bold text-[#0265DC] dark:text-blue-300 hover:bg-blue-100/80"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+            {(isKhmerSession(selectedSession)
+              ? ['A', 'B', 'C', 'D', 'ABCD']
+              : isDaytimeVnSession(selectedSession)
+                ? ['A', 'B', 'C', 'D', 'ABCD', 'BCD', 'F', 'I', 'N', 'K', ' lo']
+                : ['A', 'B', 'C', 'D', 'ABCD', 'BCD', ' lo']
+            ).map((postTok) => (
+              <button
+                key={postTok}
+                type="button"
+                title={bi('Append post & jump to next line', 'បន្ថែមប៉ុស្តិ៍ រួចចុះបន្ទាត់ថ្មីភ្លាម', lang)}
+                onClick={() => onInsertTokenAtCursor(`${postTok}\n`)}
+                className="apple-btn-press shrink-0 h-7 min-w-[30px] rounded-md border border-slate-200 dark:border-[var(--border-hairline)] bg-white dark:bg-[var(--bg-subtle)] px-2 font-mono-digits text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0265DC] hover:text-[#0265DC]"
+              >
+                {postTok.trim().toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Collapsible Touch Numpad for iPad / Mobile */}
         {touchNumpadOpen && (
           <TouchNumpadBar
             lang={lang}
             session={selectedSession}
+            inputCurrency={inputCurrency}
             onInsert={onInsertTokenAtCursor}
             onBackspace={handleTouchBackspace}
           />
@@ -477,8 +529,8 @@ export const PosEntryPanel: React.FC<PosEntryPanelProps> = ({
           className="km-label mt-1.5 text-[11px] font-mono-digits text-slate-500 dark:text-slate-400"
         >
           {bi(
-            'F2 focus · Esc leave · / or * → x · Ctrl/⌘ + Enter add to ticket',
-            'F2 ចូលវាយ · Esc ចេញ · / ឬ * → x · Ctrl/⌘ + Enter បន្ថែមចូលសំបុត្រ',
+            'Numpad: * or / → x · + → 000 · Enter×2 → Issue · Ctrl+Enter add batch',
+            'Numpad: * ឬ / → x · + → 000 · Enter ២ដង = ចេញវិក្កយបត្រ · Ctrl+Enter បន្ថែម',
             lang
           )}
         </p>
