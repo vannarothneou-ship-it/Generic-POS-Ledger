@@ -190,11 +190,15 @@ export const OfficialDrawBoard: React.FC<OfficialDrawBoardProps> = ({
   const isCellRevealed = (rid: RegionId, tierKey: BatchTierKey, idx: number): boolean =>
     Boolean(recentlyRevealedKeys?.has(`region:${rid}:${tierKey}:${idx}`));
 
-  // Determine the next-to-drop active rolling slot per station ONLY during live watch on today's date
+  // Determine the next-to-drop active rolling slot per station on today's date
+  // Rolls during Live Watch OR whenever a draw is partially revealed (waiting for remaining balls like Giải Đặc Biệt)
   const activeRollingSlotByRegion = useMemo(() => {
     const map = new Map<RegionId, string>();
     const isToday = selectedDate === getTodayISO();
-    const shouldRoll = liveReelSpeed !== 'off' && isLiveWatching && isToday;
+    const hasAnyRevealedOnBoard = Object.values(regionsForm).some((col) =>
+      Object.values(col?.tiers ?? {}).some((arr) => (arr ?? []).some((v) => v && v.trim() !== ''))
+    );
+    const shouldRoll = liveReelSpeed !== 'off' && isToday && (isLiveWatching || hasAnyRevealedOnBoard);
     if (!shouldRoll) return map;
 
     if (isDaytimeVnSession(selectedSession)) {

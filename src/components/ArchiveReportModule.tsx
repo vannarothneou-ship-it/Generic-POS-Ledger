@@ -441,7 +441,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-1.5 numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandNetSalesKHR)}
             </div>
             <div className="mt-1 flex items-center justify-between numeric-arial-500 text-[11.5px] text-[var(--text-muted)]">
@@ -461,7 +461,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
                 <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-1.5 numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
+            <div className="mt-1.5 font-mono-digits text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               {formatKHR(archiveStats.grandPayoutKHR)}
             </div>
             <div className="mt-1 flex items-center justify-between numeric-arial-500 text-[11.5px] text-[var(--text-muted)]">
@@ -496,7 +496,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               </span>
             </div>
             <div
-              className={`mt-1.5 numeric-arial-500 text-2xl tracking-tight ${
+              className={`mt-1.5 font-mono-digits text-2xl font-bold tracking-tight ${
                 archiveStats.grandProfitKHR >= 0
                   ? 'text-[#0265DC] dark:text-blue-300'
                   : 'text-rose-600 dark:text-rose-400'
@@ -529,7 +529,7 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
               </span>
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="numeric-arial-500 text-2xl tracking-tight text-[var(--text-primary)]">
+              <span className="font-mono-digits text-2xl font-bold tracking-tight text-[var(--text-primary)]">
                 {archiveStats.sessionRows.length}
               </span>
               <span className="km-label text-xs font-medium text-[var(--text-muted)]">
