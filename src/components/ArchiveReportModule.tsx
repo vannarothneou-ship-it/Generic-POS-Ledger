@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Calendar,
@@ -123,12 +123,24 @@ export const ArchiveReportModule: React.FC<ArchiveReportModuleProps> = ({
 
   const DEFAULT_VISIBLE_CARDS = 6;
 
-  // Follow top-navigation market (VN or KH) automatically — reset collapse on tab/filter switch
+  // Follow top-navigation market (VN/KH) AND time session switches automatically
   const activeMarket: 'VN' | 'KH' = selectedSession ? getSessionGameMode(selectedSession) : 'VN';
+  const prevMarketRef = useRef<'VN' | 'KH'>(activeMarket);
+  const prevSessionRef = useRef<SessionId | undefined>(selectedSession);
   useEffect(() => {
-    setSessionFilter('ALL');
-    setShowAllRows(false);
-  }, [activeMarket]);
+    if (prevMarketRef.current !== activeMarket) {
+      prevMarketRef.current = activeMarket;
+      prevSessionRef.current = selectedSession;
+      setSessionFilter('ALL');
+      setShowAllRows(false);
+      return;
+    }
+    if (selectedSession && prevSessionRef.current !== selectedSession) {
+      prevSessionRef.current = selectedSession;
+      setSessionFilter(selectedSession);
+      setShowAllRows(false);
+    }
+  }, [activeMarket, selectedSession]);
 
   useEffect(() => {
     setShowAllRows(false);

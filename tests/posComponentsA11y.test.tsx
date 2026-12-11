@@ -152,12 +152,12 @@ test('PosModule supports + Add Batch staging, removes old L1..L5 preview, keeps 
   assert.equal(view.queryByLabelText('Inline line-by-line parse preview'), null);
   assert.ok(view.getByLabelText('Live ticket breakdown table').textContent?.includes('213x'));
 
-  // PM_1630 shows 'F', 'I', 'N', 'FIN', and 'All (7)' (no 'ហូ')
+  // PM_1630 shows inline row post buttons 'F', 'I', 'N' (no redundant bottom Target Posts preset bar, no 'ហូ')
   assert.ok(view.getAllByRole('button', { name: 'F' }).length > 0);
   assert.ok(view.getAllByRole('button', { name: 'I' }).length > 0);
   assert.ok(view.getAllByRole('button', { name: 'N' }).length > 0);
-  assert.ok(view.getByRole('button', { name: 'FIN' }));
-  assert.ok(view.getByRole('button', { name: 'All (7)' }));
+  assert.equal(view.queryByRole('button', { name: 'FIN' }), null);
+  assert.equal(view.queryByRole('button', { name: 'All (7)' }), null);
   assert.equal(view.queryByRole('button', { name: 'ហូ' }), null);
 
   const textarea = view.getByLabelText(/Batch ticket shorthand entry/i) as HTMLTextAreaElement;
