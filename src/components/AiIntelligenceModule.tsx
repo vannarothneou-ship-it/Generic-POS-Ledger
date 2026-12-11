@@ -351,37 +351,106 @@ export const AiIntelligenceModule: React.FC<AiIntelligenceModuleProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/60 border-l-4 border-l-[#2563EB] bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-2.5">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
-              <span className="km-label text-[11px] font-bold text-[#2563EB] dark:text-blue-300">
+        {/* Upgraded Executive Infographic Brief (Scannable KPIs + Visual Progress + Concise Summary) */}
+        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-3.5 sm:p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#0265DC]/10 text-[#0265DC]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span className="km-label text-xs font-bold text-[var(--text-primary)]">
                 {briefSource === 'gemini'
                   ? bi('AI Executive Summary (Gemini)', 'សង្ខេបប្រតិបត្តិ AI (Gemini)', lang)
-                  : bi('Live Statistical Brief', 'សង្ខេបស្ថិតិផ្ទាល់', lang)}
+                  : bi('Live Statistical Brief', 'សង្ខេបស្ថិតិប្រតិបត្តិផ្ទាល់', lang)}
+              </span>
+              <span className="lottery-digits rounded-md bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                {insightDays}D
               </span>
             </div>
             <button
               type="button"
               onClick={() => void copyLayoffText('DAILY_BRIEF', liveBriefText)}
-              className="km-label inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-[#2563EB] hover:bg-blue-100/70 dark:hover:bg-blue-950/50"
+              className="apple-btn-press km-label inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[#0265DC] hover:border-[#0265DC]"
             >
               {copiedKey === 'DAILY_BRIEF' ? (
                 <>
-                  <Check className="h-3 w-3 text-emerald-600" />
+                  <Check className="h-3 w-3 text-[#0265DC]" />
                   <span>{bi('Copied', 'បានចម្លង', lang)}</span>
                 </>
               ) : (
                 <>
                   <Copy className="h-3 w-3" />
-                  <span>{bi('Copy Brief', 'ចម្លងសង្ខេប', lang)}</span>
+                  <span>{bi('Copy', 'ចម្លង', lang)}</span>
                 </>
               )}
             </button>
           </div>
-          <p className="km-label tabular-nums text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)]">
-            {liveBriefText}
-          </p>
+
+          {/* 3-Column Visual Brief Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span className="km-label">{bi('Net Volume', 'ការលក់សុទ្ធ', lang)}</span>
+                <span className="lottery-digits font-bold text-[var(--text-secondary)]">
+                  {formatUSD(insights.totalNetSalesKHR, rate)}
+                </span>
+              </div>
+              <div className="mt-1 lottery-digits text-base font-extrabold text-[var(--text-primary)]">
+                {formatCompactKHR(insights.totalNetSalesKHR)}
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div className="h-full rounded-full bg-[#0265DC]" style={{ width: '100%' }} />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span className="km-label">{bi('Payout Ratio', 'អត្រាសងរង្វាន់', lang)}</span>
+                <span className="lottery-digits font-bold text-[var(--text-primary)]">
+                  {insights.payoutRatioPct}%
+                </span>
+              </div>
+              <div className="mt-1 lottery-digits text-base font-extrabold text-[var(--text-primary)]">
+                {formatCompactKHR(insights.totalSettlementKHR)}
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-[#3B82F6]"
+                  style={{ width: `${Math.min(100, Math.round(insights.payoutRatioPct))}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span className="km-label">{bi('Operator Net', 'ចំណេញសុទ្ធ', lang)}</span>
+                <span className="lottery-digits font-bold text-[#0265DC] dark:text-blue-300">
+                  {insights.channelShares[0]?.channel ?? 'ABCD'} {insights.channelShares[0]?.sharePct ?? 0}%
+                </span>
+              </div>
+              <div className="mt-1 lottery-digits text-base font-extrabold text-[var(--text-primary)]">
+                {insights.totalMarginKHR >= 0 ? '+' : ''}
+                {formatCompactKHR(insights.totalMarginKHR)}
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-[#0265DC]"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(8, Math.round(100 - Math.min(100, insights.payoutRatioPct)))
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {briefText && (
+            <p className="km-label rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {briefText}
+            </p>
+          )}
         </div>
       </section>
 

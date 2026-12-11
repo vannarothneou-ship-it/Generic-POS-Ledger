@@ -487,16 +487,22 @@ export default function App() {
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={triggerLiveSessionRefresh}
+            title={bi('Click PL logo to refresh live session & sync', 'ចុចលើ PL ដើម្បីធ្វើបច្ចុប្បន្នភាព និងផ្ទុកម៉ោងបច្ចុប្បន្ន', lang)}
+            aria-label={bi('Refresh live session', 'ធ្វើបច្ចុប្បន្នភាព', lang)}
+            className="apple-btn-press flex items-center gap-2.5 min-w-0 text-left group"
+          >
             <div
               aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0265DC] dark:bg-[#d4b170] text-white dark:text-[#0b0e14] font-mono-digits text-xs font-bold tracking-tight shadow-xs"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0265DC] dark:bg-[#d4b170] text-white dark:text-[#0b0e14] font-mono-digits text-xs font-bold tracking-tight shadow-xs group-hover:scale-105 transition-transform"
             >
               PL
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="apple-display km-label truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
+                <div className="apple-display km-label truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] group-hover:text-[#0265DC] transition-colors">
                   {brandTitle}
                 </div>
                 <div className="truncate text-[11px] text-[var(--text-muted)]">
@@ -504,7 +510,7 @@ export default function App() {
                 </div>
               </div>
             )}
-          </div>
+          </button>
           {!sidebarCollapsed && (
             <button
               type="button"
@@ -1033,6 +1039,7 @@ export default function App() {
               {activeModule === 'cashflow' && (
                 <CashflowModule
                   selectedDate={selectedDate}
+                  selectedSession={selectedSession}
                   buyers={buyers}
                   orders={orders}
                   windowResults={windowResults}

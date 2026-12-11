@@ -1175,7 +1175,11 @@ export function createSeedDataset(): {
   };
 
   // All 62 dates across Dec 2026 and Jan 2027 (including today)
+  // Cover Previous Month (Nov 2026), Current Month (Dec 2026), and Next Month (Jan 2027)
   const decJanAllDates: string[] = [];
+  for (let d = 1; d <= 30; d++) {
+    decJanAllDates.push(`2026-11-${String(d).padStart(2, '0')}`);
+  }
   for (let d = 1; d <= 31; d++) {
     decJanAllDates.push(`2026-12-${String(d).padStart(2, '0')}`);
   }
@@ -1219,11 +1223,11 @@ export function createSeedDataset(): {
     const daysDelta = Math.abs(
       Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dateISO}T00:00:00Z`)) / 86_400_000)
     );
-    // Keep total localStorage well under iOS Safari's 5MB UTF-16 limit (~1.5MB JSON)
-    const shouldSeedExtraResults = !isTodayDate && (daysDelta <= 3 || dateIdx % 4 === 0);
-    const shouldSeedExtraOrders = isTodayDate || isYesterdayDate || dateIdx % 10 === 0;
+    // Keep total localStorage safely under iOS Safari's 5MB UTF-16 limit (~2.0MB JSON)
+    const shouldSeedExtraResults = !isTodayDate && (daysDelta <= 3 || dateIdx % 5 === 0);
+    const shouldSeedExtraOrders = isTodayDate || isYesterdayDate || dateIdx % 9 === 0;
     if (!shouldSeedExtraResults && !shouldSeedExtraOrders) return;
-    const ordersPerSession = isTodayDate ? 4 : isYesterdayDate ? 3 : 1;
+    const ordersPerSession = isTodayDate ? 3 : isYesterdayDate ? 2 : 1;
 
     // 1. Extra VN Sessions (9:30, 10:30, 11:30, 12:30, 1:15, 2:30, 5:30, 7:15, 8:30)
     VN_EXTRA_SESSIONS.forEach((sess, sIdx) => {
@@ -1332,13 +1336,26 @@ export function createSeedDataset(): {
               buyer,
               paymentMode: buyer.id === 'b_walkin' ? 'CASH' : (dateIdx + oi) % 3 === 0 ? 'CREDIT' : 'CASH',
               createdAtOffsetMin: 25 + sIdx * 10 + oi * 7,
-              entries: [
-                { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
-                { raw: `${n1}x-${stake2d}`, posts: secondPosts },
-                { raw: `${n3}x-${stake3d}`, posts: thirdPosts },
-                { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
-                { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
-              ],
+              entries: isTodayDate
+                ? [
+                    { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n1}x-${stake2d}`, posts: secondPosts },
+                    { raw: `${n3}x-${stake3d}`, posts: thirdPosts },
+                    { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
+                    { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
+                    { raw: `${n5}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${pickDigits(`${baseKey}|O${oi}|N6`, 2)}x-${stake2d}`, posts: secondPosts },
+                    { raw: `${pickDigits(`${baseKey}|O${oi}|N7`, 3)}-${stake3d}`, posts: thirdPosts },
+                    { raw: `${pickDigits(`${baseKey}|O${oi}|N8`, 2)}-${stake2d}`, posts: ['A', 'B'] },
+                    { raw: `${pickDigits(`${baseKey}|O${oi}|N9`, 2)}x-${stake2d}`, posts: ABCD_POSTS },
+                  ]
+                : [
+                    { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n1}x-${stake2d}`, posts: secondPosts },
+                    { raw: `${n3}x-${stake3d}`, posts: thirdPosts },
+                    { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
+                    { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
+                  ],
             })
           );
         }
@@ -1411,13 +1428,26 @@ export function createSeedDataset(): {
               buyer,
               paymentMode: buyer.id === 'b_walkin' ? 'CASH' : (dateIdx + kIdx + oi) % 4 === 0 ? 'CREDIT' : 'CASH',
               createdAtOffsetMin: 18 + kIdx * 6 + oi * 5,
-              entries: [
-                { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
-                { raw: `${n1}x-${stake2d}`, posts: ABCD_POSTS },
-                { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
-                { raw: `${n3}x-${stake3d}`, posts: ['C', 'D'] },
-                { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
-              ],
+              entries: isTodayDate
+                ? [
+                    { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n1}x-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
+                    { raw: `${n3}x-${stake3d}`, posts: ['C', 'D'] },
+                    { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
+                    { raw: `${n5}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${pickDigits(`${baseKey}|T${oi}|N6`, 2)}x-${stake2d}`, posts: ['A', 'B'] },
+                    { raw: `${pickDigits(`${baseKey}|T${oi}|N7`, 3)}-${stake3d}`, posts: ['C', 'D'] },
+                    { raw: `${pickDigits(`${baseKey}|T${oi}|N8`, 2)}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${pickDigits(`${baseKey}|T${oi}|N9`, 2)}x-${stake2d}`, posts: ['A', 'C'] },
+                  ]
+                : [
+                    { raw: `${seqRange}-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n1}x-${stake2d}`, posts: ABCD_POSTS },
+                    { raw: `${n2}x-${stake2d}`, posts: ['A', 'B'] },
+                    { raw: `${n3}x-${stake3d}`, posts: ['C', 'D'] },
+                    { raw: `${n4}x-${stake3d}`, posts: ABCD_POSTS },
+                  ],
             })
           );
         }
