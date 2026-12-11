@@ -1038,13 +1038,15 @@ export default function App() {
                     }}
                     onViewInvoice={setInvoiceOrder}
                     onUpdateSettings={updateSettings}
-                  />
-                  <DashboardSummary
-                    orders={orders}
-                    windowResults={windowResults}
-                    selectedDate={selectedDate}
-                    selectedSession={selectedSession}
-                    settings={settings}
+                    summarySlot={
+                      <DashboardSummary
+                        orders={orders}
+                        windowResults={windowResults}
+                        selectedDate={selectedDate}
+                        selectedSession={selectedSession}
+                        settings={settings}
+                      />
+                    }
                   />
                 </>
               )}
