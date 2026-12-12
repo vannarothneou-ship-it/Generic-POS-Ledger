@@ -17,6 +17,7 @@
     "build:api": "node scripts/build-api.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/qrcode": "^1.5.6",

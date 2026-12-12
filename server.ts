@@ -17,6 +17,12 @@ import telegramClosingHandler from './server/telegramClosingHandler.ts';
 import telegramResultBotHandler, {
   maybeAutoPostCompletedResult,
 } from './server/telegramResultBotHandler.ts';
+import telegramCustomerWebhookHandler from './server/telegramCustomerWebhookHandler.ts';
+import telegramAdminWebhookHandler from './server/telegramAdminWebhookHandler.ts';
+import bakongVerifyHandler from './server/bakongVerifyHandler.ts';
+import evaluateWinnersHandler from './server/evaluateWinnersHandler.ts';
+import adminMarkPaidHandler from './server/adminMarkPaidHandler.ts';
+import adminBotHealthHandler from './server/adminBotHealthHandler.ts';
 import { derivePostsFromRegions } from './src/utils/settlementEngine.ts';
 import { buildApiError, officialResultsQuerySchema } from './src/utils/apiValidation.ts';
 
@@ -70,6 +76,38 @@ async function startServer() {
 
   app.all('/api/telegram-result-bot', async (req, res) => {
     await telegramResultBotHandler(req, res);
+  });
+
+  app.post('/api/webhooks/telegram-customer', async (req, res) => {
+    await telegramCustomerWebhookHandler(req, res);
+  });
+
+  app.post('/api/webhooks/telegram-admin', async (req, res) => {
+    await telegramAdminWebhookHandler(req, res);
+  });
+
+  app.post('/api/telegram-customer', async (req, res) => {
+    await telegramCustomerWebhookHandler(req, res);
+  });
+
+  app.post('/api/telegram-admin', async (req, res) => {
+    await telegramAdminWebhookHandler(req, res);
+  });
+
+  app.post('/api/bakong/verify', async (req, res) => {
+    await bakongVerifyHandler(req, res);
+  });
+
+  app.post('/api/agents/evaluate-winners', async (req, res) => {
+    await evaluateWinnersHandler(req, res);
+  });
+
+  app.post('/api/admin/tickets/:id/mark-paid', async (req, res) => {
+    await adminMarkPaidHandler(req, res);
+  });
+
+  app.all('/api/admin/bot-health', async (req, res) => {
+    await adminBotHealthHandler(req, res);
   });
 
   app.get('/api/results', async (req, res) => {

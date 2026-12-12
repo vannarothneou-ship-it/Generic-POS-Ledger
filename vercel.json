@@ -10,6 +10,14 @@
     "api/fx-rate.js": { "maxDuration": 5 },
     "api/telegram-closing.js": { "maxDuration": 10 },
     "api/telegram-result-bot.js": { "maxDuration": 25 },
+    "api/webhooks/telegram-customer.js": { "maxDuration": 25 },
+    "api/webhooks/telegram-admin.js": { "maxDuration": 15 },
+    "api/telegram-customer.js": { "maxDuration": 25 },
+    "api/telegram-admin.js": { "maxDuration": 15 },
+    "api/bakong/verify.js": { "maxDuration": 15 },
+    "api/agents/evaluate-winners.js": { "maxDuration": 25 },
+    "api/admin/tickets/[id]/mark-paid.js": { "maxDuration": 10 },
+    "api/admin/bot-health.js": { "maxDuration": 15 },
     "api/health.js": { "maxDuration": 5 }
   },
   "headers": [

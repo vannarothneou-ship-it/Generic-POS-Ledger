@@ -1,0 +1,13 @@
+name = "pos-bakong-khqr-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Deploy:
+#   cd cloudflare/bakong-relay-worker
+#   npx wrangler secret put RELAY_AUTH_TOKEN
+#   npx wrangler secret put NBC_BAKONG_TOKEN
+#   npx wrangler deploy
+#
+# Then set in Vercel:
+#   BAKONG_RELAY_URL=https://pos-bakong-khqr-relay.<your-subdomain>.workers.dev
+#   BAKONG_API_TOKEN=<same value as RELAY_AUTH_TOKEN>

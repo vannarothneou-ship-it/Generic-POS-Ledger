@@ -10,6 +10,7 @@ import {
   QrCode,
   Receipt,
   RefreshCw,
+  Send,
   Settings,
   Sparkles,
   X,
@@ -35,6 +36,11 @@ const InvoiceModal = lazy(() =>
 );
 const QrVerifyModal = lazy(() =>
   import('./components/QrVerifyModal').then((module) => ({ default: module.QrVerifyModal }))
+);
+const TelegramKhqrMonitorDrawer = lazy(() =>
+  import('./components/TelegramKhqrMonitorDrawer').then((module) => ({
+    default: module.TelegramKhqrMonitorDrawer,
+  }))
 );
 const PosModule = lazy(() =>
   import('./components/PosModule').then((module) => ({ default: module.PosModule }))
@@ -135,6 +141,7 @@ export default function App() {
   });
   const [analyticsInitialTab, setAnalyticsInitialTab] = useState<'ai' | 'exposure' | 'simulator'>('ai');
   const [qrVerifyOpen, setQrVerifyOpen] = useState(false);
+  const [khqrMonitorOpen, setKhqrMonitorOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [invoiceAutoPrint, setInvoiceAutoPrint] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
@@ -919,8 +926,18 @@ export default function App() {
                 )}
               </div>
 
-              {/* Clean Right Utility Cluster (QR + Display only) */}
+              {/* Clean Right Utility Cluster (Bot/KHQR + QR + Display) */}
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setKhqrMonitorOpen(true)}
+                  title={bi('Telegram Intake & Bakong KHQR Monitor', 'ត្រួតពិនិត្យ Telegram & Bakong KHQR', lang)}
+                  aria-label={bi('Telegram Intake & Bakong KHQR Monitor', 'ត្រួតពិនិត្យ Telegram & Bakong KHQR', lang)}
+                  className="apple-btn-press km-label h-[34px] inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 sm:px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#2563EB] hover:text-[#2563EB] whitespace-nowrap"
+                >
+                  <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">KHQR</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setQrVerifyOpen(true)}
@@ -1215,6 +1232,20 @@ export default function App() {
             onOpenOrderInvoice={(order) => setInvoiceOrder(order)}
             onMarkInvoiceClaimed={handleMarkInvoiceClaimed}
             onUnmarkInvoiceClaimed={handleUnmarkInvoiceClaimed}
+          />
+        </Suspense>
+      )}
+
+      {/* Telegram Intake & Bakong KHQR Monitor Drawer */}
+      {khqrMonitorOpen && (
+        <Suspense fallback={null}>
+          <TelegramKhqrMonitorDrawer
+            isOpen={khqrMonitorOpen}
+            onClose={() => setKhqrMonitorOpen(false)}
+            selectedDate={selectedDate}
+            selectedSession={selectedSession}
+            windowResult={currentWindowResult}
+            languageMode={lang}
           />
         </Suspense>
       )}

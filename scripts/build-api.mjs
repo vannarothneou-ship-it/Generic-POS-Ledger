@@ -1,5 +1,7 @@
 // Bundles TypeScript server handlers into self-contained Vercel api/*.js functions.
 // Vercel runs plain JS with no import-resolution surprises; the bundles are committed.
+import fs from 'node:fs';
+import path from 'node:path';
 import { build } from 'esbuild';
 
 const targets = [
@@ -27,9 +29,42 @@ const targets = [
     entry: 'server/telegramResultBotHandler.ts',
     out: 'api/telegram-result-bot.js',
   },
+  {
+    entry: 'server/telegramCustomerWebhookHandler.ts',
+    out: 'api/webhooks/telegram-customer.js',
+  },
+  {
+    entry: 'server/telegramAdminWebhookHandler.ts',
+    out: 'api/webhooks/telegram-admin.js',
+  },
+  {
+    entry: 'server/telegramCustomerWebhookHandler.ts',
+    out: 'api/telegram-customer.js',
+  },
+  {
+    entry: 'server/telegramAdminWebhookHandler.ts',
+    out: 'api/telegram-admin.js',
+  },
+  {
+    entry: 'server/bakongVerifyHandler.ts',
+    out: 'api/bakong/verify.js',
+  },
+  {
+    entry: 'server/evaluateWinnersHandler.ts',
+    out: 'api/agents/evaluate-winners.js',
+  },
+  {
+    entry: 'server/adminMarkPaidHandler.ts',
+    out: 'api/admin/tickets/[id]/mark-paid.js',
+  },
+  {
+    entry: 'server/adminBotHealthHandler.ts',
+    out: 'api/admin/bot-health.js',
+  },
 ];
 
 for (const target of targets) {
+  fs.mkdirSync(path.dirname(target.out), { recursive: true });
   await build({
     entryPoints: [target.entry],
     outfile: target.out,
