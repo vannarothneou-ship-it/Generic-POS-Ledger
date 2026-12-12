@@ -750,37 +750,41 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </div>
       )}
 
-      {/* Active Delivery Mode Banner (Gate 5 Clarity) */}
+      {/* Active Delivery Mode Banner */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-2.5 text-xs">
-          <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+          <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           <div>
             <div className="km-label font-bold text-[var(--text-primary)]">
-              {bi('Auto-Post All 18 Sessions: Text Only', 'ផ្សាយស្វ័យប្រវត្តិគ្រប់ ១៨ វគ្គ៖ អត្ថបទពេញលេញ', lang)}
+              {bi(
+                `Auto-Post All 18 Sessions: ${(config.image_layout ?? '4up') === 'single' ? '1-Table PNG' : '4-Up A4 Slip PNG'} + Caption`,
+                `ផ្សាយស្វ័យប្រវត្តិគ្រប់ ១៨ វគ្គ៖ ${(config.image_layout ?? '4up') === 'single' ? 'រូបភាព ១ តារាងធំ' : 'រូបភាពសន្លឹក A4 (៤ តារាង)'} + ខ្លឹមសារគំរូ`,
+                lang
+              )}
             </div>
             <p className="km-label text-[11px] text-[var(--text-muted)]">
               {bi(
-                'Auto-checks every 15s during live draw windows while any Admin app is open (plus 24/7 via Cloudflare Worker / GitHub Actions cron).',
-                'ពិនិត្យស្វ័យប្រវត្តិរៀងរាល់ ១៥ វិនាទីពេលបើកកម្មវិធីលើឧបករណ៍ Admin ណាមួយ (និង 24/7 តាម Cloudflare Worker / Cron)។',
+                'Sends the crisp A4 result slip PNG with your premade caption as soon as each draw completes (checked automatically + 24/7 cron).',
+                'ផ្ញើរូបភាពសន្លឹកលទ្ធផល A4 ច្បាស់ស្អាត ភ្ជាប់ខ្លឹមសារគំរូភ្លាមៗពេលលេខចេញពេញលេញ (ពិនិត្យស្វ័យប្រវត្តិ + 24/7 Cron)។',
                 lang
               )}
             </p>
           </div>
         </div>
         <div className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-2.5 text-xs">
-          <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+          <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
           <div>
             <div className="km-label font-bold text-[var(--text-primary)]">
               {bi(
-                `Open App Manual Post: ${(config.image_layout ?? '4up') === 'single' ? '1-Table PNG' : '4-Up A4 PNG'}`,
-                `ផ្សាយដោយដៃពីកម្មវិធី៖ ${(config.image_layout ?? '4up') === 'single' ? 'រូបភាព ១ តារាងធំ' : 'រូបភាព ៤ តារាង A4'}`,
+                `Synced Across All Devices: ${(config.image_layout ?? '4up') === 'single' ? '1-Table PNG' : '4-Up A4 PNG'}`,
+                `សមកាលកម្មគ្រប់ឧបករណ៍៖ ${(config.image_layout ?? '4up') === 'single' ? 'រូបភាព ១ តារាងធំ' : 'រូបភាព ៤ តារាង A4'}`,
                 lang
               )}
             </div>
             <p className="km-label text-[11px] text-[var(--text-muted)]">
               {bi(
-                'Image layout applies only when you click Post to Telegram inside the open app (preserves exact Khmer shaping).',
-                'ទម្រង់រូបភាពប្រើតែពេលអ្នកចុចផ្សាយដោយផ្ទាល់ពីកម្មវិធីប៉ុណ្ណោះ (រក្សាអក្សរខ្មែរច្បាស់ស្អាត)។',
+                'Selected slip layout and VN/KH premade captions apply to both 24/7 auto-push and manual posting on Desktop, Mobile, and Tablet.',
+                'ទម្រង់រូបភាព និងខ្លឹមសារគំរូ យួន/ខ្មែរ អនុវត្តទាំងការផ្សាយស្វ័យប្រវត្តិ 24/7 និងការផ្សាយដោយដៃលើកុំព្យូទ័រ ទូរស័ព្ទ និងថេប្លេត។',
                 lang
               )}
             </p>
@@ -788,7 +792,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
         </div>
       </div>
 
-      {/* Channel ID + Open-App Image Layout + Auto-Post Switch */}
+      {/* Channel ID + Slip Image Layout + Auto-Post Switch */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
@@ -809,7 +813,7 @@ export const TelegramBotSettingsCard: React.FC<TelegramBotSettingsCardProps> = (
 
         <div>
           <span className="km-label mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-            {bi('Open-App Image Layout', 'ទម្រង់រូបភាព (ផ្សាយពីកម្មវិធី)', lang)}
+            {bi('Slip Image Layout (Auto & Manual)', 'ទម្រង់រូបភាពសន្លឹកលទ្ធផល (ស្វ័យប្រវត្តិ & ដៃ)', lang)}
           </span>
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
             <button

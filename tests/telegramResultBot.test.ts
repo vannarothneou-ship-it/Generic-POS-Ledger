@@ -13,6 +13,7 @@ import {
   MAX_SEND_ATTEMPTS,
   maybeAutoPostCompletedResult,
 } from '../server/telegramResultBotHandler.ts';
+import { renderServerResultSlipPng } from '../server/serverSlipPngRenderer.ts';
 import { LIVE_WINDOWS } from '../src/utils/drawSchedule.ts';
 import {
   DEFAULT_KH_CAPTION_TEMPLATE,
@@ -77,6 +78,7 @@ interface MockTelegramCall {
   method: 'sendMessage' | 'sendPhoto';
   chatId: string;
   text: string;
+  photoBytes?: Uint8Array;
 }
 
 class MockBotEnvironment {
@@ -363,9 +365,14 @@ class MockBotEnvironment {
         const isPhoto = u.pathname.endsWith('/sendPhoto');
         let chatId = '';
         let text = '';
+        let photoBytes: Uint8Array | undefined;
         if (isPhoto && init?.body instanceof FormData) {
           chatId = String(init.body.get('chat_id') ?? '');
           text = String(init.body.get('caption') ?? '');
+          const photoField = init.body.get('photo');
+          if (photoField instanceof Blob) {
+            photoBytes = new Uint8Array(await photoField.arrayBuffer());
+          }
         } else {
           const body = JSON.parse(String(init?.body || '{}')) as { chat_id?: string; text?: string };
           chatId = String(body.chat_id ?? '');
@@ -375,6 +382,7 @@ class MockBotEnvironment {
           method: isPhoto ? 'sendPhoto' : 'sendMessage',
           chatId,
           text,
+          photoBytes,
         };
         const idx = this.telegramCalls.length;
         this.telegramCalls.push(call);
@@ -560,12 +568,17 @@ test('1. On-time ASAP delivery: posts once immediately after 2 identical complet
   assert.equal(r2.res.statusCode, 200);
   assert.deepEqual(r2.getJson().posted, ['VN_1530']);
   assert.equal(mock.telegramCalls.length, 1);
+  assert.equal(mock.telegramCalls[0].method, 'sendPhoto');
   assert.equal(mock.telegramCalls[0].chatId, '@vnresult168');
-  // Full A-Z + 15 Lo text with leading zeros preserved
-  assert.match(mock.telegramCalls[0].text, /A: 00 - 000/);
-  assert.match(mock.telegramCalls[0].text, /Z: 10 - 010/);
-  assert.match(mock.telegramCalls[0].text, /Lo \(15\):/);
-  assert.match(mock.telegramCalls[0].text, /0010/);
+  // Valid 200-DPI 4-Up A4 PNG slip attached (2338×1654) + clean premade caption (no raw text dump)
+  const photo = mock.telegramCalls[0].photoBytes;
+  assert.ok(photo && photo.length > 20_000, 'Expected valid A4 slip PNG photo payload');
+  assert.deepEqual(Array.from(photo.slice(0, 4)), [0x89, 0x50, 0x4e, 0x47]);
+  const view = new DataView(photo.buffer, photo.byteOffset, photo.byteLength);
+  assert.equal(view.getUint32(16), 2338);
+  assert.equal(view.getUint32(20), 1654);
+  assert.match(mock.telegramCalls[0].text, /A: 00-000 \| B: 01-001 \| C: 02-002 \| D: 03-003/);
+  assert.doesNotMatch(mock.telegramCalls[0].text, /Lo \(15\):/);
 
   const row = mock.draws.find((d) => d.session_id === 'VN_1530');
   assert.equal(row?.status, 'posted');
@@ -1921,8 +1934,75 @@ test('14. Zero-SQL automatic private Supabase Storage fallback: provisions priva
   });
   assert.equal(kh2, 'posted');
   assert.equal(mock.telegramCalls.length, 2);
+  assert.equal(mock.telegramCalls[1].method, 'sendPhoto');
   assert.ok(mock.telegramCalls[1].text.includes('ZERO_SQL_KH_HEADER'));
 });
+
+test('15. Server-side A4 slip PNG renderer produces valid PNGs for Daytime VN, Evening VN, Khmer, and Single layouts', () => {
+  const assertPngDimensions = (buf: Buffer, expectedW: number, expectedH: number) => {
+    assert.ok(buf.length > 10_000, `Expected non-empty PNG > 10KB, got ${buf.length}`);
+    assert.deepEqual(Array.from(buf.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(buf.readUInt32BE(16), expectedW);
+    assert.equal(buf.readUInt32BE(20), expectedH);
+  };
+
+  const vnDay = makeCompleteVnDaytimeRecord('2026-12-12', 'VN_0930');
+  const kh = makeCompleteKhRecord('2026-12-12', 'KH_NEW_0845');
+  const evPosts = createEmptyChannelMatrixMap();
+  evPosts.A = { twoDigit: '07', threeDigit: '225', twoDigits: ['07', '97', '75', '15'], threeDigits: ['225', '340', '206'] };
+  evPosts.B = { twoDigit: '33', threeDigit: '572' };
+  evPosts.C = { twoDigit: '72', threeDigit: '335' };
+  evPosts.D = { twoDigit: '32', threeDigit: '357' };
+  const evRec: WindowReferenceRecord = {
+    key: '2026-12-12_VN_1915',
+    date: '2026-12-12',
+    session: 'VN_1915',
+    status: 'DRAFT',
+    posts: evPosts,
+    postOverrides: {},
+    activeMainRegionId: 'S1',
+    regions: {
+      S1: {
+        id: 'S1',
+        name: 'S1',
+        tiers: {
+          tier1: ['5967'],
+          tier2: ['0914', '3164'],
+          tier3: ['8364', '9105', '8058', '2389', '9283', '7593'],
+          tier4: ['0072', '0535', '9810', '4215'],
+          tier5: ['0360', '5580', '4489', '2978', '5658', '1850'],
+        },
+      },
+    },
+  };
+
+  assertPngDimensions(
+    renderServerResultSlipPng({ dateISO: '2026-12-12', session: 'VN_0930', record: vnDay, layout: '4up' }),
+    2338,
+    1654
+  );
+  assertPngDimensions(
+    renderServerResultSlipPng({ dateISO: '2026-12-12', session: 'VN_1915', record: evRec, layout: '4up' }),
+    2338,
+    1654
+  );
+  assertPngDimensions(
+    renderServerResultSlipPng({ dateISO: '2026-12-12', session: 'KH_NEW_0845', record: kh, layout: '4up' }),
+    2338,
+    1654
+  );
+  assertPngDimensions(
+    renderServerResultSlipPng({ dateISO: '2026-12-12', session: 'VN_0930', record: vnDay, layout: 'single' }),
+    760,
+    1580
+  );
+  assertPngDimensions(
+    renderServerResultSlipPng({ dateISO: '2026-12-12', session: 'KH_NEW_0845', record: kh, layout: 'single' }),
+    760,
+    920
+  );
+});
+
 
 
 

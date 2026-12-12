@@ -42,7 +42,7 @@ export interface TelegramBotStatusResult {
   currentUserEmail?: string | null;
   envChecklist?: TelegramServerEnvChecklist;
   deliveryMode: {
-    serverCron: 'text_only';
+    serverCron: '4up' | 'single' | 'text_only';
     openAppManual: '4up' | 'single';
   };
   config: TelegramBotConfigRecord;
@@ -97,7 +97,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
     storageConfigured: false,
     authStatus: auth ? 'unavailable' : 'unauthenticated',
     deliveryMode: {
-      serverCron: 'text_only',
+      serverCron: localCfg.image_layout === 'single' ? 'single' : '4up',
       openAppManual: localCfg.image_layout === 'single' ? 'single' : '4up',
     },
     config: localCfg,
@@ -128,7 +128,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
       storageConfigured?: boolean;
       schemaNeedsMigration?: boolean;
       schemaErrorDetail?: string;
-      deliveryMode?: { serverCron: 'text_only'; openAppManual: '4up' | 'single' };
+      deliveryMode?: { serverCron: '4up' | 'single' | 'text_only'; openAppManual: '4up' | 'single' };
       config?: TelegramBotConfigRecord;
       recentPosts?: TelegramPostedDrawRecord[];
     };
@@ -160,7 +160,7 @@ export async function loadTelegramBotStatus(): Promise<TelegramBotStatusResult> 
         authStatus: 'ok',
         envChecklist: json.envChecklist,
         deliveryMode: json.deliveryMode ?? {
-          serverCron: 'text_only',
+          serverCron: json.config.image_layout === 'single' ? 'single' : '4up',
           openAppManual: json.config.image_layout === 'single' ? 'single' : '4up',
         },
         config: json.config,

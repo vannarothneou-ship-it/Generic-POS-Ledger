@@ -29,6 +29,7 @@ import {
   todayPhnomPenh,
   type GetResultsOptions,
 } from './officialResultsService.ts';
+import { renderServerResultSlipPng } from './serverSlipPngRenderer.ts';
 
 // ── Operational Constants ────────────────────────────────────────────────────
 export const LOOKBACK_MINUTES = 20; // Gate 2: skip_late if > 20 min past window end
@@ -1712,7 +1713,7 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
             continue;
           }
 
-          // 10. Claim won -> send separate KH / VN full-text message to Telegram
+          // 10. Claim won -> render A4 slip PNG (4-Up or 1-Table) & send photo with premade caption
           const template = isKhmerSession(session)
             ? config.kh_caption_template
             : config.vn_caption_template;
@@ -1722,13 +1723,32 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
             session,
             posts: result.record.posts,
           });
-          const fullText = buildTelegramFullResultText(result.record, session, caption);
 
-          const sent = await sendTelegramMessage(fetchImpl, {
-            botToken,
-            channelId: config.channel_id,
-            text: fullText,
-          });
+          let slipImageBuffer: Buffer | null = null;
+          try {
+            slipImageBuffer = renderServerResultSlipPng({
+              dateISO: today,
+              session,
+              record: result.record,
+              layout: config.image_layout ?? '4up',
+            });
+          } catch {
+            slipImageBuffer = null;
+          }
+
+          const sent = slipImageBuffer
+            ? await sendTelegramPhoto(fetchImpl, {
+                botToken,
+                channelId: config.channel_id,
+                imageBuffer: slipImageBuffer,
+                filename: `result-${today}-${session}.png`,
+                caption: caption.slice(0, MAX_PHOTO_CAPTION_CHARS),
+              })
+            : await sendTelegramMessage(fetchImpl, {
+                botToken,
+                channelId: config.channel_id,
+                text: buildTelegramFullResultText(result.record, session, caption),
+              });
 
           const finishNow = getNow();
           if (sent.ok) {
@@ -1745,7 +1765,7 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
               {
                 status: 'posted' satisfies TelegramDrawPostStatus,
                 telegram_message_id: sent.messageId,
-                caption_used: fullText,
+                caption_used: caption.slice(0, MAX_PHOTO_CAPTION_CHARS),
                 posted_at: finishNow.toISOString(),
                 latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
                 last_error: null,
@@ -1914,7 +1934,7 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
           storageConfigured: false,
           envChecklist,
           deliveryMode: {
-            serverCron: 'text_only',
+            serverCron: fallbackConfig.image_layout ?? '4up',
             openAppManual: fallbackConfig.image_layout ?? '4up',
           },
           config: fallbackConfig,
@@ -1963,7 +1983,7 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
             : {}),
           envChecklist,
           deliveryMode: {
-            serverCron: 'text_only',
+            serverCron: config.image_layout ?? '4up',
             openAppManual: config.image_layout ?? '4up',
           },
           config,
@@ -1984,7 +2004,7 @@ export function createTelegramResultBotHandler(deps: TelegramBotHandlerDeps = {}
             schemaErrorDetail: scrubSecrets(raw, botToken),
             envChecklist,
             deliveryMode: {
-              serverCron: 'text_only',
+              serverCron: fallbackConfig.image_layout ?? '4up',
               openAppManual: fallbackConfig.image_layout ?? '4up',
             },
             config: fallbackConfig,
@@ -2685,13 +2705,32 @@ export async function maybeAutoPostCompletedResult(opts: {
       session: opts.session,
       posts: recordToUse.posts,
     });
-    const fullText = buildTelegramFullResultText(recordToUse, opts.session, caption);
 
-    const sent = await sendTelegramMessage(fetchImpl, {
-      botToken,
-      channelId: config.channel_id,
-      text: fullText,
-    });
+    let slipImageBuffer: Buffer | null = null;
+    try {
+      slipImageBuffer = renderServerResultSlipPng({
+        dateISO: opts.date,
+        session: opts.session,
+        record: recordToUse,
+        layout: config.image_layout ?? '4up',
+      });
+    } catch {
+      slipImageBuffer = null;
+    }
+
+    const sent = slipImageBuffer
+      ? await sendTelegramPhoto(fetchImpl, {
+          botToken,
+          channelId: config.channel_id,
+          imageBuffer: slipImageBuffer,
+          filename: `result-${opts.date}-${opts.session}.png`,
+          caption: caption.slice(0, MAX_PHOTO_CAPTION_CHARS),
+        })
+      : await sendTelegramMessage(fetchImpl, {
+          botToken,
+          channelId: config.channel_id,
+          text: buildTelegramFullResultText(recordToUse, opts.session, caption),
+        });
 
     const finishNow = getNow();
     if (sent.ok) {
@@ -2708,7 +2747,7 @@ export async function maybeAutoPostCompletedResult(opts: {
         {
           status: 'posted' satisfies TelegramDrawPostStatus,
           telegram_message_id: sent.messageId,
-          caption_used: fullText,
+          caption_used: caption.slice(0, MAX_PHOTO_CAPTION_CHARS),
           posted_at: finishNow.toISOString(),
           latency_ms: Number.isFinite(latencyMs) ? latencyMs : 0,
           last_error: null,
